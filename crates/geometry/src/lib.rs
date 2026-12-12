@@ -38,6 +38,8 @@ pub mod solidcraft;
 pub mod source_faces;
 #[cfg(not(target_arch = "wasm32"))]
 mod kernel_import;
+#[cfg(not(target_arch = "wasm32"))]
+pub use kernel_import::with_user_stop;
 // #3639: the STL and OBJ mesh file readers.
 pub mod mesh_read;
 pub mod step;
@@ -60,3 +62,5 @@ pub mod stroke_text;
 pub mod outline_text;
 // #3915: picks follow their face by SolidCraft name at a re-import.
 pub mod source_follow;
+// #4215: chain picks follow the SolidCraft faces they join at a re-import.
+pub mod source_chains;

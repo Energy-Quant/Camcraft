@@ -115,6 +115,7 @@ mod reentry;
 mod rest;
 mod shell;
 mod short_moves;
+mod skin_lift;
 mod tool_fit;
 mod troch;
 
@@ -131,14 +132,16 @@ pub use entry::{
     pocket3d_open_prev, pocket3d_prev, pocket3d_with_rest, pocket3d_with_rest_prev,
 };
 pub use feed::{engagement_on, optimize_feed, FFO_FLOOR};
-pub use open_side::{open_sides, stock_band, ADAPTIVE_BAND_PER_R, OPEN_SLACK};
+pub use open_side::{open_sides, stock_band, OpenStock, ADAPTIVE_BAND_PER_R, OPEN_SLACK};
 pub use hsm::{AIR_ENTRY, NARROW_HELIX, REST_RINGS, SHELL_RINGS};
 pub use reentry::OPEN_SIDE_ENTRY;
 pub use level_side::PASS_START_ADAPTIVE_NOTE;
 pub use level_seam::{LevelSeam, PICK_Z_UNREAD};
+pub(crate) use level_seam::{first_ring_end, last_ring_start, reach as seam_reach, seat_level};
 pub use params::{engagement_step, Entry3D, Pocket3DParams};
 pub use picked::pocket3d_picked;
 pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};
 pub use rest::material_above;
+pub use skin_lift::{feed_through_skin, SkinFeeds, SKIN_CLEAR, SKIN_FED};
 pub use tool_fit::{FIT_STEP, SKIPPED_LEVELS};
 pub use troch::{TROCH_SETTINGS, pocket3d_trochoidal};

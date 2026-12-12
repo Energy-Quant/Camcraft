@@ -29,6 +29,9 @@ mod wire;
 // #4674: the Face and hole viewport picks.
 #[path = "start_exit_hole_pick_tests.rs"]
 mod hole_pick;
+// #6098: Pick holes - one hole in or out of the list.
+#[path = "hole_list_pick_tests.rs"]
+mod hole_list_pick;
 
 fn kind(label: &str) -> usize {
     KindInfo::ALL.iter().position(|k| k.label == label).expect("the kind")
@@ -227,11 +230,11 @@ fn the_trochoidal_slot_lead_tab_seeds_both_authored_ends_and_applies() {
 
 #[test]
 fn kinds_without_a_picked_start_say_so_by_name() {
-    // #3324: the maintainer's 2D Offset, a lead-tab kind (2D Pocket) and
-    // a Geometry-only kind (Circular; Trace and Engrave take picks since
-    // #3325): each draws both groups, no switch and no X / Y row, and a
+    // #3324: a lead-tab kind (2D Pocket) and a Geometry-only kind
+    // (Circular; Trace, Engrave and 2D Offset take picks since #3325):
+    // each draws both groups, no switch and no X / Y row, and a
     // line that says why the pick is not taken.
-    for label in ["2D Offset", "2D Pocket", "Circular"] {
+    for label in ["2D Pocket", "Circular"] {
         let mut state = opened(crate::operations::retype(&face(), kind(label)));
         state.op_tab = SEC_LEADS;
         let mut harness = page(state);

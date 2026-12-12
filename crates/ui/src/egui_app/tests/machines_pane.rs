@@ -15,6 +15,10 @@ use super::*;
 
 #[path = "machines_pane/assign.rs"]
 mod assign;
+#[path = "machines_pane/order.rs"]
+mod order;
+#[path = "machines_pane/reasons_6300.rs"]
+mod reasons_6300;
 
 fn blank_harness() -> Harness<'static, ShellUi> {
     harness_with_user_dir(None)
@@ -28,6 +32,14 @@ pub(super) fn harness_with_user_dir(dir: Option<std::path::PathBuf>) -> Harness<
     Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
         .build_ui_state(frame, sh)
+}
+
+/// #5987: a sorted list can put a row below the pane's clip edge, where a
+/// click lands on nothing: scroll the row into view, then click it.
+pub(super) fn click_row(h: &mut Harness<'static, ShellUi>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run();
+    h.get_by_label(label).click();
 }
 
 pub(super) fn click(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
@@ -95,7 +107,7 @@ fn selecting_a_shipped_machine_shows_its_sheet_and_a_clean_validation() {
         .as_ref()
         .and_then(|l| l.iter().find(|e| e.name == "Lathe").cloned())
         .expect("the library lists the lathe");
-    h.get_by_label(&row_label(&lathe)).click();
+    click_row(&mut h, &row_label(&lathe));
     h.run_steps(2);
     let sel = h.state().state.machines_pane.selected;
     let picked = h.state().state.machines_pane.list.as_ref().and_then(|l| sel.and_then(|i| l.get(i)));
@@ -126,7 +138,7 @@ fn the_sheet_states_rigid_tapping_in_words() {
     assert!(h.query_by_label(&row_label(&m)).is_some(), "the pane shows the 770M row");
     h.get_by_label(&row_label(&m)).scroll_to_me();
     h.run();
-    h.get_by_label(&row_label(&m)).click();
+    click_row(&mut h, &row_label(&m));
     h.run_steps(2);
     h.get_by_label("Rigid tapping");
     h.get_by_label("no - tap cycles are refused");
@@ -175,7 +187,11 @@ fn a_refused_machine_file_shows_each_refusal_by_name() {
     click(&mut h, at);
     assert_eq!(verdict(&bad), "Validation: 1 refusal");
     h.get_by_label("Validation: 1 refusal");
-    h.get_by_label("X travel: min 10 must be below max 5");
+    // #6300: the pane says only "See Issues"; the refusal is an Issues row.
+    assert_eq!(h.query_all_by_label_contains("X travel: min 10 must be below max 5").count(), 0);
+    h.get_by_label("See Issues");
+    let rows = super::super::issues_card::rows::collect(&h.state().state);
+    assert!(rows.iter().any(|r| r.cause.contains("X travel: min 10 must be below max 5")), "{rows:?}");
     assert_no_commands(&h);
     let _ = std::fs::remove_file(&path);
 }
@@ -213,7 +229,7 @@ fn use_for_this_setup_assigns_the_selected_machine_and_undo_restores_it() {
         .as_ref()
         .and_then(|l| l.iter().find(|e| e.name == "Lathe").cloned())
         .expect("the library lists the lathe");
-    h.get_by_label(&row_label(&lathe)).click();
+    click_row(&mut h, &row_label(&lathe));
     h.run_steps(2);
     assert!(!button_disabled(&h), "a valid, unmounted machine can be assigned");
     h.get_by_label(USE_FOR_SETUP).click();
@@ -258,7 +274,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
     }
     h.run_steps(2);
     assert!(button_disabled(&h), "a refused machine's button is disabled");
-    h.get_by_label("Cannot assign: fails validation - X travel: min 10 must be below max 5");
+    h.get_by_label("Cannot assign - fails validation");
     // Pressing the disabled button does nothing.
     let at = h.get_by_label(USE_FOR_SETUP).rect().center();
     click(&mut h, at);
@@ -304,7 +320,7 @@ fn use_for_this_setup_replaces_an_own_machine_and_leaves_the_document_alone() {
         .as_ref()
         .and_then(|l| l.iter().find(|e| e.name == "Lathe").cloned())
         .expect("the library lists the lathe");
-    h.get_by_label(&row_label(&lathe)).click();
+    click_row(&mut h, &row_label(&lathe));
     h.run_steps(2);
     h.get_by_label(USE_FOR_SETUP).click();
     h.run_steps(3);

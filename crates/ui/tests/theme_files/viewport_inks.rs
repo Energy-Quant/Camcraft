@@ -61,11 +61,9 @@ fn a_theme_file_sets_each_handle_and_pick_ink_by_name() {
     }
 }
 
-/// The view cube, marker, axis and hover inks of a token table.
-fn furniture(t: &Tokens) -> [Color32; 12] {
+/// The nav bar, marker, axis and hover inks of a token table.
+fn furniture(t: &Tokens) -> [Color32; 10] {
     [
-        t.cube_edge,
-        t.cube_label,
         t.cube_glyph_on,
         t.cube_glyph_off,
         t.viewport_hint,
@@ -79,9 +77,7 @@ fn furniture(t: &Tokens) -> [Color32; 12] {
     ]
 }
 
-const FURNITURE_KEYS: [&str; 12] = [
-    "cube_edge",
-    "cube_label",
+const FURNITURE_KEYS: [&str; 10] = [
     "cube_glyph_on",
     "cube_glyph_off",
     "viewport_hint",
@@ -101,8 +97,6 @@ const GOLD: Color32 = Color32::from_rgb(255, 217, 102);
 fn the_built_in_columns_keep_the_view_cube_and_marker_colours() {
     // `ground_ink::cube_ink` before #1120: the dark set, then the light set.
     let dark = [
-        Color32::from_white_alpha(170),
-        Color32::from_white_alpha(230),
         Color32::WHITE,
         Color32::from_white_alpha(160),
         Color32::from_white_alpha(200),
@@ -115,8 +109,6 @@ fn the_built_in_columns_keep_the_view_cube_and_marker_colours() {
         GOLD,
     ];
     let light = [
-        Color32::from_gray(90),
-        Color32::from_gray(20),
         Color32::from_gray(10),
         Color32::from_gray(60),
         Color32::from_gray(60),

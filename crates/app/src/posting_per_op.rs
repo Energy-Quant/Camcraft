@@ -11,12 +11,14 @@
 //! The law: every file is judged before any is written. The program
 //! gate (freshness, tools, gouge, limits, fixtures, probe) runs once
 //! over the same op list, each op's own post must come back with no
-//! counted warning, and only then are the files written - into a
-//! scratch folder first, then moved into place. A refusal anywhere
-//! writes nothing: never a folder with ops 1 and 3 but not 2.
+//! counted warning, and only then are the files written - each staged
+//! beside its target and renamed into place, keeping the previous file
+//! until the set is ready. A refusal anywhere writes nothing: never a
+//! folder with ops 1 and 3 but not 2.
 
+use super::write::write_all;
 use super::{
-    mounts::posted_machine_for, op_streams, post_of_setup, script_of, script_source, viewer_map, Posted,
+    mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };
 use crate::post::{cnc, engine, options::OptionValue};
 use crate::schema::PostRef;
@@ -167,7 +169,11 @@ fn post_per_op_with(
     if !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
-    let streams = op_streams(world)?;
+    // #5769: each op's first traverse is judged in the order of the
+    // script that writes its file.
+    let streams = op_streams_through(world, true, &|setup| {
+        script(&crate::setup::effective(world, setup).unwrap_or_default()).map(|(_, text)| text)
+    })?;
     // #3012: a by-part pattern folder posts an operation in several
     // sections; one file per operation cannot hold that order.
     if let Some((dup, _)) = streams.iter().enumerate().find_map(|(i, (n, _))| streams[..i].iter().find(|(m, _)| m == n)) {
@@ -217,6 +223,10 @@ fn post_per_op_with(
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
+    // PR #5824 review: the opening traverse in each op's own script's order.
+    report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|declared| {
+        script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c)
+    }));
     report.problems.splice(0..0, unserved);
     if !report.problems.is_empty() {
         return Err(format!("post blocked - {}", report.problems.join("; ")));
@@ -268,41 +278,6 @@ fn post_per_op_with(
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-    write_all(dir, program, &texts)?;
+    write_all(&texts)?;
     Ok(files)
-}
-
-/// Write every file or none: all into a scratch folder beside the
-/// targets, then each renamed into place. A failed rename takes back
-/// the ones already moved, so a refusal leaves no partial set.
-pub(super) fn write_all(dir: &Path, program: &str, files: &[(&Path, &str)]) -> Result<(), String> {
-    let scratch = dir.join(format!(".{}.camcraft-post-{}", sanitise(program, "program"), std::process::id()));
-    if scratch.exists() {
-        std::fs::remove_dir_all(&scratch).map_err(|e| format!("cannot clear {}: {e}", scratch.display()))?;
-    }
-    std::fs::create_dir(&scratch).map_err(|e| format!("cannot write into {}: {e}", dir.display()))?;
-    let staged = files.iter().try_for_each(|(path, text)| {
-        let name = path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
-        std::fs::write(scratch.join(name), text.as_bytes()).map_err(|e| format!("cannot write {}: {e}", path.display()))
-    });
-    if let Err(err) = staged {
-        let _ = std::fs::remove_dir_all(&scratch);
-        return Err(err);
-    }
-    let mut moved: Vec<&Path> = Vec::with_capacity(files.len());
-    for (path, _) in files {
-        let Some(name) = path.file_name() else { continue };
-        if let Err(e) = std::fs::rename(scratch.join(name), path) {
-            for done in &moved {
-                let _ = std::fs::remove_file(done); // never a partial set
-            }
-            let _ = std::fs::remove_dir_all(&scratch);
-            return Err(format!("cannot write {}: {e}", path.display()));
-        }
-        moved.push(path);
-    }
-    // Every file is in place: an empty scratch folder left behind is
-    // untidy, not a wrong program - never a refusal after the write.
-    let _ = std::fs::remove_dir(&scratch);
-    Ok(())
 }

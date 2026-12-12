@@ -93,7 +93,7 @@ pub fn arm(state: &mut State, model: &str) {
         None => state.model_align = Some(ModelAlignDraft::new(model)),
     }
     state.geo_pick = GeoPick::Face;
-    state.status = format!("{model}: pick a flat face to align to the Z plane");
+    *state.status = format!("{model}: pick a flat face to align to the Z plane");
 }
 
 /// Stop collecting; the picked face and the preview stay.
@@ -108,7 +108,7 @@ pub fn stop(state: &mut State) {
 pub fn cancel(state: &mut State) -> bool {
     let had = state.model_align.take().is_some();
     if had {
-        state.status = "alignment cancelled - the model did not move".to_owned();
+        *state.status = "alignment cancelled - the model did not move".to_owned();
     }
     had
 }
@@ -132,12 +132,12 @@ pub fn take(state: &mut State, pick: GeoSel) {
             draft.picks = vec![pick];
             draft.refusal = None;
             draft.picking = false;
-            state.status = format!("{name}: {what} picked - check the preview, then Apply alignment");
+            *state.status = format!("{name}: {what} picked - check the preview, then Apply alignment");
         }
         Err(why) => {
             let why = crate::pick_words::plain(&why);
             draft.refusal = Some(why.clone());
-            state.status = format!("{name}: {why}");
+            *state.status = format!("{name}: {why}");
         }
     }
 }

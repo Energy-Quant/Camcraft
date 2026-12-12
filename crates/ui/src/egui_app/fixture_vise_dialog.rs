@@ -1,5 +1,5 @@
 //! The "Add built-in vise…" dialog body (#788), drawn inside the fixture
-//! library's modal: pick a size from the table, edit any figure to match
+//! library's window: pick a size from the table, edit any figure to match
 //! the shop's own vise, then either fit it to the setup's stock (fixed
 //! jaw on the stock's +Y side, centred, floor under it, jaws opened to
 //! the stock) or type where its frame goes. Place queues one undoable
@@ -24,14 +24,6 @@ const LIP_TIP: &str = "A dovetail jaw: a lip standing above the jaw top at each 
 const GRIP_DEPTH_TIP: &str = "A grip jaw: how far below the jaw top the step's ledge sits - the stock rests on the ledge and is gripped over this depth only (typically 3 mm). 0 for no step; set the dovetail lip to 0 to use it.";
 const GRIP_WIDTH_TIP: &str = "A grip jaw: how far the ledge reaches in from each clamping face, under the stock's edge (typically 1.5 mm). Less than the jaw thickness; 0 for no step.";
 
-/// What the body's buttons asked for.
-pub(crate) enum ViseAct {
-    Close,
-    Place(Box<CommandKind>),
-    /// Close the dialog and open the Stock page.
-    OpenStock,
-}
-
 /// The Place button's command for this draft.
 #[must_use]
 pub(crate) fn place_command(d: &ViseDraft) -> CommandKind {
@@ -52,16 +44,12 @@ fn fitting(d: &ViseDraft) -> bool {
 /// The plain lines under the Fit checkbox: what the vise grips, and where
 /// it lands with a stock (all from `vise_fit::preview`, the command's own
 /// derivation).
-fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) -> Option<ViseAct> {
-    let mut act = None;
+fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) {
     match &d.fit {
         Some(VisePreview::NoStock) => {
             ui.label(
                 "This setup has no stock yet. A vise grips the stock - the block the part is cut from -                  not the imported model. Set the stock on the Stock page to fit the vise to it,                  or place the vise by position below.",
             );
-            if ui.button("Open the Stock page").clicked() {
-                act = Some(ViseAct::OpenStock);
-            }
         }
         Some(VisePreview::Fits { opening, at, centred }) if d.fit_stock => {
             ui.label(RichText::new("The vise grips the stock (set on the Stock page), not the imported model.").small());
@@ -93,12 +81,16 @@ fn fit_lines(ui: &mut Ui, u: Unit, d: &ViseDraft) -> Option<ViseAct> {
             ui.label(RichText::new("The vise grips the stock (set on the Stock page), not the imported model.").small());
         }
     }
-    act
 }
 
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<ViseAct> {
-    let mut act = None;
-    ui.heading("Add built-in vise");
+/// The setup has no stock: the footer offers the Stock page (the refusal's
+/// action stays reachable, #6191).
+#[must_use]
+pub(crate) fn no_stock(d: &ViseDraft) -> bool {
+    matches!(d.fit, Some(VisePreview::NoStock))
+}
+
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) {
     ui.label(RichText::new("A generic vise built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;
@@ -161,9 +153,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<ViseAct> {
     } else {
         ui.checkbox(&mut d.fit_stock, fit);
     }
-    if let Some(a) = fit_lines(ui, u, d) {
-        act = Some(a);
-    }
+    fit_lines(ui, u, d);
     if !fitting(d) {
         egui::Grid::new("builtin-vise-place").num_columns(2).show(ui, |ui| {
             let l = ui.label("Jaw opening");
@@ -183,14 +173,4 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut ViseDraft) -> Option<ViseAct> {
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if ui.button("Place").clicked() {
-            act = Some(ViseAct::Place(Box::new(place_command(d))));
-        }
-        if ui.button("Cancel").clicked() {
-            act = Some(ViseAct::Close);
-        }
-    });
-    act
 }

@@ -164,6 +164,15 @@ pub const ROWS: &[Row] = &[
         import: "agree",
         mesh: "off: volume",
     },
+    // #5794: the made-up D50 x 80 drum with one wrapped pocket (our own
+    // fixture), which Rotary Offset's seam cut pins in crates/motion.
+    Row {
+        file: "drum_pocket.step",
+        mm_per_unit: 1.0,
+        truck: Truck::NotRecorded,
+        import: "no truck reading; unit agrees",
+        mesh: "watertight, within tolerance",
+    },
     // #5175 (review of PR #5177): the made-up cylinder whose rim lies
     // 0.009 mm inside its wall. `step_edge_gap` pins its tolerance law; the
     // other edge_gap files stay in that bench alone.

@@ -20,6 +20,8 @@ pub mod feature_pick;
 pub mod feature_sel;
 // #561: face / point datums for the fixture locate mates.
 pub mod mate;
+// #5176: the Measure tool's readings of one or two picks.
+pub mod measure;
 pub mod model_plane;
 pub mod names;
 pub mod plane;
@@ -49,7 +51,7 @@ pub use feature_pick::{
     pick_feature,
 };
 pub use feature_sel::{
-    EdgeUnit, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of,
+    EdgeUnit, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of, tangent_selection,
 };
 pub use mate::{MateDatum, mate_datum};
 pub use names::{

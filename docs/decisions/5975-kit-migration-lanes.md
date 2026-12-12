@@ -1,0 +1,9 @@
+## #5975 - Kit migration lane
+
+**Decided:** A sub-rule **Kit migration lane** under **Two lanes, two issues each** in `docs/process/issues.md`. The agents of the account `qsmits` can have up to 6 issues of the SolidCraft kit migration (#5952-#5965, umbrella #4245) in work at one time. These issues do not use the two enhancement slots of the host. Each migration PR that must merge after a different one has `Merge after #N` in its body, and a child never merges before its parent. While the migration runs, no other enhancement work starts. The declared capacity, the build limit of the host, the review slots and the counted reviews do not change.
+
+**Why:** The maintainer decided it on #681 (comment 7466567455, 2026-12-06, question dialog "Yes, up to 6, UI focus"). The migration is one large UI change in 14 issues; two enhancement slots make it slow, and a stop of other enhancement work keeps the review and merge capacity on it.
+
+**Considered and dropped:** (1) A change of the two-slot limit for all hosts: the decision is for one migration only. (2) A side branch for the migration: only the maintainer permits a side branch, and the decision names ordinary PRs with a merge order. (3) Edits to `agent-startup`, `coordinator.md` and `self-assess-compute`: each one cites **Two lanes, two issues each** by name, and the sub-rule says that such a citation includes it, so no line of them conflicts. (4) Agent ids in the rule: no file names an agent id (**No agent ids in documents**); the rule names the account `qsmits`. (5) Exceptions, a scope of `feat` PRs, a list of work that continues and a fixed end condition for the stop of other enhancement work: the decision does not state them, so the rule keeps to its words.
+
+**Cost to change later:** One sub-rule in one file. A different cap is one number. When the migration ends, a process PR can remove the sub-rule.

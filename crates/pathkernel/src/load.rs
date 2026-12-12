@@ -3,12 +3,15 @@
 //! checks law 6: each cut read above the limit is named, and each name
 //! agrees with a reading. The planner is [`LoadStage`] in `load/` (#4026):
 //! the engagement law (`law.rs`), constant engagement on rings as one
-//! spiral (`spiral.rs`, #3933) or ring by ring (`rings.rs`) and trochoidal loops (`trochoid.rs`).
+//! spiral (`spiral.rs`, #3933) or ring by ring (`rings.rs`), trochoidal
+//! loops (`trochoid.rs`) and the read of the stay-down links of the
+//! finished plan (`links.rs`, #4272).
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "Stage 3: Load control"; radial engagement as in Stori & Wright (2000)
 //! and Held & Spielberger (2009).
 
 mod law;
+mod links;
 mod rings;
 mod spiral;
 mod spiral_law;
@@ -18,6 +21,7 @@ mod stage;
 mod trochoid;
 
 pub use law::NO_RASTER;
+pub use links::{LINK_FULL_WIDTH, LINK_OVER, LinkLoad};
 pub use rings::{AT_FLOOR, LOAD_GEOMETRY, LOAD_GEOMETRY_INVALID, NOT_A_RING, NOT_FIXED, TOO_MANY_PASSES};
 pub use spiral::{SPIRAL_BREAK, SPIRAL_CORNER, SPIRAL_FALLBACK};
 pub use stage::{DEFAULT_LIMIT, FRESH_CUT, LOAD_NEEDS_AREA, LOAD_NOT_PLANAR, LoadStage, NO_CONTROL, SET_NOT_KEPT, STOCK_REACH_ELSEWHERE};
@@ -201,25 +205,32 @@ fn same(r: &Reading, o: &OverLimit) -> bool {
     crate::near(r.at(), o.at()) && (r.load() - o.load()).abs() <= KERNEL_TOL
 }
 
+/// Law 6 on `readings` and `over`: the checked limit, or the refusal of
+/// [`Controlled::new`].
+fn each_named(readings: &[Reading], over: &[OverLimit], limit: f64) -> Result<Engagement, Refusal> {
+    let limit = Engagement::limit(Stage::Load, limit)?;
+    let cap = limit.get() * (1.0 + PLAN_TOL);
+    let hot = |r: &&Reading| r.load() > cap;
+    for r in readings.iter().filter(hot) {
+        match over.iter().filter(|o| same(r, o)).count() {
+            0 => return Err(Refusal::new(Stage::Load, UNNAMED_OVERLOAD).at(r.at())),
+            1 => {}
+            _ => return Err(Refusal::new(Stage::Load, DOUBLE_OVERLOAD).at(r.at())),
+        }
+    }
+    if let Some(o) = over.iter().find(|o| !readings.iter().filter(hot).any(|r| same(r, o))) {
+        return Err(Refusal::new(Stage::Load, STRAY_OVERLOAD).at(o.at()));
+    }
+    Ok(limit)
+}
+
 impl Controlled {
     /// Every record is valid by its type. Refused when the limit is not in
     /// (0, 1], when a reading above `limit x (1 + PLAN_TOL)` is not named
     /// exactly once, or when an over-limit record does not agree with a
     /// reading above the limit (same place and load).
     pub fn new(set: OrderedSet, readings: Vec<Reading>, over: Vec<OverLimit>, limit: f64) -> Result<Self, Refusal> {
-        let limit = Engagement::limit(Stage::Load, limit)?;
-        let cap = limit.get() * (1.0 + PLAN_TOL);
-        let hot = |r: &&Reading| r.load() > cap;
-        for r in readings.iter().filter(hot) {
-            match over.iter().filter(|o| same(r, o)).count() {
-                0 => return Err(Refusal::new(Stage::Load, UNNAMED_OVERLOAD).at(r.at())),
-                1 => {}
-                _ => return Err(Refusal::new(Stage::Load, DOUBLE_OVERLOAD).at(r.at())),
-            }
-        }
-        if let Some(o) = over.iter().find(|o| !readings.iter().filter(hot).any(|r| same(r, o))) {
-            return Err(Refusal::new(Stage::Load, STRAY_OVERLOAD).at(o.at()));
-        }
+        let limit = each_named(&readings, &over, limit)?;
         Ok(Self { set, readings, over, limit })
     }
     #[must_use]

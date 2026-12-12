@@ -42,6 +42,9 @@ pub(super) struct Ahead {
     /// Half-width of a grooving blade ahead (#2878): credits the relief
     /// groove a prior Groove op cut out of stock.
     pub(super) band: f64,
+    /// #5680: the stock to leave the operation keeps on the walls it
+    /// finished (0 for none, or a number that is not one).
+    pub(super) leave: f64,
     pub(super) cut: bool,
     pub(super) moves: Vec<Move>,
     /// The operation's effective setup (#318: the chain across setups
@@ -160,6 +163,9 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .filter(|t| t.kind == crate::tools::ToolKind::Groove)
                 .map(|t| t.width * 0.5)
                 .filter(|b| b.is_finite() && *b > 0.0)
+                .unwrap_or(0.0),
+            leave: Some(crate::operation::stock_to_leave_of(&op.params))
+                .filter(|l| l.is_finite() && *l > 0.0)
                 .unwrap_or(0.0),
             cut,
             moves,

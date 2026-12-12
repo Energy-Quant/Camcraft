@@ -108,7 +108,11 @@ bevelled edge on the scrap. **Reversed** swaps both, and the path says so.
 
 **Leads.** Arcs on the scrap side. A lead with no room beside the part is
 shortened, and the path names it ("lead-in shortened to ... mm - the
-stated ... mm found no room beside the part").
+stated ... mm found no room beside the part"). The room is tested along
+the whole lead, chord by chord, so a thin neighbour part between two
+points of the lead is never crossed: the lead is shortened, or refused by
+name when no length fits. The same test holds for waterjet and laser
+leads, the small-hole lead-in and the pierce line.
 
 **Small holes.** A hole under **Small hole below** across, or under 1.5x
 the plate thickness, leads in from near its centre, takes no lead-out
@@ -256,4 +260,4 @@ head's offset applied. A mark that puts the torch outside the X or Y
 travel is refused by name. A marking head that the machine file does not
 state is refused by name too.
 
-Waterjet and laser setups do not have this operation yet (issue #5101).
+Waterjet and laser setups do not have this operation yet.

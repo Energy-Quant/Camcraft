@@ -6,8 +6,11 @@
 //! and the script sees a catchable `Error` whose text is the reason.
 
 use super::{arg_opt, arg_str, inventory, only_keys, Env};
+// #6127: the verb lives in its own module; callers keep `api::v_generate`, and
+// the MCP background lane shares its refusal text.
+pub(crate) use super::generate::{outcome_text, v_generate};
 
-use crate::commands::{GenerateOperation, History, ImportMode, ImportModel, ImportTools};
+use crate::commands::{History, ImportMode, ImportModel, ImportTools};
 use crate::model;
 use crate::operation::OpStatus;
 use crate::posting;
@@ -242,28 +245,6 @@ pub(crate) fn v_operations(env: &mut Env, _args: Vec<Value>) -> Result<Value, St
     Ok(ops_view(env))
 }
 
-/// `cam.generate(...names)` - bring the job current. No names runs
-/// every operation that is not Ok when reached in program order,
-/// including operations made Stale by an earlier generation in this call;
-/// named operations regenerate whatever their status, the way
-/// the app's Generate button does. Each one rides its own
-/// GenerateOperation command: a mid-run refusal names the operation
-/// and leaves the generations before it real and undoable, exactly as
-/// in the app.
-pub(crate) fn v_generate(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
-    let targets = generate_targets(env, &args)?;
-    let mut done = Vec::with_capacity(targets.len());
-    for (name, entity) in targets {
-        if args.is_empty() && crate::operation::status_of(&env.world, &entity) == OpStatus::Ok {
-            continue;
-        }
-        let cmd = GenerateOperation::new(&env.world, &name).map_err(|e| refusal_text(&name, &e))?;
-        env.history.execute(&env.world, cmd);
-        done.push(op_view(env, &name, &entity, false));
-    }
-    Ok(Value::Array(done))
-}
-
 /// The operations a `generate` call runs, in program order: every one
 /// for no names (the caller skips the Ok ones as it reaches them), or
 /// each named one. #3035: the MCP server's background generate reads
@@ -313,7 +294,9 @@ fn holds_post(env: &Env, entity: &Entity) -> bool {
     let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
     !suppressed
         && (needs_review
-            || model::toolpath_of(&env.world, entity).is_some_and(|t| t.warnings.iter().any(|w| w.blocks_post())))
+            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
+                .iter()
+                .any(crate::verify::Warning::blocks_post))
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -445,7 +428,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
                 extra.as_ref(),
             ),
         }
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
         let warning = cps.as_ref().and_then(|(post_ref, _)| {
             let mut setups = Vec::new();
             for file in &files {
@@ -476,7 +459,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             posting::post_mounts_for_post_with_options(&env.world, &to, post_ref, text, extra.as_ref())
         }
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
     let warning = cps.as_ref().and_then(|(post_ref, _)| {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
@@ -538,10 +521,10 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     });
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = tp
-            .as_ref()
-            .map(|t| t.warnings.iter().map(|w| w.to_string()).collect())
-            .unwrap_or_default();
+        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+            .into_iter()
+            .map(|w| w.to_string())
+            .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
         if !review.is_empty() {

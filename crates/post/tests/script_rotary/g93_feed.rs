@@ -106,6 +106,37 @@ fn rotary_and_linear_max_normal_speed_ceilings_clamp_dt_min_upward() {
 }
 
 #[test]
+fn a_turning_rapid_is_timed_by_the_axis_limits_only_when_asked() {
+    // #5313: A turns 30 deg at 1500 deg/min (0.02 min) while machine X moves
+    // 40 mm at 5000 mm/min (0.008 min): the slower axis sets the time, F50.
+    let limits = AxisSpeedLimits {
+        linear_mm_per_min: [Some(5000.0), Some(5000.0), Some(3000.0)],
+        rotary_deg_per_min: [Some(1500.0), None, Some(3000.0)],
+    };
+    let turn = G93SegmentInput {
+        kind: MoveKind::Rapid,
+        tip_from: [0.0, 0.0, 10.0],
+        tip_to: [2.0, 0.0, 10.0],
+        machine_xyz_from: [0.0, 0.0, 10.0],
+        machine_xyz_to: [40.0, 0.0, 10.0],
+        rotary_deg_from: [0.0, 0.0, 0.0],
+        rotary_deg_to: [30.0, 0.0, 0.0],
+        feed_mm_per_min: None,
+    };
+    let timed = G93Options { time_turning_rapids: true, ..G93Options::default() };
+    let solve = |seg: &G93SegmentInput, opts: &G93Options| solve_g93_segment(seg, &limits, opts).expect("solves");
+    assert_eq!(solve(&turn, &G93Options::default()), G93Decision::Rapid, "unasked, a rapid stays a G0");
+    let G93Decision::Feed(t) = solve(&turn, &timed) else { panic!("a turning rapid is timed") };
+    assert!((t.dt_min - 0.02).abs() < 1e-12 && t.dt_cut_min == 0.0, "{t:?}");
+    assert!((t.f_inv_min - 50.0).abs() < 1e-9, "{t:?}");
+    // One that holds every rotary, or turns B (no stated rate), stays a G0.
+    let held = G93SegmentInput { rotary_deg_to: [0.0; 3], ..turn };
+    assert_eq!(solve(&held, &timed), G93Decision::Rapid);
+    let unrated = G93SegmentInput { rotary_deg_to: [0.0, 30.0, 0.0], ..turn };
+    assert_eq!(solve(&unrated, &timed), G93Decision::Rapid);
+}
+
+#[test]
 fn rotary_only_reorientation_uses_limit_or_fallback_and_never_divides_by_zero() {
     // Pure rotary index on spot: tip does not move in part space (ds_tip == 0),
     // C rotates 90 deg, Z compensates by 0 here.

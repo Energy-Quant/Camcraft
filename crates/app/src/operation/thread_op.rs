@@ -160,6 +160,30 @@ pub(super) fn kernel_params(tool: &Tool, params: &OpParams, hl: &ResolvedHeights
     })
 }
 
+/// #6125: every stepped hole of an internal Thread `params` resolved
+/// against the model `facets` ([`machining2d::resolve_thread_steps`]):
+/// its entry moves down to the top of its narrow bore and it is no
+/// longer stepped, so the kernel, the crest rims and the solid law's
+/// grant all read the thread where it is cut. A refusal by name when the
+/// thread cannot be cut below its step; nothing changes otherwise.
+pub(super) fn resolve_steps(facets: &[Triangle], tool: &Tool, params: &mut OpParams, hl: &ResolvedHeights) -> Result<(), GenError> {
+    let OpParams::Thread { holes, external: false, .. } = &*params else {
+        return Ok(());
+    };
+    if !holes.iter().any(|h| h.stepped) {
+        return Ok(());
+    }
+    let mut plan = kernel_params(tool, params, hl)?;
+    machining2d::resolve_thread_steps(facets, &mut plan)?;
+    if let OpParams::Thread { holes, .. } = params {
+        for (h, k) in holes.iter_mut().zip(&plan.holes).filter(|(h, _)| h.stepped) {
+            h.entry_z = k.top_z;
+            h.stepped = false;
+        }
+    }
+    Ok(())
+}
+
 /// Whether every threaded hole of `plan` is a round wall in the part
 /// (#894 x #1205): its wall facets the crests can reach (to the major
 /// circle, plus [`verify::WALL_SAG`]) over the thread's span read as a
@@ -174,6 +198,21 @@ pub(super) fn walls_round(facets: &[Triangle], plan: &ThreadParams) -> bool {
         let (lo, hi) = (h.floor_z.min(h.top_z) - plan.tool_diameter, h.floor_z.max(h.top_z));
         verify::hole_is_round(facets, [h.xy.x, h.xy.y], h.radius + depth + verify::WALL_SAG, lo, hi)
     })
+}
+
+/// The solid law's thread grant an internal Thread `params` earns on the
+/// model `facets`, as generation read it: its steps resolved (#6125,
+/// [`resolve_steps`]) and its holes read for round walls. A step that
+/// cannot be read is no grant - the teeth judged at full radius, the
+/// stricter law.
+#[must_use]
+pub(super) fn grant_of(facets: &[Triangle], tool: &Tool, params: &OpParams, hl: &ResolvedHeights) -> Vec<verify::ThreadBore> {
+    let mut params = params.clone();
+    if resolve_steps(facets, tool, &mut params, hl).is_err() {
+        return Vec::new();
+    }
+    let round = kernel_params(tool, &params, hl).is_ok_and(|plan| walls_round(facets, &plan));
+    bores(tool, &params, round)
 }
 
 /// The solid law's thread grant for this operation (#1071 x #894): the
@@ -340,3 +379,7 @@ mod tests {
         assert_eq!(warns, vec![Warning::Gouge { at: 3 }]);
     }
 }
+
+#[cfg(test)]
+#[path = "thread_grant_tests.rs"]
+mod grant_tests;

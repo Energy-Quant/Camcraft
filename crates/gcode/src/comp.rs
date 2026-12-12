@@ -83,6 +83,11 @@ impl<'a> Interpreter<'a> {
         matches!(self.comp.mode, Mode::Active(_))
     }
 
+    /// True when `G40` has been read on a block without XY motion and awaits the cancel move or program end (#4785).
+    fn comp_has_pending_cancel(&self) -> bool {
+        matches!(&self.comp.mode, Mode::Active(h) if h.cancel.is_some())
+    }
+
     fn comp_code(&self) -> &'static str {
         match &self.comp.mode {
             Mode::Off => "G40",
@@ -145,8 +150,8 @@ impl<'a> Interpreter<'a> {
             _ if b.g53 => Some("G53"),
             (Some(NonModalG::HomeG28), _) => Some("G28"),
             (Some(NonModalG::SecondaryG30), _) => Some("G30"),
-            (_, Some(StopOrEnd::EndM2)) => Some("M2"),
-            (_, Some(StopOrEnd::EndM30)) => Some("M30"),
+            (_, Some(StopOrEnd::EndM2)) if !(self.comp_has_pending_cancel() || (self.comp_holds_moves() && b.comp_off)) => Some("M2"),
+            (_, Some(StopOrEnd::EndM30)) if !(self.comp_has_pending_cancel() || (self.comp_holds_moves() && b.comp_off)) => Some("M30"),
             _ => None,
         };
         if let Some(what) = what {
@@ -276,7 +281,7 @@ impl<'a> Interpreter<'a> {
                 self.comp.mode = Mode::Armed(cfg);
                 self.current.push_move(line, kind, to, feed);
             }
-            Mode::Active(held) if held.cancel.is_some() && e.has_xy() => self.lay_down(*held, &e)?,
+            Mode::Active(held) if held.cancel.is_some() && e.has_xy() => self.lay_down(*held, Some(&e))?,
             Mode::Active(mut held) => {
                 held.body.push(e);
                 self.comp.mode = Mode::Active(held);
@@ -308,8 +313,8 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
-    /// Expand the held span with its cancel line, lay down the centre moves and record the span.
-    fn lay_down(&mut self, held: Held, cancel: &Element) -> Result<(), GcodeError> {
+    /// Expand the held span with its optional cancel line, lay down the centre moves and record the span.
+    fn lay_down(&mut self, held: Held, cancel: Option<&Element>) -> Result<(), GcodeError> {
         let Held { cfg, engage, body, .. } = held;
         let centre = expand(cfg.side, cfg.radius, &engage, &body, cancel)?;
         let first = self.current.builder.moves_len();
@@ -320,7 +325,7 @@ impl<'a> Interpreter<'a> {
         if cfg.radius > 0.0 && len > first {
             let programmed = std::iter::once(&engage)
                 .chain(&body)
-                .chain(std::iter::once(cancel))
+                .chain(cancel)
                 .map(|e| {
                     let m = Move::new(e.kind, e.from, e.to, e.feed);
                     match e.arc {
@@ -335,8 +340,13 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
-    /// Refuse a program that ends with compensation armed or active.
-    pub(crate) fn comp_end(&self, last_line: usize) -> Result<(), GcodeError> {
+    /// Refuse a program that ends with compensation armed or active without `G40`.
+    pub(crate) fn comp_end(&mut self, last_line: usize) -> Result<(), GcodeError> {
+        if self.comp_has_pending_cancel()
+            && let Mode::Active(held) = std::mem::take(&mut self.comp.mode)
+        {
+            return self.lay_down(*held, None);
+        }
         if matches!(self.comp.mode, Mode::Off) {
             return Ok(());
         }

@@ -67,6 +67,13 @@ pub struct TwinChord {
     pub a: [f64; 3],
     pub b: [f64; 3],
     pub tool: TwinTool,
+    /// Extra claim margin (#2628): `0` for a straight move; for a chord
+    /// that stands for a piece of an XY arc, the bound of
+    /// `field_arc::arc_twin_chords` (the sagitta and a far smaller
+    /// along-chord term): every pose of the piece lies within it of a
+    /// chord pose, so a claim shrunk by it keeps the twin's removal
+    /// under the true arc's.
+    pub extra: f64,
 }
 
 /// One chord as the kernel reads it inside one tile: f32, relative to
@@ -94,7 +101,7 @@ impl TileChord {
         };
         let reach = ra.iter().chain(rb.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
         let scale = reach + r + flank + f64::from(BRICK) * cell;
-        let mut margin = f64::from(TWIN_ULPS) * f64::from(f32::EPSILON) * scale;
+        let mut margin = f64::from(TWIN_ULPS) * f64::from(f32::EPSILON) * scale + ch.extra.max(0.0);
         if !ball {
             let d = [rb[0] - ra[0], rb[1] - ra[1], rb[2] - ra[2]];
             margin += (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() * GS_RESIDUAL;

@@ -49,7 +49,7 @@ fn block_with_hole() -> Mesh {
     Mesh::from_facets(f)
 }
 
-fn world() -> (World, History) {
+pub(super) fn world() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", block_with_hole()));
@@ -61,7 +61,7 @@ fn world() -> (World, History) {
 }
 
 /// The hole's floor face: its ring is the hole's wall.
-fn hole(world: &World) -> SrcRef {
+pub(super) fn hole(world: &World) -> SrcRef {
     let e = model::find_by_name(world, "part").expect("model");
     let f = model::features_of(world, &e).expect("features");
     let face = f
@@ -77,7 +77,7 @@ fn hole(world: &World) -> SrcRef {
     SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }])
 }
 
-fn contour(finish: Option<ContourFinish>, finish_feed: Option<f64>, tab_count: u32) -> OpParams {
+pub(super) fn contour(finish: Option<ContourFinish>, finish_feed: Option<f64>, tab_count: u32) -> OpParams {
     OpParams::Contour {
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
@@ -107,7 +107,7 @@ fn contour(finish: Option<ContourFinish>, finish_feed: Option<f64>, tab_count: u
     }
 }
 
-fn op(src: SrcRef, params: OpParams) -> Operation {
+pub(super) fn op(src: SrcRef, params: OpParams) -> Operation {
     Operation {
         tool: TOOL.into(),
         src,

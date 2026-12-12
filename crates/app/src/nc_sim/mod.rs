@@ -87,22 +87,8 @@ impl core::fmt::Display for NcSimError {
 
 impl std::error::Error for NcSimError {}
 
-/// The law a finding comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NcFindingKind {
-    /// A cutting move in the target model.
-    Gouge,
-    /// A rapid move in the target model.
-    RapidInPart,
-    /// The shank or holder in the target model.
-    Body,
-    /// The tool, holder or spindle in a fixture or the table.
-    Fixture,
-    /// A machine limit: travel, feed, spindle speed, tool size.
-    Machine,
-    /// Any other path law.
-    Path,
-}
+mod kind;
+pub use kind::NcFindingKind;
 
 /// One finding, on its 1-based NC line.
 #[derive(Clone, Debug, PartialEq)]
@@ -295,8 +281,8 @@ pub fn simulate_nc_text(world: &World, text: &str, parse: &ParseOptions, opts: &
 }
 
 /// Cut the program from the setup's stock, measure the deviation from the
-/// target model, and judge the solid law, the fixture laws and the
-/// machine limits on every move.
+/// target model, and judge each rapid against the remaining stock plus the
+/// solid law, the fixture laws and the machine limits on every move.
 ///
 /// # Errors
 /// Refuses an unknown initial position, unsupported tools, missing stock,
@@ -311,12 +297,17 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
 
     let min_r = prep.planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
-    let ops: Vec<SimOp<'_>> = prep
+    let stock_sections: Vec<crate::verify::StockRapidSection<'_>> = prep
         .planned
         .iter()
-        .map(|p| SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner })
+        .zip(&prep.sections)
+        .map(|(p, s)| crate::verify::StockRapidSection {
+            op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
+            cutter: checks::judged_cutter(s.tool),
+        })
         .collect();
-    crate::stock_sim::simulate(&mut dex, &ops).map_err(|e| refused(e.to_string()))?;
+    let stock_warns =
+        crate::verify::simulate_and_check_rapids(&mut dex, &stock_sections, tol, checks::Z_TOL).map_err(|e| refused(e.to_string()))?;
 
     let mut notes = Vec::new();
     let target = target_of(world, opts);
@@ -349,6 +340,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         })
         .collect();
     let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol);
+    for (sec_idx, warns) in stock_warns {
+        if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
+    }
     let mut program_problems = Vec::new();
     match &prep.machine {
         Some(m) => {

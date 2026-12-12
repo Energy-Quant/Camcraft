@@ -79,8 +79,9 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
     });
 }
 
-/// `warns` contains only the output of `reach::band_reach`, before the
-/// engine joins it with the other laws. Remove law (c)'s shank and holder
+/// `warns` contains only the output of `reach::band_reach` and of law
+/// (c4) (`kerf_reach`, #5448), before the engine joins it with the other
+/// laws. Remove law (c)'s shank and holder
 /// convictions that the material standing before this operation cannot
 /// make. Law (c) holds a
 /// part sample as material up to the stock top - it cannot know how high
@@ -102,7 +103,23 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
 /// acquittal for the stretch where its holder is over what the program
 /// ahead cleared. The grid reads as the rapid law's acquittal reads it: a
 /// sliver thinner than a cell between two cut column centres is below it.
-pub(super) fn acquit_reach_by_prior(path: &Toolpath, cx: &VerifyContext, prior: &Columns<'_>, z_tol: f64, warns: &mut Vec<Warning>) {
+///
+/// Law (c4)'s bands in the kerf (#5448) read this path's own rest, raw
+/// stock wherever the path did not cut, so they are read again with each
+/// column's top the lower of that rest and the prior's column there
+/// (`bodies` as the verdict read them): a conviction stands while they
+/// still meet a top above the flutes. A point off the prior's grid is
+/// read as law (c)'s re-read reads a disc there: wholly past the stock
+/// it is air, at the grid's rim the boundary column answers - a body
+/// carried in smaller than the declared block leaves air round it.
+pub(super) fn acquit_reach_by_prior(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    prior: &Columns<'_>,
+    z_tol: f64,
+    warns: &mut Vec<Warning>,
+) {
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
     let r = cx.tool.radius;
     // The bands law (c) judges upright: a length, and wider than the cutter.
@@ -110,6 +127,10 @@ pub(super) fn acquit_reach_by_prior(path: &Toolpath, cx: &VerifyContext, prior: 
         cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
     let (chord_tol, grow) = (cx.gouge_tol, cx.band_growth());
     let step = reach_step(r, &bands, chord_tol);
+    let kerf = super::kerf_reach::kerf_bands(cx);
+    let kerf_step = reach_step(r, &kerf, chord_tol);
+    let rest = (!kerf.is_empty() && warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })))
+        .then(|| super::rest::Rest::new(path, cx, chord_tol, bodies));
     // A move that changes the held pose keeps its conviction (#5381
     // review): law (c3) skipped its mid-turn sweep (or dropped the
     // sweep's stock word) because law (c) had convicted it, and the
@@ -125,7 +146,7 @@ pub(super) fn acquit_reach_by_prior(path: &Toolpath, cx: &VerifyContext, prior: 
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
             return true;
         }
-        !reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
+        let over = reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
             bands.iter().all(|&(above, band_r, _)| {
                 let rad = band_r + grow;
                 let over = |top: f64| z + above >= top + z_tol;
@@ -137,7 +158,20 @@ pub(super) fn acquit_reach_by_prior(path: &Toolpath, cx: &VerifyContext, prior: 
                     None => past_the_stock(prior, p, rad) || prior_surface(prior, p, rad + prior.cell()).is_some_and(over),
                 }
             })
-        })
+        });
+        !over
+            || rest.as_ref().is_some_and(|rest| {
+                let top = |q: Point2| {
+                    let own = rest.surface_before(q, at);
+                    let ahead = match prior_surface(prior, q, 0.0) {
+                        None if past_the_stock(prior, q, 0.0) => Some(f64::NEG_INFINITY),
+                        None => prior_surface(prior, q, prior.cell()),
+                        t => t,
+                    };
+                    ahead.map_or(own, |t| own.min(t))
+                };
+                super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
+            })
     });
 }
 
@@ -224,6 +258,18 @@ pub fn prior_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
         iy += 1.0;
     }
     top.filter(|t| !t.is_nan())
+}
+
+/// Like [`prior_surface`], but reads retained continuous carried spans on a
+/// column grid when available so an undercut air gap or cut-through overhang
+/// is seen as air rather than a single column top (#5622). Falls back to
+/// [`prior_surface`] (fail-closed) when no finite continuous history is
+/// present or an exact ray exceeds its budget.
+pub fn prior_material_top(dex: &Columns<'_>, q: Point2, r: f64, z_slack: f64) -> Option<f64> {
+    if let Some(Ok(top)) = dex.grid().and_then(|g| g.carried_top_in_disk(q, r, z_slack)) {
+        return top;
+    }
+    prior_surface(dex, q, r)
 }
 
 #[cfg(test)]

@@ -188,23 +188,27 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
 }
 
-/// Row `name`'s swap menu: the replacements with which the stack still
-/// resolves; a pick sets `swap` to the whole new stack.
+/// Row `name`'s swap menu on SolidCraft's kit menu (#5959): the
+/// replacements with which the stack still resolves; a pick sets `swap` to
+/// the whole new stack.
 fn swap_menu(ui: &mut Ui, name: &str, applied: bool, offers: &[SwapOffer], swap: &mut Option<Vec<AssemblyLink>>) {
     let enabled = applied && !offers.is_empty();
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.menu_button(swap_label(name), |ui| {
-            for (text, links) in offers {
-                if ui.button(text).clicked() {
-                    *swap = Some(links.clone());
-                    ui.close();
-                }
-            }
+    let r = ui
+        .add_enabled_ui(enabled, |ui| {
+            ui.button(swap_label(name))
+                .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
+                .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" })
         })
-        .response
-        .on_hover_text("put a part that fits in this place; the stack is built again (one undo step)")
-        .on_disabled_hover_text(if applied { "no other part in the document fits here" } else { "apply or undo the stack edits first" });
-    });
+        .inner;
+    if !r.clicked() && !solidcraft_ui_kit::Menu::response_is_open(&r) {
+        return;
+    }
+    let items: Vec<solidcraft_ui_kit::Item> =
+        offers.iter().enumerate().map(|(k, (text, _))| solidcraft_ui_kit::Item::action(&k.to_string(), text, "")).collect();
+    let pick = solidcraft_ui_kit::Menu::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
+    if let Some((_, links)) = pick.and_then(|k| offers.get(k)) {
+        *swap = Some(links.clone());
+    }
 }
 
 /// The overhang label of a lathe stack (#3643): mm, and the ratio to the
@@ -215,6 +219,13 @@ pub(crate) fn overhang_text(overhang: Option<(f64, Option<f64>)>) -> Option<Stri
         Some(r) => format!("{OVERHANG}: {mm:.3} mm ({r:.1} x D)"),
         None => format!("{OVERHANG}: {mm:.3} mm"),
     })
+}
+
+/// Non-blocking overhang/grip warning for the innermost bore seat (#5828).
+pub(crate) fn overhang_warning_text(seat: Option<(f64, f64, Option<f64>)>) -> Option<String> {
+    let (overhang_mm, in_bore_mm, shank_d) = seat?;
+    let warnings = camcraft_app::tool_assembly::seat_warnings(overhang_mm, in_bore_mm, shank_d);
+    (!warnings.is_empty()).then(|| format!("Warning: {}", warnings.join("; ")))
 }
 
 /// The resolver's values for the shown stack, read-only.
@@ -230,6 +241,9 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
                     ui.label(format!("{ORIENTATION}: {}", l.orientation.map_or_else(|| "-".to_owned(), |q| q.to_string())));
                     if let Some(text) = overhang_text(l.overhang) {
                         ui.label(text);
+                    }
+                    if let Some(warn) = overhang_warning_text(l.overhang_seat) {
+                        ui.colored_label(crate::egui_app::theme::current().warn_ink, warn);
                     }
                 } else {
                     ui.label(format!("{DIAMETER}: {:.3} mm", v.diameter));

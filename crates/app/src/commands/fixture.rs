@@ -290,6 +290,7 @@ pub struct AddFixtureModel {
     /// #864: the chord error of a mesh imported coarser than promised.
     coarse_mm: Option<f64>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     step_source: Option<String>,
 }
 
@@ -318,6 +319,7 @@ impl AddFixtureModel {
             facets: graded.mesh.facets,
             coarse_mm: graded.coarse_mm,
             file_tolerance: graded.file_tolerance,
+            coarse_cause: crate::schema::CoarseCause::General,
             step_source: graded.step_source,
         })
     }
@@ -336,7 +338,7 @@ impl Command for AddFixtureModel {
         let entity = model::spawn(world, &self.name);
         model::set_facets(world, &entity, self.facets.clone());
         model::set_rev(world, &entity, 1);
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         entity.entity_view(world).set(FixtureDef::default());
     }

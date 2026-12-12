@@ -13,27 +13,55 @@ pub(super) fn keep_reachable(world: &World, setup: Option<&str>, radial: Vec<Cro
     if crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::Mill {
         return (radial, Vec::new());
     }
-    let skipped = radial
-        .iter()
-        .map(|h| {
-            format!(
-                "the {:.3} mm radial hole at ({:.3}, {:.3}, {:.3}) along ({:.3}, {:.3}, {:.3}) was skipped: \
-                 the drill reaches it only from the side, and the machine is a mill with no turret - \
-                 drill it in a setup that faces it, or type it into a hole list by hand",
-                h.radius * 2.0,
-                tidy(h.origin.x),
-                tidy(h.origin.y),
-                tidy(h.origin.z),
-                tidy(h.dir.x),
-                tidy(h.dir.y),
-                tidy(h.dir.z)
-            )
-        })
-        .collect();
+    let skipped = radial.iter().map(skip_sentence).collect();
     (Vec::new(), skipped)
+}
+
+/// The `skipped` sentence for one radial hole on a mill.
+fn skip_sentence(h: &CrossHole) -> String {
+    format!(
+        "the {:.3} mm radial hole at ({:.3}, {:.3}, {:.3}) along ({:.3}, {:.3}, {:.3}) was skipped: \
+         the machine is a mill with no turret - drill it in a setup that faces it",
+        h.radius * 2.0,
+        tidy(h.origin.x),
+        tidy(h.origin.y),
+        tidy(h.origin.z),
+        tidy(h.dir.x),
+        tidy(h.dir.y),
+        tidy(h.dir.z)
+    )
 }
 
 /// A printed coordinate without a "-0.000".
 fn tidy(v: f64) -> f64 {
     if v.abs() < 5e-4 { 0.0 } else { v }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::geometry::Point3;
+
+    use super::*;
+
+    /// #3555: a hole along -Z (the #3448 case) is not reached "only from
+    /// the side", and on a mill the only hole list is the Z list - typing
+    /// the radial hole there drills a Z hole at its place. The sentence
+    /// keeps only the correct advice.
+    #[test]
+    fn skip_sentence_keeps_only_the_setup_advice() {
+        let h = CrossHole {
+            origin: Point3::new(10.0, 5.0, 0.0),
+            dir: Point3::new(0.0, 0.0, -1.0),
+            radius: 2.5,
+            entry_d: 0.0,
+            floor_d: -8.0,
+            through: false,
+        };
+        let s = skip_sentence(&h);
+        assert!(s.starts_with("the 5.000 mm radial hole at (10.000, 5.000, 0.000) along (0.000, 0.000, -1.000) was skipped"), "{s}");
+        assert!(s.contains("mill with no turret"), "{s}");
+        assert!(s.ends_with("drill it in a setup that faces it"), "{s}");
+        assert!(!s.contains("only from the side"), "{s}");
+        assert!(!s.contains("hole list by hand"), "{s}");
+    }
 }

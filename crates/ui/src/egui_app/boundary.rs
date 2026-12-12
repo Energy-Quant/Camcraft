@@ -197,7 +197,7 @@ fn apply(state: &mut State, act: Act) {
             Ok("Boundary settings reset in the draft".to_owned())
         }
     };
-    state.status = match said {
+    *state.status = match said {
         Ok(s) => format!("{s} - Apply commits it"),
         Err(why) => format!("boundary not changed: {why}"),
     };

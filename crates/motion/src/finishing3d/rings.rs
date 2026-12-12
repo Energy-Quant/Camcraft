@@ -1,7 +1,7 @@
 //! Split from `finishing3d.rs` by M5.0.1; structure only.
 
 use crate::cl::{lattice, MoveKind, PathBuilder};
-use crate::geo2d::{Loop, Point2};
+use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{fit_arcs, GenError};
 
@@ -227,7 +227,7 @@ pub(super) fn emit_rings_with_trim(
     last: &mut Option<f64>,
     trim_columns: bool,
 ) -> Result<bool, GenError> {
-    emit_rings_seamed(b, p, facets, zs, ds, last, trim_columns, None)
+    emit_rings_seamed(b, p, facets, zs, ds, last, trim_columns, None, None)
 }
 
 /// [`emit_rings_with_trim`] with the user's start and exit points
@@ -242,6 +242,7 @@ pub(super) fn emit_rings_seamed(
     last: &mut Option<f64>,
     trim_columns: bool,
     mut seam: Option<&mut super::ring_seam::SeamRun<'_>>,
+    inside: Option<&str>,
 ) -> Result<bool, GenError> {
     let r = p.tool_diameter * 0.5;
     let hop = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
@@ -275,20 +276,11 @@ pub(super) fn emit_rings_seamed(
         if region.is_empty() {
             continue; // no surface reaches this plane within a ball
         }
-        // Outer loops only. A hole of the forbidden region is a set of
-        // centers farther than r from every facet - and the ring around
-        // such a hole grazes the surface from the far side, the side
-        // buried inside the solid's own material. The cone proved it: at
-        // low levels the region is an annulus between the tangent circle
-        // the tool can actually reach (R = slope-offset, from outside)
-        // and an inner wavefront (R = (base − cz) − r√2, from inside),
-        // and a walk of the CW inner loop plunged the ball into live
-        // material (the 8.58 mm gouge at (7.56, −1.06)). Genuine islands
-        // of the model are separate CCW components, never CW holes - so
-        // filtering on orientation keeps islands (two domes, twin rings,
-        // hops between them) and discards unreachable wavefronts.
-        let mut loops: Vec<&Loop> = region.loops().iter().filter(|l| l.is_ccw()).collect();
-        loops.sort_by(|a, b| b.area().abs().total_cmp(&a.area().abs()));
+        // Outer loops only. A cw hole is a buried wavefront (the cone's
+        // inner ring, R = (base - cz) - r√2: the 8.58 mm gouge), or an
+        // inside wall that a kind naming itself refuses (#5643): the
+        // whole law is `ring_holes`.
+        let loops = super::ring_holes::outer_loops(&region, p, &sups, z_tip, inside)?;
         let col_top = p.clearance_z.max(z_tip) + r;
         let col_strict = r - p.tolerance.min(0.005);
         let col_lim = if p.tolerance <= 0.05 {

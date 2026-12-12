@@ -36,3 +36,15 @@ fn right_click_offers_copy_message() {
     h.run();
     assert!(h.query_by_label(COPY_MENU_LABEL).is_some(), "context menu carries Copy message");
 }
+
+/// #5959: the menu is the kit's, so the keyboard closes it.
+#[test]
+fn escape_closes_the_copy_menu() {
+    let mut h = frame("tool not found");
+    h.get_by_label("tool not found").click_secondary();
+    h.run();
+    assert!(h.query_by_label(COPY_MENU_LABEL).is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.query_by_label(COPY_MENU_LABEL).is_none(), "Escape closes the menu");
+}

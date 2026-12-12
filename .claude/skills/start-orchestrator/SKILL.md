@@ -61,7 +61,9 @@ and the queues. Do this before the team starts.
    session. Use one folder for each agent on a machine.
 2. If `coor` is absent or a check fails, tell the user one time, use the
    GitHub rules and go to step 3 of this skill. Never install or build
-   `coor` without the maintainer's word.
+   `coor` without the maintainer's word. For installation only, the exception
+   is the admin `UPDATE` procedure (`coor` skill, section 1; AGENTS.md
+   **Orders over coor**, Update).
 3. Start one filtered background monitor and the filtered wait (coor skill,
    section 3). Never run two monitors on one settings folder: this includes
    the monitor step of the `second-session` skill.

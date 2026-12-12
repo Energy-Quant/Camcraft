@@ -23,14 +23,14 @@ class Release030Batch6(unittest.TestCase):
         self.check("getting-started/first-run.md", (
             "## The Issues card", "### The Issues pill", "**Choose tool**",
             "**Show refusal**", "**Regenerate**", "**Choose machine**",
-            "counts apart as \"refused\"", "has one tab, **Issues**",
+            "counts apart as \"refused\"", "has three tabs: **Issues**",
             "a stored Failed state", "when you close the **Post refused** window",
+            # The Jobs and Checks tabs (#5700) are on main for v0.31.0.
+            "### Jobs", "### Checks", "did not run",
         ))
         text = page("getting-started/first-run.md")
         self.assertNotIn("Only a post that passes lifts it", text)
-        # The Jobs and Checks tabs (#5700) are not in v0.30.0.
-        for gone in ("### Jobs", "### Checks", "did not run", "Recent ends"):
-            self.assertNotIn(gone, text)
+        self.assertNotIn("has one tab, **Issues**", text)
 
     def test_progress_and_cancel(self):
         self.check("operations/_index.md", (

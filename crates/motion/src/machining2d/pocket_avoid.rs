@@ -11,6 +11,7 @@ use crate::geometry::Point3;
 use super::GenError;
 use super::arc_proof::ProofTally;
 use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs};
+use crate::machining3d::LevelSeam;
 use super::corner_relief::{CornerRelief, ResolvedRelief, plan_corner_reliefs};
 use super::corner_relief_spur::inject_relief_spurs;
 use super::equal_steps::cut_levels_for;
@@ -24,7 +25,7 @@ use super::predrilled::PreHole;
 use super::rest2d::RestPlan;
 
 pub(super) enum AvoidSource<'a> {
-    Plain { region: &'a Region, side: &'a StartSide, holes: &'a [PreHole] },
+    Plain { region: &'a Region, side: &'a StartSide, holes: &'a [PreHole], seam: LevelSeam },
     Rest(&'a RestPlan),
 }
 
@@ -79,7 +80,7 @@ pub fn pocket_avoid_started_on(
     relief: &CornerRelief,
     side: &StartSide,
 ) -> Result<Toolpath, GenError> {
-    pocket_avoid_entered_on(region, p, &[], avoid, relief, side)
+    pocket_avoid_seated_on(region, p, &[], avoid, relief, side, &LevelSeam::default())
 }
 
 /// [`pocket_avoid_entered_with_relief`] with the side each level starts on
@@ -92,19 +93,20 @@ pub fn pocket_avoid_entered_started(
     relief: &CornerRelief,
     start: PassStart,
 ) -> Result<Toolpath, GenError> {
-    pocket_avoid_entered_on(region, p, holes, avoid, relief, &StartSide::from(start))
+    pocket_avoid_seated_on(region, p, holes, avoid, relief, &StartSide::from(start), &LevelSeam::default())
 }
 
-fn pocket_avoid_entered_on(
+pub(super) fn pocket_avoid_seated_on(
     region: &Region,
     p: &PocketParams,
     holes: &[PreHole],
     avoid: &AvoidSpec,
     relief: &CornerRelief,
     side: &StartSide,
+    seam: &LevelSeam,
 ) -> Result<Toolpath, GenError> {
     if avoid.is_empty() {
-        return super::pocket_started_on(region, p, holes, relief, side);
+        return super::pocket::pocket_seated_on(region, p, holes, relief, side, seam);
     }
     p.validate()?;
     relief.validate()?;
@@ -124,7 +126,7 @@ fn pocket_avoid_entered_on(
         false,
         &relief_plan.reliefs,
         avoid,
-        AvoidSource::Plain { region, side, holes },
+        AvoidSource::Plain { region, side, holes, seam: *seam },
     )
 }
 
@@ -209,6 +211,9 @@ pub(super) fn pocket_avoid_over(
         if passes.iter().all(|ps| ps.len() < 2) {
             blocked_levels.push(z);
             continue;
+        }
+        if let AvoidSource::Plain { seam, .. } = &src {
+            super::offset_picks::seat(seam, &mut passes, z, p.tool_diameter)?;
         }
         let mut runs: Option<Vec<Vec<Seg>>> = if p.blend_turns && actual != PocketStrategy::Adaptive {
             let legal = Legal { region: &level_center, inside: true, air_left: None };

@@ -16,6 +16,7 @@ mod golden_undercut;
 mod headless_bin;
 mod machining2d;
 mod overhang_2d;
+mod pocket_ramp_default;
 mod pocket_retract_feed;
 mod pocket_wall_finish;
 mod pocket_wall_finish_levels;

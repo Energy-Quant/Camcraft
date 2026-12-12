@@ -42,7 +42,7 @@ use crate::tool_assembly::{AssemblyError, AssemblyNode, Mount};
 
 #[path = "lathe_assembly_overhang.rs"]
 mod overhang;
-pub use overhang::{BoreSeat, without_bar_overhangs};
+pub use overhang::{BoreSeat, seat_warnings, without_bar_overhangs};
 pub(super) use overhang::{applied, report};
 
 /// Where a turning stack sits on the lathe and which side it cuts: the

@@ -1,7 +1,9 @@
 //! Drag and drop a model file onto the window (issue #1450). While a file
-//! is dragged over the window the viewport wears a plain "Drop to load
-//! model" hint; a single drop of a mesh the Model dialog reads (`stl`,
-//! `obj`, `step`, `stp`, and a Solidcraft `sc`, #1456) queues `CommandKind::ImportFile` - the Model
+//! is dragged over the window the viewport wears a plain "Drop to import
+//! model" hint (#1876); a single drop of a model file the Model dialog reads
+//! (`crate::model_files`: `stl`, `obj`, `step`, `stp`, a Solidcraft `sc`,
+//! #1456, and on the desktop each qualified native CAD format, #1876)
+//! queues `CommandKind::ImportFile` - the Model
 //! dialog's own import path, so the worker, the update-or-spawn decision
 //! and the one undoable command are shared, not copied. Several files, an
 //! unsupported extension, a folder or a path that is no file (the
@@ -19,10 +21,9 @@ use crate::state::{CommandKind, State};
 
 /// The hint painted over the viewport while a file hovers (also what the
 /// structural test reads).
-pub(super) const HINT: &str = "Drop to load model";
+pub(super) const HINT: &str = "Drop to import model";
 
-/// The extensions the Model dialog's filter offers, lower case.
-use crate::state::MODEL_EXTENSIONS as MESH_EXTENSIONS;
+use crate::model_files;
 
 fn label(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
@@ -37,11 +38,11 @@ pub(super) fn classify(paths: &[PathBuf]) -> Result<PathBuf, String> {
         };
     };
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if !MESH_EXTENSIONS.contains(&ext.as_str()) {
+    if !model_files::accepts(&ext) {
         return Err(format!(
             "drop refused: {} is not a model file (read: .{})",
             label(path),
-            MESH_EXTENSIONS.join(", .")
+            model_files::extensions().join(", .")
         ));
     }
     if !path.is_file() {
@@ -84,11 +85,18 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
     };
     let path = file.path().to_path_buf();
     let name = label(&path);
+    // #1876: the browser cannot start cadmpeg; a qualified native file is
+    // refused with the way out, not as "not a model file".
+    #[cfg(target_arch = "wasm32")]
+    if let Some(why) = camcraft_app::geometry::import::native::browser_refusal(&path) {
+        state.refuse_drop(format!("drop refused: {why}"));
+        return;
+    }
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if !MESH_EXTENSIONS.contains(&ext.as_str()) {
+    if !model_files::accepts(&ext) {
         state.refuse_drop(format!(
             "drop refused: {name} is not a model file (read: .{})",
-            MESH_EXTENSIONS.join(", .")
+            model_files::extensions().join(", .")
         ));
         return;
     }
@@ -108,7 +116,7 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
             state.refuse_drop(format!("drop refused: {why}"));
             return;
         }
-        state.status = format!("reading {name}…");
+        *state.status = format!("reading {name}…");
         let file = std::sync::Arc::clone(file);
         let ctx = ui.ctx().clone();
         wasm_bindgen_futures::spawn_local(async move {

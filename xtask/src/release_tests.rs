@@ -229,7 +229,9 @@ fn release_build_never_builds_xtask() {
             assert!(step.iter().any(|a| a == "-p"), "{os:?} builds named packages only");
         }
     }
-    assert_eq!(pack::build_steps(Os::Macos).len(), 2, "universal: both architectures");
+    let mac = pack::build_steps(Os::Macos);
+    assert_eq!(mac.len(), 1, "macOS release builds Apple Silicon only (#5844)");
+    assert!(mac[0].iter().any(|a| a == "aarch64-apple-darwin"), "macOS target is Apple Silicon: {mac:?}");
 }
 
 #[test]

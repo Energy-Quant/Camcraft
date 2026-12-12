@@ -5,6 +5,8 @@
 mod axis_door;
 mod envelope_lateral_rapid;
 mod flute_reach;
+mod kerf_helix;
+mod kerf_reach;
 mod midmove_pose;
 mod midturn_hidden_backstop;
 mod midturn_swept_band;
@@ -16,6 +18,7 @@ mod ramp_rest;
 mod real_tip;
 mod sideways_rapids;
 mod straight_move_reach;
+mod thin_stock;
 mod tilt_tolerance;
 mod vertical_rapid_part;
 mod vertical_rapids;

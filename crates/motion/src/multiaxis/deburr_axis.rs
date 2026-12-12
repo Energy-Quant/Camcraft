@@ -14,7 +14,9 @@
 //! follows the 3D Deburr's unreachable-edge policy: skipped with a
 //! note, or the whole ride refused by name. A turn of more than
 //! `LINK_TURN_DEG` between two segments ends the run, and the tool
-//! leaves along its axis and comes back in the air.
+//! leaves along its axis and comes back in the air. A run that turns
+//! toward the tool with one axis is ridden through its corners in one
+//! piece (`deburr_ride`, #5636).
 //!
 //! Provenance: tilted chamfer-mill deburring and tool-axis tilt
 //! against holder collision are published 5-axis practice (Gosselin
@@ -32,13 +34,14 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::avoid::Shank;
-use super::deburr_clear;
-use super::deburr_pose::{add, ang, cross, dot, scale, sub, unit, Cross, DeburrAxisMode, Lean, Pose};
+use super::{deburr_clear, deburr_runout};
+use super::deburr_pose::{cross, dot, sub, DeburrAxisMode, Lean};
+use super::deburr_ride::Ride;
+use super::deburr_station::{pair, Book, Station};
+use super::deburr_unreached::Unreached;
 
 /// The largest tilt cap, degrees: the escape cone of stage F.
 pub const MAX_TILT_CAP_DEG: f64 = 85.0;
-/// The most posed stretches one edge segment is cut into.
-const MAX_STRETCHES: usize = 256;
 
 /// One multi-axis Deburr ride's numbers.
 #[derive(Clone, Copy, Debug)]
@@ -99,20 +102,6 @@ impl AxisDeburrParams {
     }
 }
 
-/// The kept edge segments by welded endpoint pair: plane and setback.
-type Book = HashMap<((i64, i64, i64), (i64, i64, i64)), (Cross, f64, Point3, Point3)>;
-
-/// One posed edge segment of a run: edge points, plane, setback, pose.
-#[derive(Clone, Copy)]
-struct Station {
-    p: Point3,
-    q: Point3,
-    cr: Cross,
-    s: f64,
-    pose: Pose,
-    edge: (Point3, Point3),
-}
-
 /// Break the exposed edges of `facets` with a tilted cone. See the
 /// module notes for the laws.
 pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &DeburrEdges<'_>) -> Result<Toolpath, GenError> {
@@ -169,78 +158,28 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     let mut runs: Vec<Vec<Point3>> = groups.values().flat_map(|g| crease::chain(g)).collect();
     runs.sort_by(|a, b| crease::cmp_pt(a[0], b[0]));
 
-    let clear = |st: &Station, pose: &Pose| -> Option<Station> {
-        let probe = clipped(st, &lean, pose, b0, p.shank.as_ref())?;
-        b0.sizing
-            .pass_setbacks(probe.s)
-            .all(|sk| {
-                let tips = (lean.tip(&probe.cr, pose, probe.p, sk), lean.tip(&probe.cr, pose, probe.q, sk));
-                deburr_clear::clear(&lean, pose, &probe.cr, sk, probe.edge, tips, b0.clearance_z, p.shank.as_ref(), facets)
-            })
-            .then_some(probe)
-    };
-
-    // Pose every segment; cut a run where a segment is unreachable or
-    // the pose or plane changes: no unchecked interpolation at contact.
-    let (mut no_pose, mut holder) = (0usize, 0usize);
+    // Pose every segment and cut each run into its pieces (`deburr_ride`).
+    let ride = Ride { lean: &lean, base: b0, shank: p.shank.as_ref(), facets, step: p.tool_diameter };
+    let mut miss = Unreached::default();
     let mut pieces: Vec<Vec<Station>> = Vec::new();
     for run in &runs {
-        let mut cur: Vec<Station> = Vec::new();
-        let mut prev: Option<[f64; 3]> = None;
-        let mut plane: Option<Point3> = None;
-        for (probe, t) in stretches(run, &book, w, p.tool_diameter, &lean) {
-            let cands = lean.candidates(&probe.cr, t, probe.cr.chord(probe.s));
-            let pick = match cands.first() {
-                None => None,
-                Some(first) if clear(&probe, first).is_some() => clear(&probe, first),
-                Some(_) => {
-                    let mut rest = cands[1..].to_vec();
-                    let toward = prev.unwrap_or(cands[0].a);
-                    rest.sort_by(|x, y| ang(x.a, toward).total_cmp(&ang(y.a, toward)));
-                    let got = rest.into_iter().find_map(|c| clear(&probe, &c));
-                    holder += usize::from(got.is_none());
-                    got
-                }
-            };
-            no_pose += usize::from(cands.is_empty());
-            let Some(probe) = pick else {
-                pieces.extend((!cur.is_empty()).then(|| std::mem::take(&mut cur)));
-                prev = None;
-                plane = None;
-                continue;
-            };
-            let pose = probe.pose;
-            // A turn at the contact stays on one chamfer plane (or near
-            // one, on a faceted curve): where the plane turns at a
-            // corner, the tip between two planes would cut the corner.
-            let turns = plane.is_some_and(|n| n != probe.cr.n);
-            let gap = cur.last().is_some_and(|last| dot(sub(last.q, probe.p), sub(last.q, probe.p)) > 1e-16);
-            let shape_change = cur.last().is_some_and(|last| {
-                last.s != probe.s || last.cr.o1 != probe.cr.o1 || last.cr.c != probe.cr.c || last.cr.wedge_deg != probe.cr.wedge_deg
-            });
-            if turns || gap || shape_change || prev.is_some_and(|pa| pa != pose.a) {
-                pieces.push(std::mem::take(&mut cur));
-            }
-            prev = Some(pose.a);
-            plane = Some(probe.cr.n);
-            cur.push(Station { pose, ..probe });
-        }
-        pieces.extend((!cur.is_empty()).then_some(cur));
+        pieces.extend(ride.pieces(run, &book, w, &mut miss));
     }
 
-    let unreachable = no_pose + holder;
-    if unreachable > 0 && b0.unreachable == UnreachableEdges::Refuse {
-        return Err(GenError::Invalid(format!(
-            "multi-axis deburr: {unreachable} edge segments have no clear pose ({no_pose} outside the max tilt, the rotary plane or the cone's flank; {holder} blocked by the shank or holder, cone, bottom window or entry/exit sweep), and Unreachable edges is set to Refuse; raise Max tilt, use Axis5, or set it to Skip with note"
-        )));
+    if miss.total() > 0 && b0.unreachable == UnreachableEdges::Refuse {
+        return Err(miss.refuse());
     }
     if pieces.is_empty() {
+        // Kept edges that no pose reaches are not "no exposed edge" (#5635).
+        if miss.total() > 0 {
+            return Err(miss.nothing_reached(!edges.include.is_empty(), p.max_tilt_deg));
+        }
         if let Some(why) = filter.empty() {
             return Err(why);
         }
-        return Err(GenError::Empty(format!(
-            "multi-axis deburr found no edge it can break inside the programmed window ({unreachable} edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease"
-        )));
+        return Err(GenError::Empty(
+            "multi-axis deburr found no edge it can break inside the programmed window (0 edge segments have no clear pose) - an exposed edge is an open mesh's rim or a convex crease".into(),
+        ));
     }
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, b0.clearance_z));
@@ -249,8 +188,8 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         (manifold, "edges touch more than two facets and were skipped"),
         (degenerate, "edges have degenerate faces and were skipped"),
         (out_of_size, "edges have a wedge angle outside the break size's range and were skipped"),
-        (no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
-        (holder, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
+        (miss.no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
+        (miss.blocked, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
     ] {
         if n > 0 {
             b.note(format!("multi-axis deburr: {n} {what}"));
@@ -266,45 +205,21 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     if !path.all_finite() {
         return Err(GenError::Invalid("multi-axis deburr path left the finite horizon".into()));
     }
-    path.breaks = pieces.iter().filter_map(|pc| declared(pc)).filter(EdgeBreak::is_sane).collect();
+    path.breaks = pieces.iter().filter_map(|pc| declared(pc, &lean)).filter(EdgeBreak::is_sane).collect();
     Ok(path)
 }
 
-/// The run's stretches in travel order, each with its travel tangent
-/// and its edge's plane and setback (the pose left natural). A stretch
-/// is one tool diameter or less, so the axis can turn near a local
-/// obstacle and back on one long edge segment.
-fn stretches(run: &[Point3], book: &Book, w: f64, step: f64, lean: &Lean) -> Vec<(Station, Point3)> {
-    let mut out = Vec::new();
-    for wnd in run.windows(2) {
-        let (a0, b1) = (wnd[0], wnd[1]);
-        let (Some(&(cr, s, e0, e1)), Some(t)) = (book.get(&pair(crease::vkey(a0, w), crease::vkey(b1, w))), unit(sub(b1, a0))) else {
-            continue;
-        };
-        let len = dot(sub(b1, a0), sub(b1, a0)).sqrt();
-        let k = ((len / step).ceil() as usize).clamp(1, MAX_STRETCHES);
-        let at = |i: usize| {
-            if i == k {
-                b1
-            } else {
-                add(a0, scale(sub(b1, a0), i as f64 / k as f64))
-            }
-        };
-        for i in 0..k {
-            out.push((Station { p: at(i), q: at(i + 1), cr, s, pose: lean.natural(&cr, t), edge: (e0, e1) }, t));
-        }
-    }
-    out
-}
-
 /// Ride one posed piece once for each pass: in along the first axis,
-/// along the edge (a turn at a vertex is a feed at the contact, only with an identical pose), and out along the last axis.
+/// along the edge (a turn at a vertex is a feed at the contact, only
+/// with an identical pose or through a joint of `deburr_ride`), and out
+/// along the last axis.
 fn emit(b: &mut PathBuilder, piece: &[Station], lean: &Lean, p: &DeburrParams, air_z: f64) -> Result<(), GenError> {
     let (Some(first), Some(last)) = (piece.first(), piece.last()) else {
         return Ok(());
     };
+    let lost = || GenError::Invalid("multi-axis deburr: a joint of the pass has no meeting point of its two tip lines".into());
     for sk in p.sizing.pass_setbacks(first.s) {
-        let t0 = lean.tip(&first.cr, &first.pose, first.p, sk);
+        let (t0, _) = first.tips(lean, sk).ok_or_else(lost)?;
         // State the new pose in air before descending. The first
         // plunge ends with every intermediate tool pose above the
         // global part; the final plunge keeps the chosen pose.
@@ -318,12 +233,12 @@ fn emit(b: &mut PathBuilder, piece: &[Station], lean: &Lean, p: &DeburrParams, a
         b.push(MoveKind::Plunge, t0, Some(p.plunge_feed));
         for st in piece {
             b.set_axis(Some(st.pose.a));
-            let start = lean.tip(&st.cr, &st.pose, st.p, sk);
+            let (start, end) = st.tips(lean, sk).ok_or_else(lost)?;
             let at = b.at();
             if dot(sub(start, at), sub(start, at)) > 1e-18 {
                 b.push(MoveKind::Feed, start, Some(p.feed));
             }
-            b.push(MoveKind::Feed, lean.tip(&st.cr, &st.pose, st.q, sk), Some(p.feed));
+            b.push(MoveKind::Feed, end, Some(p.feed));
         }
         // Feed until the whole tool stands above the global part,
         // then rapid the rest of the already checked exit sweep.
@@ -343,58 +258,17 @@ fn above(tip: Point3, a: [f64; 3], clearance_z: f64, lean: &Lean) -> Result<Poin
     })
 }
 
-/// Trim the edge itself along its line until the lowest tool point
-/// (cone, shank and holder) stays above the bottom on every pass.
-/// No endpoint is lowered.
-fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, shank: Option<&Shank>) -> Option<Station> {
-    let floor = deburr_clear::tool_floor(lean, pose, shank)?;
-    let offset = base.sizing.pass_setbacks(st.s).map(|sk| lean.tip(&st.cr, pose, Point3::ZERO, sk).z + floor).fold(f64::INFINITY, f64::min);
-    if !offset.is_finite() {
-        return None;
-    }
-    let lo = base.bottom_z - offset;
-    let mut out = Station { pose: *pose, ..*st };
-    if st.p.z.min(st.q.z) < lo {
-        if st.p.z.max(st.q.z) <= lo {
-            return None;
-        }
-        let dz = st.q.z - st.p.z;
-        let f = (lo - st.p.z) / dz;
-        if !f.is_finite() || !(0.0..=1.0).contains(&f) {
-            return None;
-        }
-        let at = add(st.p, scale(sub(st.q, st.p), f));
-        if st.p.z < lo {
-            out.p = at;
-        } else {
-            out.q = at;
-        }
-    }
-    Some(out)
-}
-
 /// The break one piece was asked to cut: a framed flat cap, the
-/// chamfer plane's normal outward and the chord across (#1891).
-fn declared(piece: &[Station]) -> Option<EdgeBreak> {
-    let first = piece.first()?;
+/// chamfer plane's normal outward and the chord across (#1891), with
+/// the cone's run-out past each end on its own edge segment (#5638).
+fn declared(piece: &[Station], lean: &Lean) -> Option<EdgeBreak> {
+    let (first, last) = (piece.first()?, piece.last()?);
+    let frame = |st: &Station| BreakFrame { outward: [st.cr.n.x, st.cr.n.y, st.cr.n.z], across: [st.cr.c.x, st.cr.c.y, st.cr.c.z] };
     let mut edge = vec![first.p];
     edge.extend(piece.iter().map(|st| st.q));
-    let frames = piece
-        .iter()
-        .map(|st| BreakFrame { outward: [st.cr.n.x, st.cr.n.y, st.cr.n.z], across: [st.cr.c.x, st.cr.c.y, st.cr.c.z] })
-        .collect();
-    Some(EdgeBreak {
-        edge,
-        depth: first.cr.depth(first.s),
-        slope: 0.0,
-        volume: Some(EdgeBreakVolume { width: first.cr.chord(first.s), frames, profile: crate::cl::BreakProfile::Flat }),
-    })
-}
-
-fn pair<K: Ord>(a: K, b: K) -> (K, K) {
-    if a <= b {
-        (a, b)
-    } else {
-        (b, a)
-    }
+    let volume = EdgeBreakVolume { width: first.cr.chord(first.s), frames: piece.iter().map(frame).collect(), profile: crate::cl::BreakProfile::Flat };
+    let plain = EdgeBreak { edge, depth: first.cr.depth(first.s), slope: 0.0, volume: Some(volume) };
+    let ends = [(first, first.p, sub(first.p, first.q)), (last, last.q, sub(last.q, last.p))]
+        .map(|(st, b, u)| deburr_runout::past(lean, &st.cr, st.s, &st.pose, b, u, st.edge).map(|x| (x, frame(st))));
+    Some(deburr_runout::extended(plain, ends))
 }

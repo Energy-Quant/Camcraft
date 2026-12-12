@@ -245,5 +245,7 @@ fn a_ring_after_another_is_ramped_from_its_own_lead_in_not_from_the_last_ring() 
     let t = contour(&three_bores(), &params(true)).expect("auto ramp bores");
     let (_, axial) = descents(&t);
     assert_eq!(axial, 3, "only the first ring dives, one per level: {:?}", t.notes);
-    assert!(t.notes.iter().all(|n| n.contains("(25.500")), "the blocked chords are the first ring's alone: {:?}", t.notes);
+    // #5730: the dives' one marker note (their warning) names no point.
+    let named = t.notes.iter().filter(|n| *n != camcraft_motion::machining2d::STAND_IN_DIVE_NOTE);
+    assert!(named.clone().all(|n| n.contains("(25.500")), "the blocked chords are the first ring's alone: {:?}", t.notes);
 }

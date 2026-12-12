@@ -68,7 +68,8 @@ fn the_dialog_places_a_plate_in_one_undoable_step() {
     let mut h = dialog(state);
     h.run();
     for label in ["Add fixture plate", "12 x 12 in", "300 x 300 mm", "770MX table 28 x 15 in", "Pitch X", "Thread", "Dowel holes", "Place"] {
-        assert!(h.query_by_label(label).is_some(), "the dialog shows {label}");
+        // The kit window's title is both a window and a label node (#5958).
+        assert!(h.query_all_by_label(label).next().is_some(), "the dialog shows {label}");
     }
     let Some(FixtureLibDialog::Plate(d)) = &h.state().fixture_lib else { panic!("plate dialog open") };
     assert_eq!(d.params.size, "300 x 300 mm", "a mm document starts on 300 mm");

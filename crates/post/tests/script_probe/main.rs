@@ -8,6 +8,7 @@ mod recorded;
 #[path = "../linuxcnc_probe/mod.rs"]
 mod linuxcnc_probe;
 
+mod air_test;
 mod mazak_sequence_labels;
 mod probe_dialects;
 mod probe_g10_l20;

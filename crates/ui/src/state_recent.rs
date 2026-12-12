@@ -32,7 +32,7 @@ impl State {
         self.recent = lists;
         self.recent_store = Some(path);
         if let Some(why) = note {
-            self.status = why;
+            *self.status = why;
         }
     }
 
@@ -64,7 +64,7 @@ impl State {
     pub(crate) fn open_recent(&mut self, kind: RecentKind, path: PathBuf) {
         let entry = RecentEntry::of(&path);
         if entry.missing {
-            self.status = entry.refusal(kind);
+            *self.status = entry.refusal(kind);
             return;
         }
         match kind {
@@ -78,7 +78,7 @@ impl State {
         if self.recent.clear(kind) {
             self.persist_recent();
         }
-        self.status = format!("recent {}s cleared", kind.noun());
+        *self.status = format!("recent {}s cleared", kind.noun());
     }
 
     fn persist_recent(&self) {

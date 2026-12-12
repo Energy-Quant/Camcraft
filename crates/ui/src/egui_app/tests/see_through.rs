@@ -13,7 +13,7 @@
 //! Gate map: covers ui::display_mode, ui::egui_app::display_menu,
 //! ui::feature_click, ui::state_view.
 
-use super::display_mode_pick::{mode_combo, pick_mode};
+use super::display_mode_pick::{checked_modes, pick_mode};
 use super::one_pick_rule::{op_click, over_a_hidden_edge};
 use super::*;
 use crate::state::DisplayMode;
@@ -24,7 +24,7 @@ const KEY: &str = "wireframe-see-through";
 fn open_menu() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "a press on Display opens the menu");
     h
@@ -39,7 +39,7 @@ fn the_see_through_entry_exists_sets_its_mode_and_shows_the_check() {
     assert_eq!(mode.key(), KEY);
     assert_eq!(mode.label(), LABEL);
     assert!(!mode.tooltip().is_empty(), "the entry has a tooltip");
-    assert_eq!(mode_combo(&h).value().as_deref(), Some(LABEL), "the drop-down shows the mode");
+    assert_eq!(checked_modes(&mut h), vec![mode], "the row shows the check");
     assert_ne!(mode, DisplayMode::Wireframe, "the hidden-line wireframe stays its own mode");
     assert!(h.state().state.pending.is_empty(), "a display mode is view state, never a command");
 }
@@ -88,7 +88,7 @@ fn the_hidden_line_wireframe_still_picks_only_what_is_in_sight() {
 fn the_wireframe_switch_leaves_see_through_for_the_default_mode() {
     let mut st = State::new();
     st.display = DisplayMode::WireframeSeeThrough;
-    crate::egui_app::viewport_bar::act(&mut st, viewcube::Nav::Wire);
+    crate::egui_app::viewport_bar::act(&mut st, viewport_hud::Nav::Wire);
     assert_eq!(st.display, DisplayMode::ShadedEdges, "one press leaves each wireframe mode");
     assert!(DisplayMode::WireframeSeeThrough.is_wireframe() && DisplayMode::Wireframe.is_wireframe());
     assert!(!DisplayMode::Wireframe.sees_through(), "only the see-through mode picks hidden edges");

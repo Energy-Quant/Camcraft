@@ -152,7 +152,7 @@
             "helix_radius": 1.0
           }
         },
-        "stamp": 15800920415870953320,
+        "stamp": 18047432464991709179,
         "cache": {
           "moves": [
             {
@@ -1832,7 +1832,7 @@
             "optimal_load": 0.1464466094067262
           }
         },
-        "stamp": 15773097047892319230,
+        "stamp": 17481249255304328161,
         "cache": {
           "moves": [
             {
@@ -2700,7 +2700,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 12016944728069897863,
+        "stamp": 1606865219644200928,
         "cache": {
           "moves": [
             {
@@ -3377,6 +3377,7 @@
             }
           ],
           "notes": [
+            "R plane on hole top: R plane Z 12.000 mm sits on 4 holes (first at (-47.000, -30.000), top Z 12.000 mm) with no approach gap - raise top_z (R plane) above the hole top",
             "through holes run 2.803 mm past the part bottom (Break-through 1.000 mm from the full diameter, plus the 1.803 mm drill point), the deepest to Z-2.803"
           ]
         },

@@ -178,7 +178,7 @@ impl State {
                 let tools = cmd.updated_tools();
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.status = if tools.is_empty() {
+                *self.status = if tools.is_empty() {
                     format!("tool component {id}: body from {source}")
                 } else {
                     format!("tool component {id}: body from {source}; updated {}", tools.join(", "))

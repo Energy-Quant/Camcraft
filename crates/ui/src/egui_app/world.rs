@@ -50,53 +50,9 @@ pub struct Scene {
     /// The paths' warning marks (#261), for `View3D::set_marks`: drawn
     /// over the arrows.
     pub marks: crate::overlay_parts::Overlay,
-}
-
-impl Scene {
-    /// Content digest for the upload gate: the scene is rebuilt every frame
-    /// (it must track camera-independent world truth), but re-uploading
-    /// unchanged vertex buffers is traffic for nothing. `GpuPart` derives
-    /// nothing, so the digest walks the floats' bits - exact, no hash-skein.
-    #[must_use]
-    pub fn digest(&self) -> u64 {
-        let mut h = 0xcbf2_9ce4_8422_2325u64;
-        let mut eat = |v: u64| {
-            h ^= v;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        };
-        for p in &self.parts {
-            eat(u64::from(p.selected) | (u64::from(p.stock) << 1) | (u64::from(p.fill) << 2));
-            eat(p.verts.len() as u64);
-            for v in &p.verts {
-                for f in v {
-                    eat(u64::from(f.to_bits()));
-                }
-            }
-            // The deviation classes are part of what the buffer holds -
-            // a re-color must re-upload exactly like a re-mesh.
-            eat(p.classes.len() as u64);
-            for f in &p.classes {
-                eat(u64::from(f.to_bits()));
-            }
-        }
-        // #2834: the shade buffers are uploaded with the parts.
-        self.shade.digest(&mut eat);
-        eat(!0);
-        eat(self.overlay.len() as u64);
-        for e in self.overlay.slices().flatten() {
-            for f in e {
-                eat(u64::from(f.to_bits()));
-            }
-        }
-        // #2261: the arrows and the marks upload with the overlay.
-        for list in [&self.arrows, &self.marks] {
-            eat(list.len() as u64);
-            for f in list.slices().flatten().flatten() {
-                eat(u64::from(f.to_bits()));
-            }
-        }
-        h
-    }
+    /// #5933: the cached vertex list each listed part was copied from, by
+    /// part index, so the upload gate knows the part by its identity.
+    pub(crate) sources: Vec<(usize, Arc<Vec<[f32; 3]>>)>,
 }
 
 /// Build the demo document: block, fitted stock, catalog tool, one Contour
@@ -108,11 +64,11 @@ pub fn seed(state: &mut State) {
         ImportModel::from_mesh("Block", cube(Point3::ZERO, Point3::new(60.0, 60.0, 30.0))),
     );
     let Some(tool) = catalog_tool("EM-0600-4FL") else {
-        state.status = String::from("seed: catalog has no EM-0600-4FL - panels show an empty doc");
+        *state.status = String::from("seed: catalog has no EM-0600-4FL - panels show an empty doc");
         return;
     };
     let Some(top) = top_face_pick(state, "Block") else {
-        state.status = String::from("seed: the block has no top face - panels show an empty doc");
+        *state.status = String::from("seed: the block has no top face - panels show an empty doc");
         return;
     };
     state.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
@@ -203,12 +159,12 @@ fn contour_params() -> OpParams {
 pub fn collect(state: &State) -> Scene {
     // #2235: one region build per operation for the whole scene.
     crate::frame_memo::scene_scope(|| {
-        let (parts, bodies) = crate::frame_cost::time("scene/parts", || collect_parts(state));
+        let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
         let overlay =
             crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
-        Scene { parts, shade, overlay, arrows, marks }
+        Scene { parts, shade, overlay, arrows, marks, sources }
     })
 }
 
@@ -217,8 +173,11 @@ pub fn collect(state: &State) -> Scene {
 /// Models (minus browser-eye-hidden), then the stock solid, then the
 /// translucent cut-region fills - `App::collect_parts`'s exact law, fills
 /// included so the region reads as an area, not only an outline.
-/// With the parts: the source of each drawn model body, in part order.
-fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
+type Sources = Vec<(usize, Arc<Vec<[f32; 3]>>)>;
+
+/// With the parts: the source of each drawn model body, in part order,
+/// and the cached list each model or stock part copies (#5933).
+fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     // #339 slice 4: the fixtures the selected op's warnings strike are
     // tinted (display only - the classes ride the vertex, nothing else).
     let models = crate::frame_cost::span("scene/parts.models");
@@ -232,10 +191,12 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
     // poses itself, upright).
     let work_view = crate::work_turn::play_view(state);
     let mut bodies = Vec::new();
+    let mut sources = Vec::new();
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
         .filter(|(name, _)| !state.hidden_in_view(name))
-        .map(|(name, entity)| {
+        .enumerate()
+        .map(|(at, (name, entity))| {
             let by = crate::move_drag::preview_offset(state, &name).unwrap_or([0.0; 3]);
             let src = model_src(state, &entity, by);
             let view =
@@ -243,6 +204,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
             let (verts, body) = match src {
                 Some(s) => {
                     let turned = turned_cached(state, &s.verts, view);
+                    sources.push((at, Arc::clone(&turned)));
                     // The shadow and the occlusion read the body's
                     // source: the shadow mesh is built from the TURNED
                     // vertices (one display frame), the occlusion from
@@ -307,7 +269,12 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
                     // them and computes nothing again.
                     let src = model_src(state, &entity, [0.0; 3]);
                     let verts = match &src {
-                        Some(s) => turned_cached(state, &s.verts, work_view.as_ref()).as_ref().clone(),
+                        Some(s) => {
+                            let turned = turned_cached(state, &s.verts, work_view.as_ref());
+                            let verts = turned.as_ref().clone();
+                            sources.push((parts.len(), turned));
+                            verts
+                        }
                         None => Vec::new(),
                     };
                     parts.push(GpuPart {
@@ -356,7 +323,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>) {
         let verts = turned_flat(state, tris, z, Some(id), work_view.as_ref());
         parts.push(GpuPart { verts, selected: false, stock: false, fill: true, classes: Vec::new() });
     }
-    (parts, bodies)
+    (parts, bodies, sources)
 }
 
 /// #371, #743: the running tool at the playhead as a revolved body -

@@ -78,6 +78,11 @@ fn a_guide_launcher_refusal_is_named_and_a_success_clears_it() {
     assert_eq!(h.state().state.doc_version, before);
 }
 
+/// The tip is a line of the kit page's hint (#5961), painted text.
+fn tip_shown(h: &Harness<'static, ShellUi>) -> bool {
+    super::painted(h).iter().any(|(t, _)| t.contains("Tip of the day"))
+}
+
 #[test]
 fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     let mut h = shell_harness();
@@ -88,7 +93,7 @@ fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     h.state_mut().state.load_prefs_from(store.clone());
     super::super::super::home::at_start(&mut h.state_mut().state, &[]);
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_some());
+    assert!(tip_shown(&h));
     assert!(
         h.query_by_role_and_label(Role::Button, "New project")
             .is_some()
@@ -96,17 +101,27 @@ fn start_tip_is_nonblocking_and_opt_out_survives_restart() {
     assert!(h.query_by_role_and_label(Role::Window, "Tips").is_none());
     let version = h.state().state.doc_version;
     let history = h.state().state.history.done_len();
-    h.get_by_role_and_label(Role::CheckBox, "Don't show again")
-        .click();
+    // The kit's page has no slot for the opt-out: it lives in Help > Tips.
+    h.state_mut().state.tips_open = true;
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_none());
+    let boxes: Vec<_> = h.query_all_by_role_and_label(Role::CheckBox, "Don't show again").map(|n| n.rect()).collect();
+    assert_eq!(boxes.len(), 1, "one opt-out checkbox: {boxes:?}");
+    // The window scrolls: bring the checkbox into view before the click.
+    h.get_by_role_and_label(Role::CheckBox, "Don't show again").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::CheckBox, "Don't show again").click();
+    h.run_steps(3);
+    assert!(!h.state().state.show_start_tip, "the checkbox is the opt-out (box was at {boxes:?})");
+    h.state_mut().state.tips_open = false;
+    h.run_steps(3);
+    assert!(!tip_shown(&h));
     assert_eq!(h.state().state.doc_version, version);
     assert_eq!(h.state().state.history.done_len(), history);
     let mut next = shell_harness();
     next.state_mut().state.load_prefs_from(store.clone());
     super::super::super::home::at_start(&mut next.state_mut().state, &[]);
     next.run_steps(3);
-    assert!(next.query_by_label("Tip of the day").is_none());
+    assert!(!tip_shown(&next));
     // The manual door still works after opting out.
     next.get_by_role_and_label(Role::Button, "Help").click();
     next.run_steps(2);
@@ -121,14 +136,14 @@ fn start_tip_is_hidden_during_generation_and_returns_afterwards() {
     let mut h = shell_harness();
     super::super::super::home::at_start(&mut h.state_mut().state, &[]);
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_some());
+    assert!(tip_shown(&h));
     let (tx, rx) = std::sync::mpsc::channel();
     // #4480: a refusal of an operation in the document is recorded on it,
     // a document change that closes the start page (as a success does).
     // A job whose operation is gone records nothing, so the page returns.
     h.state_mut().state.gen_jobs.run_with("Gone1", rx);
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_none());
+    assert!(!tip_shown(&h));
     assert!(
         h.query_by_role_and_label(Role::Button, "New project")
             .is_some()
@@ -138,7 +153,7 @@ fn start_tip_is_hidden_during_generation_and_returns_afterwards() {
     )))
     .unwrap();
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_some());
+    assert!(tip_shown(&h));
 }
 
 #[test]
@@ -146,11 +161,11 @@ fn a_refusal_of_an_existing_operation_closes_the_start_page() {
     let mut h = shell_harness();
     super::super::super::home::at_start(&mut h.state_mut().state, &[]);
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_some());
+    assert!(tip_shown(&h));
     let (tx, rx) = std::sync::mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
     h.run_steps(3);
-    assert!(h.query_by_label("Tip of the day").is_none(), "hidden while it generates");
+    assert!(!tip_shown(&h), "hidden while it generates");
     tx.send(Err(camcraft_app::commands::CommandError::Machining(
         "test refusal".into(),
     )))
@@ -158,7 +173,7 @@ fn a_refusal_of_an_existing_operation_closes_the_start_page() {
     h.run_steps(3);
     // #4480: the refusal is recorded on the operation, a document change,
     // so the start page stays closed (as it does after a success).
-    assert!(h.query_by_label("Tip of the day").is_none());
+    assert!(!tip_shown(&h));
     let w = &h.state().state.world;
     let e = camcraft_app::model::find_by_name(w, "Contour1").expect("the shell's operation");
     assert!(camcraft_app::operation::failure_of(w, &e).is_some(), "the refusal is recorded");

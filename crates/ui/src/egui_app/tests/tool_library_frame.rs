@@ -17,12 +17,45 @@ use crate::egui_app::tool_library_dialog::frame::{self, Face};
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, TITLE, TOOLS_PAGE, holder_view};
 use crate::state::{LibraryPage, ToolSource};
 
-/// The window's button `label`, if it shows one, with its enabled state.
+/// #5958: the kit title row's close and the footer's Close share
+/// SolidCraft's word "Close". The title row is the window's top band.
+const TITLE_BAND: f32 = 48.0;
+
+fn in_title_row(top: f32, r: egui::Rect) -> bool {
+    r.center().y < top + TITLE_BAND
+}
+
+/// The window's button `label` under the kit title row (the header row,
+/// the page or the footer), if it shows one, with its enabled state.
 fn button(h: &H, label: &str) -> Option<bool> {
-    library_window(h)
-        .query_all_by_role_and_label(Role::Button, label)
-        .next()
+    let win = library_window(h);
+    let top = win.rect().top();
+    win.query_all_by_role_and_label(Role::Button, label)
+        .find(|n| !in_title_row(top, n.rect()))
         .map(|n| !n.accesskit_node().is_disabled())
+}
+
+/// The kit title row's close button, if it shows one, with its enabled state.
+fn title_close(h: &H) -> Option<bool> {
+    let win = library_window(h);
+    let top = win.rect().top();
+    win.query_all_by_role_and_label(Role::Button, frame::CLOSE_WINDOW)
+        .find(|n| in_title_row(top, n.rect()))
+        .map(|n| !n.accesskit_node().is_disabled())
+}
+
+/// Click the title row's close (`title`) or the footer's Close.
+fn click_close(h: &mut H, title: bool) {
+    {
+        let win = library_window(h);
+        let top = win.rect().top();
+        let label = if title { frame::CLOSE_WINDOW } else { frame::CLOSE };
+        let Some(node) = win.query_all_by_role_and_label(Role::Button, label).find(|n| in_title_row(top, n.rect()) == title) else {
+            panic!("no {label:?} button (title row: {title})");
+        };
+        node.click();
+    }
+    h.run_steps(3);
 }
 
 fn has(h: &H, label: &str) -> bool {
@@ -44,7 +77,7 @@ fn the_tool_list_has_the_header_and_the_close_footer() {
     h.run_steps(3);
     assert!(has(&h, TITLE), "the header names the window");
     assert!(has(&h, TOOLS_PAGE) && has(&h, HOLDERS_PAGE), "the header has the two tabs");
-    assert_eq!(button(&h, frame::CLOSE_WINDOW), Some(true), "the header has its close button");
+    assert_eq!(title_close(&h), Some(true), "the title row has its close button");
     assert_eq!(button(&h, frame::BACK), None, "a list page has no way back");
     assert!(has(&h, frame::HINT_TOOLS), "the footer gives the hint");
     assert_eq!(button(&h, frame::CLOSE), Some(true), "the footer has Close");
@@ -52,7 +85,7 @@ fn the_tool_list_has_the_header_and_the_close_footer() {
         assert_eq!(button(&h, label), None, "a list page has no {label:?}");
     }
     let done = h.state().state.history.done_len();
-    click_window_button(&mut h, frame::CLOSE);
+    click_close(&mut h, false);
     assert!(h.state().state.tool_library.is_none(), "Close closes the window");
     assert_eq!(h.state().state.history.done_len(), done, "Close is view state: no command");
 }
@@ -73,7 +106,7 @@ fn the_tool_editor_has_the_back_button_and_the_apply_footer() {
     assert_eq!(button(&h, frame::CANCEL), Some(true), "Cancel is enabled");
     assert_eq!(button(&h, frame::DUPLICATE), Some(true), "Duplicate is enabled");
     assert_eq!(button(&h, frame::CLOSE), None, "an editor page has no Close in its footer");
-    assert_eq!(button(&h, frame::CLOSE_WINDOW), Some(true), "the header still closes the window");
+    assert_eq!(title_close(&h), Some(true), "the title row still closes the window");
 }
 
 /// #4340: Duplicate copies the open tool (with its holder body and stack)
@@ -178,7 +211,7 @@ fn back_leaves_each_editor_and_the_header_closes_the_window() {
     let open = h.state().state.tool_library.as_ref().map(|v| v.holders.open.clone());
     assert_eq!(open, Some(None), "back closes the holder view");
     open_in_window(&mut h, &name);
-    click_window_button(&mut h, frame::CLOSE_WINDOW);
+    click_close(&mut h, true);
     assert!(h.state().state.tool_library.is_none(), "the header's button closes the window");
 }
 
@@ -223,5 +256,29 @@ fn the_header_and_the_footer_name_their_frame_cost() {
     for name in [frame::HEADER_SPAN, frame::FOOTER_SPAN] {
         let calls = costs.iter().find(|c| c.name == name).map_or(0, |c| c.count);
         assert!(calls >= 4, "each frame records {name} ({calls} calls in 4 frames): {costs:?}");
+    }
+}
+
+/// #5958: on a small screen (1280 x 600) the kit card stays on the screen
+/// and the editor's footer buttons stay in the window with a live pointer
+/// target (the footer row is clipped to the kit's left slot). The page's
+/// height follows the screen and has its floor.
+#[test]
+fn a_small_screen_keeps_the_card_and_the_footer_buttons_reachable() {
+    use crate::egui_app::tool_library_dialog::page_height;
+    assert!((page_height(720.0) - 470.0).abs() < 0.01, "70 % of 720 less the footer row");
+    assert!((page_height(400.0) - 286.0).abs() < 0.01, "the floor of 320 less the footer row");
+    let mut h = Harness::builder().with_size(egui::vec2(1280.0, 600.0)).build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(2);
+    let name = first_tool(&h);
+    open_in_window(&mut h, &name);
+    let win = library_window(&h).rect();
+    let screen = h.ctx.content_rect();
+    assert!(screen.contains_rect(win), "the card {win:?} stays on the screen {screen:?}");
+    let live = h.ctx.interactive_rects_last_pass();
+    for label in [frame::APPLY, frame::CANCEL, frame::DUPLICATE] {
+        let r = library_window(&h).get_by_role_and_label(Role::Button, label).rect();
+        assert!(win.contains_rect(r), "{label} {r:?} stays in the card {win:?}");
+        assert!(live.iter().any(|hit| hit.contains(r.center())), "{label} {r:?} has a live pointer target");
     }
 }

@@ -217,9 +217,9 @@ fn rotated_wcs_problems_with(world: &World, explicit_cps: Option<&str>) -> Vec<S
         // The word the section writes (#5199): a part-in-spindle station's
         // own offset replaces the setup's slot, as in the post (#4486) and
         // the one-file clause (#5124). The frame stays the setup's WCS.
-        let slot = crate::part_in_spindle::station_of(world, setup, &op.tool)
-            .and_then(Result::ok)
-            .map_or_else(|| wcs_slot(world, setup), |(_, s)| s.work_offset.saturating_sub(1));
+        let station = crate::part_in_spindle::station_of(world, setup, &op.tool).and_then(Result::ok);
+        let at_station = station.is_some();
+        let slot = station.map_or_else(|| wcs_slot(world, setup), |(_, s)| s.work_offset.saturating_sub(1));
         let Some(wcs) = crate::setup::wcs_entity(world, setup) else {
             continue; // never placed: the identity at the origin
         };
@@ -235,13 +235,19 @@ fn rotated_wcs_problems_with(world: &World, explicit_cps: Option<&str>) -> Vec<S
             Some(s) => format!("setup {s}: its WCS ({word})"),
             None => format!("the WCS ({word})"),
         };
+        // #5216: the word is the station's, so say why the turn is not carried.
+        let reason = if at_station {
+            " (the table station section is the part's position seen from the tool on the table; it carries no WCS rotation)"
+        } else {
+            ""
+        };
         let prefix = match frame {
             OffsetFrame::Square => continue,
             OffsetFrame::Yaw { deg, .. } => {
                 if explicit_cps.is_none()
                     && let Some(why) = unsupported_op_reason(&op, model::toolpath_of(world, &e))
                 {
-                    format!("{owner} is rotated {deg:.3} deg about Z; {why}")
+                    format!("{owner} is rotated {deg:.3} deg about Z; {why}{reason}")
                 } else if let Some(why) = control_refusal(world, setup, &owner, explicit_cps) {
                     why
                 } else {
@@ -250,7 +256,7 @@ fn rotated_wcs_problems_with(world: &World, explicit_cps: Option<&str>) -> Vec<S
             }
             OffsetFrame::Rotated { deg, axis } if explicit_cps.is_none() => format!(
                 "{owner} is rotated {deg:.3} deg about {axis}; posting a tilted work offset is not \
-                 supported - align WCS Z to machine +Z (use Part alignment on the Setup page) or post from an unrotated setup"
+                 supported - align WCS Z to machine +Z (use Part alignment on the Setup page) or post from an unrotated setup{reason}"
             ),
             OffsetFrame::NonFinite if explicit_cps.is_none() => format!(
                 "{owner} has a non-finite placement (origin or rotation) - re-place the \

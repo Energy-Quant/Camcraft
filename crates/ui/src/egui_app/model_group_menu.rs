@@ -3,14 +3,15 @@
 //! Provenance: CamCraft's own Browser menus over persistent group commands.
 
 use egui::text::{CCursor, CCursorRange};
-use egui::{Key, Pos2, Rect, TextEdit, Ui};
+use egui::{Key, Pos2, TextEdit, Ui};
 
 use camcraft_app::{model, model_group};
 
 use crate::state::{CommandKind, ModelGroupAction, ModelGroupPicker, State};
 
+use super::browser_kit::Drawn;
 use super::browser_tree::Leaf;
-use super::theme::{Tokens, clamp};
+use super::theme::Tokens;
 
 pub(crate) fn append_member(
     world: &flecs_ecs::prelude::World,
@@ -29,7 +30,7 @@ pub(super) fn tree_picker(
     ui: &mut Ui,
     state: &mut State,
     pal: &Tokens,
-    rect: Rect,
+    drawn: &Drawn,
     leaves: &[Leaf],
 ) {
     let Some(draft) = state.model_groups.model_group_picker.clone() else {
@@ -54,9 +55,10 @@ pub(super) fn tree_picker(
         state.model_groups.model_group_picker = None;
         return;
     };
-    let (anchor, width) =
-        pal.dropdown()
-            .tree_anchor(rect, ui.ctx().content_rect(), row, pal.row_height);
+    let Some(row) = drawn.anchor(row) else {
+        return;
+    };
+    let (anchor, width) = pal.dropdown().tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
     draw_picker(ui, state, pal, draft, anchor, width);
 }
 
@@ -83,13 +85,13 @@ pub(super) fn page_picker(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     draw_picker(ui, state, pal, draft, anchor, width);
 }
 
-/// Edit the active group name in its Browser row. The group page does not
-/// own a second editor, so Enter and Escape have one unambiguous target.
+/// Edit the active group name in its Browser row, over the kit row's name
+/// (#5952: the kit's `Rename::Host`). The group page does not own a second
+/// editor, so Enter and Escape have one unambiguous target.
 pub(super) fn tree_rename(
     ui: &mut Ui,
     state: &mut State,
-    pal: &Tokens,
-    rect: Rect,
+    drawn: &Drawn,
     leaves: &[Leaf],
 ) -> Option<usize> {
     let (key, before) = state.model_groups.rename_model_group.clone()?;
@@ -101,20 +103,10 @@ pub(super) fn tree_rename(
         state.model_groups.select_all_model_group_name = false;
         return None;
     };
-    let glyph = clamp::range(pal.tree_glyph_px, clamp::GLYPH);
-    let inset = clamp::range(pal.tree_inset_x, clamp::SPACING);
-    let indent = clamp::range(pal.tree_indent, clamp::SPACING);
-    let eye = clamp::range(pal.tree_eye_reserve, clamp::EYE_RESERVE);
-    let label_dx = (glyph * 0.5 + 4.0).max(8.0);
-    let top = rect.top() + row as f32 * pal.row_height;
-    let left = rect.left() + inset + indent + glyph + 4.0 + label_dx;
-    let row_rect = Rect::from_min_max(
-        Pos2::new(left, top + 1.0),
-        Pos2::new(
-            (rect.right() - eye - 3.0).max(left + 1.0),
-            top + pal.row_height - 1.0,
-        ),
-    );
+    // Over the kit row's name (the kit's `Rename::Host`): where it draws it.
+    let Some(row_rect) = drawn.label(row) else {
+        return Some(row);
+    };
     let mut draft = before.clone();
     let response = ui.put(
         row_rect,

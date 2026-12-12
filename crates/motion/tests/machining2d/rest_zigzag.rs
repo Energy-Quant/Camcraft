@@ -141,17 +141,22 @@ fn check_rest(climb: bool, stepover: f64) {
     assert_eq!(missed, 0, "climb={climb}, stepover={stepover}: Zigzag must not leave wall cusps in the corner residue");
 }
 
+// #6068: the fixture sits at posting scale (1 mm tool, 0.5 mm step, a
+// 20 x 15 mm pocket). The lattice door refuses a sub-1-um step in every
+// strategy, and the plan it pins - interior rows kept when the previous
+// tool fits nowhere - is the same at any scale: every length here is the
+// old sub-micron fixture times 1000.
 #[test]
 fn tiny_rest_pocket_keeps_interior_rows_when_previous_tool_fits_nowhere() {
     let region = Region::new(vec![Loop::new(vec![
         Point2::new(0.0, 0.0),
-        Point2::new(0.02, 0.0),
-        Point2::new(0.02, 0.015),
-        Point2::new(0.0, 0.015),
+        Point2::new(20.0, 0.0),
+        Point2::new(20.0, 15.0),
+        Point2::new(0.0, 15.0),
     ]).unwrap()]).unwrap();
     let previous = RestParams {
         source: Default::default(),
-        previous_tool_diameter: 0.03,
+        previous_tool_diameter: 30.0,
         previous_corner_radius: 0.0,
         previous_stock_to_leave: 0.0,
         allowance: 0.0,
@@ -159,20 +164,20 @@ fn tiny_rest_pocket_keeps_interior_rows_when_previous_tool_fits_nowhere() {
     let p = PocketParams {
         blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
-        tool_diameter: 0.001,
-        stepover: 0.0005,
+        tool_diameter: 1.0,
+        stepover: 0.5,
         stock_to_leave: 0.0,
         clearance_z: 5.0,
         retract_z: None,
         top_z: 0.0,
-        bottom_z: -0.001,
-        stepdown: 0.001,
+        bottom_z: -1.0,
+        stepdown: 1.0,
         feed: 40.0,
         plunge_feed: 8.0,
         climb: true,
         strategy: PocketStrategy::Zigzag,
         entry: Entry3D::Plunge,
-        helix_radius: 0.0001,
+        helix_radius: 0.1,
         optimal_load: camcraft_motion::load::DEFAULT_OPTIMAL_LOAD,
         blend_turns: false,
     };
@@ -187,8 +192,8 @@ fn tiny_rest_pocket_keeps_interior_rows_when_previous_tool_fits_nowhere() {
     );
     let cuts: Vec<_> = path.moves.iter()
         .filter(|m| m.kind == MoveKind::Feed && (m.from.z - p.bottom_z).abs() < 1e-9 && (m.to.z - p.bottom_z).abs() < 1e-9)
-        .flat_map(|m| m.chords(0.00001))
+        .flat_map(|m| m.chords(0.01))
         .collect();
-    let middle = Point2::new(0.01, 0.0075);
+    let middle = Point2::new(10.0, 7.5);
     assert!(cuts.iter().any(|&(a, b)| distance(middle, a, b) <= p.tool_diameter * 0.5), "the closing ring alone leaves the pocket center uncut");
 }

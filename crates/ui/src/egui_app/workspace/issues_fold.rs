@@ -1,6 +1,8 @@
 //! The Issues card's fold (#5503, revD slice 10): the bottom card folds to
 //! the Issues pill at the lower left of the view, with the counts as text
-//! and a glyph ("1 failed · 1 stale · 1 note"). The kit's own collapse
+//! and a glyph ("1 failed · 1 stale · 1 note"). Since #5953 the pill is the
+//! kit's viewport status row (`StatusKind::Attention`); the counts are its
+//! setting text, and a click on them puts the card back. The kit's own collapse
 //! button and the card's close both fold it: the card leaves the engine
 //! (which remembers its place) and the pill stands. So the counts never
 //! leave the screen, and a refusal never hides behind a closed card. A
@@ -9,35 +11,48 @@
 //! project file.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_ui_kit::fold::FoldSide;
-use camcraft_ui_kit::pill::{self, PILL_GAP, PILL_HEIGHT, PILL_INSET, PillText};
+use egui::{Rect, Vec2, pos2, vec2};
 use solidcraft_panel_layout::Mutation;
+use solidcraft_ui_kit::{StatusAction, StatusItem, StatusKind, StatusPresentation};
 
 use super::engine::{self, Engine};
+use super::issues_tip;
 use super::places;
 use crate::egui_app::issues_card;
 use crate::egui_app::shell::Tab;
 use crate::egui_app::theme::Tokens;
-use crate::egui_app::viewcube;
+use crate::egui_app::viewport_hud;
 use crate::state::State;
 
-/// The pill's top edge: at the view's lower left, or just over the view's
-/// control bar when a narrow view would put the pill beside the bar.
-fn pill_top(ui: &egui::Ui, view: egui::Rect, text: &PillText<'_>, pal: &Tokens) -> f32 {
-    let low = view.bottom() - PILL_INSET - PILL_HEIGHT;
-    let Some(hud) = viewcube::Hud::with_controls(view, false) else { return low };
-    // The width the kit's pill takes: its parts, their gap and its padding.
-    let font = egui::FontId::proportional(pal.font_row);
-    let lead = ui.painter().layout_no_wrap(text.title.to_owned(), font.clone(), pal.text).size().x;
-    let line = text.state.map_or(0.0, |st| ui.painter().layout_no_wrap(st.line(), font, pal.text).size().x);
-    let want = (lead + line + PILL_PARTS).min(view.width() * PILL_SHARE);
-    if view.left() + PILL_INSET + want + PILL_GAP > hud.bar.left() { hud.bar.top() - PILL_GAP - PILL_HEIGHT } else { low }
+/// The space between the pill and the edge of the view, and between the
+/// pill and the view's control bar.
+const INSET: f32 = 8.0;
+const GAP: f32 = 6.0;
+/// The pill's largest share of the view width: the job text is dropped
+/// before the pill takes more (the counts always stay).
+const SHARE: f32 = 0.6;
+/// What the kit's pill takes round its setting text (disc, name, close).
+const CHROME: f32 = 150.0;
+/// The pill's size before its first frame has measured it.
+const FIRST_SIZE: Vec2 = vec2(240.0, 36.0);
+
+fn size_key() -> egui::Id {
+    egui::Id::NULL.with("issues-pill-size")
 }
 
-/// The kit pill's padding at both ends and the gap between its two parts.
-const PILL_PARTS: f32 = 28.0;
-/// The kit pill's largest share of the view width.
-const PILL_SHARE: f32 = 0.4;
+/// The pill's size as the last frame drew it.
+fn last_size(ctx: &egui::Context) -> Vec2 {
+    ctx.data(|d| d.get_temp(size_key())).unwrap_or(FIRST_SIZE)
+}
+
+/// The pill's top edge: at the view's lower left, or just over the view's
+/// control bar (and its Move / Rotate strip) when a narrow view would put
+/// the pill beside the bar.
+fn pill_top(view: Rect, size: Vec2) -> f32 {
+    let low = view.bottom() - INSET - size.y;
+    let Some(hud) = viewport_hud::Hud::with_controls(view, true) else { return low };
+    if view.left() + INSET + size.x + GAP > hud.bar.left() { hud.bar.top() - GAP - size.y } else { low }
+}
 
 /// Whether the Issues card shows as its pill: closed, or its card folded.
 pub(super) fn is_pilled(engine: &Engine) -> bool {
@@ -59,26 +74,81 @@ pub(super) fn settle(engine: &mut Engine) -> Result<bool, String> {
     Ok(true)
 }
 
+/// The setting text of the pill: the counts, then the running job when the
+/// pill has room for it.
+fn setting(ui: &egui::Ui, state: &State, counts: issues_card::rows::Counts, room: f32) -> String {
+    let mut text = if counts.total() == 0 { "No issues".to_owned() } else { counts.text() };
+    if let Some(job) = issues_card::jobs::pill_text(state) {
+        let both = format!("{text} \u{b7} {job}");
+        let font = egui::FontId::monospace(solidcraft_theme::Tokens::get().font_small);
+        if ui.painter().layout_no_wrap(both.clone(), font, egui::Color32::PLACEHOLDER).size().x <= room {
+            text = both;
+        }
+    }
+    text
+}
+
 /// Draw the Issues pill at the lower left of the view body while the card
 /// is folded, and unfold the card on a click. Returns whether a pill was
 /// drawn (false when the card is open or the view has no room).
-pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &State, pal: &Tokens) -> Result<bool, String> {
+pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, status: &mut StatusPresentation, _pal: &Tokens) -> Result<bool, String> {
     if !is_pilled(engine) {
         return Ok(false);
     }
+    // The kit draws in its weight families: with none bound (the engine
+    // refused the fonts, and says so) the pill does not draw.
+    if !ui.ctx().fonts(|f| engine::weights_bound(f.definitions())) {
+        return Ok(false);
+    }
     let ([x0, y0], [x1, y1]) = state.viewport_rect;
-    let view = egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
+    let view = Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
     if !view.is_positive() {
         return Ok(false);
     }
-    let line = issues_card::rows::Counts::of(state).chip();
-    let text = PillText { title: Tab::Issues.title(), subject: None, state: Some(&line) };
-    let top = pill_top(ui, view, &text, pal);
-    let id = egui::Id::unique("issues-fold-pill");
-    let Some(resp) = pill::fold_pill(ui, view, FoldSide::Left, top, id, &text, pal) else { return Ok(false) };
-    if resp.clicked() {
+    crate::egui_app::icons::ensure_kit_icons();
+    // One collect per frame: the counts and the tooltip read the same rows.
+    let rows = issues_card::rows::collect(state);
+    let counts = issues_card::rows::Counts::from_rows(&rows);
+    let total = counts.total();
+    let item = StatusItem {
+        id: "issues".to_owned(),
+        kind: if total == 0 { StatusKind::Result } else { StatusKind::Attention },
+        name: Tab::Issues.title().to_owned(),
+        setting: setting(ui, state, counts, (view.width() * SHARE - CHROME).max(0.0)),
+        has_key: false,
+        editable: true,
+        clear_key: None,
+    };
+    let ctx = ui.ctx().clone();
+    let size = last_size(&ctx);
+    // The kit's row hangs from the top centre of the room it is given:
+    // that room puts the pill at the lower left, where it was.
+    let top = pill_top(view, size);
+    let centre = view.left() + INSET + size.x / 2.0;
+    let half = size.x.max(view.width() / 2.0);
+    let free = Rect::from_min_max(pos2(centre - half, top - solidcraft_theme::Tokens::get().space_8), pos2(centre + half, view.bottom()));
+    let mut unfold = false;
+    for action in solidcraft_ui_kit::viewport_status_row(&ctx, free, std::slice::from_ref(&item), status, |_, _| {}) {
+        match action {
+            StatusAction::Edit(_) => unfold = true,
+            // An issue goes when its cause is fixed: the pill cannot clear.
+            StatusAction::Clear(_) | StatusAction::ClearAll => {
+                *state.status = "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
+            }
+        }
+    }
+    if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row")
+        && (drawn.size() - size).abs().max_elem() > 0.5
+    {
+        ctx.data_mut(|d| d.insert_temp(size_key(), drawn.size()));
+        ctx.request_repaint();
+    }
+    if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row") {
+        issues_tip::show(&ctx, drawn, &issues_tip::text(&rows));
+    }
+    if unfold {
         places::show(engine, &Tab::Issues)?;
-        ui.ctx().request_repaint();
+        ctx.request_repaint();
     }
     Ok(true)
 }

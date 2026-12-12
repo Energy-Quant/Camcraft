@@ -195,7 +195,29 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
     let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
-    compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref())
+    let (machine, default) = judged_machine(world, op.setup.as_deref());
+    let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
+    if default {
+        for n in &mut s.notes {
+            *n = n.replace("the machine's", "the default machine's");
+        }
+        if !s.notes.is_empty() {
+            s.notes.push("no machine is mounted on this setup: the post checks it against the default machine file".into());
+        }
+    }
+    Ok(s)
+}
+
+/// The machine a setup's milling data answers to (#6000): its mounted
+/// machine, or - with none mounted - the limits the default machine file
+/// states, which the post checks that setup's operations against (#2321).
+/// `true` when it is the default machine. A default file that does not
+/// read gives `None` (the post names that file itself).
+fn judged_machine(world: &World, setup: Option<&str>) -> (Option<crate::machine::Machine>, bool) {
+    match crate::machine::of_setup(world, setup).1 {
+        Some(m) => (Some(m), false),
+        None => (crate::posting::default_machine_checked().ok().map(|v| crate::posting::default_limits(&v)), true),
+    }
 }
 
 /// The arithmetic, pure: n = Vc*1000/(pi*D), fz scaled by diameter and

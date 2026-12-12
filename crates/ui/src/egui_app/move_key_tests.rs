@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::egui_app::heights_key as hk;
-use crate::egui_app::{viewcube, viewport_bar};
+use crate::egui_app::{viewport_hud, viewport_bar};
 use crate::path_overlay::tests::{select, state_with_large_path};
 use camcraft_app::cl::Move;
 use camcraft_app::geometry::Point3;
@@ -102,9 +102,9 @@ fn the_heights_key_and_the_move_key_never_overlap() {
 #[test]
 fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
     let names = [egui::vec2(40.0, 13.0); 3];
-    for (w, h) in [(1366.0_f32, 768.0_f32), (1024.0, 640.0), (viewcube::min_width(), 260.0)] {
+    for (w, h) in [(1366.0_f32, 768.0_f32), (1024.0, 640.0), (viewport_hud::min_width(), 260.0)] {
         let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w, h));
-        let cube = viewcube::Hud::new(pane).map(|hud| hud.cube);
+        let cube = viewport_hud::Hud::new(pane).map(|hud| hud.compass);
         let pill = viewport_bar::bar_rect(pane);
         let Some(card) = card_rect(pane, pane.top() + TOP_INSET, egui::vec2(80.0, 13.0), &names, cube, pill) else {
             assert!(h < 300.0, "a {w} x {h} pane has room for three rows");

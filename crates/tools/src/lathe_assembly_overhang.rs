@@ -176,6 +176,32 @@ pub(crate) fn report(
     Ok(out)
 }
 
+/// Recommended maximum overhang-to-diameter ratio for a steel boring bar (4 x D).
+pub const MAX_OVERHANG_RATIO: f64 = 4.0;
+
+/// Recommended minimum in-bore grip-to-diameter ratio for a boring bar (3 x D).
+pub const MIN_GRIP_RATIO: f64 = 3.0;
+
+/// Non-blocking handbook warnings for a boring bar or adapter seated in a
+/// round or Weldon bore (#5828). Empty when within limits or when the
+/// shank diameter is unknown (`None` or `<= 0`).
+#[must_use]
+pub fn seat_warnings(overhang_mm: f64, in_bore_mm: f64, shank_d_mm: Option<f64>) -> Vec<String> {
+    let Some(d) = shank_d_mm.filter(|d| d.is_finite() && *d > 0.0) else {
+        return Vec::new();
+    };
+    let mut warnings = Vec::new();
+    let ratio = overhang_mm / d;
+    if ratio.is_finite() && ratio > MAX_OVERHANG_RATIO {
+        warnings.push(format!("overhang {ratio:.1} x D exceeds {MAX_OVERHANG_RATIO:.0} x D"));
+    }
+    let grip = in_bore_mm / d;
+    if grip.is_finite() && grip < MIN_GRIP_RATIO {
+        warnings.push(format!("grip {in_bore_mm:.1} mm ({grip:.1} x D) is under {MIN_GRIP_RATIO:.0} x D"));
+    }
+    warnings
+}
+
 /// `nodes` with the projection of each component that is not a solid
 /// tool in a round or Weldon bore cleared, and whether one was: the
 /// stack as the spindle chain may judge it (it refuses a projection on

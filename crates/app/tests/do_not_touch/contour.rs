@@ -152,9 +152,11 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     assert!(posted_trim["lines"].as_u64().is_some_and(|n| n > 0));
     assert_contour_nc_clears_box(&nc_trim, 2.0, ([38.0, -6.0, 0.0], [50.0, 6.0, 24.0]));
 
-    // Holder clearance check: tower at z=[10..34] outside plate at [50..62, -6..6] only reaches the holder (r=14)
-    // when cutting at z=5 (holder base = 5+27 = 32 <= 34 + 2). Contour must keep holder clear too.
-    c.ok("move_model", json!({ "name": "tower", "position": [56.0, 0.0, 10.0] }));
+    // Holder clearance check: tower at z=[8..32] outside plate at [50..62, -6..6] only reaches the holder (r=14)
+    // when cutting at z=5 (holder base = 5+27 = 32 <= 32 + 2). Contour must keep holder clear too.
+    // #5747: its top plus the 2 mm clearance (34) stays under the 35 mm opening traverse; at z=[10..34]
+    // the post refuses that traverse by name.
+    c.ok("move_model", json!({ "name": "tower", "position": [56.0, 0.0, 8.0] }));
     let gen_holder = c.ok("generate", json!({ "name": op_name }));
     assert_eq!(gen_holder["generated"][0]["status"], json!("ok"), "{gen_holder}");
     let ver_holder = c.ok("verify", json!({}));
@@ -162,7 +164,7 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
     let nc_holder = dir.join("contour_holder.nc");
     let post_holder = c.ok("post", json!({ "output": nc_holder.display().to_string(), "post": "Fanuc" }));
     assert!(post_holder["lines"].as_u64().is_some_and(|n| n > 0));
-    assert_contour_nc_clears_box(&nc_holder, 2.0, ([50.0, -6.0, 10.0], [62.0, 6.0, 34.0]));
+    assert_contour_nc_clears_box(&nc_holder, 2.0, ([50.0, -6.0, 8.0], [62.0, 6.0, 32.0]));
 
     // Tilted (3+2) Contour with Do not touch overlapping +X wall also generates & verifies clean.
     c.ok("move_model", json!({ "name": "tower", "position": [44.0, 0.0, 0.0] }));

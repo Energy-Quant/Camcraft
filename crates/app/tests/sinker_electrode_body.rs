@@ -183,13 +183,15 @@ fn a_rounded_pockets_faces_yield_an_electrode_whose_burn_is_judged_clean() {
 #[test]
 fn a_rounded_pockets_corners_picked_as_welded_faces_yield_the_strips_electrode() {
     // #1808: the floor and the wall picked as its welded (curved) face -
-    // what a click on a rounded corner gives: the tangent flat walls and
-    // corner strips weld into one face - make the electrode of the
+    // what a double-click on a rounded corner gives: the tangent flat walls
+    // and corner strips weld into one face - make the electrode of the
     // planar-strip pick.
     let (world, mut h) = doc(rounded());
     let strips = faces_in(&world, (-10.0, -6.0), (10.0, 6.0));
     let f = model::features_of(&world, &model::find_by_name(&world, "part").expect("part")).expect("features");
-    let welds = feature::patches(&f);
+    // #5890: a plain click takes one face; the tangent band is the
+    // double-click pick, the one this test takes.
+    let welds = feature::tangent_patches(&f);
     assert_eq!(welds.len(), 1, "the tangent wall band welds into one face");
     let welded: Vec<u64> = welds.iter().flat_map(|p| p.faces.iter().copied()).collect();
     assert_eq!(welded.len(), 20, "four flat walls and sixteen corner strips");

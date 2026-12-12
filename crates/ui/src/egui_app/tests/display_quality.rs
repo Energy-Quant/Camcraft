@@ -30,7 +30,7 @@ use crate::egui_app::settings_window as settings;
 fn open_menu() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "a press on Display opens the menu");
     h
@@ -127,7 +127,7 @@ fn arming_one_look_at_pick_disarms_the_other() {
     let mut h = open_menu();
     press(&mut h, menu::LOOK_AT_FACE);
     assert!(h.state().state.look_at_armed && !h.state().state.look_at_plane_armed);
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     press(&mut h, menu::LOOK_AT_PLANE);
     assert!(!h.state().state.look_at_armed && h.state().state.look_at_plane_armed, "one pick at a time");
@@ -155,7 +155,7 @@ fn open_menu_kept(file: &std::path::Path, offered: &[u32]) -> Harness<'static, S
     h.run_steps(4);
     h.get_by_label(settings::Section::Graphics.label()).click();
     h.run_steps(2);
-    assert!(h.state().state.settings_open, "a press on Settings opens the window");
+    assert!(h.state().state.settings.open, "a press on Settings opens the window");
     h
 }
 
@@ -188,9 +188,10 @@ fn a_line_width_pick_is_kept_survives_a_restart_and_undo_leaves_it() {
     h.get_by_label("2 pt").click();
     h.run_steps(2);
     assert_eq!(h.state().state.line_width, LineWidth::Bold);
-    assert!(h.state().state.settings_open, "a choice applies at once and keeps the window open");
+    assert!(h.state().state.settings.open, "a choice applies at once and keeps the window open");
     assert!(h.state().state.pending.is_empty(), "a view setting queues no command");
-    assert_eq!(view::load(&file).0.line_width, LineWidth::Bold, "the pick goes out to the file at once");
+    super::settings_window::apply(&mut h);
+    assert_eq!(view::load(&file).0.line_width, LineWidth::Bold, "the pick goes out to the file on Apply");
     assert_eq!(h.state().state.history.is_dirty(), dirty, "a view setting is not an unsaved change");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
@@ -212,7 +213,8 @@ fn an_offered_antialias_pick_is_kept_and_an_unoffered_one_is_disabled() {
     h.get_by_label("Off").click();
     h.run_steps(2);
     assert_eq!(h.state().state.antialias, Antialias::Off);
-    assert_eq!(view::load(&file).0.antialias, Antialias::Off, "kept at once");
+    super::settings_window::apply(&mut h);
+    assert_eq!(view::load(&file).0.antialias, Antialias::Off, "kept on Apply");
     // A device that offers 2x enables the entry.
     let h = open_menu_kept(&file, &[1, 2, 4]);
     assert!(!disabled(&h, "2x"), "an offered 2x is live");

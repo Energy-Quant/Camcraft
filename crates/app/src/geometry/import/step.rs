@@ -121,6 +121,8 @@ pub fn parse_with_cause_in(data: &[u8], budget: usize, units: Option<Unit>) -> R
         camcraft_geometry::step::StepError::TooLarge => ImportError::TooLarge,
         camcraft_geometry::step::StepError::MissingUnits => ImportError::StepUnitsMissing,
         camcraft_geometry::step::StepError::Refused(reason) => ImportError::Step(reason),
+        // #5792: the file was read; the mesher refused a body of it.
+        camcraft_geometry::step::StepError::NotMeshed(reason) => ImportError::StepNotMeshed(reason),
     })?;
     let chord = read.chord_mm;
     if !(chord.is_finite() && chord > 0.0) {

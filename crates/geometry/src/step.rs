@@ -13,6 +13,9 @@
 
 use crate::geometry::Mesh;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod refusal;
+
 /// Why a STEP file gave no mesh.
 #[derive(Debug, thiserror::Error)]
 pub enum StepError {
@@ -23,10 +26,12 @@ pub enum StepError {
     /// the model is never read in a guessed unit.
     #[error("the STEP file states no length unit")]
     MissingUnits,
-    /// The reader, the kernel or the mesher refused the file; the reason
-    /// names what failed.
+    /// The reader or the kernel refused the file; the reason says what failed.
     #[error("{0}")]
     Refused(String),
+    /// The file was read; the mesher refused a body ([`refusal`], #5792).
+    #[error("{0}")]
+    NotMeshed(String),
 }
 
 /// A STEP model meshed in millimetres.
@@ -73,8 +78,8 @@ pub const COARSEN_TRIES: u32 = 6;
 /// The most one coarsening multiplies the chord by.
 const COARSEN_MAX_STEP: f64 = 16.0;
 
-/// The advice a mesh refusal ends with (the wording of the earlier STEP
-/// importer's tessellation refusals).
+/// The advice a refusal ends with (the wording of the earlier STEP
+/// importer's tessellation refusals); [`refusal`] says more for a bound.
 pub const ADVICE: &str = "re-export the model, or import an STL";
 
 /// The solids and sheets of a STEP file as one mesh in mm, at most `budget`
@@ -130,7 +135,7 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     if import.length_units_mm.is_empty() {
         return Err(StepError::MissingUnits);
     }
-    let refused = |label: &str, e: MeshRefusal| StepError::Refused(format!("{label} could not be tessellated: {e} - {ADVICE}"));
+    let refused = |label: &str, e: MeshRefusal| StepError::NotMeshed(refusal::not_meshed(label, &e));
     // A face whose edges lie off its surface by more than the chord cannot
     // be meshed to the chord. A file that states a tolerance is then meshed
     // once at the coarser tolerance its edge gaps allow (#2976): the chord

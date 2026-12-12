@@ -112,7 +112,7 @@ pub fn arm(state: &mut State, setup: &str, axis: InPlaneAxis) {
     d.picking = Some(axis);
     let by = d.by(axis);
     state.geo_pick = mode_of(by);
-    state.status = format!("{setup}: pick {} for {}", by.noun(), axis.label());
+    *state.status = format!("{setup}: pick {} for {}", by.noun(), axis.label());
 }
 
 /// Stop collecting; the picks stay for Apply.
@@ -202,7 +202,7 @@ pub fn hint_stray(state: &mut State) -> bool {
         AxisBy::Edge => "edge",
         AxisBy::Points => "points",
     };
-    state.status = format!(
+    *state.status = format!(
         "no axis is being picked - click Pick +Y {} or Pick +X {} first",
         what(y),
         what(x)
@@ -252,7 +252,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
         (AxisBy::Edge, FeatureSel::Vertex(_)) => refuse("a point"),
         (_, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) => refuse("a DXF sketch pick"),
     };
-    state.status = status;
+    *state.status = status;
 }
 
 /// One picked point where it is (#738): "on 'block' (x, y, z) mm", in

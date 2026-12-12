@@ -55,6 +55,9 @@ use circular_levels::{ring_levels, stock_top};
 #[path = "circular_flat.rs"]
 mod circular_flat;
 
+#[path = "circular_exit.rs"]
+mod circular_exit;
+
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a
 /// region thinner than the tool it was drawn around is the failure it
@@ -146,6 +149,9 @@ impl CircularParams {
             return Err(GenError::Invalid("retract plane sits inside the material".into()));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        if let Some(why) = circular_exit::refusal(self) {
+            return Err(GenError::Invalid(why));
+        }
         // #4704: the one helix law - radius 0 was accepted here.
         let cap = Some(self.tool_diameter * 0.5);
         if let Some(why) = helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {

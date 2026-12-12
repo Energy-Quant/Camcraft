@@ -24,7 +24,7 @@ use crate::tools::WorkMaterial;
 
 mod store;
 
-pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, load, user_dir, user_dir_for};
+pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, load, remove, rename, user_dir, user_dir_for};
 
 /// The envelope's `format` tag.
 pub const FORMAT: &str = "camcraft-recipes";

@@ -164,14 +164,18 @@ fn the_playhead_fraction_applies_only_to_a_move_in_flight() {
     let world = faced_doc();
     let play = FieldPlay::with_budget(&world, false, COARSE).expect("playback builds");
     let (ix, len) = (play.index(), play.total());
-    let at = |segs_done, span, f| ix.position_at(&Progress { op: "Face1".into(), segs_done, span }, f);
-    assert_eq!(at(0, len + 1, 0.6), Some((0, 0.0)), "the connector rapid cuts nothing");
-    assert_eq!(at(1, len + 1, 0.6), Some((0, 0.6)), "behind the connector the first move is in flight");
+    let at = |segs_done, span, f| ix.position_at(&Progress { op: "Face1".into(), segs_done, span, connector: false }, f);
+    let behind = |segs_done, span, f| ix.position_at(&Progress { op: "Face1".into(), segs_done, span, connector: true }, f);
+    assert_eq!(behind(0, len + 1, 0.6), Some((0, 0.0)), "the connector rapid cuts nothing");
+    assert_eq!(behind(1, len + 1, 0.6), Some((0, 0.6)), "behind the connector the first move is in flight");
     assert_eq!(at(2, len, 0.6), Some((2, 0.6)));
     assert_eq!(at(len, len, 0.6), Some((len, 0.0)), "a finished op has nothing in flight");
     assert_eq!(at(2, len, f64::NAN), Some((2, 0.0)), "a NaN fraction is no travel");
     assert_eq!(at(2, len, 9.0), Some((2, 1.0)), "past the end clamps to the whole move");
-    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 1, span: 3 };
+    // #5741: a truncated span behind its connector (2 of len moves kept).
+    assert_eq!(behind(3, 3, 0.6), Some((2, 0.0)), "the retained end cuts no dropped move");
+    assert_eq!(behind(2, 3, 0.5), Some((1, 0.5)), "the last kept move is in flight");
+    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 1, span: 3, connector: false };
     assert_eq!(ix.position_at(&ghost, 0.5), None, "an op the plan lacks is a refusal");
     // The live timeline: mid-segment the fraction is the drawn tool's.
     let e = model::find_by_name(&world, "Face1").expect("op");

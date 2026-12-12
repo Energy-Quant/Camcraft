@@ -35,6 +35,7 @@ pub(crate) struct Interpreter<'a> {
     pub(crate) passive_m: Vec<crate::types::PassiveMEvent>,
     ended: Option<ProgramEnd>,
     pub(crate) tools: Vec<u32>,
+    path_tolerances: Vec<crate::types::PathToleranceEvent>,
     pub(crate) comp: CompState,
 }
 
@@ -62,6 +63,7 @@ impl<'a> Interpreter<'a> {
             passive_m: Vec::new(),
             ended: None,
             tools: Vec::new(),
+            path_tolerances: Vec::new(),
             comp: CompState::default(),
         }
     }
@@ -176,6 +178,7 @@ impl<'a> Interpreter<'a> {
                     PathControlMode::Continuous { tolerance_mm: tol }
                 }
             };
+            self.path_tolerances.push(crate::types::PathToleranceEvent { line, mode: self.modal.path_control });
         }
         if let Some(f) = b.f {
             if !f.is_finite() || f <= 0.0 {
@@ -248,6 +251,7 @@ impl<'a> Interpreter<'a> {
             tools: self.tools,
             final_modal: self.modal,
             index_turns: self.index_turns,
+            path_tolerances: self.path_tolerances,
         }
     }
 }

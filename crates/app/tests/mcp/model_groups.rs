@@ -5,6 +5,10 @@
 use super::{Client, tmp_dir, write_box_stl};
 use serde_json::json;
 
+// #6122: shared geometries, the Browser's other named section.
+#[path = "shared_geometry.rs"]
+mod shared_geometry;
+
 fn with_parts(tag: &str) -> Client {
     let dir = tmp_dir(tag);
     let stl = dir.join("part.stl");

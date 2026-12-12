@@ -91,6 +91,38 @@ counts. The former -360..360 travel refusal no longer applies. A custom machine
 file can state A travel; the post refuses a count past that limit. This
 does not verify the control settings, cables or fixtures of a real machine.
 
+## A rotary on the right side of the table
+
+The walkthroughs ([indexed](@/guide/getting-started/first-4axis-part.md) and
+[continuous](@/guide/getting-started/first-continuous-4axis-part.md)) put the
+chuck at the -X end: X0 is at the free end face of the bar and the bar runs
+to -X. A microARC 4 can also sit on the right side of the table. Then the chuck
+is at the +X end and the bar runs to +X from X0. What changes:
+
+1. **Machine file.** The sign of the rotary `axis` vector is the direction
+   sense of A (`assets/machines/AGENTS.md`). `tormach-770mx-microarc4.mch`
+   states `[1.0, 0.0, 0.0]`. No machine file with `[-1.0, 0.0, 0.0]` ships.
+   If your table turns the other way for a positive A, make a copy of the
+   file and state `"axis": [-1.0, 0.0, 0.0]` on the `arc4` part. The Tormach
+   post then negates its A words: a 90 degree tilt posts as `G0 A-90`
+   (pinned by `a_reversed_a_vector_posts_the_angle_negated` in
+   `crates/app/tests/tormach_fourth_axis.rs`). Do not decide by the side of
+   the table: decide by the MDI check below.
+2. **Part orientation.** Put the free end face of the bar at G54 X0 and the
+   chuck-side end at +X. Y0 and Z0 stay on the A centreline as before. Rotary
+   Parallel leaves the chuck-side end face of the model, now the +X end,
+   when the stock goes on past it by more than one tool diameter; the note
+   on the operation names the end. Make the stock as long as the real bar.
+3. **Check the A sense on the machine.** In MDI, with the tool well clear,
+   run `G0 A90` from A0. The side that faces the front of the machine (-Y) must come to the top. If
+   the back comes up, the sense is reversed: use the other sign of `axis`
+   and post again. Do not run the program before this passes.
+
+This page has no simulator reading for a right-side program, and none for a
+PathPilot setting that also reverses A. If you set such a setting on the
+control, A is reversed two times (once in the post, once in the control), so
+use one of the two only, and prove it with the MDI check above and an air cut.
+
 ## Recipe: finishing a shaft on an A table
 
 1. Mount the Doosan DNM or microARC 4 machine, and its post.

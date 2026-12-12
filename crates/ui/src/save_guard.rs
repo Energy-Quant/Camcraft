@@ -62,7 +62,7 @@ impl State {
         if !changed || confirmed.as_deref() == Some(path) {
             return true;
         }
-        self.status = format!(
+        *self.status = format!(
             "{}: the file on disk changed after this window opened or saved it - nothing was written",
             file_name(path)
         );
@@ -83,7 +83,7 @@ impl State {
             }
             OverwriteChoice::SaveAs => self.pending.push_back(CommandKind::SaveProjectAsDialog),
             OverwriteChoice::Cancel => {
-                self.status = format!(
+                *self.status = format!(
                     "save cancelled - nothing was written to {}",
                     file_name(&path)
                 );

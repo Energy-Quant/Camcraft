@@ -25,7 +25,9 @@ pub const DEFAULT_TEXELS: f64 = (MAX_TEXELS / 32) as f64;
 /// field builder's per-facet candidate limit with the band dilated in.
 const EDGE_CELLS: f64 = 32.0;
 
-/// Subdivision rounds are capped: 6 rounds is 4096 children a facet.
+/// The subdivision floor: no edge splits below the model's longest
+/// edge over 2^6 (what six uniform rounds, 4096 children a facet, once
+/// reached).
 const MAX_ROUNDS: u32 = 6;
 
 /// What the viewport traces: the stock after the program, and the
@@ -136,37 +138,94 @@ pub fn build_target(part: &[Triangle], cell: f64) -> (Option<Stock>, Option<Stri
     }
 }
 
-/// Uniform 4-way midpoint subdivision until the longest edge spans
-/// at most `EDGE_CELLS` cells. Every shared edge splits at the same
-/// midpoint on both sides, so a watertight shell stays watertight -
-/// the field's parity law needs exactly that.
+/// Midpoint subdivision decided per EDGE (#5967) until no edge spans
+/// more than `EDGE_CELLS` cells, and never below the longest edge over
+/// `2^MAX_ROUNDS` (the old round cap). An edge splits when it is too
+/// long, judged from its two ends alone, at a midpoint that does not
+/// depend on the edge's direction - so both facets that share it split
+/// it the same way, and a watertight shell stays watertight (the
+/// field's parity law needs exactly that). A facet with one, two or
+/// three long edges becomes two, three or four facets of the same
+/// winding, judged again; facets with no long edge pass whole. Input it
+/// cannot refine (a cell that is not a positive number, a run past the
+/// output budget) passes through unchanged, never half split.
 pub fn subdivide(facets: &[Triangle], cell: f64) -> Vec<Triangle> {
     let longest = facets
         .iter()
         .flat_map(|t| [(t.a, t.b), (t.b, t.c), (t.c, t.a)])
         .map(|(p, q)| dist(p, q))
+        .filter(|d| d.is_finite())
         .fold(0.0f64, f64::max);
-    let ratio = longest / (EDGE_CELLS * cell);
-    let rounds = if ratio.is_finite() && ratio > 1.0 { ratio.log2().ceil() as u32 } else { 0 };
-    let mut out = facets.to_vec();
-    for _ in 0..rounds.min(MAX_ROUNDS) {
-        let mut next = Vec::with_capacity(out.len() * 4);
-        for t in &out {
-            let (ab, bc, ca) = (mid(t.a, t.b), mid(t.b, t.c), mid(t.c, t.a));
-            next.push(Triangle::new(t.a, ab, ca));
-            next.push(Triangle::new(ab, t.b, bc));
-            next.push(Triangle::new(ca, bc, t.c));
-            next.push(Triangle::new(ab, bc, ca));
+    let limit = (EDGE_CELLS * cell).max(longest / f64::from(1u32 << MAX_ROUNDS));
+    if !(cell.is_finite() && cell > 0.0 && limit.is_finite() && limit > 0.0) {
+        return facets.to_vec();
+    }
+    // Uniform rounds made at most 4^MAX_ROUNDS facets of each; the per-edge
+    // split stays well inside four times that unless the input is
+    // pathological, and then it is better left alone than half split.
+    let budget = facets.len().saturating_mul(4usize.pow(MAX_ROUNDS + 1));
+    let long = |p: Point3, q: Point3| {
+        let d = dist(p, q);
+        d.is_finite() && d > limit
+    };
+    let mut out = Vec::with_capacity(facets.len());
+    let mut work: Vec<Triangle> = facets.iter().rev().cloned().collect();
+    while let Some(t) = work.pop() {
+        if out.len().saturating_add(work.len()) > budget {
+            tracing::warn!("stock view left {} facets unsplit: subdivision ran past its budget", facets.len());
+            return facets.to_vec();
         }
-        out = next;
+        let (a, b, c) = (t.a, t.b, t.c);
+        match (long(a, b), long(b, c), long(c, a)) {
+            (false, false, false) => out.push(t),
+            (true, true, true) => {
+                let (ab, bc, ca) = (mid(a, b), mid(b, c), mid(c, a));
+                work.extend([
+                    Triangle::new(a, ab, ca),
+                    Triangle::new(ab, b, bc),
+                    Triangle::new(ca, bc, c),
+                    Triangle::new(ab, bc, ca),
+                ]);
+            }
+            // One long edge, rotated to (p, q).
+            (true, false, false) => work.extend(split_one(a, b, c)),
+            (false, true, false) => work.extend(split_one(b, c, a)),
+            (false, false, true) => work.extend(split_one(c, a, b)),
+            // Two long edges, rotated to (p, q) and (q, r).
+            (true, true, false) => work.extend(split_two(a, b, c)),
+            (false, true, true) => work.extend(split_two(b, c, a)),
+            (true, false, true) => work.extend(split_two(c, a, b)),
+        }
     }
     out
 }
 
+/// Facet (p, q, r) with only (p, q) long: two facets, same winding.
+fn split_one(p: Point3, q: Point3, r: Point3) -> [Triangle; 2] {
+    let m = mid(p, q);
+    [Triangle::new(p, m, r), Triangle::new(m, q, r)]
+}
+
+/// Facet (p, q, r) with (p, q) and (q, r) long: the corner at q, and
+/// the quad (p, m1, m2, r) cut along its shorter diagonal (the new edge
+/// is inside the facet, so either cut keeps the shell closed).
+fn split_two(p: Point3, q: Point3, r: Point3) -> [Triangle; 3] {
+    let (m1, m2) = (mid(p, q), mid(q, r));
+    let corner = Triangle::new(m1, q, m2);
+    if dist(p, m2) <= dist(m1, r) {
+        [corner, Triangle::new(p, m1, m2), Triangle::new(p, m2, r)]
+    } else {
+        [corner, Triangle::new(p, m1, r), Triangle::new(m1, m2, r)]
+    }
+}
+
+/// Bit-identical for (p, q) and (q, p): addition commutes.
 fn mid(p: Point3, q: Point3) -> Point3 {
     Point3::new((p.x + q.x) * 0.5, (p.y + q.y) * 0.5, (p.z + q.z) * 0.5)
 }
 
+/// Bit-identical for (p, q) and (q, p): a negated difference squares
+/// to the same value.
 fn dist(p: Point3, q: Point3) -> f64 {
     ((p.x - q.x).powi(2) + (p.y - q.y).powi(2) + (p.z - q.z).powi(2)).sqrt()
 }

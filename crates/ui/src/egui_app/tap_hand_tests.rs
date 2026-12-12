@@ -20,7 +20,10 @@ fn editor(name: &str) -> Harness<'static, State> {
     let mut harness = Harness::builder()
         .with_size(Vec2::new(1600.0, 1200.0))
         .build_ui_state(
-            |ui, state: &mut State| super::super::tool_library_dialog::tool_library_window(ui.ctx(), state),
+            |ui, state: &mut State| {
+                themed(ui.ctx());
+                super::super::tool_library_dialog::tool_library_window(ui.ctx(), state);
+            },
             state,
         );
     harness.run_steps(2);
@@ -76,4 +79,14 @@ fn tap_hand_hint_names_the_post_refusal() {
         Some(HINT),
         "the tap-hand hint names the leftHandTapping refusal"
     );
+}
+
+/// The kit window draws kit faces: install the theme (and its faces) once
+/// per context, as the app does (#5958).
+fn themed(ctx: &egui::Context) {
+    let id = egui::Id::unique("tool-library-tests-theme");
+    if ctx.data(|d| d.get_temp::<bool>(id)).is_none() {
+        crate::egui_app::theme::apply(ctx);
+        ctx.data_mut(|d| d.insert_temp(id, true));
+    }
 }

@@ -28,7 +28,7 @@ impl State {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.status = crate::file_pick::chooser_status(PickFor::Model, self.picker_in_click);
+            *self.status = crate::file_pick::chooser_status(PickFor::Model, self.picker_in_click);
             crate::file_pick::open(&super::mesh_dialog(), PickFor::Model);
         }
     }
@@ -41,7 +41,7 @@ impl State {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.status = crate::file_pick::chooser_status(PickFor::Project, self.picker_in_click);
+            *self.status = crate::file_pick::chooser_status(PickFor::Project, self.picker_in_click);
             crate::file_pick::open(&super::project_dialog(), PickFor::Project);
         }
     }
@@ -95,7 +95,7 @@ impl State {
         let data = match bytes {
             Ok(data) => data,
             Err(why) => {
-                self.status = match purpose {
+                *self.status = match purpose {
                     PickFor::Model => format!("import refused: {name} could not be read: {why}"),
                     PickFor::Project => format!("open failed: {name} could not be read: {why}"),
                     PickFor::Machine => format!("machine not loaded: {name} could not be read: {why}"),
@@ -114,11 +114,11 @@ impl State {
                     self.machines_pane.list = None;
                     self.load_machine_path(PathBuf::from(&name));
                 },
-                Err(why) => self.status = format!("machine not loaded: {why}"),
+                Err(why) => *self.status = format!("machine not loaded: {why}"),
             },
             PickFor::Post | PickFor::Folder => match add_setup_file(&name, &data, &["cps"]) {
                 Ok(()) => self.select_post(PostRef::File(name)),
-                Err(why) => self.status = format!("post not selected: {why}"),
+                Err(why) => *self.status = format!("post not selected: {why}"),
             },
         }
     }
@@ -135,7 +135,7 @@ impl State {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.status = crate::file_pick::chooser_status(PickFor::Machine, self.picker_in_click);
+            *self.status = crate::file_pick::chooser_status(PickFor::Machine, self.picker_in_click);
             crate::file_pick::open(&machine_dialog(), PickFor::Machine);
         }
     }
@@ -148,7 +148,7 @@ impl State {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.status = crate::file_pick::chooser_status(PickFor::Post, self.picker_in_click);
+            *self.status = crate::file_pick::chooser_status(PickFor::Post, self.picker_in_click);
             crate::file_pick::open(&post_dialog(), PickFor::Post);
         }
     }
@@ -158,11 +158,11 @@ impl State {
     pub(crate) fn load_setup_folder_dialog(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.status = String::from(NO_FOLDER_ON_DESKTOP);
+            *self.status = String::from(NO_FOLDER_ON_DESKTOP);
         }
         #[cfg(target_arch = "wasm32")]
         {
-            self.status = crate::file_pick::chooser_status(PickFor::Folder, self.picker_in_click);
+            *self.status = crate::file_pick::chooser_status(PickFor::Folder, self.picker_in_click);
             crate::file_pick::open(&setup_folder_dialog(), PickFor::Folder);
         }
     }
@@ -188,7 +188,7 @@ impl State {
             }
         }
         let plural = if added == 1 { "" } else { "s" };
-        self.status = if refused.is_empty() {
+        *self.status = if refused.is_empty() {
             format!("added {added} file{plural} to the machine and post lists")
         } else {
             format!("added {added} file{plural} to the machine and post lists; refused: {}", refused.join("; "))
@@ -213,7 +213,7 @@ impl State {
     /// afterwards (a browser file has none), so Save asks where.
     fn open_project_bytes(&mut self, name: &str, data: &[u8]) {
         let Ok(text) = std::str::from_utf8(data) else {
-            self.status = format!("open failed: {name} is not a CamCraft project (not text)");
+            *self.status = format!("open failed: {name} is not a CamCraft project (not text)");
             return;
         };
         let loaded = camcraft_app::world::new_world();
@@ -222,13 +222,13 @@ impl State {
                 self.reset_for_open(loaded);
                 self.history.mark_clean();
                 self.doc_version += 1;
-                self.status = if notes.is_empty() {
+                *self.status = if notes.is_empty() {
                     format!("opened {name}")
                 } else {
                     format!("opened {name} - {}", notes.join("; "))
                 };
             }
-            Err(err) => self.status = format!("open failed: {name}: {err}"),
+            Err(err) => *self.status = format!("open failed: {name}: {err}"),
         }
     }
 }

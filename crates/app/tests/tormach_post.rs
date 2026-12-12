@@ -260,7 +260,8 @@ fn the_registry_ships_the_tormach_post_for_mills() {
 
 /// The 770MX belt (its .mch ranges): a speed only one range serves names that range
 /// in a comment before the spindle starts; a tool number outside
-/// PathPilot's table is refused by name.
+/// PathPilot's table is refused by name (by the engine's machine limit
+/// since #5737), and the last line of the table still posts.
 #[test]
 fn the_belt_range_is_named_and_a_stray_tool_number_is_refused() {
     let cps = read("assets/posts/tormach.cps");
@@ -288,12 +289,18 @@ fn the_belt_range_is_named_and_a_stray_tool_number_is_refused() {
     let both = run(2000, 1);
     assert!(!both.program.contains("BELT RANGE"), "{}", both.program);
     assert!(both.warnings.is_empty(), "{:?}", both.warnings);
-    let stray = run(2000, 1001);
+    // #5737 / #6025: a tool above the machine's tooling.max_tool_number
+    // (1000 on this Tormach) is refused by the engine for every post,
+    // before the script runs - no program is written at all.
+    let stream = "PARAM SpindleSpeed 2000\nPARAM ClearancePlane 10\nTOOL 1001 T1001\nSECTION\nRapid X 0 Y 0 Z 5000\nENDSECTION\n";
+    let stray = engine::run(&cps, &mch, stream).expect_err("tool 1001 is above the table");
+    let message = stray.to_string();
     assert!(
-        stray.warnings.iter().any(|w| w.contains("1-1000")),
-        "{:?}",
-        stray.warnings
+        message.contains("tool number 1001") && message.contains("1-1000"),
+        "{message}"
     );
+    let last = run(2000, 1000);
+    assert!(last.warnings.is_empty(), "{:?}", last.warnings);
 }
 
 /// Tormach documents G84 for PathPilot: the tap posts as G84 with the

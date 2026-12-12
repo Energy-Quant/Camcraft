@@ -211,7 +211,10 @@ pub enum ParamsDto {
         level_link: LevelLinkDto,
         /// The stay-down ramp's maximum angle, degrees; absent is the
         /// 3 deg default, written only when it differs.
-        #[serde(default = "default_level_ramp_angle", skip_serializing_if = "is_default_level_ramp")]
+        #[serde(
+            default = "default_level_ramp_angle",
+            skip_serializing_if = "is_default_level_ramp"
+        )]
         ramp_angle: f64,
         /// 3+2 index; see the Face arm.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1572,6 +1575,12 @@ pub enum ParamsDto {
         /// program rode. Written only when it is not the default.
         #[serde(default, skip_serializing_if = "RotaryLinkStyleDto::is_default")]
         link_style: RotaryLinkStyleDto,
+        /// #6037, additive (no version step-up, the GapLink law): the
+        /// lateral tool shift, mm along `axis x radial`. Absent (every
+        /// older file) is 0 - the unshifted program. Written only when
+        /// it is not 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lateral_shift: Option<f64>,
     },
     /// The laser profile (#4081): additive - no older file names it.
     LaserProfile(LaserDto),
@@ -1696,15 +1705,17 @@ pub enum GapLinkDto {
 }
 
 /// The file mirror of the Rotary Flow link style (#5084); `default`
-/// is `lift`, the hop every pre-spiral file ran. `spiral` is a new
-/// word in an existing grammar - older files never carried it and
-/// still read unchanged, so no version step-up.
+/// is `lift`, the hop every pre-spiral file ran. `spiral` and
+/// `spiral_lap` are new words in an existing grammar - older files
+/// never carried them and still read unchanged, so no version step-up.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RotaryLinkStyleDto {
     #[default]
     Lift,
     Spiral,
+    /// The #5084 lap+link ramp kept selectable (#5584).
+    SpiralLap,
 }
 
 impl RotaryLinkStyleDto {
@@ -1718,6 +1729,7 @@ impl From<RotaryLinkStyleDto> for crate::multiaxis::RotaryLinkStyle {
         match v {
             RotaryLinkStyleDto::Lift => crate::multiaxis::RotaryLinkStyle::Lift,
             RotaryLinkStyleDto::Spiral => crate::multiaxis::RotaryLinkStyle::Spiral,
+            RotaryLinkStyleDto::SpiralLap => crate::multiaxis::RotaryLinkStyle::SpiralLap,
         }
     }
 }
@@ -1727,6 +1739,7 @@ impl From<crate::multiaxis::RotaryLinkStyle> for RotaryLinkStyleDto {
         match v {
             crate::multiaxis::RotaryLinkStyle::Lift => RotaryLinkStyleDto::Lift,
             crate::multiaxis::RotaryLinkStyle::Spiral => RotaryLinkStyleDto::Spiral,
+            crate::multiaxis::RotaryLinkStyle::SpiralLap => RotaryLinkStyleDto::SpiralLap,
         }
     }
 }
@@ -1989,7 +2002,10 @@ pub enum CycleChoiceDto {
     /// #1445: fine boring (G76) with its required shift, mm along X and Y
     /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
     /// There is no default shift. Older files never carry it.
-    FineBore { shift_x: f64, shift_y: f64 },
+    FineBore {
+        shift_x: f64,
+        shift_y: f64,
+    },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;
@@ -2101,13 +2117,19 @@ pub enum RadialSourceDto {
 
 impl From<crate::operation::RadialHeight> for RadialHeightDto {
     fn from(h: crate::operation::RadialHeight) -> Self {
-        RadialHeightDto { source: h.source.into(), offset: h.offset }
+        RadialHeightDto {
+            source: h.source.into(),
+            offset: h.offset,
+        }
     }
 }
 
 impl From<RadialHeightDto> for crate::operation::RadialHeight {
     fn from(d: RadialHeightDto) -> Self {
-        crate::operation::RadialHeight { source: d.source.into(), offset: d.offset }
+        crate::operation::RadialHeight {
+            source: d.source.into(),
+            offset: d.offset,
+        }
     }
 }
 

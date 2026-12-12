@@ -11,6 +11,14 @@ use crate::model;
 use crate::model_group;
 use crate::script::Env;
 
+// #6122: shared geometries, the Browser's other named section.
+mod shared_geometry_tools;
+
+/// The model group rows, then the shared geometry rows (#6122).
+pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
+    TOOLS.iter().chain(shared_geometry_tools::TOOLS)
+}
+
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "create_model_group",

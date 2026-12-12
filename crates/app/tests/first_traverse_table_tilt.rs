@@ -212,6 +212,41 @@ fn a_post_that_turns_the_table_first_reads_the_plane_at_its_own_pose() {
     assert!(!notes.iter().any(|n| n.contains("rotariesBeforeTraverse")), "{notes:?}");
 }
 
+/// #5769: a script given at post time is judged in its own first-traverse
+/// order, not in the mounted post's. The Fanuc script sends X/Y before
+/// the rotary words, so the plane 16 over the origin is refused under a
+/// Fanuc mount AND under a Tormach PathPilot mount (which turns A first,
+/// so its own cache holds no posed verdict), with no regeneration.
+#[test]
+fn a_script_given_at_post_time_is_judged_in_its_own_order_under_each_mount() {
+    let fanuc = posting::builtin_post_text("Fanuc").expect("fanuc.cps");
+    let tormach = posting::builtin_post_text("Tormach PathPilot").expect("tormach.cps");
+    let dir = std::env::temp_dir().join(format!("camcraft_5769_explicit_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let refusal = "Face1: the first rapid (move 0) comes from an unknown position at the clearance height 36.000 mm, under the stock top at 38.735 mm (both measured along the tilted tool axis) - raise the clearance height by at least 2.735 mm";
+    for mount in ["Fanuc", "Tormach PathPilot"] {
+        let (world, status, warns, _) = face_posted(Rig::TableAClear, 30.0, 0.0, 16.0, Some(PostRef::Named(mount.into())));
+        assert_eq!(status, OpStatus::Ok, "{mount}");
+        assert_eq!(low(&warns).is_some(), mount == "Fanuc", "{mount}: the cache holds the mounted post's order: {warns:?}");
+        let out = dir.join(format!("{}.nc", mount.replace(' ', "_")));
+        let err = posting::post_script(&world, &out, fanuc).expect_err("the Fanuc script must not post this plane");
+        assert!(err.contains(refusal), "{mount} mounted, one file: {err}");
+        assert!(!out.exists(), "{mount}: a refused post writes nothing");
+        let err = posting::post_mounts_script(&world, &out, fanuc).map(|_| ()).expect_err("the Fanuc script must not post this plane per mount");
+        assert!(err.contains(refusal), "{mount} mounted, per mount: {err}");
+        let err = posting::post_per_op_script(&world, &dir, "explicit", fanuc).map(|_| ()).expect_err("the Fanuc script must not post this plane per operation");
+        assert!(err.contains(refusal), "{mount} mounted, per operation: {err}");
+        assert!(!out.exists(), "{mount}: a refused post writes nothing");
+        if mount != "Fanuc" {
+            // The control: the same document posts through the script
+            // that turns A at the safe Z first, mounted or given.
+            posting::post_setup_unwritten(&world).expect("the Tormach mount posts its own order");
+            posting::post_script(&world, &out, tormach).expect("the Tormach script given at post time posts");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_users_own_post_is_taken_at_its_declared_order_with_a_note() {
     // A user's script with the declaration: taken at its word, said on the

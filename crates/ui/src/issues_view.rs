@@ -38,7 +38,7 @@ pub(crate) fn tell_in_issues(state: &mut crate::state::State, name: &str) {
     let stands = camcraft_app::model::find_by_name(&state.world, name)
         .is_some_and(|e| OperationState::of(&state.world, &e).word == Word::Failed);
     if stands {
-        state.status = format!("generation of {name} failed - see Issues");
+        *state.status = format!("generation of {name} failed - see Issues");
         state.issues_view.ask(name);
     }
 }

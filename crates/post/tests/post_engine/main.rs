@@ -24,6 +24,7 @@ mod post_output_budget;
 mod post_preview;
 mod session_files;
 mod tool_change_macros;
+mod tool_number_max;
 mod tool_reservations;
 mod tool_reservations_cli;
 mod vendor_mch_cli;

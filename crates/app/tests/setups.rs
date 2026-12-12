@@ -13,6 +13,9 @@ mod guided;
 // #3592: a setup's trunnion pivot and work datum.
 #[path = "setups/trunnion_mount.rs"]
 mod trunnion_mount;
+// #5455: a setup's WCS origin from its rotary pivot.
+#[path = "setups/wcs_from_pivot.rs"]
+mod wcs_from_pivot;
 
 use flecs_ecs::prelude::World;
 

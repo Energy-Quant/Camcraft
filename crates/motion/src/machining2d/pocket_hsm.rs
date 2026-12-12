@@ -99,9 +99,7 @@ pub(super) fn adaptive_ordered(region: Option<&Region>, center: &Region, p: &Poc
             (plan_passes(center, step, p.climb, s)?, Vec::new())
         }
     };
-    let mut notes = vec![note];
-    notes.extend(ring_notes);
-    Ok((passes, notes, s, None, Vec::new()))
+    Ok((passes, super::pocket_hsm_start::area_notes(note, ring_notes), s, None, Vec::new()))
 }
 
 /// The words of each note that says the Offset rings cut an area in

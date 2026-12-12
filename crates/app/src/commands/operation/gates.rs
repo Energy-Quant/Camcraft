@@ -19,7 +19,7 @@ pub(super) fn valid_src(world: &World, setup: Option<&str>, src: &SrcRef, params
 /// Boundary features are a separate selection, never the cutting source.
 pub(super) fn valid_boundary_src(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), CommandError> {
     src_exists(world, setup, src)?;
-    profile_gate(world, setup, src, params)
+    crate::operation::boundary_sketch::gate(world, setup, src, params).map_err(CommandError::Invalid)
 }
 
 /// The profile law (#1862, `crate::sketch_model`): a DXF profile is a
@@ -380,6 +380,9 @@ pub(super) fn heights_gate(
         )));
     }
     if let Some(why) = operation::microlift_sane(world, setup, Some(src), params) {
+        return Err(CommandError::Invalid(why));
+    }
+    if let Some(why) = operation::contour_tab_refusal(world, setup, src, params) {
         return Err(CommandError::Invalid(why));
     }
     if let Some(why) = operation::contour_finish_work_refusal(world, setup, src, params) {

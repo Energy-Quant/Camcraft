@@ -70,7 +70,7 @@ pub(super) fn reserved_width(ui: &Ui, pal: &Tokens, band: Rect) -> f32 {
 
 /// The room that the right end takes: the search field and the Fold
 /// button, from the band's right edge. Returns the left edge of the
-/// cluster, where the update notice must stop.
+/// cluster.
 pub(super) fn right_end(
     ui: &mut Ui,
     state: &mut State,
@@ -245,10 +245,12 @@ fn results(
                     let id = format!("ribbon-search-{k}");
                     let glyph = icon_of(hit.cmd);
                     let ink = pal.text;
-                    let ground = pal.ink;
                     let paint = move |p: &egui::Painter, r: Rect, opacity: f32| {
                         let tint = ink.gamma_multiply(opacity);
-                        super::super::tree_badges::row_glyph(p, icons, glyph, None, r.center(), r.width(), tint, ground);
+                        if let Some(tex) = icons.and_then(|s| glyph.and_then(|g| s.texture(g))) {
+                            let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                            p.image(tex.id(), Rect::from_center_size(r.center(), Vec2::splat(r.width())), uv, tint);
+                        }
                     };
                     let mut item = MenuItem::new(&id, &hit.name, Icon::Paint(&paint));
                     item.shortcut = &hit.key;

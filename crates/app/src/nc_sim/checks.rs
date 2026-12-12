@@ -8,13 +8,31 @@ use crate::geometry::Triangle;
 use crate::machine::{Machine, MachineCheck, SourceLocation};
 use crate::verify::{self, Cutter, SolidLaw, Warning};
 use camcraft_sim::fixture::FixtureBox;
+use camcraft_tools::holder_profile::HolderStack;
 
 use super::tools::NcTool;
 use super::{NcFinding, NcFindingKind};
 
+/// Move-position tolerance for rapid-vs-stock probing, mm.
+pub(super) const Z_TOL: f64 = 1e-6;
+
 /// Sample spacing of the solid law along a vertical-plane arc, mm (the
 /// value the operation solid laws use).
 const SOLID_STEP: f64 = 0.25;
+
+/// The one cutter every NC law judges a tool by (#5883): the installed
+/// tool's tip with the installed body bands and neck, the stack the CAM
+/// laws read (`operation::generate`), never the stored cylinder. The
+/// rapid-in-stock check and the solid law both read it.
+pub(super) fn judged_cutter(tool: &NcTool) -> Cutter {
+    installed_cutter(tool, &tool.installed.stack(&tool.tool))
+}
+
+/// [`judged_cutter`] over a stack the caller already built.
+fn installed_cutter(tool: &NcTool, holder: &HolderStack) -> Cutter {
+    let geom = tool.installed.judged.geom();
+    Cutter::judged(&geom, Some(Cutter::of(&tool.installed.judged).with_body(&geom, holder)))
+}
 
 /// One section, resolved: its world path, its tool, its frame and its NC lines.
 pub(super) struct Resolved<'a> {
@@ -37,7 +55,9 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::RapidInPart { at } => (K::RapidInPart, *at),
         Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } => (K::Body, *at),
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
-        Warning::RapidInStock { at }
+        Warning::RapidInStock { at } => (K::RapidInStock, *at),
+        Warning::RapidNotJudged { at } => (K::RapidNotJudged, *at),
+        Warning::CenterCutPlunge { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::NonFinite { at }
@@ -54,6 +74,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::EntryNotRecommended { at, .. }
         | Warning::EntryStandIn { at, .. }
         | Warning::PlungeIntoStock { at }
+        | Warning::StandInDive { at, .. }
         | Warning::EngagementExceeded { at, .. }
         | Warning::PlanIncomplete { at, .. }
         | Warning::KernelExperimental { at } => (K::Path, *at),
@@ -66,6 +87,13 @@ fn line_of(s: &Resolved<'_>, at: usize) -> usize {
     s.lines.get(at).copied().unwrap_or(0)
 }
 
+pub(super) fn push_warnings(s: &Resolved<'_>, warns: Vec<Warning>, out: &mut Vec<NcFinding>) {
+    for w in warns {
+        let (kind, at) = kind_at(&w);
+        out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: w.to_string() });
+    }
+}
+
 /// The solid law against the target and the two fixture laws, per section.
 pub(super) fn verify_sections(
     sections: &[Resolved<'_>],
@@ -76,27 +104,25 @@ pub(super) fn verify_sections(
 ) -> Vec<NcFinding> {
     let mut out = Vec::new();
     for s in sections {
-        let geom = s.tool.tool.geom();
+        let installed = &s.tool.installed;
+        // #4824, #5854: the stack the post gate reads (`fixture_struck`):
+        // the installed body bands and neck (a plain cylinder with none).
+        let holder = installed.stack(&s.tool.tool);
         let mut warns = Vec::new();
         if !target.is_empty() {
-            let cutter = Cutter::judged(&geom, Some(Cutter::of(&s.tool.tool)));
+            // #5883: the stack the CAM keep law reads - the judged tool's
+            // tip with the same installed bands, never the stored cylinder.
+            let cutter = installed_cutter(s.tool, &holder);
             let law = SolidLaw { step: SOLID_STEP, allow: tol, hole_walls: false };
             warns.extend(verify::solid_hits(&s.path, target, &cutter, &law));
         }
         if !fixtures.is_empty() {
-            // #4824, #5854: the stack the post gate reads (`fixture_struck`):
-            // the installed body bands and neck (a plain cylinder with none);
-            // an electrode reaches its farthest corner, a lollipop its pole.
-            let installed = &s.tool.installed;
-            let holder = installed.stack(&s.tool.tool);
+            // #4824: an electrode reaches its farthest corner, a lollipop its pole.
             let steel = crate::undercut::fixture_geom(&installed.judged);
             warns.extend(verify::bands_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle, tol));
             warns.extend(verify::rapids_vs_fixtures_held(&s.path, &steel, &holder, fixtures, spindle));
         }
-        for w in warns {
-            let (kind, at) = kind_at(&w);
-            out.push(NcFinding { line: line_of(s, at), section: s.index, kind, message: w.to_string() });
-        }
+        push_warnings(s, warns, &mut out);
     }
     out.sort_by_key(|f| (f.line, f.section));
     out
@@ -112,7 +138,9 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
     let mut out = Vec::new();
     for s in sections {
         let first = s.lines.first().copied().unwrap_or(0);
-        let t = &s.tool.tool;
+        // #368, #5903: the installed tool, as `machine::check_ops` reads it:
+        // a holder body sets the length that the magazine and the Z slide see.
+        let t = &s.tool.installed.judged;
         let mut c = MachineCheck::default();
         c.check_tool_size(machine, Some(SourceLocation::NcLine(first)), &s.tool.name, t.flute_len + t.shank_len + t.holder_len, t.diameter);
         if let Some(rpm) = s.rpm {
@@ -135,7 +163,10 @@ pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> 
             frames.push((s, camcraft_post::machine::Extent::new()));
             frames.len() - 1
         });
-        frames[at].1.add_path(&s.path);
+        // #5903: the Z slide reaches the gauge line, tip plus the length of
+        // the installed tool (the stored record misses a holder body).
+        let t = &s.tool.installed.judged;
+        frames[at].1.add_path(&s.path, &s.tool.name, t.flute_len + t.shank_len + t.holder_len);
     }
     for (s, extent) in &frames {
         let line = s.lines.first().copied().unwrap_or(0);

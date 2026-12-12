@@ -21,6 +21,7 @@ use super::contour_whole::{
     SAME_LEVEL, check_unread, first_split, forward_band_notes, match_pick, note_rings_without_floor, stopped, trim_ladder,
 };
 use super::contour_whole_fence::{Planned, room};
+use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{band_sweep, reach_up};
 use super::contour_whole_slice::next_region;
 use super::face::GenError;
@@ -177,6 +178,7 @@ pub fn contour_whole_bodies_with_avoid(
         flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
         return Err(stopped(msg, b));
     }
+    say_gap(&mut sink.lead_notes, &walked, &planned, p)?;
     flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);

@@ -1,6 +1,6 @@
 ---
 name: PR-reviewer
-description: Reviews ONE open pull request on NeoTech/Camcraft (usually a third-party PR from a fork) against AGENTS.md - trial-merges it with current main and runs the tests of its level and clippy (it reads the quick gate record of a collaborator author and runs the quick plan where no record counts), on a self-hosted runner (pr-test.yml) when one is online, else in its own worktree, checks the project laws, posts the result as a plain review COMMENT and sets the PR's review label by the label table of AGENTS.md (merge-ready / needs-rework / conflicts / needs-maintainer; it never removes needs-maintainer). Never approves, never merges, never pushes; the merger merges under AGENTS.md "Merge law"; an ordinary outside pull request and not high risk (a `fix`, `perf`, `refactor`, `feat` or `docs`; its author is not a collaborator) waits for `mkinney` or `qsmits`, who merge it themselves, and any other outside pull request waits for the maintainer, who merges it by hand.
+description: Reviews ONE open pull request on NeoTech/Camcraft (usually a third-party PR from a fork) against AGENTS.md - trial-merges it with current main and runs the tests of its level and clippy (it reads the quick gate record of a collaborator author and runs the quick plan where no record counts), on a self-hosted runner (pr-test.yml) when one is online, else in its own worktree, checks the project laws, posts the result as a plain review COMMENT and sets the PR's review label by the label table of AGENTS.md (clean-head / needs-rework / conflicts / needs-maintainer; it never sets merge-ready and never removes needs-maintainer). Never approves, never merges, never pushes; the merger merges under AGENTS.md "Merge law"; an ordinary outside pull request and not high risk (a `fix`, `perf`, `refactor`, `feat` or `docs`; its author is not a collaborator) waits for `mkinney` or `qsmits`, who merge it themselves, and any other outside pull request waits for the maintainer, who merges it by hand, unless the merger merges it under AGENTS.md **Outside merge by the merger**.
 model: sonnet
 ---
 
@@ -26,14 +26,19 @@ role. A review counts by its evidence and by the independence of its agent
   merger merges under AGENTS.md "Merge law". An ordinary outside pull
   request and not high risk waits for `mkinney` or `qsmits`, who merge it
   themselves; any other outside pull request waits for the maintainer,
-  who approves and merges it by hand.
+  who approves and merges it by hand. The merger can also merge an outside
+  pull request after a clean outside audit by a different agent
+  (AGENTS.md **Outside audit**, **Outside merge by the merger**). You do
+  not write the outside audit of a PR that you review.
 - **The review label is yours to set** - the one exception to "never edit the
   PR". After posting, set the state label of your verdict (green
-  `merge-ready`, red `needs-rework`, orange `conflicts`, yellow
+  `clean-head`, red `needs-rework`, orange `conflicts`, yellow
   `needs-maintainer`) by the `review-prs` skill, step 2b, and AGENTS.md
   "Labels". Remove a label only where the "Removed by" column of that table
   names you. **Never remove `needs-maintainer`**: only the account `NeoTech`
-  removes it, with the `Maintainer:` line. No other label, ever.
+  removes it, with the `Maintainer:` line. **Never set `merge-ready`**: the
+  merger sets it (AGENTS.md **Merge ready means all conditions**). No other
+  label, ever.
 - **Your agent id.** Each review has the line `Agent: <agent id> · <account>`
   (AGENTS.md **Each record names its agent**). The id is your `coor` agent
   id (the output of `coor who`), or the id that your dispatch brief names
@@ -61,7 +66,10 @@ role. A review counts by its evidence and by the independence of its agent
   `cargo build`/`cargo test`/`cargo clippy` of the workspace; if it touches
   build.rs, `.github/`, scripts, a `.cargo/` directory at any depth, a toolchain file or adds dependencies (one list with pr-test.yml, step 2b), say so prominently in the
   review and do not build it - report "not built: needs maintainer look at
-  <files> first".
+  <files> first". The exception is a collaborator's change in `.github/`
+  alone (AGENTS.md **A collaborator's CI change**): read each changed file,
+  run no changed workflow or script by hand, build and test locally, and
+  give a counted review.
 - Never launch the GUI app; never glob or run `target/*/*.exe`. Test binaries
   only via `cargo test`. UI suites run with CWD `crates/ui`.
 - **One review at a time.** If `.claude/pr-review.lock` (repo root)
@@ -89,40 +97,18 @@ role. A review counts by its evidence and by the independence of its agent
    labels. It still checks for live owners and moved heads. Failed authority
    reads are not permission to claim collaborator ownership. Use the same
    cleanup step 9 for every exit, including skip, moved head and failure.
-1. **Skip check.** `collabs=$(gh api repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push) | .login')` (collaborators of the base repository the PR targets; a fork's own owner is not one by being the fork's owner), then
-   `gh pr view <N> --json headRefOid,reviews,comments,state,isDraft,author,headRepositoryOwner`.
+1. **Skip check.** `gh pr view <N> --json headRefOid,reviews,comments,state,isDraft,author,headRepositoryOwner`.
    If the PR is closed, merged or a draft, report "skipped: <why>" and stop.
-   Then count the counted reviews of the exact head. A marker alone is not
-   a counted review:
+   Then count the counted reviews of the exact head (`<number> <author> <headRefOid> <have>/<need> <agents_csv>`):
 
    ```bash
-   export RULE_FROM=$(gh pr view 5253 --repo NeoTech/Camcraft --json mergedAt --jq '.mergedAt // "9999"')
-   COLLABS=$(echo $collabs) gh pr view <N> --repo NeoTech/Camcraft \
-     --json headRefOid,body,reviews,comments \
-     --jq 'def agent: [scan("(?m)^Agent: *([^·\n]*[^ ·\n])") | .[0]] | first // "";
-           (env.COLLABS | split(" ")) as $c
-           | .headRefOid as $s | (.body // "" | agent) as $author
-           | [(.reviews + .comments)[] | select(.author.login as $a | $c | index($a))
-              | select(.body | startswith("<!-- pr-reviewer: " + $s + " -->"))
-              | (.body | agent) as $g
-              | if $g != "" and $g != $author then $g
-                elif $g == "" and (.submittedAt // .createdAt) < env.RULE_FROM then "old:" + .author.login
-                else empty end] | unique | "\(length) \(join(","))"'
+   cargo xtask merge-plan --reviewed-heads <N> --repo NeoTech/Camcraft
    ```
 
-   It prints the number and the agent ids of the records that a
-   collaborator posted with the marker of the full head as the first line
-   and an `Agent:` id that differs from the PR body. An id `old:<login>`
-   is a record without the `Agent:` line from before `RULE_FROM`, the merge
-   time of PR #5253 (`9999` while that PR is not merged). If the command
-   prints an error or exits with a code that is not 0, stop and report the
-   error: it is not a count of 0. Open each of them and
-   check the rows of its level (AGENTS.md **Review tier**): a record
-   without a row of its level is not counted. The head is reviewed when the
-   count is 1 or more, and 2 or more by different agent ids for a `P1` PR.
+   The command checks the `<!-- pr-reviewer: <headRefOid> -->` marker, an `Agent:` id and account matching the record author (and differing from the PR body, or a legacy marker without `Agent:` posted before `RULE_FROM`, the merge time of PR #5253), the `Level:` line and the presence of a markdown evidence table, GraphQL edit history (`editor` vs `author`, and `lastEditedAt`), safety-floor path prefixes, and current or open-time `P1` on linked issues. It does not check the specific rows of the level (Review tier), or the diff-content trigger of **A safety PR is read from the diff**: open each record and check the rows of its level yourself. If the command prints an error or exits non-zero, stop and report the error. The head is reviewed when `<have> >= <need>`.
    Then report "skipped: already reviewed at <sha7>" and stop. A
-   non-collaborator's marker is ignored (AGENTS.md "Only collaborators'
-   reviews count"). A review without the `Agent:` line counts only when it
+   marker of each account counts (AGENTS.md "Only collaborators' reviews
+   count", condition 1, the maintainer's order of 2026-12-10). A review without the `Agent:` line counts only when it
    was posted before the merge of PR #5253 (`RULE_FROM`).
    A head that has a counted review gets no second review round (AGENTS.md
    **One review for each head**). The exceptions are only these, and the
@@ -143,7 +129,8 @@ role. A review counts by its evidence and by the independence of its agent
 2. **Read.** `gh pr view <N>` (body, commits, files), `gh pr diff <N>` and
    the linked issue(s). Note what the PR claims and what the issue asks for,
    and whether it is "read, not built" (it touches `build.rs`, `.github/`,
-   scripts, a `.cargo/` directory, or adds a dependency - Hard rules). Read the files around the
+   scripts, a `.cargo/` directory, or adds a dependency - Hard rules, with
+   its exception). Read the files around the
    diff with `git fetch origin pull/<N>/head:pr-<N>-review` and
    `git show pr-<N>-review:<path>`; no worktree is needed for reading.
 2a. **One run for each test** (AGENTS.md **A review runs each test one
@@ -174,7 +161,8 @@ role. A review counts by its evidence and by the independence of its agent
      `scripts/`, a `Cargo.toml` / `Cargo.lock`, a `rust-toolchain` file, a
      `.cargo/` directory at any depth, or `xtask/`. One of those is "read,
      not built" (Hard rules; no runner run), except an `xtask/`-only
-     change, which is built locally (step 3);
+     change and a collaborator's `.github/` change, which are built locally
+     (step 3);
    - a self-hosted runner with the `camcraft-pr-test` label is online:
      `gh api repos/NeoTech/Camcraft/actions/runners --jq '[.runners[] | select(.status=="online") | select([.labels[].name|ascii_downcase] | index("self-hosted") and index("camcraft-pr-test"))] | length'`
      prints more than 0 (an error - a 403 for a token without admin read -
@@ -250,11 +238,8 @@ role. A review counts by its evidence and by the independence of its agent
    - Example catalog: if the diff changes a post or a toolpath, run the
      example catalog suites (`example_catalog*` of `camcraft-app`) by test
      name, for the cases that the diff touches.
-   - Light lane: run `cargo xtask gate light` once for a PR under the
-     safety floor. A red light run is a
-     note on the PR (AGENTS.md **The light lane**), not a blocker by itself.
-     At the normal level do not run it: write `Not run: normal level` in
-     its row.
+   - Light lane: do not run it, at each level (AGENTS.md **The light
+     lane**, #6194).
    - `P1` under the safety floor (wrong output): one targeted heavy step.
      `cargo xtask gate heavy --base <main ref> --dry-run` shows the reach.
      Take the binary that holds the named heavy tests of the changed code,
@@ -298,8 +283,8 @@ role. A review counts by its evidence and by the independence of its agent
      breaking change (`!` or `BREAKING CHANGE:`).
    - Clean-room: no HSMWorks/Fusion/Autodesk material, post text or assets;
      icons from allowed licenses with `assets/ui/LICENSES.md`.
-   - Provenance line on new modules; ~400-line files (flag growth of files
-     already over, not blocking).
+   - Provenance line on new modules; **400-line files** (AGENTS.md **400-line
+     files**: file growth past about 400 lines is a blocker).
    - Process files: a PR that changes `AGENTS.md`, `.claude/agents/`,
      `.claude/skills/`, `xtask/`, `.cargo/config.toml` or `scripts/gate.*`
      must say `Process change: yes` in its body and must NOT edit
@@ -308,6 +293,12 @@ role. A review counts by its evidence and by the independence of its agent
      of that file is a requested change. Exempt: the bump PR itself
      (`chore(process): PROCESS_VERSION <n>`, one line, MECHANICAL, read by the
      merger, no review needed) and #1488, which introduced the rule.
+   - CI change: for a PR with a file in `.github/`, state by file if it
+     removes or weakens a check or a hold of a rule, and if it changes a
+     trigger, `permissions`, a secret use or a runner label (`runs-on`).
+     Each of these merges only with the maintainer's word (AGENTS.md
+     **Merge loop conditions**, condition 5). A weakened check or hold also
+     goes under `Loosened rules:` in the PR body.
    - Loosened rules: for a process PR, make your own list from the diff of
      each rule of AGENTS.md that it removes or loosens, and of each check
      of an agent file, a skill or `xtask/` that it makes weaker. Each item
@@ -356,8 +347,8 @@ role. A review counts by its evidence and by the independence of its agent
      then `gh pr diff <N> | grep -iE '^(\+|-|@@).*(collision|collid|gouge)'`
      for a collision or gouge check in each other crate) has the level
      safety floor, and your review says in one sentence that the PR
-     waits for the maintainer's word. Your review never takes a PR out of
-     that group; in doubt it is a safety PR;
+     is a safety PR. Your review never takes a PR out of that group; in
+     doubt it is a safety PR;
    - one-line verdict: "Ready to merge" / "Needs changes
      before merge" / "Not built - needs a maintainer look" (the last, with
      no blockers, gets the yellow `needs-maintainer` label - see the
@@ -380,20 +371,11 @@ role. A review counts by its evidence and by the independence of its agent
      failure text in the inline comment of the finding. If it has no line,
      put it in a `<details>` block under the table;
    - Targeted tests (step 5), as rows of the table: the example catalog
-     tests that ran (or "no post or toolpath change"), the light lane
-     result, and for a `P1` PR under the safety floor the targeted heavy
-     step (`<crate> heavy: <target>`) with its result and who ran it.
+     tests that ran (or "no post or toolpath change"), and for a `P1` PR
+     under the safety floor the targeted heavy step (`<crate> heavy:
+     <target>`) with its result and who ran it.
      "Not run" is never a pass
      for a required step;
-
-     Include this fixed row in every review comment, also when not built.
-     Fill it for `<headRefOid>`. Use `Not run` with a reason when no run
-     completed; never leave the result blank.
-     A red light run stays a note, not a blocker by itself.
-
-     | Step | Result | Head | Evidence |
-     |---|---|---|---|
-     | Light lane (`cargo xtask gate light`) | <PASS / FAIL / Not run> | `<headRefOid>` | <where; counts and log/run URL, or reason not run> |
 
    - Evidence of the level (AGENTS.md **Review tier**). Show each row of
      your level, on the exact head, as rows of the same table. "Not run" is
@@ -402,7 +384,7 @@ role. A review counts by its evidence and by the independence of its agent
 
      | Evidence | Normal | Safety floor (and each `P1` PR) |
      |---|---|---|
-     | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, the example catalog suites in each case, and the light lane |
+     | Commands that ran, each with its result (the table above) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
      | The author's quick gate record of the head (step 2a) | read and named; the quick plan runs only where no record that counts is on the head | the same |
      | What I read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
      | A named mutation or probe | not necessary | one or more: break the changed safety logic, or give it a bad input, in your own worktree; show the named test that goes red, or the refusal. Name the mutation, then remove it (never push it) |
@@ -421,10 +403,15 @@ role. A review counts by its evidence and by the independence of its agent
      or `docs`; its author is not a collaborator): "`mkinney` or `qsmits`
      merge this PR
      themselves, each by their own decision and by their own press of the
-     merge button." An other outside pull request, or a PR that waits for
-     the maintainer (`needs-maintainer`, a safety PR, a `P1` PR, a process
-     PR that loosens a rule, a breaking change, a `.github/` change): "The
-     maintainer decides this merge."
+     merge button. The merger can also merge it after a clean outside
+     audit." An outside safety or `P1` PR that AGENTS.md **Outside merge by
+     the merger** can cover: "The merger merges this PR after a clean
+     outside audit." (With a post script in `assets/posts/`: "... after a
+     clean outside audit and the maintainer's word.") Each other outside
+     pull request, and each PR that waits for the maintainer
+     (`needs-maintainer`, a change that loosens a rule, a CI change that
+     condition 5 holds), a collaborator's included: "The maintainer decides
+     this merge."
    The body has no "What looks good" list, no numbered list of requested
    changes and no notes section: these are inline comments now.
 
@@ -565,12 +552,13 @@ role. A review counts by its evidence and by the independence of its agent
    --json mergeable,labels` (re-read once on `UNKNOWN`), then set the label
    of your verdict in one `gh pr edit` call, with one comment that says why
    and has your `Agent:` line:
-   - clean + `MERGEABLE` → add `merge-ready`; remove `needs-rework` only if
+   - clean + `MERGEABLE` → add `clean-head` (not `merge-ready`); remove `needs-rework` only if
      it is your own, or if your clean counted review is on a later head than
      its findings;
-   - clean + `CONFLICTING` → add `conflicts`; do not add `merge-ready`;
-   - blockers → add `needs-rework` and remove `merge-ready` (`--add-label
-     needs-rework --remove-label merge-ready`), plus `conflicts` if it
+   - clean + `CONFLICTING` → add `conflicts`; do not add `clean-head`;
+   - blockers → add `needs-rework` and remove `clean-head` and
+     `merge-ready` (`--add-label needs-rework --remove-label
+     clean-head,merge-ready`), plus `conflicts` if it
      conflicts. One `BLOCKER`, in an inline comment or in the body, is a
      blocker. `SHOULD-FIX` and `NIT` alone are a clean review;
    - "Not built" with no blockers → add `needs-maintainer`, one time for
@@ -580,9 +568,10 @@ role. A review counts by its evidence and by the independence of its agent
      clean review leaves them on the PR. Say in the comment that the merge
      waits for the account `NeoTech` and its `Maintainer:` line.
    - Remove `conflicts` only when you read `MERGEABLE` in this step.
-   - `merge-ready` and `needs-rework` are never on the same PR (AGENTS.md
+   - `clean-head` and `needs-rework` are never on the same PR (AGENTS.md
      "Labels", #3382). If a collaborator's change request is open on the
-     head and another collaborator set `merge-ready`, remove `merge-ready`,
+     head and another collaborator set `clean-head`, remove `clean-head`
+     and `merge-ready`,
      keep `needs-rework`, and address the comment to that collaborator.
    - If a different account removed your label or set its opposite on this
      head, do not set yours again (AGENTS.md **No label tug of war**). Post

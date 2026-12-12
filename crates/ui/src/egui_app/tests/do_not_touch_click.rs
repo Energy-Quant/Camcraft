@@ -143,3 +143,8 @@ fn finish3d_takes_a_protected_face_and_edge_by_viewport_click() {
 fn contour_takes_a_protected_face_and_edge_by_viewport_click() {
     face_then_edge(armed_operation(OpType::Contour));
 }
+
+// #6098: Pick holes takes the same real viewport clicks in Models mode
+// (declared here: tests.rs is past its size limit).
+#[path = "hole_pick_click.rs"]
+mod hole_pick_click;

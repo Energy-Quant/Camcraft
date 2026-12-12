@@ -178,7 +178,16 @@ fn a_short_open_notch_a_little_wider_than_the_tool_is_cut() {
         let (world, p) = notch_world_at(w, reach);
         for kind in [OpType::Pocket, OpType::Pocket3D] {
             let (moves, warnings, _notes) = cut(&world, &notch_op(&world, &p, kind)).unwrap_or_else(|e| panic!("{kind:?} {w} x {reach}: the 3 mm tool fits: {e}"));
-            assert!(warnings.is_empty(), "{kind:?} {w} x {reach}: {warnings:?}");
+            if kind == OpType::Pocket {
+                // 2D Pocket plunges at the mouth, where about a third of
+                // the tool's width meets uncut notch stock (#6196, #5730,
+                // #6255). The advisory dive warning is correct: exactly
+                // one, move 2, one dive, and no other warning.
+                assert_eq!(warnings.len(), 1, "{kind:?} {w} x {reach}: {warnings:?}");
+                assert!(matches!(warnings[0], Warning::StandInDive { at: 2, dives: 1 }), "{kind:?} {w} x {reach}: {warnings:?}");
+            } else {
+                assert!(warnings.is_empty(), "{kind:?} {w} x {reach}: {warnings:?}");
+            }
             assert!(moves.iter().any(|m| m.kind != MoveKind::Rapid && (m.to.z - FLOOR).abs() < 1e-6), "{kind:?} {w} x {reach}: a pass on the floor");
         }
     }

@@ -22,6 +22,9 @@ struct Part {
     lines: Lines,
     start: usize,
     used: usize,
+    /// A cache's own allocation (#5933): the upload gate knows it by its
+    /// identity, not by its floats.
+    shared: bool,
 }
 
 impl Part {
@@ -44,7 +47,7 @@ impl Overlay {
     /// Draw a small producer's own lines: moved, not copied.
     pub(crate) fn own(&mut self, lines: Vec<[f32; 6]>) {
         let used = lines.len();
-        self.push(Lines::Vec(Arc::new(lines)), 0, used);
+        self.push(Lines::Vec(Arc::new(lines)), 0, used, false);
     }
 
     /// Draw the first `used` vertices of a cache's lines.
@@ -57,13 +60,13 @@ impl Overlay {
     pub(crate) fn share_range(&mut self, lines: &Arc<Vec<[f32; 6]>>, start: usize, end: usize) {
         let end = end.min(lines.len());
         let start = start.min(end);
-        self.push(Lines::Vec(Arc::clone(lines)), start, end - start);
+        self.push(Lines::Vec(Arc::clone(lines)), start, end - start, true);
     }
 
     /// [`Overlay::share`] for a cache that holds a slice: all of it.
     pub(crate) fn share_slice(&mut self, lines: Arc<[[f32; 6]]>) {
         let used = lines.len();
-        self.push(Lines::Slice(lines), 0, used);
+        self.push(Lines::Slice(lines), 0, used, true);
     }
 
     /// Draw `other`'s parts after these.
@@ -71,9 +74,30 @@ impl Overlay {
         self.parts.extend(other.parts);
     }
 
-    fn push(&mut self, lines: Lines, start: usize, used: usize) {
+    fn push(&mut self, lines: Lines, start: usize, used: usize, shared: bool) {
         if used > 0 {
-            self.parts.push(Part { lines, start, used });
+            self.parts.push(Part { lines, start, used, shared });
+        }
+    }
+
+    /// #5933: feed the upload gate. A shared part is held by identity (the
+    /// allocation and the range); a part a producer made this frame is fed
+    /// by its floats.
+    pub(crate) fn identify(&self, id: &mut crate::egui_app::scene_gate::Identity) {
+        use crate::egui_app::scene_gate::Held;
+        id.eat(self.parts.len() as u64);
+        for p in &self.parts {
+            if p.shared {
+                id.hold(match &p.lines {
+                    Lines::Vec(v) => Held::Lines(Arc::clone(v), p.start, p.used),
+                    Lines::Slice(s) => Held::Slice(Arc::clone(s), p.start, p.used),
+                });
+            } else {
+                id.eat(p.used as u64);
+                for f in p.slice().iter().flatten() {
+                    id.eat(u64::from(f.to_bits()));
+                }
+            }
         }
     }
 

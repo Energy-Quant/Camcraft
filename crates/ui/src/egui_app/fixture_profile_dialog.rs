@@ -11,11 +11,9 @@ use crate::state::{CommandKind, FixtureProfileDraft, ProfileKindChoice};
 
 use super::fields::{num_by, num_named, num_plain_by, num_plain_named};
 
-/// Outcome returned by [`body`] to the modal shell.
+/// Outcome returned by [`body`] to the library window.
 pub(super) enum ProfileDialogAct {
     LoadDxf,
-    Insert(Box<CommandKind>),
-    Close,
 }
 
 /// Shared axis picker (`X`, `Y`, `Z`) for extruded profiles and STEP derive.
@@ -164,20 +162,17 @@ pub(super) fn body(
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if ui.button("Insert").clicked() {
-            act = Some(ProfileDialogAct::Insert(Box::new(CommandKind::InsertProfileFixture {
-                setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
-                name: d.name.clone(),
-                profile: d.active_profile(),
-                pos: d.pos,
-                yaw_deg: d.yaw_deg,
-            })));
-        }
-        if ui.button("Cancel").clicked() {
-            act = Some(ProfileDialogAct::Close);
-        }
-    });
     act
+}
+
+/// The footer's Insert command for this draft.
+#[must_use]
+pub(crate) fn insert_command(d: &FixtureProfileDraft) -> CommandKind {
+    CommandKind::InsertProfileFixture {
+        setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
+        name: d.name.clone(),
+        profile: d.active_profile(),
+        pos: d.pos,
+        yaw_deg: d.yaw_deg,
+    }
 }

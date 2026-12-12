@@ -22,6 +22,7 @@ use egui::{RichText, Ui};
 use camcraft_app::component::{ComponentKind, CuttingItem, ToolComponent};
 use camcraft_app::component_library::SyncStatus;
 
+use super::super::kit_rows::{self, Row, Section, Spec};
 use crate::state::{ComponentAction, ComponentDerived as Derived, ComponentGroup, ErrorScope, LoadedLibrary, State, group_of};
 
 /// The source's label in the list's source switch.
@@ -221,12 +222,12 @@ fn library_actions(
         let user = picked.is_some_and(|c| !c.is_builtin());
         if ui
             .add_enabled(user, egui::Button::new(DELETE_LIB))
-            .on_hover_text("delete the picked component from your library file (no undo: the file is not the document)")
+            .on_hover_text("delete the picked component from your library file, after a question (no undo: the file is not the document)")
             .on_disabled_hover_text("built-in components are read-only")
             .clicked()
             && let Some(c) = picked
         {
-            asks.push(ComponentAction::DeleteFromLibrary { id: c.component.id().to_owned() });
+            view.delete_ask = Some(c.component.id().to_owned());
         }
     });
     if let Some(id) = view.compatible.clone() {
@@ -250,35 +251,30 @@ fn library_rows(ui: &mut Ui, lib: &LoadedLibrary, d: &Derived, hits: &[usize], v
         .filter(|c| d.compatible.as_ref().is_none_or(|ids| ids.iter().any(|id| id == c.component.id())))
         .collect();
     ui.weak(count_text(shown.len(), lib.all.len()));
-    if shown.is_empty() {
-        ui.label("No component matches the filters.");
-        return;
-    }
-    egui::Grid::new("tool_library_component_rows").striped(true).show(ui, |ui| {
-        for h in HEADS {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for c in shown {
+    // #5960: the kit rows; a pick selects the row (view state).
+    let rows = shown
+        .into_iter()
+        .map(|c| {
             let id = c.component.id();
-            let sel = view.selected.as_deref() == Some(id);
-            if ui.selectable_label(sel, c.component.name()).on_hover_text(id).clicked() {
-                view.selected = Some(id.to_owned());
-            }
             let (machine, tool) = sides(&c.component);
-            ui.label(kind_text(&c.component));
-            ui.label(machine);
-            ui.label(tool);
-            ui.label(if c.is_builtin() { "Built-in" } else { SOURCE });
-            if d.rows.iter().any(|(r, _, _)| r.component.id() == id) {
-                ui.weak(super::list::IN_DOCUMENT).on_hover_text("the document holds this component");
-            } else {
-                ui.label("");
-            }
-            ui.end_row();
-        }
-    });
+            let source = if c.is_builtin() { "Built-in" } else { SOURCE };
+            let held = if d.rows.iter().any(|(r, _, _)| r.component.id() == id) { super::list::IN_DOCUMENT } else { "" };
+            let cells = vec![c.component.name().to_owned(), kind_text(&c.component).to_owned(), machine, tool, source.to_owned(), held.to_owned()];
+            Row { id: id.to_owned(), cells }
+        })
+        .collect();
+    let spec = Spec { id: "tool_library_component_rows", heads: &HEADS, selected: view.selected.as_deref(), hint: "pick this component", empty: NO_MATCH };
+    if let Some(id) = kit_rows::rows(ui, &spec, &[Section::plain(rows)]) {
+        view.selected = Some(id);
+    }
 }
+
+/// What the library rows say when no component matches.
+pub(crate) const NO_MATCH: &str = "No component matches the filters.";
+/// What the document rows say when the document holds no component.
+pub(crate) const NO_DOCUMENT_ROWS: &str = "The document holds no tool component. Add one from the list above.";
+/// The column heads of the document rows.
+const DOCUMENT_HEADS: [&str; 4] = ["Name", "Kind", "Library", "Used by"];
 
 /// The buttons for the picked document row; gives the row to edit.
 fn document_actions(
@@ -327,27 +323,19 @@ fn document_actions(
 }
 
 fn document_rows(ui: &mut Ui, d: &Derived, view: &mut crate::state::ComponentsView) {
-    if d.rows.is_empty() {
-        ui.weak("The document holds no tool component. Add one from the list above.");
-        return;
+    let rows = d
+        .rows
+        .iter()
+        .map(|(r, status, users)| {
+            let used = if users.is_empty() { "-".to_owned() } else { users.join(", ") };
+            let cells = vec![r.component.name().to_owned(), kind_text(&r.component).to_owned(), status_text(status).to_owned(), used];
+            Row { id: r.component.id().to_owned(), cells }
+        })
+        .collect();
+    let spec = Spec { id: "tool_library_document_component_rows", heads: &DOCUMENT_HEADS, selected: view.doc_selected.as_deref(), hint: "pick this component", empty: NO_DOCUMENT_ROWS };
+    if let Some(id) = kit_rows::rows(ui, &spec, &[Section::plain(rows)]) {
+        view.doc_selected = Some(id);
     }
-    egui::Grid::new("tool_library_document_component_rows").striped(true).show(ui, |ui| {
-        for h in ["Name", "Kind", "Library", "Used by"] {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for (r, status, users) in d.rows.iter() {
-            let id = r.component.id();
-            let sel = view.doc_selected.as_deref() == Some(id);
-            if ui.selectable_label(sel, r.component.name()).on_hover_text(id).clicked() {
-                view.doc_selected = Some(id.to_owned());
-            }
-            ui.label(kind_text(&r.component));
-            ui.label(status_text(status));
-            ui.label(if users.is_empty() { "-".to_owned() } else { users.join(", ") });
-            ui.end_row();
-        }
-    });
 }
 
 #[cfg(test)]

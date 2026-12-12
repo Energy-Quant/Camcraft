@@ -291,6 +291,9 @@ fn the_machine_gate_refuses_the_post_by_name() {
         state.status
     );
     assert!(!nc.exists(), "the gate wrote nothing");
+    // #6239: the status line says only the state, with no path (owner rule #6176).
+    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert!(!state.status.contains(&nc.display().to_string()), "{}", state.status);
 
     // Within limits the same click posts - the gate opens without
     // re-planning anything.
@@ -326,4 +329,27 @@ fn adding_a_tool_above_the_machines_speed_says_so_in_the_status() {
     state.drain_actions();
     assert!(state.status.starts_with("tool EM-1000-4FL added (T2)") && !state.status.contains("rpm"), "{}", state.status);
     let _ = std::fs::remove_file(&path);
+}
+
+/// #6239: both post doors (one file, a folder) end the status line with the
+/// same short state, and the old file at the target stays as it was.
+#[test]
+fn a_refused_post_ends_the_status_line_with_the_state_only() {
+    let dir = std::env::temp_dir().join(format!("camcraft_ui_refusal_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp folder");
+    let old = dir.join("job.nc");
+    std::fs::write(&old, "OLD").expect("old file");
+    let mut state = State::new();
+    state.pending.push_back(CommandKind::PostProgramFile(old.clone()));
+    state.drain_actions();
+    assert!(state.status.starts_with("post refused: "), "{}", state.status);
+    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
+    state.pending.push_back(CommandKind::PostProgramFolder(dir.clone()));
+    state.drain_actions();
+    assert!(state.status.starts_with("post refused: "), "{}", state.status);
+    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert!(!state.status.contains(&dir.display().to_string()), "{}", state.status);
+    assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
+    let _ = std::fs::remove_dir_all(&dir);
 }

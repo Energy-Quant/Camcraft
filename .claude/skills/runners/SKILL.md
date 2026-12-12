@@ -17,23 +17,30 @@ details. If the two disagree, AGENTS.md is correct.
   10x.
 - Nothing runs on a PR trigger. The quick and batch tiers run locally
   (`gate` skill) or on a self-hosted runner.
-- The permitted triggers are `workflow_dispatch`, the tag push of
-  `release.yml`, and the push to `main` of `post-merge.yml` (self-hosted
-  jobs only).
+- The permitted triggers are `workflow_dispatch`, `workflow_call` (for
+  reusable sub-workflows), the tag push of `release.yml`, and the push to
+  `main` of `post-merge.yml` (self-hosted jobs only).
 - Never add a `push`, `pull_request` or `schedule` trigger without the
   maintainer's approval.
 - Never add a trigger that a fork PR can start to a workflow with
   self-hosted jobs. A fork PR must not run code on the maintainer's machine.
-- `release.yml` runs on a cut tag and publishes the artifact.
-  `aur-package.yml` is a job that `release.yml` calls. `ci.yml` and
-  `nightly.yml` are removed.
+- `release.yml` runs on a cut tag (or `workflow_dispatch`), calls one
+  reusable workflow for each artifact (`build-linux.yml`, `build-macos.yml`,
+  `build-windows.yml`, `build-aur.yml`, `build-snap.yml`, `build-flatpak.yml`,
+  `build-wasm.yml`, `build-site.yml`), and holds only orchestration, `publish`
+  (`contents: write`) and `pages` (`pages: write`, `id-token: write`). Order:
+  platform builds -> `publish` -> `wasm` -> `site` -> `pages`. Each
+  `build-*.yml` also supports standalone `workflow_dispatch` with `ref` and
+  JSON `runner` inputs (default: its GitHub-hosted label; no new self-hosted
+  label without the maintainer). `ci.yml`, `nightly.yml` and `aur-package.yml`
+  are removed.
 - `cut.yml` (#1413) runs the release tier of a cut on the cut runner, and
   tags the gated tip of the release branch. It starts `release.yml`; it does
   not replace it. Its tag `split/vX.Y.0` does not match the tag filter of
   `release.yml`. `.github/scripts/test-cut-branch-check.sh` tests its branch
   rule.
-- Billed minutes of one cut: `cut.yml` 0 (self-hosted). `release.yml` about
-  230 by the job times of v0.18.0 (Linux jobs about 50, Windows 10 x2, macOS
+- Billed minutes of one cut: `cut.yml` 0 (self-hosted). `release.yml` and
+  its `build-*.yml` sub-workflows about 230 by the job times of v0.18.0 (Linux jobs about 50, Windows 10 x2, macOS
   16 x10). The measured value is still to be recorded from the release run
   of the first `cut.yml` cut (Actions -> the run -> Usage).
 
@@ -76,7 +83,7 @@ The machine needs:
   the release heavy lanes is 20-30 GB), plus the sccache cache.
 - On the PATH of the runner service: the Rust toolchain (`~/.cargo/bin`, a
   stable rustc that builds the workspace), `git`, `gh`.
-- The Linux build packages that the linux job of `release.yml` installs:
+- The Linux build packages that `build-linux.yml` installs:
   `pkg-config`, `libwayland-dev`, `libxkbcommon-dev`, `libx11-dev`.
 - For the UI suites, which open windows: `xvfb` (the workflow puts the gate
   in `xvfb-run -a` when no display is set) and the Mesa software drivers
@@ -109,6 +116,13 @@ Safety:
 
 - `post-merge.yml` runs `cargo xtask gate batch` on each push to `main`,
   and on `workflow_dispatch` (input `ref`). It never runs on a PR trigger.
+- The batch tier runs as lanes (#6065): the `gate` job is a matrix (the
+  `lane:` list, N = its size). Each lane runs `--lane k/N` on its own runner
+  and uploads `gate-logs-post-merge-<run id>-lane-<k>`. The `verdict` job
+  joins them (`cargo xtask gate-verdict`, `post-merge-lanes.sh`): green only
+  when each lane is green, complete and on the same head. A run takes N + 2
+  runners (lanes, verdict, report). A re-run of the failed jobs re-runs only
+  the red lanes and the verdict.
 - Its jobs use the runner label `camcraft-post-merge` (the Linux runner
   `uma`). That runner does not have `camcraft-pr-test`, thus a PR test never
   waits for a gate.

@@ -18,7 +18,7 @@ impl State {
         match self.browser_refusal_of(action) {
             Some(why) => {
                 diag_info!("{action:?} refused in the browser: {why}");
-                self.status = why.to_owned();
+                *self.status = why.to_owned();
                 true
             }
             None => false,
@@ -47,7 +47,7 @@ impl State {
     pub(crate) fn refuse_in_browser(&mut self, why: &'static str) -> bool {
         match self.in_browser(why) {
             Some(why) => {
-                self.status = why.to_owned();
+                *self.status = why.to_owned();
                 true
             }
             None => false,
@@ -67,7 +67,7 @@ impl State {
         let mut name = self.project_download_name();
         if ask {
             let Some(answer) = browser_files::ask_name(&name) else {
-                self.status = String::from("save cancelled");
+                *self.status = String::from("save cancelled");
                 return false;
             };
             name = browser_files::file_name(&answer, "camproj");
@@ -75,17 +75,17 @@ impl State {
         let text = match project::save_text(&self.world) {
             Ok(text) => text,
             Err(err) => {
-                self.status = format!("save failed: {err}");
+                *self.status = format!("save failed: {err}");
                 return false;
             }
         };
         if let Err(err) = browser_files::offer(&name, text.as_bytes(), "application/json") {
-            self.status = format!("save failed: {err}");
+            *self.status = format!("save failed: {err}");
             return false;
         }
         // What the download holds matches the history position (#107).
         self.history.mark_clean();
-        self.status = format!("saved {name} (downloaded)");
+        *self.status = format!("saved {name} (downloaded)");
         self.project_path = Some(PathBuf::from(name));
         true
     }
@@ -99,14 +99,14 @@ impl State {
         match posted {
             Ok(posted) => {
                 self.post_refusal = None;
-                self.status = format!(
+                *self.status = format!(
                     "posted {} op(s), {} lines in {} as {name} (downloaded)",
                     posted.ops,
                     posted.lines,
                     posting::unit_word(self.units())
                 );
                 if let Some(line) = &posted.not_judged {
-                    self.status = format!("{} - WARNING: {line}", self.status);
+                    *self.status = format!("{} - WARNING: {line}", self.status);
                 }
                 self.post_view = Some(PostView {
                     path: PathBuf::from(name),
@@ -120,7 +120,7 @@ impl State {
                 });
             }
             Err(reason) => {
-                self.status = format!("post refused: {reason}");
+                *self.status = format!("post refused: {reason}");
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, PathBuf::from(name), reason));
             }
         }

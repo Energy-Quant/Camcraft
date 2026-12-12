@@ -155,3 +155,12 @@ pub fn check_pickable(world: &World, g: &GeoSel) -> Result<(), String> {
         )),
     }
 }
+
+/// What a double-click on a face takes (#5890): the tangent band the face
+/// belongs to, else what a plain click takes. A plain click picks the one
+/// face - a flat or one curved wall - never the band.
+#[must_use]
+pub fn tangent_selection(graph: &FeatureGraph, pick: &FeaturePick) -> Option<FeatureSel> {
+    let PickTarget::Face { face, sel, .. } = &pick.target else { return None };
+    graph.faces.get(*face as usize).and_then(|w| w.tangent.clone()).or_else(|| sel.clone())
+}

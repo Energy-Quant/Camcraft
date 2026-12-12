@@ -8,16 +8,20 @@
 //! The layer playback (#2629, S3b) at the end: seeks, keyframes and the
 //! move in flight against the one-batch twin.
 //!
+//! XY arcs (#2628, S4): the same one-sided law on arcs and helices,
+//! with the lag under the f64 cut bounded by twice the chord margin.
+//!
 //! Gate map: covers camcraft_sim::stock_sim::cut_twin,
 //! camcraft_sim::stock_sim::cut_twin_work and
 //! camcraft_sim::stock_sim::layer_play.
 
-use camcraft_sim::cl::{Move, MoveKind};
+use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind};
+use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{cube, Point3};
 use camcraft_sim::stock_sim::preview::{pack_cut, pack_field, LatticeMeta};
 use camcraft_sim::stock_sim::{
     cpu_layer_cutter, from_ordered_bits, layer_tool, merge_max, ordered_bits, partial_move, run_twin, run_twin_items_onto,
-    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError,
+    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, ARC_TWIN_SAG_CELLS,
 };
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -50,6 +54,23 @@ fn program() -> Vec<Move> {
     ]
 }
 
+/// An XY arc feed about `(cx, cy)`.
+fn arc(from: Point3, to: Point3, cx: f64, cy: f64, ccw: bool) -> Move {
+    Move { arc: Some(ArcMove { center: Point2::new(cx, cy), ccw, plane: ArcPlane::Xy }), ..feed(from, to) }
+}
+
+/// XY arcs about the block's middle (#2628): a level CCW quarter, a
+/// level CW half, a CCW helix that drops 3 mm and a CW helix that
+/// drops 1.5 mm, so both the level and the helical pieces are read.
+fn arc_program() -> Vec<Move> {
+    vec![
+        arc(p(12.0, 8.0, 5.0), p(8.0, 12.0, 5.0), 8.0, 8.0, true),
+        arc(p(3.0, 8.0, 4.5), p(13.0, 8.0, 4.5), 8.0, 8.0, false),
+        arc(p(14.0, 8.0, 6.0), p(2.0, 8.0, 3.0), 8.0, 8.0, true),
+        arc(p(8.0, 2.0, 7.0), p(8.0, 14.0, 5.5), 8.0, 8.0, false),
+    ]
+}
+
 const BALL: SdfTool = SdfTool::Ball { r: 2.5 };
 const FLAT: SdfTool = SdfTool::Flat { r: 3.0, flank: 10.0 };
 
@@ -62,9 +83,14 @@ fn reference(tool: &SdfTool, moves: &[Move]) -> (Vec<f32>, LatticeMeta) {
 }
 
 fn parity(tool: SdfTool) {
-    let moves = program();
-    let (want, meta) = reference(&tool, &moves);
-    let got = twin_cut(&moves, &tool, &meta).expect("the twin cuts");
+    parity_on(tool, &program(), 0.0);
+}
+
+/// The one-sided law on `moves`: never more removal than the f64 cut,
+/// and a lag of at most the f32 tolerance plus `slack`.
+fn parity_on(tool: SdfTool, moves: &[Move], slack: f32) {
+    let (want, meta) = reference(&tool, moves);
+    let got = twin_cut(moves, &tool, &meta).expect("the twin cuts");
     assert_eq!(got.len(), want.len());
     // A cut below -cap never shows: the mesh layer is at least -cap,
     // and the march reads max(mesh, cut). Both sides clamp there, so a
@@ -77,7 +103,7 @@ fn parity(tool: SdfTool) {
     // twice it. 96 eps * 64 mm covers that with room. The flat's
     // golden-section path adds 1e-6 of its length (under 20 mm) to the
     // margin: 1e-4 covers twice that.
-    let tol = 96.0 * f32::EPSILON * 64.0 + 1e-4;
+    let tol = 96.0 * f32::EPSILON * 64.0 + 1e-4 + slack;
     let (mut claimed, mut deep) = (0, 0);
     for (n, (g, w)) in got.iter().zip(want.iter()).enumerate() {
         assert!(g.is_finite() && w.is_finite(), "texel {n}: {g} / {w}");
@@ -105,6 +131,53 @@ fn the_ball_twin_never_removes_more_than_the_f64_cut() {
 #[test]
 fn the_flat_twin_never_removes_more_than_the_f64_cut() {
     parity(FLAT);
+}
+
+/// The largest arc margin (`TwinChord::extra`) of the twin's chords
+/// for `moves`: the lag under the true arc is at most twice it.
+fn arc_slack(tool: &SdfTool, moves: &[Move]) -> f32 {
+    let (_, meta) = block();
+    let work = twin_work(moves, tool, &meta).expect("the work list");
+    let extra = work.chords.iter().map(|c| c.extra).fold(0.0f64, f64::max);
+    // the fixture's arcs are cut in pieces, each with a real margin
+    assert!(work.chords.len() > moves.len() && extra > 0.0, "{} chords, extra {extra}", work.chords.len());
+    // a level piece's margin is its sagitta, at most the budget
+    assert!(work.chords.iter().all(|c| c.extra >= 0.0), "a negative margin");
+    (2.0 * extra) as f32
+}
+
+#[test]
+fn the_ball_twin_never_removes_more_than_the_f64_cut_of_an_arc() {
+    let moves = arc_program();
+    parity_on(BALL, &moves, arc_slack(&BALL, &moves));
+}
+
+#[test]
+fn the_flat_twin_never_removes_more_than_the_f64_cut_of_an_arc() {
+    let moves = arc_program();
+    parity_on(FLAT, &moves, arc_slack(&FLAT, &moves));
+}
+
+/// A level arc's pieces keep the sagitta budget: their margin is at
+/// most `ARC_TWIN_SAG_CELLS` of a cell, and the chords end on the
+/// circle at the move's own ends.
+#[test]
+fn a_level_arc_is_cut_as_chords_within_the_sagitta_budget() {
+    let (_, meta) = block();
+    let m = arc_program()[0];
+    let work = twin_work(&[m], &FLAT, &meta).expect("the work list");
+    let budget = ARC_TWIN_SAG_CELLS * meta.cell;
+    assert!(work.chords.len() > 1, "a quarter turn of r 4 at a 0.07 mm sagitta is more than one chord");
+    for c in &work.chords {
+        assert!(c.extra > 0.0 && c.extra <= budget * (1.0 + 1e-9), "margin {} over the budget {budget}", c.extra);
+        for q in [c.a, c.b] {
+            let r = (q[0] - 8.0).hypot(q[1] - 8.0);
+            assert!((r - 4.0).abs() < 1e-9 && q[2] == 5.0, "a chord end off the arc: {q:?}");
+        }
+    }
+    let (first, last) = (work.chords[0].a, work.chords[work.chords.len() - 1].b);
+    assert!((first[0] - 12.0).abs() < 1e-9 && (first[1] - 8.0).abs() < 1e-9, "starts at the move's start: {first:?}");
+    assert!((last[0] - 8.0).abs() < 1e-9 && (last[1] - 12.0).abs() < 1e-9, "ends at the move's end: {last:?}");
 }
 
 #[test]
@@ -187,11 +260,9 @@ fn the_work_list_covers_every_claimed_cell_inside_its_bricks() {
 /// The text of the GPU kernel's parity fixture (#2627): the kernel
 /// items of the twin, the twin's layer and the f64 layer, as f32 bit
 /// patterns, sparse (only texels off the `-4 cap` floor).
-fn gpu_fixture(tool: SdfTool, name: &str) -> String {
-    // the level feed, the ramp and the plunge: the three flat paths
-    let moves = program()[..3].to_vec();
-    let (want, meta) = reference(&tool, &moves);
-    let work = twin_work(&moves, &tool, &meta).expect("the work list");
+fn gpu_fixture(tool: SdfTool, name: &str, moves: &[Move], what: &str) -> String {
+    let (want, meta) = reference(&tool, moves);
+    let work = twin_work(moves, &tool, &meta).expect("the work list");
     let items = twin_items(&work, &meta).expect("the kernel items");
     let twin = run_twin(&work, &meta).expect("the twin cuts");
     let h = |v: f32| format!("{:08x}", v.to_bits());
@@ -200,7 +271,7 @@ fn gpu_fixture(tool: SdfTool, name: &str) -> String {
         (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     });
     let mut s = format!(
-        "# {name}: the f32 cut twin (#2626) on the block and the first three moves\n\
+        "# {name}: the f32 cut twin (#2626) on the block and {what}\n\
          # of crates/sim/tests/stock_engines/stock_cut_twin.rs, for the GPU kernel parity of #2627.\n\
          # Written by the_gpu_kernel_fixtures_match_the_twin; CAMCRAFT_BLESS=1 writes it again.\n\
          # f32 values are hex bit patterns. grid: dims cell cap. item: a b r flank margin\n\
@@ -242,9 +313,18 @@ fn gpu_fixture(tool: SdfTool, name: &str) -> String {
 /// twin's current output (the `facet_grid_2619` pattern of #2620).
 #[test]
 fn the_gpu_kernel_fixtures_match_the_twin() {
-    for (tool, name) in [(BALL, "cut_twin_ball_2627"), (FLAT, "cut_twin_flat_2627")] {
+    // the level feed, the ramp and the plunge: the three flat paths;
+    // and the XY arcs of #2628, whose chords carry the arc margin
+    let lines = program()[..3].to_vec();
+    let arcs = arc_program();
+    for (tool, name, moves, what) in [
+        (BALL, "cut_twin_ball_2627", &lines, "the first three moves"),
+        (FLAT, "cut_twin_flat_2627", &lines, "the first three moves"),
+        (BALL, "cut_twin_ball_arc_2628", &arcs, "the four XY arcs of arc_program"),
+        (FLAT, "cut_twin_flat_arc_2628", &arcs, "the four XY arcs of arc_program"),
+    ] {
         let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
-        let text = gpu_fixture(tool, name);
+        let text = gpu_fixture(tool, name, moves, what);
         if std::env::var("CAMCRAFT_BLESS").is_ok_and(|v| v == "1") {
             std::fs::write(&path, &text).expect("write the fixture");
             continue;
@@ -274,6 +354,12 @@ fn degenerate_input_refuses_with_a_clean_error() {
     let mut tilted = ok[0];
     tilted.axis = Some([0.0, 0.6, 0.8]);
     refusal(&[tilted], &BALL, "upright");
+    // #2628: an XZ arc keeps its refusal; an arc with its centre on
+    // its ends has no radius
+    let mut xz = arc(p(4.0, 8.0, 5.0), p(12.0, 8.0, 5.0), 8.0, 8.0, true);
+    xz.arc = xz.arc.map(|a| ArcMove { plane: ArcPlane::Xz, ..a });
+    refusal(&[xz], &BALL, "XZ or YZ arc");
+    refusal(&[arc(p(4.0, 8.0, 5.0), p(4.0, 8.0, 3.0), 4.0, 8.0, true)], &FLAT, "degenerate arc");
 }
 
 #[test]
@@ -353,9 +439,12 @@ fn an_op_without_a_twin_stays_on_the_field_by_name() {
     let bull = SimOp { corner: Some(0.5), ..flat };
     let err = layer_tool(&bull, &stock).expect_err("a bull nose").to_string();
     assert!(err.contains("bull nose"), "{err}");
-    let mut arc = moves.clone();
-    arc[0].arc = Some(camcraft_sim::cl::ArcMove { center: camcraft_sim::geo2d::Point2::new(8.0, 8.0), ccw: false, plane: Default::default() });
-    let err = layer_tool(&SimOp { moves: &arc, ..ball }, &stock).expect_err("an arc").to_string();
+    // #2628: an XY arc has a twin now; an XZ arc stays on the field
+    let xy = arc_program();
+    assert!(matches!(layer_tool(&SimOp { moves: &xy, ..ball }, &stock), Ok(SdfTool::Ball { .. })));
+    let mut xz = moves.clone();
+    xz[0].arc = Some(ArcMove { center: Point2::new(8.0, 8.0), ccw: false, plane: ArcPlane::Xz });
+    let err = layer_tool(&SimOp { moves: &xz, ..ball }, &stock).expect_err("an XZ arc").to_string();
     assert!(err.contains("arc"), "{err}");
 }
 

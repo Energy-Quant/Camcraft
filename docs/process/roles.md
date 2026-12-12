@@ -56,7 +56,9 @@ skill and this layer disagree, this layer is correct.
     change request, and `MERGEABLE`, with the link of the review. The
     maintainer merges these PRs by hand. An ordinary outside pull request and not high risk
     (a `fix`, `perf`, `refactor`, `feat` or `docs`) waits for `mkinney` or
-    `qsmits`, who merge it themselves; it is not on this list.
+    `qsmits`, who merge it themselves; it is not on this list. An outside
+    PR that the merger can merge after a clean **Outside audit** (**Outside
+    merge by the merger**) is not on this list.
   - On an outside PR of that list, the session can resolve the review
     threads that are not `BLOCKER` threads. It never resolves a `BLOCKER`
     thread, and it never merges an outside PR.

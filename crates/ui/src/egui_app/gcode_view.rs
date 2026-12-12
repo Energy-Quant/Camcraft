@@ -1,10 +1,13 @@
 //! The G-code viewer window (M1.7d, #256, #1089): the posted program as
 //! a listing with a highlighted cursor row, selectable text, click a
-//! row to move the cursor there, and the optional trace pane. Display
-//! and ephemeral view state only; specced from our own design notes, no
-//! HSMWorks material involved.
+//! row to move the cursor there, and the optional trace pane. #5960: the
+//! listing is the SolidCraft kit's table (one row per line, the cursor
+//! row its selected row). Display and ephemeral view state only; specced
+//! from our own design notes and the SolidCraft kit's table, no HSMWorks
+//! material involved.
 
-use egui::{Align, Id, Label, Layout, ScrollArea, Sense, Ui, Vec2};
+use egui::{Id, Label, ScrollArea, Sense, Ui, Vec2};
+use solidcraft_ui_kit::{Column, Text, table_custom};
 
 use crate::state::{PostView, State};
 
@@ -29,6 +32,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
             d.remove_temp::<(u64, usize, usize)>(Id::unique(PIN_ID));
             d.remove_temp::<usize>(Id::unique(PENDING_ID));
             d.remove_temp::<f32>(Id::unique(MAX_OFFSET_ID));
+            d.remove_temp::<f32>(Id::unique(LEAD_ID));
         });
         return;
     }
@@ -158,6 +162,13 @@ const PIN_ID: &str = "gcode-cursor-pin";
 /// The listing's largest valid scroll offset, as the last frame laid it
 /// out (content height less viewport height).
 const MAX_OFFSET_ID: &str = "gcode-max-offset";
+/// The kit card's margin above the listing's first row, as last laid out.
+const LEAD_ID: &str = "gcode-row-lead";
+/// The listing's kit table and its two columns (automation names; no
+/// heading is drawn).
+const TABLE: &str = "gcode_listing";
+const GUTTER: &str = "Line";
+const CODE: &str = "Code";
 
 /// The program listing: every line, uniformly `row_h` tall, with the
 /// scroll cursor law the viewer is tested against (the middle row of
@@ -181,14 +192,25 @@ fn gcode_listing(
     let pend_id = Id::unique(PENDING_ID);
     let pin_id = Id::unique(PIN_ID);
     let max_id = Id::unique(MAX_OFFSET_ID);
-    let pending = ui.ctx().data_mut(|d| d.remove_temp::<usize>(pend_id));
+    let lead_id = Id::unique(LEAD_ID);
     let n_rows = program.lines().count();
-    let row_h0 = ui.text_style_height(&egui::TextStyle::Monospace);
+    // #5960: every line is one row of the SolidCraft kit's table, all of
+    // the kit's row height; the first row starts `lead` below the
+    // content's top (the kit card's margin), as the last frame laid it out.
+    // Until a frame has measured it, the cursor and a queued click wait:
+    // a guessed lead could publish a wrong row for one frame.
+    let measured = ui.ctx().data(|d| d.get_temp::<f32>(lead_id));
+    let pending = match measured {
+        Some(_) => ui.ctx().data_mut(|d| d.remove_temp::<usize>(pend_id)),
+        None => None,
+    };
+    let row_h = solidcraft_ui_kit::table_row_height();
+    let lead = measured.unwrap_or(solidcraft_theme::Tokens::get().space_12);
     let mut area = ScrollArea::vertical()
         .id_salt("gcode-scroll")
         .auto_shrink([false, false]);
     if let Some(r) = pending {
-        let y = r.min(n_rows.saturating_sub(1)) as f32 * row_h0 + row_h0 * 0.5
+        let y = lead + r.min(n_rows.saturating_sub(1)) as f32 * row_h + row_h * 0.5
             - ui.available_height() * 0.5;
         // Clamp to the valid range ourselves. A row in the last half
         // page asks for an offset past the end; egui 0.36 clamped that
@@ -207,15 +229,14 @@ fn gcode_listing(
         // The scroll offset is read, not stored: egui lays the
         // inner ui out at `-offset`, so the clip rect's center
         // against the content top names the middle row - that row
-        // is the sync cursor. Uniform rows (one monospace label
-        // per line, spacing fixed) are what make the division
-        // exact.
-        let n = program.lines().count();
-        let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+        // is the sync cursor. Uniform rows (one kit table row per
+        // line, all of the kit's row height, no spacing) are what
+        // make the division exact.
+        let n = n_rows;
         ui.spacing_mut().item_spacing.y = 0.0;
         let top = ui.min_rect().min.y;
         let vis = ui.clip_rect();
-        let mid = (((vis.center().y - top) / row_h).max(0.0) as usize).min(n.saturating_sub(1));
+        let mid = (((vis.center().y - top - lead) / row_h).max(0.0) as usize).min(n.saturating_sub(1));
         // The cursor is the middle row, except while a click's pin
         // holds: the pin is (clicked row, the middle row the scroll
         // settled on), so the first and last half page - where the
@@ -242,19 +263,22 @@ fn gcode_listing(
             Some((r, UNSETTLED)) if pending.is_none() => Some((r, mid)),
             p => p,
         };
-        *line = match pin {
-            Some((r, UNSETTLED)) => r,
-            Some((r, m)) if m == mid => r,
-            _ => mid,
-        };
-        ui.ctx().data_mut(|d| match pin {
-            Some((r, m)) if m == mid || m == UNSETTLED => {
-                d.insert_temp(pin_id, (key, r, m));
-            }
-            _ => {
-                d.remove_temp::<(u64, usize, usize)>(pin_id);
-            }
-        });
+        // An empty listing has no row to measure; its cursor is row 0.
+        if measured.is_some() || n == 0 {
+            *line = match pin {
+                Some((r, UNSETTLED)) => r,
+                Some((r, m)) if m == mid => r,
+                _ => mid,
+            };
+            ui.ctx().data_mut(|d| match pin {
+                Some((r, m)) if m == mid || m == UNSETTLED => {
+                    d.insert_temp(pin_id, (key, r, m));
+                }
+                _ => {
+                    d.remove_temp::<(u64, usize, usize)>(pin_id);
+                }
+            });
+        }
         let want = trace_on
             .then(|| {
                 blocks
@@ -263,60 +287,58 @@ fn gcode_listing(
                     .map(|bi| (blocks[bi].first, blocks[bi].last))
             })
             .flatten();
-        let width = ui.available_width();
+        if n == 0 {
+            return;
+        }
         let spans = super::gcode_highlight::spans_for(ui.ctx(), program);
-        for (i, ln) in program.lines().enumerate() {
-            let dim = want.is_some_and(|(a, b)| !(i >= a && i < b.max(a + 1)));
-            let empty = Vec::new();
-            let rt = super::gcode_highlight::row_job(ui, ln, spans.get(i).unwrap_or(&empty), dim);
-            // Every row is a left-to-right box exactly `width` by
-            // `row_h`, so the text starts at the left edge (#256:
-            // `add_sized` centred it) and the cursor arithmetic
-            // above stays exact over a long program instead of
-            // drifting a row. `truncate` keeps a line wider than
-            // the window on its one row (egui shows the whole line
-            // on hover) rather than wrapping it onto a second.
-            // #1089: the gutter is its own non-selectable label and
-            // the code is selectable (drag, Ctrl+C), so a copy is
-            // the program without its numbers; a click anywhere on
-            // the row moves the cursor there.
-            let at_cursor = i == *line;
-            let resp = ui.allocate_ui_with_layout(
-                Vec2::new(width, row_h),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    ui.set_min_size(Vec2::new(width, row_h));
-                    let rect = ui.max_rect();
-                    let bg = ui.interact(rect, ui.scope_id().with(("row", i)), Sense::click());
-                    if at_cursor {
-                        ui.painter().rect_filled(rect, 0.0, cursor_fill(ui));
-                    }
-                    ui.add(
-                        Label::new(super::gcode_highlight::gutter_text(i + 1)).selectable(false),
-                    );
-                    let code = ui.add(
-                        Label::new(rt)
-                            .selectable(true)
-                            .sense(Sense::click())
-                            .truncate(),
-                    );
-                    code.ctx
-                        .accesskit_node_builder(code.id, |b| b.set_selected(at_cursor));
-                    bg.clicked() || code.clicked()
-                },
-            );
-            let clicked = resp.inner;
-            if clicked {
-                jump.set(Some(i));
+        let gutter_w = super::kit_table::cell_width(ui, [super::gcode_highlight::gutter_text(n).as_str()], super::kit_table::Face::Mono);
+        let columns = [Column::new(GUTTER, 0.0).min_content_width(gutter_w), Column::new(CODE, 1.0).flex().min_content_width(60.0)];
+        let mut first_top = None;
+        table_custom(ui, TABLE, &columns, "", |ui, table| {
+            for (i, ln) in program.lines().enumerate() {
+                let dim = want.is_some_and(|(a, b)| !(i >= a && i < b.max(a + 1)));
+                let empty = Vec::new();
+                let rt = super::gcode_highlight::row_job(ui, ln, spans.get(i).unwrap_or(&empty), dim);
+                // #1089: the gutter is the kit's monospaced cell (not
+                // selectable) and the code a selectable label (drag,
+                // Ctrl+C), so a copy is the program without its numbers.
+                // `truncate` keeps a line wider than the cell on its one
+                // row (egui shows the whole line on hover). The cursor
+                // row is the kit's selected row; a click anywhere on the
+                // row, or Enter on it, moves the cursor there.
+                let (mut clicked, mut reveal) = (false, false);
+                let row = table.row(ui, &(i + 1).to_string(), i == *line, |row| {
+                    let gutter = row.cell(|ui| solidcraft_ui_kit::text(ui, &super::gcode_highlight::gutter_text(i + 1), Text::MonoCell));
+                    clicked = gutter.clicked();
+                    row.cell(|ui| {
+                        let code = super::kit_table::revealed(ui, &mut reveal, |ui| {
+                            ui.add(Label::new(rt).selectable(true).sense(Sense::click()).truncate())
+                        });
+                        clicked |= code.clicked();
+                    });
+                });
+                // The kit row says "selected" as a button state; the
+                // cursor line is also the AccessKit selected item.
+                ui.ctx().accesskit_node_builder(row.id, |b| b.set_selected(i == *line));
+                first_top.get_or_insert(row.rect.top());
+                if clicked || row.clicked() {
+                    jump.set(Some(i));
+                }
+                if reveal || row.gained_focus() {
+                    table.reveal_row(row.rect);
+                }
+            }
+        });
+        // The kit card's margin above the first row, for the next
+        // frame's cursor arithmetic; a change lays out once more.
+        if let Some(y) = first_top {
+            let now = y - top;
+            if measured.is_none() || (now - lead).abs() > 0.01 {
+                ui.ctx().data_mut(|d| d.insert_temp(lead_id, now));
+                ui.ctx().request_repaint();
             }
         }
     });
     let max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
     ui.ctx().data_mut(|d| d.insert_temp(max_id, max_offset));
-}
-
-/// The cursor row's background: the theme's selection fill, softened so
-/// the coloured words stay readable on it (#1089).
-pub(crate) fn cursor_fill(ui: &Ui) -> egui::Color32 {
-    ui.visuals().selection.bg_fill.linear_multiply(0.45)
 }

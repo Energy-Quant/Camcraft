@@ -142,6 +142,8 @@ mod scan_arc;
 mod scan_hidden;
 mod scan_near;
 mod scan_turned;
+// #6224: the sure cut, a column grid that bounds each whole cell from above.
+mod sure;
 mod tiles;
 mod wall_slack;
 
@@ -155,6 +157,8 @@ pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
 pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
+pub(crate) use cut::{check_ops, subtract_moves};
+pub use sure::simulate_sure;
 pub use deviate::{color_classes, deviate, Deviation, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
@@ -168,7 +172,7 @@ pub use crate::verify::MARK_FLOOR;
 pub use cut_twin::{cell_cut, from_ordered_bits, ordered_bits, TileChord, TwinChord, TwinTool, TWIN_ULPS};
 pub use cut_twin_work::{
     run_twin, run_twin_items_onto, twin_cut, twin_items, twin_refusal, twin_work, TwinItem, TwinWork, WorkItem,
-    TWIN_MAX_CELLS_PER_CHORD,
+    ARC_TWIN_SAG_CELLS, TWIN_MAX_CELLS_PER_CHORD,
 };
 pub use layer_play::{
     cpu_layer_cutter, layer_tool, merge_max, LayerCutter, LayerKey, LayerPlay, LayerSpan, LAYER_KEYS, LAYER_KEY_BUDGET,

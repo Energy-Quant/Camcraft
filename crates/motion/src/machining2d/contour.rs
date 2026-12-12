@@ -131,12 +131,9 @@ pub(super) fn emit_band(
     for (si, &(z, li)) in sched.iter().enumerate() {
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
-        // A tab-hop template traverses at `hop` between windows, and a
-        // standing tab is material AT the window down to the level -
-        // below `bottom_z + tab_height` the hop plane itself runs
-        // through the tab. On tabbed levels the traverse therefore
-        // rides the tab top when that is higher (a no-op on sane files
-        // unless the tab truly stands above the plane).
+        // A standing tab is material at its window, so a tabbed level never
+        // traverses under the tab top. `validate` keeps the tab inside the
+        // cut (#5978), so this does not rise above `hop`.
         let hop_z = if tabbed { hop.max(p.bottom_z + p.tab_height) } else { hop };
         // Another ring was the last cut, at this same level: link ring
         // to ring; anything else crosses in from above.

@@ -222,11 +222,11 @@ fn offline_only_blocks_cloud_providers_before_transport_and_allows_local() {
     // link opens the Settings window on the AI section (#4494).
     h.get_by_label(crate::egui_app::settings_moved::LINK_OFFLINE).click();
     h.run_steps(4);
-    assert_eq!(h.state().state.settings_section, crate::egui_app::settings_window::Section::Ai);
+    assert_eq!(h.state().state.settings.section, crate::egui_app::settings_window::Section::Ai as usize);
     h.get_by_label(crate::egui_app::settings_moved::OFFLINE_ONLY).click();
     h.run_steps(2);
     assert!(h.state().state.ai_chat.offline_only, "the Settings row turns Offline only on");
-    h.state_mut().state.settings_open = false;
+    h.state_mut().state.settings.open = false;
     h.run_steps(2);
     select_provider(&mut h, "Anthropic (Cloud)");
 

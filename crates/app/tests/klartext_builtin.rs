@@ -12,6 +12,9 @@ use camcraft_app::schema::PostRef;
 use camcraft_app::stock::StockShape;
 use camcraft_app::{model, posting, project, tools, world::new_world};
 
+#[path = "klartext_builtin/axis_top_traverse.rs"]
+mod axis_top_traverse;
+
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";
 

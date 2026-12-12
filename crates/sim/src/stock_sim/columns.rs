@@ -115,6 +115,15 @@ impl Columns<'_> {
         }
     }
 
+    /// The underlying column grid, when this reader borrows one.
+    #[must_use]
+    pub(crate) fn grid(&self) -> Option<&Dexel> {
+        match self.stock {
+            Source::Grid(d) => Some(d),
+            Source::Field(_) => None,
+        }
+    }
+
     /// The lattice pitch (mm).
     #[must_use]
     pub fn cell(&self) -> f64 {

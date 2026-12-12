@@ -146,7 +146,7 @@ impl State {
         };
         match outcome {
             Ok(Ok(path)) => {
-                self.status = format!("saved {} fixture(s) to {}", names.len(), path.display());
+                *self.status = format!("saved {} fixture(s) to {}", names.len(), path.display());
                 self.fixture_lib = None;
             }
             Ok(Err(LibraryError::Exists(taken))) => {
@@ -176,7 +176,7 @@ impl State {
         draft.confirm_delete = None;
         self.reload_library_rows(&mut draft);
         match done {
-            Ok(()) => self.status = format!("deleted '{name}' from the fixture library"),
+            Ok(()) => *self.status = format!("deleted '{name}' from the fixture library"),
             Err(err) => draft.error = Some(format!("not deleted: {err}")),
         }
         self.fixture_lib = Some(FixtureLibDialog::Insert(draft));
@@ -212,7 +212,7 @@ impl State {
                 let name = command.name().to_owned();
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = format!("inserted fixture {name} from the library");
+                *self.status = format!("inserted fixture {name} from the library");
                 self.fixture_lib = None;
             }
             Err(err) => {

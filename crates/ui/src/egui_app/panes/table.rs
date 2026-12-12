@@ -8,6 +8,7 @@ use egui::{InputState, Key};
 use crate::shortcut_keys::chord;
 
 use super::cmd::Cmd;
+use crate::egui_app::viewport_bar::Nav;
 
 /// The ribbon's anchor group captions. The Create groups between them come
 /// from the operation registry (`ribbon_plan`), not from this table.
@@ -210,6 +211,10 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     ),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
     row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
+    // #3393: a menu row that opens a dialog, after Generate.
+    row(Cmd::ApplyCutRecipe, "operation.apply_cut_recipe", "Apply Cut Recipe…", None, Some(Menu::Operation), None)
+        .group(1)
+        .order(1),
     // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
     row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
     row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),
@@ -231,6 +236,19 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     row(Cmd::Theme, "view.theme", "Theme", Some(VIEW), Some(Menu::View), None),
     // #434: bare P flips perspective/ortho (Ctrl+P is the post lane).
     row(Cmd::Projection, "view.projection", "Toggle projection", None, Some(Menu::View), bare(Key::P, "P")).group(1),
+    // #5892: the standard views and the camera tools: the viewport toolbar's
+    // buttons are these rows, so the menu and the bar run one command.
+    row(Cmd::Nav(Nav::Front), "view.front", "Front view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Back), "view.back", "Back view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Left), "view.left", "Left view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Right), "view.right", "Right view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Top), "view.top", "Top view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Bottom), "view.bottom", "Bottom view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Iso), "view.iso", "Isometric view", None, Some(Menu::View), None).group(2),
+    row(Cmd::Nav(Nav::Orbit), "view.orbit", "Orbit tool", None, Some(Menu::View), None).group(3),
+    row(Cmd::Nav(Nav::Pan), "view.pan", "Pan tool", None, Some(Menu::View), None).group(3),
+    row(Cmd::Nav(Nav::Zoom), "view.zoom", "Zoom tool", None, Some(Menu::View), None).group(3),
+    row(Cmd::Nav(Nav::Wire), "view.wireframe", "Switch wireframe", None, Some(Menu::View), None).group(3),
 ];
 
 /// The table row of a fixed command; `None` for the registry's commands.
@@ -257,15 +275,9 @@ pub(in crate::egui_app) fn key_hint(c: Cmd) -> Option<String> {
     row_of(c).and_then(|r| r.key).map(|k| k.hint())
 }
 
-/// A stable id for any command, the registry's included.
+/// A stable id for any command (#5889: the kit ribbon's handles read it,
+/// so it lives in `ribbon_ids`).
 #[cfg(test)]
 pub(in crate::egui_app) fn id_of(c: Cmd) -> String {
-    match c {
-        Cmd::Create(i) => match camcraft_app::operation::KindInfo::ALL.get(i) {
-            Some(k) => format!("operation.create.{}", k.label),
-            None => format!("operation.create.{i}"),
-        },
-        Cmd::More(s) => format!("operation.section.{}", s.label()),
-        other => row_of(other).map_or_else(|| format!("{other:?}"), |r| r.id.to_owned()),
-    }
+    super::ribbon_ids::id_of(c)
 }

@@ -45,6 +45,7 @@ use super::floor_levels::{coarse_step, cut_levels};
 use super::hsm::LevelPlan;
 use super::ladder::ladder;
 use super::level_ctx::{LevelCtx, feed_leg, traverse};
+use super::open_side::OpenStock;
 use super::params::Pocket3DParams;
 
 use crate::cl::{PathBuilder, Toolpath, lattice};
@@ -75,7 +76,7 @@ pub const PREDRILLED_HSM: &str =
 pub fn pocket3d_predrilled(
     facets: &[Triangle],
     footprint: &Region,
-    stock: Option<&Region>,
+    stock: Option<OpenStock<'_>>,
     p: &Pocket3DParams,
     mask: Option<&Columns<'_>>,
     holes: &[PreHole],

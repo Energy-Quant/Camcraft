@@ -201,6 +201,7 @@ mod wire;
 pub use wire::*;
 mod save;
 pub use save::{save, save_text};
+mod cache_codec;
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -251,10 +252,13 @@ pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};
 mod program_entry_dto;
 // #3012: pattern folders of the operation list.
 mod model_group_dto;
+// #5985: shared geometries (named pick lists).
+mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
 pub use failure_dto::FailureDto;
 pub use model_group_dto::ModelGroupDto;
+pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;
 pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};

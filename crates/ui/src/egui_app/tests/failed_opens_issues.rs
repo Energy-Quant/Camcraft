@@ -1,7 +1,7 @@
 //! #5887: a failed generation is told once, in the Issues card. The card
 //! opens at the operation's row; the Properties band and the status bar do
-//! not repeat the reason; the Browser's "failed" word is in the refusal ink
-//! and a click on it opens the card at that row.
+//! not repeat the reason; the Browser's failed row wears the error mark and
+//! its "Show in Issues" action opens the card at that row (#5952).
 //! Gate map: covers ui::egui_app::issues_card, ui::egui_app::tree_state,
 //! ui::egui_app::workspace (settle), ui::gen_worker (land_generation).
 //! Provenance: our own tests; no HSMWorks material involved.
@@ -9,6 +9,8 @@
 use super::pane_fold::{seeded, H};
 use super::*;
 use crate::egui_app::tree_state::Tone;
+
+mod blocked;
 
 const REASON: &str = "Contour1: the test refuses it";
 
@@ -69,15 +71,15 @@ fn a_failure_that_is_not_stored_keeps_its_text_on_the_bar() {
 
 #[test]
 fn the_browser_failed_word_wears_the_refusal_ink() {
+    // #5952: the kit row wears the kit's error mark for the refusal; the
+    // word is the row's accessible value.
     let mut h = seeded();
     refuse_contour(&mut h);
     let st = contour_word(&h);
     assert_eq!(st.word, "failed");
-    let want = crate::egui_app::colorvision::palette_of(&h.state().state.world)
-        .text_on(crate::egui_app::theme::current().ink)
-        .error;
-    assert_eq!(st.tone, Tone::Error(want));
-    assert_eq!(st.ink(&crate::egui_app::theme::current(), false), want);
+    assert_eq!(st.tone, Tone::Refused);
+    assert_eq!(crate::egui_app::browser_kit::status_of(st.tone), Some(solidcraft_ui_kit::Status::Error));
+    assert_eq!(h.get_by_label("Browser: Contour1").value().as_deref(), Some("failed"));
 }
 
 #[test]
@@ -105,8 +107,9 @@ fn no_painted_text_but_the_issues_card_carries_the_reason() {
     let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
     let carrying: Vec<&String> = texts.iter().filter(|t| t.contains("the test refuses it")).collect();
     // The Issues card's row is the one place; the Properties page and the bar say none.
-    assert_eq!(carrying.len(), 1, "one place shows the reason: {carrying:?}");
-    assert!(carrying[0].starts_with("Contour1 failed"), "it is the Issues row: {carrying:?}");
+    // The kit's card paints it in its summary and, opened, in its details.
+    assert!(!carrying.is_empty(), "the Issues card shows the reason: {texts:?}");
+    assert!(carrying.iter().all(|t| t.starts_with("Contour1 failed")), "only the Issues row: {carrying:?}");
     assert!(texts.iter().any(|t| t.contains("see Issues")), "the bar points there: {texts:?}");
 }
 
@@ -120,4 +123,20 @@ fn a_failure_reveal_keeps_the_focus_of_a_text_field() {
     refuse_contour(&mut h);
     assert!(!h.state().dock.is_folded(&Tab::Issues), "the card opened");
     assert_eq!(h.ctx.memory(|m| m.focused()), Some(held), "the reveal took no focus");
+}
+
+#[test]
+fn the_browser_row_tooltip_carries_no_reason() {
+    // Owner, 7 Dec: failure texts are told in the Issues card only. The
+    // failed row's tooltip and accessible value say "failed", not why.
+    let mut h = seeded();
+    refuse_contour(&mut h);
+    let (rows, leaves) = panes::browser_rows(&h.state().state);
+    let ix = rows.iter().position(|r| r.label == "Contour1").expect("the op row");
+    let (row, leaf) = (&rows[ix], &leaves[ix]);
+    let tip = crate::egui_app::browser_kit::row_tip(row, leaf);
+    assert!(tip.starts_with("failed"), "{tip}");
+    assert!(!tip.contains("the test refuses it"), "the reason left the row: {tip}");
+    let value = h.get_by_label("Browser: Contour1").value();
+    assert_eq!(value.as_deref(), Some("failed"));
 }

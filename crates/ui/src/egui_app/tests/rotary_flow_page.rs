@@ -285,6 +285,34 @@ fn the_link_style_row_draws_and_writes_spiral_back_into_the_draft() {
         ),
         _ => panic!("the draft is not a Rotary Flow"),
     }
+    // #5584: the lap+link ramp kept selectable writes back too.
+    let combo =
+        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("Spiral"));
+    combo.click();
+    h.run_steps(2);
+    h.get_by_label("Spiral lap").click();
+    h.run_steps(2);
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { link_style, .. } => assert_eq!(
+            *link_style,
+            camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap,
+            "choosing Spiral lap must write the style back into the draft"
+        ),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
+}
+
+/// #6037: the Lateral shift row is named on the Passes tab and reads
+/// the seed's 0 - deleting the row goes red here.
+#[test]
+fn the_lateral_shift_row_draws_on_the_passes_tab_with_the_seed_zero() {
+    let mut h = page(opened_flow());
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Lateral shift");
+    match &h.state().op_ui.params {
+        OpParams::RotaryFlow { lateral_shift, .. } => assert_eq!(*lateral_shift, 0.0, "the seed is unshifted"),
+        _ => panic!("the draft is not a Rotary Flow"),
+    }
 }
 
 #[test]

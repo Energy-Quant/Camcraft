@@ -138,7 +138,7 @@ fn external_group_changes_drop_stale_drafts_and_recreated_view_state() {
     state.note_external_model_group_change();
     assert!(state.model_groups.model_group_picker.is_none());
 
-    state.model_groups.expanded_model_groups.push(key.clone());
+    state.set_model_group_expanded(&key, true);
     state.model_groups.hidden_model_groups.push(key.clone());
     state.history.execute(
         &state.world,
@@ -166,7 +166,7 @@ fn rename_reveals_a_collapsed_models_section_and_closed_browser() {
         }));
     harness.run_steps(4);
     harness.state_mut().state.model_groups.rename_model_group = None;
-    harness.state_mut().state.browser_expanded = [false; 3];
+    harness.state_mut().state.set_browser_open(false);
     harness
         .state_mut()
         .dock
@@ -184,7 +184,7 @@ fn rename_reveals_a_collapsed_models_section_and_closed_browser() {
             "ModelGroup1".into(),
         )));
     harness.run_steps(4);
-    assert!(harness.state().state.browser_expanded[BrowserSection::Models.index()]);
+    assert!(harness.state().state.section_open(BrowserSection::Models));
     assert!(harness.state().dock.is_open(&Tab::Browser));
     assert!(harness.state().state.model_groups.rename_model_group.is_some());
     assert!(

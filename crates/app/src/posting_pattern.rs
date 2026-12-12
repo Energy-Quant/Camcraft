@@ -19,6 +19,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::transform::copies;
 use crate::cl::Toolpath as ClPath;
+use crate::machine::{kind, Extent, Kind};
 use crate::model;
 use crate::pattern_folder::{enabled_offsets, folders, member_problem};
 use crate::schema::{PatternDef, PatternOrder};
@@ -164,6 +165,9 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
         return Vec::new(); // the program's own refusal speaks first
     };
     let mut out = Vec::new();
+    // #5817: the setups (`op.setup`, the key of the program's own span
+    // clause) that post a copy, each with the extent of its copies.
+    let mut spans: Vec<(Option<String>, Extent)> = Vec::new();
     let active = active(world, &ops);
     for folder in &active {
         if let Some(why) = refusal(world, folder, &active, &ops) {
@@ -194,6 +198,13 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
                     let source = Some(crate::machine::SourceLocation::Operation(&at));
                     check.check_path(machine, source, &path, origin, [false; 3], true);
                     out.extend(check.problems);
+                    let at = spans.iter().position(|(s, _)| *s == op.setup).unwrap_or_else(|| {
+                        spans.push((op.setup.clone(), Extent::new()));
+                        spans.len() - 1
+                    });
+                    if let Some((_, extent)) = spans.get_mut(at) {
+                        extent.add_path(&path, &op.tool, tool_length(world, &op.tool));
+                    }
                 }
                 match crate::fixture_struck::op_hits(world, &op, &path, &turning, &fixed, &meshes) {
                     Ok(hits) if !hits.is_empty() => {
@@ -208,7 +219,50 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
             }
         }
     }
+    out.extend(copy_spans(world, &ops, spans));
     out
+}
+
+/// #5817: the span of each setup that posts a copy - its program
+/// operations (the set that `machine::check_ops` spans) together with the
+/// copies - against each stated slide length. A setup without copies is
+/// judged by the program's own clause only, so no refusal is said twice.
+fn copy_spans(world: &World, ops: &[(String, Entity)], spans: Vec<(Option<String>, Extent)>) -> Vec<String> {
+    let mut out = Vec::new();
+    for (setup, mut extent) in spans {
+        let (_, Some(machine)) = crate::machine::of_setup(world, setup.as_deref()) else { continue };
+        // The kinds whose slides `check_ops` does not span (a lathe judges
+        // its posted meridian; the sheet and wire kinds have their own walk).
+        if matches!(kind(Some(&machine)), Kind::Lathe | Kind::Waterjet | Kind::Laser | Kind::Plasma | Kind::WireEdm) {
+            continue;
+        }
+        for (_, e) in ops {
+            let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { continue };
+            if op.setup == setup {
+                extent.add_path(&cache.path, &op.tool, tool_length(world, &op.tool));
+            }
+        }
+        let label = setup.as_ref().map_or_else(
+            || "the program with its pattern copies".to_owned(),
+            |n| format!("setup {n} with its pattern copies"),
+        );
+        let mut check = crate::machine::MachineCheck::default();
+        check.check_span(&machine, &label, &extent);
+        out.extend(check.problems);
+    }
+    out
+}
+
+/// #5903: the length that lifts a path's Z to the gauge line - the whole
+/// protrusion of the installed tool `name` (flute + shank + holder, after a
+/// modelled body), as `machine::check_ops` reads it. A tool that is lost or
+/// whose body cannot be judged gives NaN, so the span check refuses the Z
+/// span by the tool's name; it never guesses a length.
+fn tool_length(world: &World, name: &str) -> f64 {
+    let Some(entity) = model::find_by_name(world, name) else { return f64::NAN };
+    let Some(tool) = model::tool_of(world, &entity) else { return f64::NAN };
+    crate::tool_body::judged(world, &entity, tool)
+        .map_or(f64::NAN, |(t, _)| t.flute_len + t.shank_len + t.holder_len)
 }
 
 /// The not-judged line for copies: the stock sim walks each member once,

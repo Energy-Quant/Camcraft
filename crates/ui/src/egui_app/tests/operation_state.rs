@@ -87,8 +87,10 @@ fn an_operation_the_post_refuses_shows_the_refused_state_in_band_pill_and_row() 
     let os = contour_state(&h);
     assert!(os.refusing > 0, "the seed is refused: {os:?}");
     let (_, _, details) = op_page::status_text(&h.state().state, "Contour1");
-    let last = details.last().cloned().unwrap_or_default();
-    assert_eq!(last, format!("{} of {} warnings stop the post", os.refusing, os.warnings));
+    // #6006: the refusal count is the Issues card's, not the page's.
+    let count = format!("{} of {} warnings stop the post", os.refusing, os.warnings);
+    assert!(details.iter().all(|d| d != &count), "{details:?}");
+    assert_eq!(os.refusal_line().as_deref(), Some(count.as_str()));
     assert!(browser_row_suffix(&h).contains("refused"));
     fold_both(&mut h);
     let props = chip_texts(&h, &Tab::Properties);
@@ -126,7 +128,8 @@ fn a_refused_generate_shows_failed_with_the_reason_on_every_surface() {
 
     // The Browser row.
     let suffix = browser_row_suffix(&h);
-    assert!(suffix.contains("failed") && suffix.contains("the test refuses it"), "{suffix}");
+    // #5952, owner 8 Dec: the row says "failed"; the reason is in the Issues card only.
+    assert!(suffix.contains("failed") && !suffix.contains("the test refuses it"), "{suffix}");
 
     // The status line points to the Issues card and does not repeat the reason (#5887).
     let bar = &h.state().state.status;
@@ -270,7 +273,7 @@ fn a_success_that_lands_after_a_redo_of_the_refusal_is_discarded() {
 
 /// Edit the seed's Contour1 to a shallow cut that raises no collision
 /// warning, and generate it.
-fn generate_shallow(h: &mut pane_fold::H) {
+pub(super) fn generate_shallow(h: &mut pane_fold::H) {
     let shallow = {
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");

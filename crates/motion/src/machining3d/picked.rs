@@ -13,6 +13,7 @@ use super::feed::{guard_input, home};
 use super::floor_levels::{coarse_step, cut_levels};
 use super::ladder::ladder;
 use super::level_seam::LevelSeam;
+use super::open_side::OpenStock;
 use super::params::Pocket3DParams;
 
 use crate::cl::Toolpath;
@@ -30,7 +31,7 @@ use crate::stock_sim::Columns;
 pub fn pocket3d_picked(
     facets: &[Triangle],
     footprint: &Region,
-    stock: Option<&Region>,
+    stock: Option<OpenStock<'_>>,
     p: &Pocket3DParams,
     shell: bool,
     mask: Option<&Columns<'_>>,

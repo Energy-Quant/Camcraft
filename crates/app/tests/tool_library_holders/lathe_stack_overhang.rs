@@ -282,6 +282,9 @@ fn the_mcp_tools_set_and_read_a_bar_overhang() {
     assert_eq!((&seat["component"], &seat["holder"], &seat["stated"]), (&json!(BAR), &json!(SLEEVE), &json!(true)), "{set}");
     assert!((seat["overhang_mm"].as_f64().expect("overhang") - 171.0).abs() < 1e-9, "{set}");
     assert!((seat["in_bore_mm"].as_f64().expect("in bore") - 30.0).abs() < 1e-9, "{set}");
+    let warns = seat["warnings"].as_array().expect("long overhang and short grip warn");
+    assert!(warns.iter().any(|w| w.as_str().is_some_and(|s| s.contains("overhang"))), "{warns:?}");
+    assert!(warns.iter().any(|w| w.as_str().is_some_and(|s| s.contains("grip"))), "{warns:?}");
     assert!((set["lathe"]["tip"][2].as_f64().expect("tip") + 230.2).abs() < 1e-9, "{set}");
     assert_eq!((&set["lathe"]["orientation"], &set["gauge_len"], &set["holder_body"]), (&json!(3), &json!(0.0), &json!(true)));
     let (err, get) = go("get_tool_assembly", json!({ "tool": A }));

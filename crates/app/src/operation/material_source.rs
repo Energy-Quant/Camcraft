@@ -24,6 +24,10 @@ pub(super) fn region_for(
     // #1504: a picked Slot that leaves its picks draws nothing - the
     // preview never outlines a slot across a wall; generation names it.
     super::slot_pick::confine_slot(world, setup, src, params)?;
+    // #2912: a slot on a curved DXF centerline outlines its swept walk.
+    if let Some(area) = super::slot_sketch_path::preview_area(world, setup, src, params) {
+        return area;
+    }
     let z = section_z_of(world, setup, src, params, frame).unwrap_or(Ok(0.0));
     region_core(material, params, frame, z)
 }

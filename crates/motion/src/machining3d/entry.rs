@@ -8,6 +8,7 @@ use super::feed::{guard_input, home, sim_of, subtract_upright};
 use super::floor_levels::{coarse_step, cut_levels};
 use super::hsm::Seam;
 use super::ladder::ladder;
+use super::open_side::OpenStock;
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
@@ -88,7 +89,7 @@ pub fn pocket3d_offset_prev(
 pub fn pocket3d_open_prev(
     facets: &[Triangle],
     footprint: &Region,
-    stock: Option<&Region>,
+    stock: Option<OpenStock<'_>>,
     p: &Pocket3DParams,
     mask: Option<&Columns<'_>>,
 ) -> Result<Toolpath, GenError> {
@@ -112,7 +113,7 @@ pub(super) fn run_plain_with(
     p: &Pocket3DParams,
     shell: bool,
     mask: Option<&Columns<'_>>,
-    stock: Option<&Region>,
+    stock: Option<OpenStock<'_>>,
     avoid: Option<&AvoidSpec>,
     method: AdaptiveMethod,
 ) -> Result<Toolpath, GenError> {
@@ -155,7 +156,7 @@ pub fn pocket3d_avoid(
 pub fn pocket3d_open_avoid(
     facets: &[Triangle],
     footprint: &Region,
-    stock: Option<&Region>,
+    stock: Option<OpenStock<'_>>,
     p: &Pocket3DParams,
     mask: Option<&Columns<'_>>,
     avoid: &AvoidSpec,

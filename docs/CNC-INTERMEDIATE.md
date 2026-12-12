@@ -158,6 +158,9 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
   `"control"` or `"wear"` when a `COMP` record engages that compensation
   in it, else `""` (#4076); set before `onOpen`, so a header or section
   note can say if the control's offset is used
+- `programFirstSectionTilted` — `true` when a motion record of the first
+  section commands A, B or C off zero (#3364); set before `onOpen`, so a
+  header block that states no work plane can be left out
 - `machine` — the `.mch` flattened: `rapidRate`, `feedRateMax`,
   `spindleMax`, `coolants[]`, `rotaries[]` (letter + stated direction
   + travel in degrees, geometry never speeds), `travel` (#1882: the

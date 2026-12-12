@@ -1,22 +1,26 @@
 //! The in-app menus (#4484): File, Edit, View, Operations, Window and Help
 //! (the revD set, #4498), read from the same command table as the ribbon. Since #5232 they
-//! sit in the kit's application bar (`app_bar.rs`). Our own design notes
+//! sit in the kit's application bar (`app_bar.rs`); since #5959 their rows
+//! are SolidCraft kit menu items (`menu_rows.rs`). Our own design notes
 //! (desktop menu-bar convention), no third-party text.
 
 use egui::{Color32, Ui};
 
-use camcraft_app::machine::Kind;
-use camcraft_app::operation;
+use solidcraft_ui_kit::Menu as KitMenu;
 
 use crate::state::State;
 
 use crate::egui_app::theme::{self, Tokens};
 
-use super::cmd::{Cmd, text_of, tip_of};
-use super::gates::{disabled_reason, enabled};
-use super::run::run_direct;
-use super::table::{self, Menu};
-use super::view_menus;
+#[cfg(test)]
+use camcraft_app::machine::Kind;
+
+#[cfg(test)]
+use super::cmd::Cmd;
+use super::menu_rows::{Rows, menu_items};
+#[cfg(test)]
+use super::table;
+use super::table::Menu;
 
 /// The revD mockup's application bar height, in points.
 const BAR_H: f32 = 36.0;
@@ -65,116 +69,55 @@ pub(super) fn bar_style(pal: &Tokens) -> impl Fn(&mut egui::Style) + Send + Sync
     }
 }
 
-/// The menu titles in `list`, in one row of the application bar. Each
-/// row runs `run_direct`, the keyboard's path into `crate::actions`, so
-/// the menu adds no state change of its own (AGENTS.md "Everything Is a
-/// Command").
+/// The menu titles in `list`, in one row of the application bar; each
+/// opens its rows on the kit's menu popup (#5959). Each row runs what the
+/// old row ran (`menu_rows::Rows::run`), so the menu adds no state change of
+/// its own (AGENTS.md "Everything Is a Command"). While a menu is open, the
+/// pointer on another title opens that one (the desktop menu-bar rule).
 /// Returns the right edge of the last title: egui's menu bar takes the
 /// whole row, so a piece after it is placed from this edge.
 pub(super) fn menus(ui: &mut Ui, state: &mut State, pal: &Tokens, list: &[Menu]) -> f32 {
     let machine = camcraft_app::machine::kind_of(&state.world);
     let mut right = ui.cursor().left();
+    let open_key = ui.scope_id().with("camcraft-open-menu");
+    let was_open = ui.ctx().data(|d| d.get_temp::<Option<Menu>>(open_key)).flatten();
     egui::MenuBar::new().style(bar_style(pal)).ui(ui, |ui| {
+        let mut titles = Vec::with_capacity(list.len());
         for &m in list {
-            let r = ui.menu_button(m.title(), |ui| menu_body(ui, state, m, machine));
-            right = right.max(r.response.rect.right());
+            let resp = ui.add(egui::Button::new(m.title()).selected(was_open == Some(m)));
+            right = right.max(resp.rect.right());
             // The bar's titles share words with other buttons (the browser's
             // View door, the Setup page): the AccessKit name says "menu".
             let name = format!("{} menu", m.title());
-            ui.ctx().accesskit_node_builder(r.response.id, |b| b.set_label(name));
+            ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(name));
+            titles.push((m, resp));
         }
+        let open = titles.iter().position(|(_, r)| KitMenu::response_is_open(r));
+        let hovered = titles.iter().position(|(_, r)| r.hovered());
+        if let (Some(k), Some(h)) = (open, hovered)
+            && k != h
+            && let (Some((_, from)), Some((_, to))) = (titles.get(k), titles.get(h))
+        {
+            KitMenu::dismiss(ui.ctx(), from.id.with("shared_menu"));
+            KitMenu::open_button(to);
+        }
+        let mut now_open = None;
+        for (m, resp) in &titles {
+            // The rows are built only while the menu is open.
+            if !resp.clicked() && !KitMenu::response_is_open(resp) {
+                continue;
+            }
+            let mut rows = Rows::default();
+            let items = menu_items(&mut rows, state, *m, machine);
+            let out = KitMenu::button_items_output(resp, &items);
+            rows.run(ui, state, &out);
+            if out.open {
+                now_open = Some(*m);
+            }
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(open_key, now_open));
     });
     right
-}
-
-/// One open menu: the table's rows for the menu, in menu order. The
-/// Operation menu lists its section submenus between its first two groups.
-pub(super) fn menu_body(ui: &mut Ui, state: &mut State, m: Menu, machine: Kind) {
-    // #4498: the table's groups, with a separator between two groups.
-    let mut last = None;
-    for r in table::menu_rows(m) {
-        if last.is_some_and(|g| g != r.group) {
-            ui.separator();
-        }
-        // The section submenus sit between the setup rows (group 0) and
-        // Generate (group 1), as one block with Generate.
-        if m == Menu::Operation && r.group == 1 {
-            section_menus(ui, state, machine);
-        }
-        last = Some(r.group);
-        // #4498: the View door's rows are submenus in the View menu.
-        match r.cmd {
-            Cmd::View => submenu(ui, state, r.label, view_menus::panels),
-            Cmd::Theme => submenu(ui, state, r.label, view_menus::theme),
-            c => item_as(ui, state, c, r.menu_label),
-        }
-    }
-    if m == Menu::Help {
-        super::app_bar::help_rows(ui, state);
-    }
-}
-
-/// #4498: the Operation menu's section submenus, one for each catalog
-/// section the machine can run.
-fn section_menus(ui: &mut Ui, state: &mut State, machine: Kind) {
-    for (s, kinds) in sections(machine) {
-        let r = ui.menu_button(s.label(), |ui| {
-            for i in kinds {
-                item(ui, state, Cmd::Create(i));
-            }
-        });
-        // The submenu arrow is not part of the name.
-        let name = s.label();
-        ui.ctx().accesskit_node_builder(r.response.id, |b| b.set_label(name));
-    }
-}
-
-/// A submenu row; its AccessKit name is its title alone.
-fn submenu(ui: &mut Ui, state: &mut State, title: &str, body: fn(&mut Ui, &mut State)) {
-    let r = ui.menu_button(title, |ui| body(ui, state));
-    ui.ctx().accesskit_node_builder(r.response.id, |b| b.set_label(title.to_owned()));
-}
-
-/// The catalog sections the machine can run, each with every kind it
-/// lists (the pinned ones too: the menu shows the whole catalog).
-fn sections(machine: Kind) -> Vec<(operation::Section, Vec<usize>)> {
-    operation::shown_for(machine)
-        .into_iter()
-        .map(|s| (s, s.kinds_for(machine)))
-        .filter(|(_, kinds)| !kinds.is_empty())
-        .collect()
-}
-
-/// One menu row with the ribbon's label.
-fn item(ui: &mut Ui, state: &mut State, c: Cmd) {
-    item_as(ui, state, c, None);
-}
-
-/// One menu row: the table's menu text (#4498) or else the ribbon's label,
-/// the table's shortcut hint, the ribbon's enabled rule, and the reason on
-/// hover when it is disabled.
-fn item_as(ui: &mut Ui, state: &mut State, c: Cmd, menu_text: Option<&str>) {
-    let live = enabled(c, state);
-    let tip = tip_of(c, state);
-    let hover = match disabled_reason(c, state) {
-        Some(why) => why.to_owned(),
-        None => tip.split('\t').next().unwrap_or_default().to_owned(),
-    };
-    let text = menu_text.map_or_else(|| text_of(c), str::to_owned);
-    let mut button = egui::Button::new(text.as_str());
-    if let Some(k) = table::key_hint(c) {
-        button = button.shortcut_text(k);
-    }
-    let resp = ui
-        .add_enabled(live, button)
-        .on_hover_text(&hover)
-        .on_disabled_hover_text(&hover);
-    // The row's name is its label alone; the shortcut hint is the tip's.
-    let name = super::cmd::access_name(c).map_or(text, str::to_owned);
-    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(name));
-    if resp.clicked() {
-        run_direct(c, state);
-    }
 }
 
 /// Every command the menu bar lists for a machine: the section doors and
@@ -182,7 +125,7 @@ fn item_as(ui: &mut Ui, state: &mut State, c: Cmd, menu_text: Option<&str>) {
 #[cfg(test)]
 pub(in crate::egui_app) fn menu_cmds(machine: Kind) -> Vec<Cmd> {
     let mut out = Vec::new();
-    for (s, kinds) in sections(machine) {
+    for (s, kinds) in super::menu_rows::sections(machine) {
         out.push(Cmd::More(s));
         out.extend(kinds.into_iter().map(Cmd::Create));
     }

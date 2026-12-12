@@ -38,14 +38,16 @@ tests are in `crates/ui/tests/`; they start the real app through
   | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; debug; no heavy lanes |
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
-- **The light lane** (#2569). `cargo xtask gate light` runs the light twins
-  of the heavy tests, in release, at the review of a PR under the safety
-  floor. A review of the normal level does not run it. A light twin is
-  next to its full test, on a smaller fixture or a reduced set. The full
-  test keeps its golden asserts and its pinned readings. A red light run is
-  a note on the PR. It does not block the PR by itself ("Heavy lanes at
-  review"). The full heavy steps of the red twins run at the cut, in the
-  cut gate. A local run never replaces the cut gate.
+- **The light lane** (#2569, #6194). `cargo xtask gate light` runs the light
+  twins of the heavy tests, in release. It is a tool: no review runs it, of
+  each level, and it is not a condition for "ready" or for a merge of a PR to
+  `main`. The gates of a side branch sub-PR do not change (**Side branch**).
+  A light
+  twin is next to its full test, on a smaller fixture or a reduced set. The
+  full test keeps its golden asserts and its pinned readings. An agent that
+  runs it and gets a red result writes a note on the PR. The full heavy
+  steps of the red twins run at the cut, in the cut gate. A local run never
+  replaces the cut gate.
   - A twin has the ignore reason `light lane: ...` and the name
     `<full test>_light`. The gate refuses a twin whose file has no
     `#[ignore]`d full test.
@@ -60,9 +62,7 @@ tests are in `crates/ui/tests/`; they start the real app through
       The author runs them. The reviewer reads the record and does not run
       them again (**A review runs each test one time**);
     - the example catalog suites by name (`example_catalog*` of
-      `camcraft-app`), where a post or a toolpath changed;
-    - the light lane (`cargo xtask gate light`, **The light lane**), for a
-      PR under the safety floor.
+      `camcraft-app`), where a post or a toolpath changed.
   - A result on a head that the final head follows in class SAME or
     MECHANICAL counts for the final head. For class DELTA, the delta
     review runs again on the final head the pinning tests of the PR, each

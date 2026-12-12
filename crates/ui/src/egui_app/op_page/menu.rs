@@ -11,11 +11,10 @@ use egui::{Align, Label, Layout, RichText, Ui, Vec2};
 use camcraft_app::model;
 use camcraft_app::schema::Operation;
 
-use crate::shortcut_keys::chord;
 use crate::state::{CommandKind, State};
 
-use super::super::colorvision::text_inks;
-use super::super::layout::{button, list_row};
+use super::super::layout::{button, kit_button, list_row};
+use solidcraft_ui_kit::Item;
 use super::super::theme::Tokens;
 
 /// The accessible name and hover of the more-menu button.
@@ -25,36 +24,16 @@ pub(crate) const MENU_NAME: &str = "Operation actions";
 pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, live: Option<&Operation>, pal: &Tokens) {
     let exists = live.is_some();
     let has_path = exists && model::find_by_name(&state.world, target).is_some_and(|e| model::has_toolpath(&state.world, &e));
-    let error = text_inks(ui, &state.world).error;
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // The button is drawn first, so the title takes the cut.
-            let (resp, _) = egui::containers::menu::MenuButton::new("\u{b7}\u{b7}\u{b7}").ui(ui, |ui| {
-                if ui.add_enabled(exists, egui::Button::new("Rename")).on_disabled_hover_text("The operation is gone").clicked() {
-                    state.rename_draft = Some((target.to_owned(), label.to_owned()));
-                }
-                let clear_hint = format!("Remove the generated path and keep the operation ({} restores it)", chord("Z"));
-                if ui
-                    .add_enabled(has_path, egui::Button::new("Clear toolpath"))
-                    .on_hover_text(clear_hint)
-                    .on_disabled_hover_text("Nothing generated yet - there is no toolpath to clear")
-                    .clicked()
-                {
-                    state.pending.push_back(CommandKind::ClearToolpath(target.to_owned()));
-                }
-                ui.separator();
-                let delete_hint = format!("Delete the operation and its toolpath ({} restores both)", chord("Z"));
-                if ui
-                    .add_enabled(exists, egui::Button::new(RichText::new("Delete operation").color(error)))
-                    .on_hover_text(delete_hint)
-                    .on_disabled_hover_text("The operation is gone")
-                    .clicked()
-                {
-                    state.pending.push_back(CommandKind::DeleteOperation(target.to_owned()));
-                }
-            });
+            let resp = kit_button(ui, true, true, "\u{b7}\u{b7}\u{b7}");
             resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
-            resp.on_hover_text(MENU_NAME);
+            let resp = resp.on_hover_text(MENU_NAME);
+            let items = items(exists, has_path);
+            if let Some(item) = solidcraft_ui_kit::Menu::button_items(&resp, &items) {
+                pick(state, target, label, &item.id);
+            }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 if let Some(op) = live {
                     kind_icon(ui, op, pal);
@@ -63,6 +42,37 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, 
             });
         });
     });
+}
+
+/// The ids of the more-menu's items.
+const RENAME: &str = "operation-rename";
+const CLEAR: &str = "operation-clear-toolpath";
+const DELETE: &str = "operation-delete";
+
+/// The more-menu as kit items (#5959): Rename, Clear toolpath, a separator
+/// and Delete operation. A greyed item says why on hover.
+fn items(exists: bool, has_path: bool) -> Vec<Item> {
+    vec![
+        Item::action(RENAME, "Rename", "").on_if(exists).off_because((!exists).then(|| "The operation is gone".to_owned())),
+        Item::action(CLEAR, "Clear toolpath", "")
+            .on_if(has_path)
+            .off_because((!has_path).then(|| "Nothing generated yet - there is no toolpath to clear".to_owned())),
+        Item::sep(),
+        Item { danger: true, ..Item::action(DELETE, "Delete operation", "") }
+            .on_if(exists)
+            .off_because((!exists).then(|| "The operation is gone".to_owned())),
+    ]
+}
+
+/// What a picked item does: each verb queues the command the action bar
+/// queued before.
+fn pick(state: &mut State, target: &str, label: &str, id: &str) {
+    match id {
+        RENAME => state.rename_draft = Some((target.to_owned(), label.to_owned())),
+        CLEAR => state.pending.push_back(CommandKind::ClearToolpath(target.to_owned())),
+        DELETE => state.pending.push_back(CommandKind::DeleteOperation(target.to_owned())),
+        _ => {}
+    }
 }
 
 /// The kind's glyph, 16 pt, named and hovered `Type: {kind}`.

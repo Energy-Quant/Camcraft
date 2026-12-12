@@ -17,8 +17,8 @@
 //! Gate map (#2987): covers app::operation (first_traverse, generate),
 //! app::posting, sim::verify (first_traverse).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SetStock, SetWcsOrigin};
-use camcraft_app::geometry::{Point3, IDENTITY_Q};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, MoveFixture, SetStock, SetWcsOrigin, TagFixture};
+use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::schema::Location;
@@ -394,4 +394,99 @@ fn a_near_horizontal_head_axis_passes_from_the_tool_change_height() {
     let (_, _, warns, notes) = generate_on(Rig::Head, WIDE, 80.0, ORIGIN_Z + 40.0);
     assert_eq!(low(&warns), None, "{warns:?}");
     assert!(!notes.iter().any(|n| n.contains("machine table is not judged")), "{notes:?}");
+}
+
+/// #5769: a 3+2 tilted plane rechecks live tagged fixtures along its
+/// tilted tool axis at post time without regenerating the operation.
+#[test]
+fn a_tilted_far_clamp_moved_after_generation_rechecks_without_regeneration() {
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 100.0, B_DEG, 20.0, 80.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.is_empty(), "{warns:?}");
+    let bare = posting::post_setup_unwritten(&world).expect("bare tilted op posts").program;
+
+    let mut h = History::default();
+    let clamp = model::spawn(&world, "Clamp1");
+    model::set_facets(&world, &clamp, cube(Point3::new(150.0, 150.0, 20.0), Point3::new(160.0, 160.0, 40.0)).facets.to_vec().into());
+    model::set_rev(&world, &clamp, 1);
+    h.execute(&world, TagFixture::new(&world, "Clamp1", None).expect("tag clamp"));
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+
+    // At x=160, z=40 with B 30 deg & origin Z=40: height is 160*sin30 + 40 = 120 > 80.
+    let err = posting::post_setup_unwritten(&world).expect_err("tall tilted clamp must block post without regeneration");
+    assert!(err.contains("Face1") && err.contains("under the fixture top") && err.contains("measured along the tilted tool axis"), "{err}");
+
+    let lowered = Location { pos: Point3::new(0.0, 0.0, -60.0), rot: IDENTITY_Q };
+    h.execute(&world, MoveFixture::new(&world, "Clamp1", lowered).expect("lower clamp"));
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+    let after = posting::post_setup_unwritten(&world).expect("lowered tilted clamp posts again").program;
+    assert_eq!(after, bare);
+}
+
+/// #5769: a stale cached `FirstTraverseUnderTable` verdict is cleared when
+/// a machine swap makes the tilted plane clear of the table without regenerating.
+#[test]
+fn stale_under_table_verdict_is_replaced_when_live_evaluation_clears_it() {
+    let origin_z = 240.0 + ORIGIN_Z;
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 140.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(warns.iter().any(|w| matches!(w, Warning::FirstTraverseUnderTable { .. })), "{warns:?}");
+    posting::post_setup_unwritten(&world).expect_err("wide head-tilt machine blocks on FirstTraverseUnderTable");
+
+    let mut h = History::default();
+    let narrow = parse_mch(&machine_text(Rig::Head, 200.0)).unwrap_or_else(|e| panic!("test machine: {e}"));
+    h.execute(&world, LoadMachine::new(&world, "test-5axis-narrow.mch".into(), Some(narrow)).expect("narrow machine"));
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(&world, &op_entity), OpStatus::Ok);
+
+    let effective = camcraft_app::operation::first_traverse_entity_warnings(&world, &op_entity);
+    assert!(
+        !effective.iter().any(|w| matches!(w, Warning::FirstTraverseUnderTable { .. })),
+        "stale FirstTraverseUnderTable should be dropped once live evaluation clears it: {effective:?}"
+    );
+    posting::post_setup_unwritten(&world).expect("narrower head-tilt machine clears the table and posts");
+}
+
+/// Mount the head-tilt machine that states no linear travel, with no
+/// regeneration, and give the post's refusal.
+fn refusal_after_the_travel_is_gone(world: &World) -> String {
+    let mut h = History::default();
+    let bare = parse_mch(&machine_text(Rig::HeadNoTravel, 0.0)).unwrap_or_else(|e| panic!("test machine: {e}"));
+    h.execute(world, LoadMachine::new(world, "test-5axis-no-travel.mch".into(), Some(bare)).expect("machine with no travel"));
+    let op_entity = model::find_by_name(world, "Face1").expect("op");
+    assert_eq!(camcraft_app::operation::status_of(world, &op_entity), OpStatus::Ok, "the cache stays, so the live read decides");
+    let err = posting::post_setup_unwritten(world).expect_err("a machine that cannot judge the table must not clear a table refusal");
+    for text in ["Face1", "kept from the last generation", "machine table is not judged", "does not state all of the X, Y and Z travel"] {
+        assert!(err.contains(text), "{text}: {err}");
+    }
+    err
+}
+
+/// #5769: a live read that cannot judge the machine table (the mounted
+/// machine states no X/Y/Z travel) proves nothing about it. The cached
+/// `FirstTraverseUnderTable` refusal stands, and the post says why.
+#[test]
+fn an_under_table_refusal_stands_when_the_mounted_machine_cannot_judge_the_table() {
+    let origin_z = 240.0 + ORIGIN_Z;
+    let (world, status, warns, _) = generate_on_at(Rig::Head, 520.0, 120.0, 240.0, origin_z + 140.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(under(&warns).is_some(), "{warns:?}");
+    let err = refusal_after_the_travel_is_gone(&world);
+    assert!(err.contains("lower the clearance plane to 389.667 mm or under it"), "{err}");
+    let op_entity = model::find_by_name(&world, "Face1").expect("op");
+    let effective = camcraft_app::operation::first_traverse_entity_warnings(&world, &op_entity);
+    assert_eq!(under(&effective), under(&warns), "the verdict stands on every surface: {effective:?}");
+}
+
+/// #5769: the same for the table's face as the higher top (a
+/// `FirstTraverseLow` of steel): it stands when the table cannot be judged.
+#[test]
+fn a_table_top_refusal_stands_when_the_mounted_machine_cannot_judge_the_table() {
+    let (world, status, warns, _) = generate_on(Rig::Head, WIDE, B_DEG, 40.0);
+    assert_eq!(status, OpStatus::Ok);
+    assert!(matches!(low(&warns), Some((_, _, true))), "{warns:?}");
+    let err = refusal_after_the_travel_is_gone(&world);
+    let raise = format!("raise the clearance height by at least {:.3} mm", table_clear(WIDE, B_DEG) - 20.0);
+    assert!(err.contains(&raise), "{err}");
 }

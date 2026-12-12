@@ -189,11 +189,10 @@ fn assert_untouched_field_keeps_bits(
         }
         h.run_steps(3);
         let case = format!("{unit:?} {field} {leave:?}");
-        assert!(
-            !h.get_by_role_and_label(Role::SpinButton, field)
-                .is_focused(),
-            "{case}: the field is left"
-        );
+        // A click on another group may scroll the field out of the pane (#5889).
+        let field_node = h.query_by_role_and_label(Role::SpinButton, field);
+        let left = if matches!(leave, Leave::ClickAway) { field_node.is_none_or(|n| !n.is_focused()) } else { field_node.is_some_and(|n| !n.is_focused()) };
+        assert!(left, "{case}: the field is left");
         assert_eq!(
             read(&h.state().state.op_ui.params).to_bits(),
             original,

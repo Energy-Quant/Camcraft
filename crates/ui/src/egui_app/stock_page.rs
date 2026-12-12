@@ -73,7 +73,7 @@ fn shape_section(ui: &mut Ui, state: &mut State) {
         if let Some((_, msg)) = state.feedback.take()
             && state.status == msg
         {
-            state.status = String::from("ready");
+            *state.status = String::from("ready");
         }
         state.feedback_ctx = None;
         state.feedback_at = None;

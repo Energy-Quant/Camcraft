@@ -73,7 +73,7 @@ fn the_toggle_stands_on_the_page_ticked_and_is_remembered_per_user() {
     assert!(harness.query_by_label(LABEL).is_none(), "the choice left the Import… menu");
     harness.get_by_label(LINK).click();
     harness.run_steps(4);
-    assert!(harness.state().state.settings_open, "the link opens the Settings window");
+    assert!(harness.state().state.settings.open, "the link opens the Settings window");
     let dirty = harness.state().state.history.is_dirty();
     let node = super::settings_window::row_check(&harness, LABEL);
     assert_eq!(node.accesskit_node().toggled(), Some(Toggled::True), "ticked by default");
@@ -84,8 +84,9 @@ fn the_toggle_stands_on_the_page_ticked_and_is_remembered_per_user() {
     let st = &harness.state().state;
     assert!(!st.import_tool_holders);
     assert_eq!(st.history.is_dirty(), dirty, "a preference is not an unsaved change");
+    super::settings_window::apply(&mut harness);
     let (saved, _) = prefs::load(&store);
-    assert!(saved.skip_tool_holders, "written to the per-user file at the click");
+    assert!(saved.skip_tool_holders, "written to the per-user file on Apply");
     let mut restarted = State::new();
     restarted.load_prefs_from(store);
     assert!(!restarted.import_tool_holders, "the choice survives a restart");

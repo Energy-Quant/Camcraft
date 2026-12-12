@@ -24,7 +24,7 @@ use crate::interact::{feature_segments, project_uv};
 use crate::state::State;
 
 /// The pick violet (`interact::feature_lines`' own colour), 0..255.
-pub const PICK_RGB8: [u8; 3] = [184, 112, 219];
+pub const PICK_RGB8: [u8; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.pick8;
 /// A picked face's fill: the violet, this opaque (of 255).
 pub const FACE_ALPHA: u8 = 96;
 /// A picked edge's stroke width (px) - bold; the hover outline is 1 px.

@@ -56,7 +56,7 @@ pub(super) fn take(ui: &Ui, state: &mut State) -> bool {
         [one] => purpose_of(&name_of(one.path())),
         _ => PickFor::Folder,
     };
-    state.status = format!("reading {} dropped file{}…", files.len(), if files.len() == 1 { "" } else { "s" });
+    *state.status = format!("reading {} dropped file{}…", files.len(), if files.len() == 1 { "" } else { "s" });
     #[cfg(not(target_arch = "wasm32"))]
     {
         let mut budget = file_pick::ReadBudget::default();

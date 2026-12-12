@@ -85,6 +85,7 @@
       "safe_retract_z": 0.0,
       "spindle_mount": "BT30",
       "default_holder": "BT30 ER20",
+      "max_tool_number": 1000,
       "post": "Tormach PathPilot"
     }
   },
@@ -182,7 +183,7 @@
             "max_tilt_deg": 90.0
           }
         },
-        "stamp": 10851984230804623091,
+        "stamp": 7835605279217619366,
         "cache": {
           "moves": [
             {
@@ -19690,7 +19691,7 @@
             "max_tilt_deg": 90.0
           }
         },
-        "stamp": 13921058472932098198,
+        "stamp": 5712122498395883874,
         "cache": {
           "moves": [
             {
@@ -119706,7 +119707,7 @@
             "max_tilt_deg": 90.0
           }
         },
-        "stamp": 13166253070584573598,
+        "stamp": 7133991912159835817,
         "cache": {
           "moves": [
             {

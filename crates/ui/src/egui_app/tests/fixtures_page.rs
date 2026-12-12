@@ -79,19 +79,18 @@ fn rect(h: &Harness<'static, ShellUi>, l: &str) -> egui::Rect {
 
 const ADDS: [&str; 4] = ["Import fixture…", "Add built-in vise…", "Add accessory…", "Add fixture plate…"];
 
-/// The four adds are equal, one to a row in order, on one left edge,
-/// all under the Add workholding title.
+/// The four adds stand one to a row in order, all under the Add
+/// workholding title. #6191: the "one left edge" and "equal width" pixel
+/// pins left.
 fn assert_adds(h: &Harness<'static, ShellUi>, title_top: f32) {
     let r: Vec<egui::Rect> = ADDS.iter().map(|l| rect(h, l)).collect();
     assert!(r.iter().all(|b| b.top() > title_top), "adds under their title: {r:?}");
     assert!(r.windows(2).all(|w| w[1].top() >= w[0].bottom()), "one row each, in order: {r:?}");
-    assert!(r.iter().all(|b| b.left() == r[0].left()), "one left edge: {r:?}");
-    assert!(r.iter().all(|b| (b.width() - r[0].width()).abs() < 3.0), "equal buttons: {r:?}");
 }
 
 #[test]
 fn the_fixtures_page_is_laid_out_in_groups_like_the_wcs_page() {
-    let h = furnished();
+    let mut h = furnished();
     let (hold, add) = (rect(&h, "Workholding"), rect(&h, "Add workholding"));
     assert!(hold.top() < add.top(), "groups stack: {hold:?} {add:?}");
     // The group's quiet line, then the rows, all above the Add group.
@@ -112,6 +111,7 @@ fn the_fixtures_page_is_laid_out_in_groups_like_the_wcs_page() {
     assert!(h.query_all_by_label(FIXED).count() >= 1, "the Fixed box stays");
     assert!(h.query_by_label_contains("Built-in vise 6 in").is_some(), "the vise row stays");
     assert_adds(&h, add.top());
+    super::fit_rule::reachable_at_min_window(&mut h, "Fixtures page", super::fit_rule::Room::Leaf(Tab::Properties), &ADDS);
 }
 
 /// A machine that states its travel gives the page its table line, in the

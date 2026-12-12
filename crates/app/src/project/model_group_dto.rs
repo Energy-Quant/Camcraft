@@ -72,6 +72,7 @@ fn has_foreign_payload(dto: &EntityDto) -> bool {
         || dto.entry.is_some()
         || dto.pattern.is_some()
         || dto.sketch.is_some()
+        || dto.geometry.is_some()
         || dto.flip.is_some()
 }
 

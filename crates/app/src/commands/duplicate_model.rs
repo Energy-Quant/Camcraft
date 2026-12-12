@@ -23,6 +23,7 @@ pub struct DuplicateModel {
     facets: Option<Arc<[Triangle]>>,
     coarse_mm: Option<f64>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     facet_budget: Option<u64>,
     hole: Option<String>,
     step_source: Option<String>,
@@ -55,6 +56,7 @@ impl DuplicateModel {
             facets: model::facets_of(world, &entity),
             coarse_mm: crate::model_fidelity::chord_of(world, &entity),
             file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
+            coarse_cause: crate::model_fidelity::cause_of(world, &entity),
             facet_budget: crate::model_fidelity::budget_of(world, &entity),
             hole: crate::mesh_open::hole_of(world, &entity),
             step_source: crate::step_source::of(world, &entity),
@@ -140,7 +142,7 @@ impl Command for DuplicateModel {
         }
         model::set_rev(world, &entity, 1);
         crate::mesh_solids::set(world, &entity, &self.solids);
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());

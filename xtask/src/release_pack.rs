@@ -63,9 +63,9 @@ pub const EXAMPLES_DIR: &str = "examples";
 /// Top-level files copied beside the executables (release.yml ships NOTICE too).
 pub const DOCS: &[&str] = &["RELEASE_NOTES.md", "TESTING.md", "LICENSE", "NOTICE"];
 
-/// The macOS triple of this host's architecture; the universal build makes both.
+/// The macOS release target triple (Apple Silicon only, #5844).
 pub fn mac_triple() -> &'static str {
-    if std::env::consts::ARCH == "aarch64" { "aarch64-apple-darwin" } else { "x86_64-apple-darwin" }
+    "aarch64-apple-darwin"
 }
 
 /// cargo's target dir: CARGO_TARGET_DIR (relative to the workspace root) when set, else `target`.
@@ -83,7 +83,7 @@ pub fn bin_dir(root: &Path, os: Os) -> PathBuf {
 }
 
 /// The cargo argument lists of the release build: the product packages, one build per target (macOS
-/// builds both architectures for the universal app, as release.yml does).
+/// builds Apple Silicon only, as build-macos.yml does).
 pub fn build_steps(os: Os) -> Vec<Vec<String>> {
     let base = |target: Option<&str>| {
         let mut a: Vec<String> = ["build", "-j", "6", "--release"].iter().map(|s| (*s).to_string()).collect();
@@ -98,7 +98,7 @@ pub fn build_steps(os: Os) -> Vec<Vec<String>> {
         a
     };
     if os == Os::Macos {
-        vec![base(Some("aarch64-apple-darwin")), base(Some("x86_64-apple-darwin"))]
+        vec![base(Some("aarch64-apple-darwin"))]
     } else {
         vec![base(None)]
     }

@@ -52,10 +52,10 @@ fn the_page_says_where_the_origin_is_in_words() {
 #[test]
 fn set_origin_sits_in_the_footer_beside_close_and_nowhere_else() {
     let _g = snapshot_guard();
-    let h = wcs_page_on_a_block();
+    let mut h = wcs_page_on_a_block();
     let set = h.get_by_label("Set origin").rect();
-    let close = h.get_by_label("Close").rect();
-    assert!((set.center().y - close.center().y).abs() < 2.0, "one row: {set:?} / {close:?}");
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
+    // #6191: the "one row within 2 px" pin left; both stay reachable.
     assert!(set.max.x <= close.min.x, "Set origin comes first, then Close: {set:?} / {close:?}");
     // The footer is under every per-field control of the page.
     let level = h.get_by_label("Level").rect();
@@ -64,6 +64,7 @@ fn set_origin_sits_in_the_footer_beside_close_and_nowhere_else() {
     assert!(h.query_all_by_label("Set Origin").count() == 0, "no second, body-level apply button");
     assert!(h.query_all_by_label("Set origin").count() == 1, "exactly one Set origin");
     assert!(!has_text(&h, super::super::wcs_footer::NOT_APPLIED), "nothing pending on a fresh page");
+    super::fit_rule::reachable_at_min_window(&mut h, "WCS footer", super::fit_rule::Room::Leaf(Tab::Properties), &["Set origin", "Close"]);
 }
 
 #[test]

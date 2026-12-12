@@ -280,3 +280,92 @@ fn provoke_edge_capped_refusal_and_note() {
         assert!(m.report.notes.iter().any(|n| n.contains("sampling stopped at")), "got {:?}", m.report.notes);
     }
 }
+
+/// B-spline basis function `i` of degree `d` at `t` (Cox-de Boor; the last span is closed).
+fn basis(knots: &[f64], d: usize, i: usize, t: f64) -> f64 {
+    if d == 0 {
+        let end = knots[knots.len() - 1];
+        let closed = knots[i + 1] == end && knots[i] < end && t == end;
+        return if (knots[i] <= t && t < knots[i + 1]) || closed { 1.0 } else { 0.0 };
+    }
+    let (a, b) = (knots[i + d] - knots[i], knots[i + d + 1] - knots[i + 1]);
+    let left = if a > 0.0 { (t - knots[i]) / a * basis(knots, d - 1, i, t) } else { 0.0 };
+    let right = if b > 0.0 { (knots[i + d + 1] - t) / b * basis(knots, d - 1, i + 1, t) } else { 0.0 };
+    left + right
+}
+
+/// `a x = b` by elimination with row pivots (a small collocation system).
+fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
+    let n = b.len();
+    for c in 0..n {
+        let p = (c..n).max_by(|x, y| a[*x][c].abs().total_cmp(&a[*y][c].abs())).unwrap_or(c);
+        a.swap(c, p);
+        b.swap(c, p);
+        for r in c + 1..n {
+            let f = a[r][c] / a[c][c];
+            let pivot_row = a[c].clone();
+            for (x, p) in a[r].iter_mut().zip(&pivot_row).skip(c) {
+                *x -= f * p;
+            }
+            b[r] -= f * b[c];
+        }
+    }
+    for c in (0..n).rev() {
+        for k in c + 1..n {
+            b[c] -= a[c][k] * b[k];
+        }
+        b[c] /= a[c][c];
+    }
+    b
+}
+
+/// The spline of degree `deg[0]` x `deg[1]` with `n` x `n` control points that takes the
+/// heights `amp sin(4 pi s) sin(2 pi t)` over the face's plane at its Greville points: two
+/// waves along u and one along v, zero on the face's four sides, so the box stays closed.
+fn wave_fit(face: &Face, n: usize, deg: [usize; 2], amp: f64) -> Surface {
+    let (origin, du, dv) = plane_frame(&face.surface);
+    let nrm = plane_normal(du, dv);
+    let knots = [0, 1].map(|d| clamped_knots(deg[d], n, face.domain[d][0], face.domain[d][1]));
+    // The Greville points; the two ends exactly, where a rounded mean would miss the last span.
+    let sites = [0, 1].map(|d| {
+        let [lo, hi] = face.domain[d];
+        (0..n)
+            .map(|i| if i + 1 == n { hi } else { (knots[d][i + 1..=i + deg[d]].iter().sum::<f64>() / deg[d] as f64).clamp(lo, hi) })
+            .collect::<Vec<f64>>()
+    });
+    let colloc = [0, 1].map(|d| sites[d].iter().map(|&t| (0..n).map(|i| basis(&knots[d], deg[d], i, t)).collect()).collect::<Vec<Vec<f64>>>());
+    let unit = |d: usize, x: f64| (x - face.domain[d][0]) / (face.domain[d][1] - face.domain[d][0]);
+    let tau = std::f64::consts::TAU;
+    let height = |u: f64, v: f64| amp * (2.0 * tau * unit(0, u)).sin() * (tau * unit(1, v)).sin();
+    // Along u for each v site, then along v.
+    let along_u: Vec<Vec<f64>> = sites[1].iter().map(|&v| solve(colloc[0].clone(), sites[0].iter().map(|&u| height(u, v)).collect())).collect();
+    let heights: Vec<Vec<f64>> = (0..n).map(|i| solve(colloc[1].clone(), along_u.iter().map(|col| col[i]).collect())).collect();
+    let points = (0..n)
+        .map(|i| {
+            (0..n)
+                .map(|j| {
+                    let p = plane_eval(origin, du, dv, sites[0][i], sites[1][j]);
+                    let off = if i > 0 && i + 1 < n && j > 0 && j + 1 < n { heights[i][j] } else { 0.0 };
+                    [0, 1, 2].map(|c| p[c] + off * nrm[c])
+                })
+                .collect()
+        })
+        .collect();
+    let [u_knots, v_knots] = knots;
+    Surface::Spline { u_knots, v_knots, points }
+}
+
+/// #5792: the degree of a face is not what the planner's bounds stop at. A wave of the issue's
+/// proportions (two waves by one, 6 % of the side high, the tolerance 5e-5 of the side) on a
+/// face of degree 8 x 7 meshes whole and measured within the tolerance, as its bicubic twin.
+#[test]
+#[ignore = "release heavy lane: the degree 8 x 7 wave face exceeds 60 seconds in debug"]
+fn a_degree_8_by_7_wave_face_meshes_within_tolerance() {
+    for (n, deg) in [(12, [8, 7]), (21, [3, 3])] {
+        let mut s = solid("box.step");
+        s.record.faces[0].surface = wave_fit(&s.record.faces[0], n, deg, 0.06);
+        let m = machining_mesh(&s, 5e-5, &CancelToken::new()).unwrap_or_else(|e| panic!("degree {deg:?}: {e}"));
+        assert!(m.report.deviation.largest() <= 5e-5, "degree {deg:?}: {:e}", m.report.deviation.largest());
+        assert!(m.triangles.len() > 50_000, "degree {deg:?}: a wave face, not a flat one ({} triangles)", m.triangles.len());
+    }
+}

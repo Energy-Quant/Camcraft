@@ -10,7 +10,7 @@ use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
 use super::contour_comp;
-use super::contour_params::{ContourParams, Side};
+use super::contour_params::{stock_to_leave_refusal, ContourParams, Side, MAX_STOCK_TO_LEAVE_MM};
 use super::contour_region::{emit_planned, plan_ring_band};
 use super::contour_whole_fence::room;
 use super::face::{GenError, MAX_PASSES};
@@ -43,6 +43,15 @@ impl ContourFinish {
         }
         if !(stock_to_leave + a).is_finite() {
             return Some(format!("stock to leave {stock_to_leave} plus finish allowance {a} is not a finite offset"));
+        }
+        if let Some(why) = stock_to_leave_refusal(stock_to_leave) {
+            return Some(why);
+        }
+        if stock_to_leave + a > MAX_STOCK_TO_LEAVE_MM {
+            return Some(format!(
+                "stock_to_leave plus finish allowance must be at most {MAX_STOCK_TO_LEAVE_MM} mm (got {})",
+                stock_to_leave + a
+            ));
         }
         if !(1..=MAX_FINISH_PASSES).contains(&self.passes) {
             return Some(format!("finishing passes must be 1 to {MAX_FINISH_PASSES}, not {}", self.passes));

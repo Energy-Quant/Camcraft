@@ -2,7 +2,8 @@
 //! or plunges into uncut stock (#3884, 2D "Pass starts at" Inside or
 //! Outside): each stand-in entry that the ladder names, and a selected
 //! Plunge at a pass start in material, become one advisory operation
-//! warning each, never a note only. Provenance: our own rule, from the
+//! warning each, never a note only; on each other planar ladder, a
+//! substituted axial dive into the stock is one too (#5730). Provenance: our own rule, from the
 //! maintainer's words on #3748 ("it uses a safe entry and names it in a
 //! warning") and the Prime Directive; no vendor material consulted.
 
@@ -149,6 +150,36 @@ const STAND_IN_TAILS: [&str; 6] = [
     "the floor has no dive room either; dived at the pass start",
 ];
 
+/// #5730: the marker note of a planar ladder that is not start-side: the
+/// asked entry did not fit at one or more levels, and an axial dive into
+/// the stock at the plunge feed stood in for it. The notes before it name
+/// each dive ([`is_stand_in_dive`]).
+pub const STAND_IN_DIVE_NOTE: &str =
+    "entry: the selected entry did not fit at one or more levels; each axial dive into the stock that stands in for it is named";
+
+/// The `why` of a selected Plunge whose disc has no room off the wall: the
+/// dive at the pass start is the asked entry, not a stand-in for it.
+pub(super) const PLUNGE_NO_ROOM: &str = "the disc fits nowhere here";
+
+/// Whether `note` names a substituted axial dive (the last two tails of
+/// [`STAND_IN_TAILS`], the notes of `descent_dive::substituted_dive`).
+#[must_use]
+pub fn is_stand_in_dive(note: &str) -> bool {
+    STAND_IN_TAILS[4..].iter().any(|t| note.contains(t))
+}
+
+/// #5730: mark a substituted axial dive for `why`: on a start-side ladder
+/// the stand-in marker of #3884, on each other planar ladder the dive
+/// marker [`STAND_IN_DIVE_NOTE`] - never a note only. The selected
+/// Plunge's own dive ([`PLUNGE_NO_ROOM`]) is not a stand-in there.
+pub(super) fn mark_dive(b: &mut PathBuilder, m: &Motion, why: &str) {
+    if m.cleared_links {
+        mark_stand_in(b, m, None);
+    } else if why != PLUNGE_NO_ROOM {
+        b.note_once(STAND_IN_DIVE_NOTE);
+    }
+}
+
 /// Whether `note` names a stand-in entry.
 #[must_use]
 pub fn is_entry_stand_in(note: &str) -> bool {
@@ -189,7 +220,9 @@ pub(super) fn plunge_into_stock(b: &mut PathBuilder, m: &Motion, e: Point2, z: f
 /// The start-side entry warnings of `path`: one `EntryStandIn` that counts
 /// the named stand-ins, and one `PlungeIntoStock` for a selected Plunge
 /// (none where `advised`: the op already names the selected Plunge in its
-/// `EntryNotRecommended` warning, so the Plunge is named once).
+/// `EntryNotRecommended` warning, so the Plunge is named once); and, on
+/// each other planar ladder, one `StandInDive` that counts the named
+/// substituted axial dives (#5730).
 #[must_use]
 pub fn entry_warnings(path: &Toolpath, advised: bool) -> Vec<Warning> {
     let at = path.moves.iter().position(|m| m.kind != MoveKind::Rapid).unwrap_or(0);
@@ -199,6 +232,10 @@ pub fn entry_warnings(path: &Toolpath, advised: bool) -> Vec<Warning> {
     }
     if !advised && path.notes.iter().any(|n| n == PLUNGE_INTO_STOCK_NOTE) {
         out.push(Warning::PlungeIntoStock { at });
+    }
+    if path.notes.iter().any(|n| n == STAND_IN_DIVE_NOTE) {
+        let dives = path.notes.iter().filter(|n| is_stand_in_dive(n)).count();
+        out.push(Warning::StandInDive { at, dives: dives.max(1) });
     }
     out
 }

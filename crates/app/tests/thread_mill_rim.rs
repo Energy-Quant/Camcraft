@@ -360,8 +360,10 @@ fn through_plate_world(under: Option<Mesh>) -> World {
     if let Some(m) = under {
         h.execute(&world, ImportModel::from_mesh("under", m));
     }
+    // The stock's top is the plate's: the mill's 12.5 mm of flute reach Z11.25 from the
+    // break-through tip, and stock left over that meets its plain shank (#5448).
     let loc = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 17.0 }, loc).expect("stock"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 15.0 }, loc).expect("stock"));
     let src = SrcRef::Entity("part".into());
     let tm = catalog().into_iter().find(|(n, _)| *n == "TM-0600-P125").map(|(_, t)| t).expect("TM-0600-P125");
     h.execute(&world, AddTool::new(&world, "TM", tm).expect("thread mill"));

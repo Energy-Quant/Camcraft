@@ -8,7 +8,7 @@
 //! "Regenerate all stale" runs on the same worker, in rounds
 //! (`ui::gen_batch`), so a large job does not freeze the window.
 //!
-//! Gate map: covers ui::gen_worker, ui::gen_batch, ui::egui_app::gen_overlay, ui::state.
+//! Gate map: covers ui::gen_worker, ui::gen_batch, ui::egui_app::view_notices, ui::state.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use std::sync::mpsc;
@@ -16,13 +16,14 @@ use std::sync::mpsc;
 use camcraft_app::commands::{CommandError, GenerateOperation};
 use camcraft_app::operation;
 
-use super::super::gen_overlay::CANCEL;
+use super::super::view_notices::CANCEL;
 use super::structural::painted;
 use super::*;
 use crate::gen_worker::{GenProgress, overlay_text};
 
 fn overlay(h: &Harness<'static, ShellUi>) -> Option<(String, egui::Pos2)> {
-    painted(h).into_iter().find(|(t, _)| t.starts_with("Generating "))
+    // The card's row ends in its seconds; the op page's line does not.
+    painted(h).into_iter().find(|(t, _)| t.starts_with("Generating ") && t.ends_with(" s"))
 }
 
 fn ready(h: &Harness<'static, ShellUi>) -> GenerateOperation {

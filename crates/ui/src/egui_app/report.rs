@@ -58,7 +58,7 @@ pub(super) fn take_screenshot_callbacks(ctx: &Context) -> Vec<ScreenshotCallback
 /// A failed report read-back still answers the door if it closed.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn capture_failed(state: &mut State) {
-    state.status = "Screenshot: picture was not copied - the text report is complete".to_owned();
+    *state.status = "Screenshot: picture was not copied - the text report is complete".to_owned();
 }
 
 /// What the user files: a defect, or an enhancement. The two GitHub
@@ -186,7 +186,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         ctx.output_mut(|o| {
             o.commands.push(egui::OutputCommand::CopyImage((*image).clone()));
         });
-        state.status = "Screenshot: CamCraft copied the whole window to the clipboard".to_owned();
+        *state.status = "Screenshot: CamCraft copied the whole window to the clipboard".to_owned();
     }
     if !state.report_open {
         return;
@@ -230,7 +230,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         let body = report_body(state);
         let url = issue_url(kind, &state.report_title, &body);
         ctx.open_url(egui::OpenUrl::new_tab(&url));
-        state.status = format!(
+        *state.status = format!(
             "{}: camcraft filled the new issue and is copying the window to the clipboard - add the story and paste the picture",
             kind.button()
         );

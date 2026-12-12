@@ -21,12 +21,15 @@ use crate::cl::{MoveKind, Toolpath};
 /// the center path passed twice inside the promise band, where
 /// the stepdown law promised tolerance. The band is `tol` wide,
 /// so the tolerance is handed to the scan as well as to the gate.
-/// Both are
-/// judged against `finish_tol` plus the scan's own quantization
-/// floor, `cell^2 / (2r)` - the ball's sagitta across one cell,
-/// the smallest deviation this measurement can honestly resolve.
-/// A verdict tighter than the measurement is a lie in the other
-/// direction; the rest this law does NOT report - untouched
+/// The SAMPLED readings (rest, scallop) are read at lattice points,
+/// so they are judged against `finish_tol` plus the scan's own
+/// quantization floor, `cell^2 / (2r)` - the ball's sagitta across
+/// one cell, the smallest deviation that measurement can honestly
+/// resolve; a verdict tighter than the measurement is a lie in the
+/// other direction. The gouge reading is not sampled: the lattice
+/// only bins its triangles, so it is judged against the tolerance
+/// alone, whatever the span of the part made of the cell (#5771).
+/// The rest this law does NOT report - untouched
 /// columns, shelves and crowns and missing-pass gaps - is another
 /// op's jurisdiction (rest machining, M2.3), law documented in
 /// finishing3d.rs. An Envelope context that cannot measure - no
@@ -92,7 +95,10 @@ pub(super) fn finish_envelope(
                     // number that covers only the ridge law must never
                     // pass as the whole verdict.
                     warns.extend(Warning::hidden_unjudged(&rep, first_cut));
-                    let gate = tol + rep.cell * rep.cell / (2.0 * r) + 1e-9;
+                    // The allowance of the SAMPLED readings only (rest,
+                    // scallop): the sagitta one lattice cell can hide.
+                    let sampling_floor = rep.cell * rep.cell / (2.0 * r);
+                    let sampled_gate = tol + sampling_floor + 1e-9;
                     // The cutting move nearest a deviation's XY: where
                     // a verdict is reported.
                     let nearest = |q: crate::geo2d::Point2| {
@@ -114,20 +120,23 @@ pub(super) fn finish_envelope(
                     };
                     // The spacing's scallop (M13.9): its own non-blocking
                     // kind, beside the envelope verdict, never in it.
-                    if rep.scallop_mm > gate {
+                    if rep.scallop_mm > sampled_gate {
                         warns.push(Warning::Scallop {
                             at: nearest(rep.scallop_at),
                             mm: rep.scallop_mm.clamp(0.0, 1e9),
-                            gate_mm: gate,
+                            gate_mm: sampled_gate,
                         });
                     }
                     // #864: the gouge half answers to the tolerance
                     // less a coarse model's excess chord error (its true
                     // convex surface stands that far outside the facets
                     // the scan measured); the rest half and the scan's
-                    // own band keep the op's tolerance.
-                    let gouge_gate = gate - (tol - cx.tightened(tol));
-                    if rep.gouge_mm > gouge_gate || rep.rest_mm > gate {
+                    // own band keep the op's tolerance. #5771: the gouge
+                    // is the exact distance of the model triangles to the
+                    // ball centres, so no lattice term stands in its gate
+                    // - a wide part must not buy a deeper gouge.
+                    let gouge_gate = cx.tightened(tol) + 1e-9;
+                    if rep.gouge_mm > gouge_gate || rep.rest_mm > sampled_gate {
                         Some(Warning::Envelope {
                             at: nearest(rep.at),
                             gouge_mm: rep.gouge_mm.clamp(0.0, 1e9),

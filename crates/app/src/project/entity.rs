@@ -343,6 +343,12 @@ pub struct SetupDto {
     pub trunnion_pivot: Option<[f64; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
+    /// #5455: the setup's WCS origin from its rotary pivot (mm, document
+    /// axes), v97. Absent states none. Older readers must refuse the
+    /// version rather than discard the figure and judge the index swing
+    /// about the WCS origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wcs_from_pivot: Option<[f64; 3]>,
     /// #3447: the setup's place in the program (its creation order), v77.
     /// Absent - every older file - sorts first, by name. An old reader
     /// must refuse the file rather than drop the key and post in name order.
@@ -460,6 +466,9 @@ pub struct OperationDto {
     pub stamp: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache: Option<PathDto>,
+    /// Gzipped + base64-encoded `PathDto` for large toolpath caches (#5574).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_gz: Option<String>,
     /// The setup this operation machines in (M3.2 A). Absent means the
     /// first setup by name - exactly what every pre-v21 operation was
     /// (the implicit-setup law), so a v21 save of a setup-free document
@@ -639,6 +648,9 @@ pub struct EntityDto {
     /// Only file tolerance caused the recorded chord. Missing means strict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_tolerance: bool,
+    /// #4670 (v95): why a STEP import kept a coarser mesh. Absent means general.
+    #[serde(default, skip_serializing_if = "crate::schema::CoarseCause::is_default")]
+    pub coarse_cause: crate::schema::CoarseCause,
     /// #1056 (v59): this mesh's fidelity is not known - a model or stock
     /// copy from a file saved before CamCraft recorded it. Its operations
     /// are refused at the post until the model is re-imported. Absent is
@@ -739,6 +751,10 @@ pub struct EntityDto {
     /// `kind == Some(ModelGroup)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_group: Option<super::model_group_dto::ModelGroupDto>,
+    /// A shared geometry (#5985); present exactly when
+    /// `kind == Some(Geometry)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<super::shared_geometry_dto::SharedGeometryDto>,
     /// A DXF profile's drawing (#1862); present exactly when
     /// `kind == Some(Sketch)`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

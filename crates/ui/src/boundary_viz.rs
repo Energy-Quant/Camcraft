@@ -49,8 +49,8 @@ pub struct Mark {
     pub kind: MarkKind,
 }
 
-/// The hover ink, the hover outline's own yellow.
-pub(crate) const HOVER_RGB: [f32; 3] = [1.0, 0.85, 0.40];
+// The hover ink, the hover outline's own yellow, is the `LineInks::hover`
+// row through `overlay(Overlay::Hover)` (#4209).
 /// Arrows sampled along an open chain, at most.
 const MAX_ARROWS: usize = 12;
 

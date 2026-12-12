@@ -16,7 +16,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{AddTool, History, ImportModel, LoadMachine, SetStock};
-use camcraft_app::geometry::{feature, Mesh, Point3};
+use camcraft_app::geometry::{Mesh, Point3, feature};
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, OpParams};
@@ -32,9 +32,21 @@ fn mill_turn_with_c_travel() -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         axes: vec![
-            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
-            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits {
+                name: "X".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Y".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
+            AxisLimits {
+                name: "Z".into(),
+                feed: Some(4000.0),
+                ..Default::default()
+            },
             AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -58,7 +70,14 @@ fn mill_turn_unlimited_c() -> Machine {
 }
 
 /// The standing bar's meridian (rho, z), the rotary suite's own.
-const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
+const MERIDIAN: [(f64, f64); 6] = [
+    (0.0, -16.0),
+    (6.0, -16.0),
+    (6.0, -2.0),
+    (5.0, 2.0),
+    (5.0, 16.0),
+    (0.0, 16.0),
+];
 
 fn revolve(n: usize) -> Vec<camcraft_app::geometry::Triangle> {
     let pt = |rho: f64, z: f64, j: usize| {
@@ -102,11 +121,23 @@ fn band_picks(world: &World) -> camcraft_app::operation::SrcRef {
             let key = pts.iter().fold([0.0f64; 3], |a, p| {
                 [a[0] + p[0] / n, a[1] + p[1] / n, a[2] + p[2] / n]
             });
-            on_band.then(|| (key, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
+            on_band.then(|| {
+                (
+                    key,
+                    GeoSel {
+                        entity: "bar".into(),
+                        feature: FeatureSel::Chain(c.id),
+                    },
+                )
+            })
         })
         .collect();
     items.sort_by(|a, b| a.0[2].total_cmp(&b.0[2]));
-    assert!(items.len() >= 2, "the shoulder rings must exist, got {}", items.len());
+    assert!(
+        items.len() >= 2,
+        "the shoulder rings must exist, got {}",
+        items.len()
+    );
     camcraft_app::operation::SrcRef::Selection(items.into_iter().map(|(_, g)| g).collect())
 }
 
@@ -115,17 +146,34 @@ fn band_picks(world: &World) -> camcraft_app::operation::SrcRef {
 fn bar_world(machine: Machine) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "BN-0600")
+        .map(|(_, t)| t)
+        .expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let stock = SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, Location::default());
+    let stock = SetStock::new(
+        &world,
+        StockShape::Cylinder {
+            diameter: 12.4,
+            height: 32.0,
+        },
+        Location::default(),
+    );
     h.execute(&world, stock.expect("bar stock"));
-    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(revolve(72))));
-    h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(machine)).expect("machine"));
+    h.execute(
+        &world,
+        ImportModel::from_mesh("bar", Mesh::from_facets(revolve(72))),
+    );
+    h.execute(
+        &world,
+        LoadMachine::new(&world, "millturn.mch".into(), Some(machine)).expect("machine"),
+    );
     world
 }
 
-fn generate(world: &World, spiral: bool) -> Result<(), String> {
-    let mut op = OpParams::RotaryFlow {
+fn generate(world: &World, style: camcraft_app::multiaxis::RotaryLinkStyle) -> Result<(), String> {
+    let op = OpParams::RotaryFlow {
         tolerance: 0.05,
         stepover: Some(2.0),
         clearance_z: camcraft_app::operation::Height::fixed(25.0),
@@ -133,17 +181,13 @@ fn generate(world: &World, spiral: bool) -> Result<(), String> {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        link_style: camcraft_app::multiaxis::RotaryLinkStyle::Lift,
+        link_style: style,
+        lateral_shift: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
     };
-    if let OpParams::RotaryFlow { link_style, .. } = &mut op
-        && spiral
-    {
-        *link_style = camcraft_app::multiaxis::RotaryLinkStyle::Spiral;
-    }
     let op = Operation {
         tool: "BN-0600".into(),
         src: band_picks(world),
@@ -155,20 +199,29 @@ fn generate(world: &World, spiral: bool) -> Result<(), String> {
         after: Default::default(),
         suppressed: false,
     };
-    camcraft_app::operation::generate(world, &op, "B").map(|_| ()).map_err(|e| e.to_string())
+    camcraft_app::operation::generate(world, &op, "B")
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[test]
 fn a_spiral_on_a_limited_c_travel_is_refused_by_name_at_generate() {
     let world = bar_world(mill_turn_with_c_travel());
-    let why = generate(&world, true).expect_err("the limited C held the spiral");
+    let style = camcraft_app::multiaxis::RotaryLinkStyle::Spiral;
+    let why = generate(&world, style).expect_err("the limited C held the spiral");
     assert!(why.contains("spiral link"), "{why}");
     assert!(why.contains("-360.000") && why.contains("360.000"), "{why}");
     assert!(why.contains("Lift"), "{why}");
+    // #5584: the lap+link spiral keeps the same law - it also holds no
+    // clear retract link inside a band.
+    let style = camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap;
+    let why = generate(&world, style).expect_err("the limited C held the lap spiral");
+    assert!(why.contains("spiral link"), "{why}");
     // The control: the same operation with the Lift link generates
     // (its multi-lap C unwinds at the retract links, the law that a
     // spiral would starve).
-    generate(&world, false).expect("the Lift link generates on the same machine");
+    let style = camcraft_app::multiaxis::RotaryLinkStyle::Lift;
+    generate(&world, style).expect("the Lift link generates on the same machine");
 }
 
 #[test]
@@ -176,5 +229,6 @@ fn a_spiral_with_an_unstated_c_travel_generates() {
     // The unstated-limit law: a machine file that states no C travel
     // checks nothing, so the spiral is not refused on its behalf.
     let world = bar_world(mill_turn_unlimited_c());
-    generate(&world, true).expect("the spiral generates with the C travel unstated");
+    let style = camcraft_app::multiaxis::RotaryLinkStyle::Spiral;
+    generate(&world, style).expect("the spiral generates with the C travel unstated");
 }

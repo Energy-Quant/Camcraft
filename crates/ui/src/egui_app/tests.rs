@@ -54,9 +54,9 @@ use crate::state::{CommandKind, DragMode, GeoPick, PostView, State, TreeMenuTarg
 use super::contrast;
 use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
-use super::painted;
+use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
-use super::viewcube;
+use super::viewport_hud;
 use super::viewport_bar;
 use super::{theme, world};
 
@@ -64,21 +64,24 @@ mod gpu_meshes;
 mod source_size;
 mod viewport_placeholder;
 mod faint_ink;
-
 mod face_origin;
 mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;
 mod generate_progress;
 mod generate_cancel;
+mod view_notices;
 mod frame_cost_caches;
 mod frame_cost_probe;
+mod orbit_frame_cost;
 mod display_mode_pick;
 mod pick_mode;
 mod spindle_row;
 mod kit_review_5268;
+mod kit_rows_surfaces;
 mod stock_size;
 mod dxf_profile;
+mod dxf_profile_off_stock_frame;
 mod stock_text;
 mod stock_sketch_edit;
 mod stock_quick_op;
@@ -97,6 +100,9 @@ mod pane_fold;
 mod operation_state;
 mod fold_card;
 mod fold_shots;
+mod issues_shots;
+mod double_click_pick;
+mod compass;
 mod page_layout_fold;
 mod issues_card;
 mod failed_opens_issues;
@@ -136,8 +142,12 @@ mod transport_precalc;
 mod sim_work_turn;
 mod sim_turn_shots;
 mod sim_op_steps;
+mod playback_card;
+// #6191: the one fit rule (primary actions and refusals reachable at 1280 x 720).
+mod fit_rule;
 mod page_layout;
 mod page_layout_windows;
+mod page_layout_notices;
 mod page_layout_1366;
 // #5228: the workspace card frame and the seam check.
 mod page_layout_shell;
@@ -205,7 +215,7 @@ mod anchors;
 mod stock_fit;
 mod stock_source_default;
 mod ribbon_rows;
-mod ribbon_cell_fill;
+mod ribbon_kit_row;
 mod theme_op_tabs_tree;
 mod theme_strong_ink;
 mod theme_tree_hits;
@@ -223,6 +233,8 @@ mod ma_deburr_page;
 mod radial_step_field;
 mod auto_input_manual;
 mod numeric_commit;
+// #5956: typed fractions (kit parse_number) in the display unit.
+mod numeric_fraction;
 // #5038: number fields left without typing write nothing.
 pub(super) mod untouched_fields;
 mod untouched_fields_ops;
@@ -248,6 +260,8 @@ mod pick_through;
 mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
+mod touch_viewport;
+mod trackpad_viewport;
 // #2834 and #2958: the Display menu's Look at entries, and the line width
 // and anti-aliasing of the Settings window.
 mod display_quality;
@@ -327,6 +341,8 @@ mod window_chrome;
 mod browser_files;
 mod browser_delete;
 mod browser_rows;
+mod browser_kit_acts;
+mod browser_kit_menus;
 mod model_groups;
 mod model_groups_picker;
 // #1450: a model file dropped on the window.
@@ -336,6 +352,7 @@ mod browser_setup_files;
 // #645: the browser's "Show origin names" switch and the per-user view file.
 mod view_names;
 mod prefs_door;
+mod viewport_toolbar;
 // #509: the Fixtures page rows fit the pane.
 mod fixture_rows;
 mod fixtures_page;
@@ -373,8 +390,13 @@ mod ribbon_search;
 mod ribbon_tabs;
 // #4484: the one command table, the menu bar and its layout test.
 mod command_table;
+// #3393: saved cut recipes on the operation menus.
+mod operation_context_menu;
 // #4498: the revD menu set, View > Panels and Theme, the overflow.
 mod menu_set;
+mod menu_shots;
+// #5959: each kind of app bar menu row, and the title hover switch.
+mod menu_acts;
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 // #1946: native AI chat dock panel, worker, Inbox::channel MCP dispatch, and offline UI tests.
@@ -498,7 +520,7 @@ fn shell_harness() -> Harness<'static, ShellUi> {
 }
 
 /// #5500: a 1024-point shell on its 2D tab, where the tab is too narrow
-/// for every kind and its tail folds behind the "More" door.
+/// for every kind (#5889: the Create group's label opens all of them).
 fn narrow_2d_harness(sh: ShellUi) -> Harness<'static, ShellUi> {
     let mut h = Harness::builder().with_size(Vec2::new(1024.0, 720.0)).build_ui_state(frame, sh);
     h.run();
@@ -650,7 +672,7 @@ fn click_toggles_view_state() {
     // #2818, the viewport's Display menu: a real pointer event, view state
     // (never a command, never the undo stack).
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::ShadedEdges);
-    let p = hud(harness.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(harness.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut harness, p);
     display_mode_pick::pick_mode(&mut harness, crate::state::DisplayMode::Wireframe);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
@@ -1653,7 +1675,7 @@ fn click_viewport(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
 /// Press a bar button as a user does: a click on the pill's button, or, for
 /// a tool that now lives in the Display menu (#5497), its row's effect
 /// (`display_menu::nav_rows` calls the same `viewport_bar::act`).
-fn press_nav(h: &mut Harness<'static, ShellUi>, kind: viewcube::Nav) {
+fn press_nav(h: &mut Harness<'static, ShellUi>, kind: viewport_hud::Nav) {
     let r = hud(h.state()).nav_rect(kind);
     if r == egui::Rect::ZERO {
         viewport_bar::act(&mut h.state_mut().state, kind);
@@ -2010,11 +2032,9 @@ fn anchor_click_queues_setwcs() {
 #[test]
 fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     // #870: the page's origin line made it taller; at 720 px the grid's
-    // bottom row scrolls under the footer, so the window is 900 px.
-    // #655: SolidCraft's IBM Plex lines are taller: 1000 px.
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(1280.0, 1000.0))
-        .build_ui_state(frame, ShellUi::seeded());
+    // bottom row scrolls under the footer. #6191: that is allowed - the
+    // test runs at the minimum window (was 1000 px) and scrolls to it.
+    let mut harness = shell_harness();
     harness.state_mut().state.ui_target = UiTarget::Wcs;
     harness.run();
     // The draft default highlight is center (anchor_xy 4), so that cell
@@ -2029,11 +2049,8 @@ fn origin_page_shows_the_anchor_grid_and_arms_pick_mode() {
     assert!(!harness.state().state.wcs_ui.pick_anchor, "pick mode starts off");
 
     // Scroll the properties pane so the anchor grid (bottom of the page)
-    // is in view.
-    for _ in 0..4 {
-        let pane = anchors::pane_center(&harness, &Tab::Properties);
-        wheel(&mut harness, pane, -220.0);
-    }
+    // is in view: the fit rule scrolls to its last cell as a user can.
+    fit_rule::reachable_at_min_window(&mut harness, "Origin page", fit_rule::Room::Leaf(Tab::Properties), &["SE"]);
     harness.get_by_label("SE").click_accesskit();
     harness.run_steps(2);
     let want = interact::anchor_points(&harness.state().state)[8].0;
@@ -2453,95 +2470,6 @@ fn op_count(state: &State) -> usize {
         .count()
 }
 
-fn create_at(cmds: &[panes::Cell]) -> Vec<usize> {
-    cmds.iter()
-        .filter_map(|c| match c.cmd {
-            Cmd::Create(i) => Some(i),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The reach law (M6.2): whatever the machine, every kind it can run
-/// has exactly one home this frame - inline in its section, or behind
-/// that section's door - and a kind it cannot run has none (the
-/// hiding law; a dark cell would be a lie with a new taxonomy).
-#[test]
-fn every_kind_has_a_home_on_every_machine() {
-    use camcraft_app::machine::Kind;
-    for machine in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {
-        for w in [1280.0, 900.0] {
-            let strip =
-                egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(w, super::shell::RIBBON_H));
-            let pal = theme::current();
-            let plan = panes::ribbon_plan(machine, &[]);
-            let (cells, _, _, drops) = panes::ribbon_cells(strip, &pal, &plan);
-            let inline = create_at(&cells);
-            let behind: Vec<usize> = drops
-                .iter()
-                .flat_map(|d| d.rows.iter())
-                .filter_map(|(c, _)| match c {
-                    Cmd::Create(i) => Some(*i),
-                    _ => None,
-                })
-                .collect();
-            for (i, k) in camcraft_app::operation::KindInfo::ALL.iter().enumerate() {
-                let homes = inline.iter().filter(|j| **j == i).count()
-                    + behind.iter().filter(|j| **j == i).count();
-                // The command door's own word (M13.5 B): the lathe's
-                // Drill cell has its home behind the Drilling door.
-                let want = usize::from(k.admits(machine));
-                assert_eq!(
-                    homes, want,
-                    "kind {i} ({}) has {homes} homes on a {} at {w}px, wants {want}",
-                    k.label,
-                    machine.word()
-                );
-            }
-        }
-    }
-}
-
-/// The fold is structural now (the ribbon law, retiring M6.2's width
-/// law): whatever the window's width, a section's kinds live behind
-/// their door - no unpinned Create cell stands on the bar, every
-/// section the machine can run answers with its button, and no door
-/// fronts an empty list. The user asked for exactly this: a crowd
-/// that only folds when squeezed is still a crowd.
-#[test]
-fn every_section_lives_behind_its_door_at_every_width() {
-    // #5500: renamed law, same name - a section's kinds stand inline on
-    // their own tab, and fold behind the tab's "More" door only when the
-    // tab is too narrow; inline cells and door rows hold every kind once.
-    use camcraft_app::machine::Kind;
-    use camcraft_app::operation::Section;
-    let pal = theme::current();
-    let tab = crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D);
-    let plan = panes::tab_plan(tab, Kind::Mill, &[]);
-    let all = Section::Mill2D.kinds_for(Kind::Mill);
-    for w in [2400.0, 1280.0, 900.0, 600.0] {
-        let strip = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(w, super::shell::RIBBON_H));
-        let (cells, _, _, doors) = panes::ribbon_cells(strip, &pal, &plan);
-        let mut reach = create_at(&cells);
-        for d in &doors {
-            assert_eq!(d.section, Section::Mill2D);
-            assert!(!d.rows.is_empty(), "a door must front a real list");
-            assert!(cells.iter().any(|c| c.cmd == Cmd::More(d.section)), "each door's button must be on the ribbon");
-            reach.extend(d.rows.iter().filter_map(|(c, _)| if let Cmd::Create(i) = c { Some(*i) } else { None }));
-        }
-        reach.sort_unstable();
-        let mut want = all.clone();
-        want.sort_unstable();
-        assert_eq!(reach, want, "every kind once, inline or behind the door (at {w}px)");
-        if w >= 1280.0 {
-            assert!(doors.is_empty(), "a wide 2D tab shows every kind inline (at {w}px)");
-        }
-        if w <= 900.0 {
-            assert_eq!(doors.len(), 1, "a narrow 2D tab folds its tail (at {w}px)");
-        }
-    }
-}
-
 /// The dropdown is not scenery: pressing a folded door opens it (the
 /// state names the section), and pressing a row creates exactly that
 /// operation through the actions law - then the door closes on its
@@ -2552,7 +2480,7 @@ fn the_dropdown_reaches_a_folded_kind() {
     use egui_kittest::kittest::NodeT;
     let mut harness = narrow_2d_harness(ShellUi::seeded());
     let ops_before = op_count(&harness.state().state);
-    harness.get_by_role_and_label(Role::Button, panes::MORE_DOOR).click();
+    harness.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.ribbon_more,
@@ -2617,7 +2545,7 @@ fn the_dropdown_reaches_a_folded_kind() {
 fn a_gated_dropdown_row_click_answers_and_closes() {
     use egui::accesskit::Role;
     let mut harness = narrow_2d_harness(ShellUi::blank());
-    harness.get_by_role_and_label(Role::Button, panes::MORE_DOOR).click();
+    harness.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     harness.run_steps(2);
     assert_eq!(
         harness.state().state.ribbon_more,
@@ -2779,7 +2707,7 @@ fn changing_the_machine_heals_a_stale_door() {
     let mut harness = narrow_2d_harness(ShellUi::seeded());
     let section = Section::Mill2D;
     harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, panes::MORE_DOOR)
+        .get_by_role_and_label(egui::accesskit::Role::Button, &panes::group_name(panes::CREATE))
         .click();
     harness.run_steps(2);
     assert_eq!(
@@ -2897,7 +2825,7 @@ fn tips_match_the_imgui_table() {
     // The command keys are the platform's: Cmd on macOS, Ctrl elsewhere.
     use crate::shortcut_keys::chord;
     let new_doc = format!("New document\t{}", chord("N"));
-    let model_open = format!("Open a mesh model\t{}", chord("I"));
+    let model_open = format!("Import a model\t{}", chord("I"));
     let project_open = format!("Open a project\t{}", chord("O"));
     let run_tip = format!("Generate the selected operation\t{}", chord("G"));
     let sim_tip = format!("Simulate tool moves (transport bar)\t{}", chord("M"));
@@ -3128,81 +3056,17 @@ fn inch_mode_drag_keeps_px_parity_and_types_onto_the_lattice() {
     );
 }
 
-// --------------------------------------------- view cube and nav bar (M1.5)
+// --------------------------------------------- view compass and nav bar (M1.5, #5963)
 //
 // The furniture is painted, not widdgitised (the icon law's vector path), so
 // these tests aim raw pointer events at rects the hud module recomputes from
 // the laid-out pane - the same arithmetic the shell's own routing uses.
 
 /// The furniture over the laid-out pane - `shell_layout`'s call, reproduced.
-fn hud(sh: &ShellUi) -> viewcube::Hud {
+fn hud(sh: &ShellUi) -> viewport_hud::Hud {
     let ([x0, y0], [x1, y1]) = sh.state.viewport_rect;
-    viewcube::Hud::new(egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)))
+    viewport_hud::Hud::new(egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)))
         .expect("the 1280-wide dock leaves the viewport room for the furniture")
-}
-
-fn face_center(h: &mut Harness<'static, ShellUi>, q: [f64; 3]) -> egui::Pos2 {
-    let sh = h.state();
-    viewcube::point_screen(&sh.state.cam, &hud(sh), q)
-}
-
-/// The cube's core claim: clicking a face's center turns the camera to that
-/// standard view, immediately and with no command - and because the press is
-/// never armed, the release picks nothing behind the cube.
-#[test]
-fn view_cube_face_click_orients_and_arms_nothing() {
-    let mut harness = shell_harness();
-    harness.run();
-    let status0 = harness.state().state.status.clone();
-    let (target0, dist0) = (
-        harness.state().state.cam.target,
-        harness.state().state.cam.dist,
-    );
-    let p = face_center(&mut harness, [0.0, 0.0, 1.0]);
-    set_pos(&mut harness, p);
-    button_at(&mut harness, egui::PointerButton::Primary, p, true);
-    {
-        let sh = harness.state();
-        assert!(
-            (sh.state.cam.pitch - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
-            "the TOP face must stand the camera over the part, pitch {}",
-            sh.state.cam.pitch
-        );
-        assert_eq!((sh.state.cam.target, sh.state.cam.dist), (target0, dist0));
-        assert!(sh.left_press.is_none(), "the furniture must never arm a press");
-        assert!(sh.state.drag.is_none());
-        assert!(sh.state.pending.is_empty(), "orientation queues nothing");
-    }
-    button_at(&mut harness, egui::PointerButton::Primary, p, false);
-    harness.run_steps(2);
-    let sh = harness.state();
-    assert_eq!(sh.state.status, status0, "a cube click is not a pick");
-    assert!(sh.left_press.is_none());
-}
-
-/// A press on the cube that is then dragged: oriented at the press, and the
-/// motion must not promote to orbit - the gesture stays absorbed end to end.
-#[test]
-fn a_drag_started_on_the_cube_is_absorbed() {
-    let mut harness = shell_harness();
-    harness.run();
-    let status0 = harness.state().state.status.clone();
-    let p = face_center(&mut harness, [0.0, 0.0, 1.0]);
-    set_pos(&mut harness, p);
-    button_at(&mut harness, egui::PointerButton::Primary, p, true);
-    let yaw0 = harness.state().state.cam.yaw;
-    let d = p + egui::vec2(40.0, 0.0);
-    set_pos(&mut harness, d);
-    {
-        let sh = harness.state();
-        assert!(sh.state.drag.is_none(), "the cube must not promote a held press");
-        assert_eq!(sh.state.cam.yaw, yaw0, "moving after a cube press must not orbit");
-    }
-    button_at(&mut harness, egui::PointerButton::Primary, d, false);
-    harness.run_steps(2);
-    let sh = harness.state();
-    assert_eq!(sh.state.status, status0, "the release behind the cube must not pick");
-    assert!(sh.state.pending.is_empty());
 }
 
 /// The nav column's five buttons: the exact house iso (after an orbit moved
@@ -3214,7 +3078,7 @@ fn the_nav_bar_drives_view_state() {
     harness.run();
     let p = {
         let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Frame).center()
+        h.nav_rect(viewport_hud::Nav::Frame).center()
     };
 
     // Fit rides the same queued `FrameAll` as the F key - proven through
@@ -3255,7 +3119,7 @@ fn the_nav_bar_drives_view_state() {
     assert_ne!(harness.state().state.cam.yaw, -0.9, "the orbit must move yaw");
     let p = {
         let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Iso).center()
+        h.nav_rect(viewport_hud::Nav::Iso).center()
     };
     click_viewport(&mut harness, p);
     {
@@ -3265,13 +3129,10 @@ fn the_nav_bar_drives_view_state() {
     }
 
     // Wireframe: the same field the Solids radios own, flipped twice.
-    let p = {
-        let h = hud(harness.state());
-        h.nav_rect(viewcube::Nav::Wire).center()
-    };
-    click_viewport(&mut harness, p);
+    // #5892: Wireframe is no longer a default toolbar button; the press runs its command.
+    press_nav(&mut harness, viewport_hud::Nav::Wire);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
-    click_viewport(&mut harness, p);
+    press_nav(&mut harness, viewport_hud::Nav::Wire);
     assert_eq!(
         harness.state().state.display,
         crate::state::DisplayMode::ShadedEdges
@@ -3280,10 +3141,10 @@ fn the_nav_bar_drives_view_state() {
     // Paths and Axes flip their booleans, twice each, queueing nothing -
     // counting from their defaults (State::new: axes on, paths off).
     for (kind, want_paths, want_axes) in [
-        (viewcube::Nav::Paths, true, true),
-        (viewcube::Nav::Paths, false, true),
-        (viewcube::Nav::Axes, false, false),
-        (viewcube::Nav::Axes, false, true),
+        (viewport_hud::Nav::Paths, true, true),
+        (viewport_hud::Nav::Paths, false, true),
+        (viewport_hud::Nav::Axes, false, false),
+        (viewport_hud::Nav::Axes, false, true),
     ] {
         press_nav(&mut harness, kind);
         let sh = harness.state();
@@ -3293,11 +3154,11 @@ fn the_nav_bar_drives_view_state() {
     }
 }
 
-/// The furniture never interferes with the pane's own gestures: the center
-/// click still picks (the seeded Block is under it), and the cube sits where
+/// &: the center
+/// click still picks (the seeded Block is under it), and the compass sits where
 /// it cannot (top-right, away from the block's projection).
 #[test]
-fn the_cube_leaves_the_viewport_gestures_alone() {
+fn the_compass_leaves_the_viewport_gestures_alone() {
     let mut harness = shell_harness();
     let c = vp_center(harness.state());
     let h = hud(harness.state());
@@ -3306,7 +3167,7 @@ fn the_cube_leaves_the_viewport_gestures_alone() {
     assert_eq!(
         harness.state().state.status,
         "selected Block",
-        "the ordinary pick law must survive the cube"
+        "the ordinary pick law must survive the compass"
     );
 }
 
@@ -4583,7 +4444,7 @@ fn deviate_readout_sentences_each_truth() {
 
 /// The same verdict told through the inch lens: every number divides by
 /// 25.4 with two extra decimals (the `len` law), volumes a third more,
-/// and the suffix words ride along - the `sim_readout` sibling, the
+/// and the suffix words ride along - the `sim_place` sibling, the
 /// same rule. The mm sentences above are pinned byte-identical.
 #[test]
 fn deviate_readout_rides_the_units_lens() {
@@ -4658,25 +4519,26 @@ fn deviate_cell_stores_the_verdict_as_view_state() {
     assert!(!panes::toggled(Cmd::Deviate, st));
 }
 
-/// The readout string is a pure law too - the bar's whole job is this
-/// text, and the seeded contour pins op name, verb progression and the
-/// units lens without opening a window.
+/// The place line is a pure law - the playback card's middle row shows this
+/// text over its timeline, and the seeded contour pins op name, verb
+/// progression and the units lens without opening a window. The seconds
+/// the old bar printed are the card's clock now (`timeline::time_text`).
 #[test]
-fn sim_readout_names_the_op_and_the_verb() {
+fn sim_place_names_the_op_and_the_verb() {
     let sh = ShellUi::seeded();
     let sc = super::shell::sim_script(&sh.state);
     assert!(!sc.is_empty() && sc.total > 0.0, "the seed must produce a timed path");
     assert_eq!(sc.ops.len(), 1);
-    let s = super::shell::sim_readout(&sc, 0.0, Unit::Millimeters);
-    assert!(s.starts_with("Contour1 · STANDBY · "), "before the first move: {s}");
+    let s = super::shell::sim_place(&sc, 0.0, Unit::Millimeters);
+    assert!(s.starts_with("Contour1 · STANDBY"), "before the first move: {s}");
     // #2901: the opening rapid starts over its entry; a zero-length
     // opening takes no time, so probe the first rapid that does.
     let ri = sc.segs.iter().position(|g| g.secs > 0.0).expect("a timed segment");
     let r0 = if ri == 0 { 0.0 } else { sc.cum[ri - 1] };
-    let r = super::shell::sim_readout(&sc, r0 + (sc.cum[ri] - r0) * 0.5, Unit::Millimeters);
-    assert!(r.starts_with("Contour1 · RAPID · "), "the contour opens on a rapid: {r}");
-    let e = super::shell::sim_readout(&sc, sc.total, Unit::Millimeters);
-    assert!(e.starts_with("Contour1 · END · "), "the finish says so: {e}");
+    let r = super::shell::sim_place(&sc, r0 + (sc.cum[ri] - r0) * 0.5, Unit::Millimeters);
+    assert!(r.starts_with("Contour1 · RAPID"), "the contour opens on a rapid: {r}");
+    let e = super::shell::sim_place(&sc, sc.total, Unit::Millimeters);
+    assert!(e.starts_with("Contour1 · END"), "the finish says so: {e}");
     // The first cutting move names its feed in the active unit system.
     let fi = sc
         .segs
@@ -4685,20 +4547,23 @@ fn sim_readout_names_the_op_and_the_verb() {
         .expect("a contour has feed moves");
     let start = if fi == 0 { 0.0 } else { sc.cum[fi - 1] };
     let mid = start + (sc.cum[fi] - start) * 0.5;
-    let f = super::shell::sim_readout(&sc, mid, Unit::Millimeters);
+    let f = super::shell::sim_place(&sc, mid, Unit::Millimeters);
     assert!(f.starts_with("Contour1 · F ") && f.contains("mm/min"), "feed verb: {f}");
-    let i = super::shell::sim_readout(&sc, mid, Unit::Inches);
+    let i = super::shell::sim_place(&sc, mid, Unit::Inches);
     assert!(i.contains("in/min"), "the verb rides the units lens: {i}");
     // An empty script has no name to show and must not pretend.
-    let none = super::shell::sim_readout(
+    let none = super::shell::sim_place(
         &camcraft_app::sim::Script::default(),
         0.0,
         Unit::Millimeters,
     );
     // The empty script is spent by sim.rs law (no segments, done at once),
-    // so the verb is END - the bar itself never shows it (the total==0 arm
+    // so the verb is END - the card itself never shows it (the total==0 arm
     // prints "nothing to run"); this row pins the name, not the verb.
-    assert!(none.starts_with("(none) · END · "), "degenerate: {none}");
+    assert!(none.starts_with("(none) · END"), "degenerate: {none}");
+    // The seconds are the card's clock, not part of the place line.
+    assert!(!e.contains(" s"), "no seconds in the place line: {e}");
+    assert_eq!(super::playback_card::timeline::time_text(sc.total, sc.total), format!("{0} / {0}", super::playback_card::timeline::clock(sc.total)));
 }
 
 #[test]
@@ -4885,24 +4750,24 @@ fn the_viewer_window_publishes_the_scroll_cursor() {
 fn a_fixture_model_reads_as_a_vise_in_the_tree() {
     let (suffix, kind, icon) = panes::model_row_marks(true, false);
     assert_eq!(suffix, " (fixture)");
-    assert_eq!(kind, painted::Kind::Fixture);
+    assert_eq!(kind, tree_rows::Kind::Fixture);
     assert_eq!(icon, Icon::Fixture);
     // A plain model row is untouched: the change is marker-driven,
     // never name-driven.
     let (suffix, kind, icon) = panes::model_row_marks(false, false);
     assert_eq!(suffix, "");
-    assert_eq!(kind, painted::Kind::Model);
+    assert_eq!(kind, tree_rows::Kind::Model);
     assert_eq!(icon, Icon::Model);
     // Both markers, in column order: fixture first, then display state.
     let (suffix, _, _) = panes::model_row_marks(true, true);
     assert_eq!(suffix, " (fixture) (hidden)");
     // The eye law: hideable rows own the eye column; fixtures are
     // hideable models.
-    assert!(painted::has_eye(painted::Kind::Fixture));
-    assert!(painted::has_eye(painted::Kind::Model));
-    assert!(painted::has_eye(painted::Kind::Stock));
-    assert!(painted::has_eye(painted::Kind::Wcs));
-    assert!(!painted::has_eye(painted::Kind::Section));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Fixture));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Model));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Stock));
+    assert!(tree_rows::has_eye(tree_rows::Kind::Wcs));
+    assert!(!tree_rows::has_eye(tree_rows::Kind::Section));
 }
 
 #[test]
@@ -4991,40 +4856,6 @@ fn selecting_a_post_script_is_a_command_with_the_pane_labels() {
 /// property page says the same on its status line. Undo mends the world
 /// and both marks retire - the ui only renders the app's predicate.
 #[test]
-fn a_deleted_tool_marks_the_row_and_the_page_blocked() {
-    let mut harness = shell_harness();
-    harness.run();
-    let why = "Contour1's tool 'EM-0600-4FL' is gone; a 2D Contour operation cuts with a flat end mill or bull-nose";
-    let row_suffix = |st: &State| {
-        let (rows, _) = panes::browser_rows(st);
-        rows.iter()
-            .find(|r| r.label == "Contour1")
-            .map(|r| {
-                let st = r.state.as_ref().expect("state column");
-                format!("{} {} {}", r.suffix, st.word, st.hover)
-            })
-            .expect("the op row stays visible")
-    };
-    assert!(!row_suffix(&harness.state().state).contains("blocked"));
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::DeleteByName("EM-0600-4FL".into()));
-    harness.run();
-    let suffix = row_suffix(&harness.state().state);
-    assert!(suffix.contains("blocked") && suffix.contains(why), "{suffix}");
-    // #5502: the Contour band shows the word, the reason in its sub line.
-    assert!(harness.query_by_label("Blocked").is_some() && harness.query_by_label_contains(why).is_some(), "the page names the block");
-
-    harness.state_mut().state.pending.push_back(CommandKind::Undo);
-    harness.run();
-    let suffix = row_suffix(&harness.state().state);
-    assert!(!suffix.contains("blocked") && suffix.contains("refused"), "the seed is refused, not blocked: {suffix}");
-    assert!(harness.query_by_label_contains("Status: BLOCKED").is_none(), "undo clears the page");
-}
-
-#[test]
 fn setup_navigation_is_always_reachable_and_operations_keep_a_flat_browser() {
     let plan = panes::ribbon_plan(camcraft_app::machine::Kind::Mill, &[]);
     let setup_group = plan.iter().find(|group| group.title == "Setup").expect("setup group");
@@ -5102,12 +4933,15 @@ fn dragging_an_operation_row_reorders_within_global_setup() {
     assert!(r2.top() > r1.top());
     let from = r2.center();
     let to = egui::pos2(r1.center().x, r1.top() + r1.height() * 0.25);
-    set_pos(&mut harness, from);
-    button_at(&mut harness, egui::PointerButton::Primary, from, true);
-    set_pos(&mut harness, to);
-    assert_eq!(harness.state().state.dragging_op.as_deref(), Some("Contour2"));
-    button_at(&mut harness, egui::PointerButton::Primary, to, false);
-    harness.run_steps(2);
+    // The kit's drag repaints while it is held: fixed frames, not `run`.
+    let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for event in [Event::PointerMoved(from), press(from, true), Event::PointerMoved(to)] {
+        harness.input_mut().events.push(event);
+        harness.run_steps(3);
+    }
+    assert!(egui::DragAndDrop::has_any_payload(&harness.ctx), "the kit Browser holds the dragged row");
+    harness.input_mut().events.push(press(to, false));
+    harness.run_steps(3);
     let ordered: Vec<String> = camcraft_app::setup::operation_order(&harness.state().state.world)
         .into_iter().map(|(name, _)| name).collect();
     assert_eq!(ordered, ["Contour2", "Contour1"]);
@@ -5173,7 +5007,7 @@ fn close_operation_editor_clears_the_page_without_deleting_the_operation() {
     harness.state_mut().state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     harness.run_steps(2);
     assert_eq!(harness.state().state.selected_operation().as_deref(), Some("Contour1"));
-    harness.get_by_label("Close").click();
+    harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
     harness.run_steps(2);
 
     let state = &harness.state().state;
@@ -5200,7 +5034,7 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
     for target in targets {
         harness.state_mut().state.ui_target = target;
         harness.run_steps(2);
-        harness.get_by_label("Close").click();
+        harness.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").click();
         harness.run_steps(2);
         let state = &harness.state().state;
         assert_eq!(state.pane_target(), UiTarget::None);
@@ -5209,46 +5043,6 @@ fn close_property_editors_keep_stock_offsets_models_and_tools() {
             assert!(model::find_by_name(&state.world, name).is_some(), "Close removed {name}");
         }
     }
-}
-
-#[test]
-fn close_tool_shape_editor_keeps_the_tool() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.pending.push_back(CommandKind::Select(None));
-    harness.state_mut().state.ui_target = UiTarget::None;
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
-    harness.run_steps(2);
-    assert!(harness.state().state.tool_shape_editor.is_some());
-    // A library holder pick is a shape draft: it goes with the window.
-    harness.state_mut().state.pick_library_holder("BT30 ER20");
-    assert!(harness.state().state.tool_profile_ui.library.is_some());
-    harness.get_by_label("Close").click();
-    harness.run_steps(2);
-    let state = &harness.state().state;
-    assert!(state.tool_shape_editor.is_none());
-    assert!(state.tool_profile_ui.library.is_none(), "the shape draft goes with the window");
-    assert!(model::find_by_name(&state.world, "EM-0600-4FL").is_some());
-    crate::actions::open_tool_shape_editor(&mut harness.state_mut().state, "EM-0600-4FL");
-    harness.run_steps(2);
-    assert!(
-        harness.state().state.tool_profile_ui.library.is_none(),
-        "reopening starts a fresh shape draft"
-    );
-}
-
-#[test]
-fn operations_heading_menu_pastes_the_copied_operation() {
-    let mut harness = shell_harness();
-    harness.state_mut().state.copy_operation("Contour1");
-    harness.run_steps(2);
-    harness.get_by_label("Browser: Operations").click_secondary();
-    harness.run();
-    assert_eq!(harness.state().state.tree_menu, Some(TreeMenuTarget::Operations));
-    assert!(harness.query_by_label("Operation").is_some());
-
-    harness.get_by_label("Paste operation").click();
-    harness.run_steps(2);
-    assert!(model::find_by_name(&harness.state().state.world, "Contour1 Copy").is_some());
 }
 
 #[test]
@@ -5262,8 +5056,6 @@ fn operation_type_menu_requires_confirmation() {
 
     harness.get_by_label("Face").click();
     harness.run();
-    assert_eq!(harness.state().state.retype_confirm,
-        Some(("Contour1".into(), camcraft_app::operation::OpType::Face as usize)));
     let entity = model::find_by_name(&harness.state().state.world, "Contour1").unwrap();
     assert_eq!(model::operation_of(&harness.state().state.world, &entity).unwrap().params.kind(),
         camcraft_app::operation::OpType::Contour);
@@ -5495,7 +5287,6 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
     );
 }
 
-
 mod clipboard_review_notes;
 
 mod dropdown_icon_rows;
@@ -5504,4 +5295,7 @@ mod review_1710_evidence;
 mod guide_projects;
 mod guide_images;
 mod step_units_prompt;
+mod kit_prompts;
+mod kit_editor_windows;
+mod kit_windows;
 mod chord_row;

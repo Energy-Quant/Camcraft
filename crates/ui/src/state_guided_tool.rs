@@ -275,7 +275,7 @@ impl State {
                     .collect();
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = if notes.is_empty() {
+                *self.status = if notes.is_empty() {
                     format!("tool {name} added (T{number})")
                 } else {
                     format!("tool {name} added (T{number}) - {}", notes.join(" - "))

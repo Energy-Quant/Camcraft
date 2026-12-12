@@ -5,7 +5,7 @@
 //! Gate map: covers ui::egui_app::heights_key.
 
 use super::*;
-use crate::egui_app::{viewcube, viewport_bar};
+use crate::egui_app::{viewport_hud, viewport_bar};
 
 fn pane(w: f32, h: f32) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w, h))
@@ -13,9 +13,9 @@ fn pane(w: f32, h: f32) -> egui::Rect {
 
 #[test]
 fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
-    for (w, h) in [(1366.0_f32, 768.0_f32), (900.0, 600.0), (viewcube::min_width(), 260.0)] {
+    for (w, h) in [(1366.0_f32, 768.0_f32), (900.0, 600.0), (viewport_hud::min_width(), 260.0)] {
         let p = pane(w, h);
-        let cube = viewcube::Hud::new(p).map(|hud| hud.cube);
+        let cube = viewport_hud::Hud::new(p).map(|hud| hud.compass);
         let pill = viewport_bar::bar_rect(p);
         let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 3];
         let card = card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, cube, pill);

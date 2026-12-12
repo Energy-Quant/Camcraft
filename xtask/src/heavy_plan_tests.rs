@@ -174,7 +174,7 @@ fn review_requires_targeted_heavy_tests_on_both_paths() {
         "no PR is \"owed heavy\"",
         "**Owed heavy result** is retired",
         "Example catalog: if the diff changes a post or a toolpath",
-        "Light lane: run `cargo xtask gate light` once",
+        "Light lane: do not run it, at each level",
         "`P1` under the safety floor (wrong output): one targeted heavy step",
         "cargo xtask gate heavy --base <main ref> --only \"<crate> heavy: <target>\"",
         "Never run the whole lane.",
@@ -200,22 +200,15 @@ fn review_requires_targeted_heavy_tests_on_both_paths() {
 }
 
 #[test]
-fn review_report_always_has_a_light_lane_result_row() {
-    // #3846: mentioning the light lane in prose did not keep it in reports.
-    let policy = include_str!("../../.claude/agents/PR-reviewer.md");
-    let report = policy
-        .split("7. **Post the review**")
-        .nth(1)
-        .and_then(|s| s.split("8. **Label**").next())
-        .expect("review report template");
-    for required in [
-        "| Step | Result | Head | Evidence |",
-        "| Light lane (`cargo xtask gate light`) | <PASS / FAIL / Not run> | `<headRefOid>` | <where; counts and log/run URL, or reason not run> |",
-        "Include this fixed row in every review comment, also when not built.",
-        "never leave the result blank",
-        "A red light run stays a note, not a blocker by itself.",
-    ] {
-        assert!(report.contains(required), "review report must keep: {required}");
+fn no_review_runs_the_light_lane() {
+    // #6194: the maintainer removed the light lane from the review evidence.
+    let agent = include_str!("../../.claude/agents/PR-reviewer.md");
+    let review = include_str!("../../docs/process/review.md");
+    let skill = include_str!("../../.claude/skills/review-prs/SKILL.md");
+    for (name, text) in [("PR-reviewer.md", agent), ("review.md", review), ("review-prs", skill)] {
+        for retired in ["and the light lane |", "| Light lane (`cargo xtask gate light`) |", "Light lane: run `cargo xtask gate light`", "it also runs the light lane"] {
+            assert!(!text.contains(retired), "{name} must not ask for the light lane: {retired}");
+        }
     }
 }
 

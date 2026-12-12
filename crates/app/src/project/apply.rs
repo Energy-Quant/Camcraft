@@ -7,6 +7,30 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // file passes through v2's effects before v3's are applied.
     // #3368: a tip-form file reads as the v78 file it is (file.rs).
     file.version = super::tip_form_read_version(file.version);
+    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
+    // project shape; read it natively. It stands above #5985's v96: such a
+    // file may also hold the shared geometry rows, which the DTOs read
+    // natively too.
+    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
+        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #5985: the shared geometry step (v96) adds geometry rows to the
+    // current project shape; read them natively. Such a file may also hold
+    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
+    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
+    // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
+    // read it natively.
+    if file.version == super::file::COARSE_CAUSE_PROJECT_VERSION
+        && super::file::COARSE_CAUSE_PROJECT_VERSION > PROJECT_VERSION
+    {
+        file.version = PROJECT_VERSION;
+    }
     // #1449: the pre-drilled only step (v94) adds one approach key to the
     // current project shape; read it natively. Such a file may also hold
     // the v93 retract-feed key, which the DTOs read natively too.
@@ -723,6 +747,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     }
     super::pattern_dto::validate_members(&file.entities)?; // #3012
     super::model_group_dto::validate_members(&file.entities)?; // #4596
+    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
@@ -836,7 +861,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     for dto in file.entities {
         let kind = dto.kind.unwrap_or(EntityKind::Model);
         let entity = model::spawn(world, &dto.name);
-        model::set_transform(
+        // #5787: the saved bits come back, so a stamp taken before the
+        // save still matches after the open.
+        model::restore_transform(
             world,
             &entity,
             Location {
@@ -865,7 +892,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 crate::mesh_solids::set(world, &entity, &solids);
                 // #864: the flag lands with the facets it describes; an
                 // absent key, or a value that is no coarse chord, is none.
-                crate::model_fidelity::set_with_cause(world, &entity, crate::model_fidelity::loaded(dto.coarse_mm, dto.fidelity_unknown), dto.file_tolerance);
+                crate::model_fidelity::set_with_reason(world, &entity, crate::model_fidelity::loaded(dto.coarse_mm, dto.fidelity_unknown), dto.file_tolerance, dto.coarse_cause);
                 // #1610: validate_kind refused a hole without the mark.
                 crate::mesh_open::set(world, &entity, dto.mesh_open.as_deref());
                 // #1339: validate_kind refused a vouch beside a flag.
@@ -902,7 +929,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 // #1056: a model copy carries its source's flag itself;
                 // a parametric block is meshed here, never coarse.
                 if matches!(shape, StockShape::FromModel { .. }) {
-                    crate::model_fidelity::set_with_cause(world, &entity, crate::model_fidelity::loaded(dto.coarse_mm, dto.fidelity_unknown), dto.file_tolerance);
+                    crate::model_fidelity::set_with_reason(world, &entity, crate::model_fidelity::loaded(dto.coarse_mm, dto.fidelity_unknown), dto.file_tolerance, dto.coarse_cause);
                     // #1700: and its source's hole; validate_kind refused
                     // a hole without the mark.
                     crate::mesh_open::set(world, &entity, dto.mesh_open.as_deref());
@@ -939,6 +966,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             EntityKind::ModelGroup => {
                 super::model_group_dto::apply(world, &entity, dto.model_group)?
             }
+            EntityKind::Geometry => super::shared_geometry_dto::apply(world, &entity, dto.geometry)?,
             EntityKind::Sketch => match sketches.remove(&dto.name) {
                 Some(sketch) => {
                     entity.entity_view(world).set(sketch);
@@ -979,6 +1007,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 let odto = dto
                     .operation
                     .ok_or_else(|| corrupt("operation entity without a definition"))?;
+                let decoded_cache = super::cache_codec::decode_cache(&odto, &dto.name)?;
                 let src = match &odto.src {
                     SrcDto::Stock => SrcRef::Stock,
                     SrcDto::Entity { name } => SrcRef::Entity(name.clone()),
@@ -1004,7 +1033,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         needs_review: odto.needs_review,
                     });
                 }
-                if let Some(cache) = &odto.cache {
+                if let Some(cache) = decoded_cache {
                     entity.entity_view(world).set(cache.to_cache());
                 }
                 // #4480: the record of a failed generation.
@@ -1080,6 +1109,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(why) = crate::setup_trunnion::invalid(sdto.trunnion_pivot, sdto.work_datum) {
                     return Err(corrupt(format!("setup '{}': {why}", dto.name)));
                 }
+                // #5455: likewise a WCS-from-pivot figure that is not finite.
+                if let Some(why) = crate::posting::swing_pivot::invalid(sdto.wcs_from_pivot) {
+                    return Err(corrupt(format!("setup '{}': {why}", dto.name)));
+                }
                 entity.entity_view(world).set(SetupDef {
                     stock: sdto.stock,
                     // `wcs_one` left exactly one name on every setup.
@@ -1106,6 +1139,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     // #3592: absent in every earlier file - states none.
                     trunnion_pivot: sdto.trunnion_pivot,
                     work_datum: sdto.work_datum,
+                    // #5455: absent in every earlier file - states none.
+                    wcs_from_pivot: sdto.wcs_from_pivot,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });

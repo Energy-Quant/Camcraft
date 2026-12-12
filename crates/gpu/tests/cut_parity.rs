@@ -4,6 +4,9 @@
 //! written by `stock_cut_twin::the_gpu_kernel_fixtures_match_the_twin`).
 //! The CPU law always runs; the GPU path runs when the machine has an
 //! adapter with compute, and the test prints which path ran.
+//! The `*_arc_2628` fixtures are XY arcs cut as chords (#2628): their
+//! margins carry each piece's chord bound (about its sagitta), so their lag under
+//! the f64 cut may reach twice the largest margin.
 //! Gate map: covers camcraft_gpu::cut, camcraft_gpu::cut_gpu,
 //! camcraft_gpu::cut_run. Our own tests.
 
@@ -16,6 +19,12 @@ use camcraft_gpu::{
 
 const BALL: &str = include_str!("fixtures/cut_twin_ball_2627.txt");
 const FLAT: &str = include_str!("fixtures/cut_twin_flat_2627.txt");
+const BALL_ARC: &str = include_str!("fixtures/cut_twin_ball_arc_2628.txt");
+const FLAT_ARC: &str = include_str!("fixtures/cut_twin_flat_arc_2628.txt");
+
+/// Every fixture, with whether its chords stand for arcs (#2628).
+const FIXTURES: [(&str, &str, bool); 4] =
+    [(BALL, "ball", false), (FLAT, "flat", false), (BALL_ARC, "ball arc", true), (FLAT_ARC, "flat arc", true)];
 
 struct Fixture {
     input: CutInput,
@@ -78,10 +87,12 @@ fn fixture(text: &str) -> Fixture {
 
 /// The one-sided law of `stock_cut_twin::parity`, the same tolerance:
 /// never more removal than the f64 cut, never more than `tol` less.
+/// An arc fixture (#2628) may lag by twice its largest margin more.
 /// Returns the largest lag under the f64 cut.
-fn one_sided(got: &[f32], f: &Fixture, path: &str) -> f32 {
+fn one_sided(got: &[f32], f: &Fixture, path: &str, arc: bool) -> f32 {
     let cap = f.input.grid.cap;
-    let tol = 96.0 * f32::EPSILON * 64.0 + 1e-4;
+    let slack = if arc { 2.0 * f.input.items.iter().map(|i| i.margin).fold(0.0f32, f32::max) } else { 0.0 };
+    let tol = 96.0 * f32::EPSILON * 64.0 + 1e-4 + slack;
     let (mut claimed, mut lag) = (0, 0.0f32);
     assert_eq!(got.len(), f.reference.len(), "{path}: texel count");
     for (n, (g, w)) in got.iter().zip(f.reference.iter()).enumerate() {
@@ -102,11 +113,11 @@ fn max_gap(a: &[f32], b: &[f32], cap: f32) -> f32 {
 
 #[test]
 fn the_cpu_law_answers_the_sim_twin_bit_for_bit() {
-    for (text, name) in [(BALL, "ball"), (FLAT, "flat")] {
+    for (text, name, arc) in FIXTURES {
         let f = fixture(text);
         let got = cut_cpu(&f.input).expect("the CPU law cuts");
         assert_eq!(fnv(&got), f.twin, "{name}: the CPU law's layer is not the sim twin's, bit for bit");
-        let lag = one_sided(&got, &f, name);
+        let lag = one_sided(&got, &f, name, arc);
         eprintln!("cut_parity: CPU law ({name}): {} items, {} texels, lag under f64 {lag:e}", f.input.items.len(), got.len());
     }
 }
@@ -348,14 +359,14 @@ fn the_gpu_cut_never_removes_more_than_the_f64_cut_when_an_adapter_exists() {
     let t0 = Instant::now();
     let kernel = CutKernel::new(&gpu.device).unwrap_or_else(|e| panic!("the kernel builds on {}: {e}", gpu.name));
     let build = t0.elapsed();
-    for (text, name) in [(BALL, "ball"), (FLAT, "flat")] {
+    for (text, name, arc) in FIXTURES {
         let f = fixture(text);
         let t1 = Instant::now();
         let first = kernel.run(&gpu.device, &gpu.queue, compute, &f.input).unwrap_or_else(|e| panic!("{name} on {}: {e}", gpu.name));
         let gpu_time = t1.elapsed();
         let again = kernel.run(&gpu.device, &gpu.queue, compute, &f.input).expect("the second run");
         assert!(first.iter().zip(&again).all(|(a, b)| a.to_bits() == b.to_bits()), "{name}: two runs differ");
-        let lag = one_sided(&first, &f, name);
+        let lag = one_sided(&first, &f, name, arc);
         let twin = cut_cpu(&f.input).expect("the CPU law cuts");
         assert_eq!(fnv(&twin), f.twin, "{name}: the CPU law is the twin");
         let gap = max_gap(&first, &twin, f.input.grid.cap);

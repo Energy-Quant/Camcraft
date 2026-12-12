@@ -59,13 +59,22 @@ pub(crate) fn builds() -> u64 {
 }
 
 /// The drawing of `tool` (row `name`) in a new cell of the row; `holder`
-/// adds the holder block above the shank (#4456).
+/// adds the holder block above the shank (#4456). #5960: the kit table's
+/// rows have one height, so a lower cell draws the kept shapes scaled down
+/// to it (never up).
 pub(super) fn draw(ui: &mut Ui, name: &str, tool: &Tool, holder: bool) {
-    let (rect, _) = ui.allocate_exact_size(CELL, Sense::hover());
+    let room = ui.available_height();
+    let scale = if room.is_finite() { (room / CELL.y).clamp(0.1, 1.0) } else { 1.0 };
+    let (rect, _) = ui.allocate_exact_size(CELL * scale, Sense::hover());
     let shapes = shapes_of(name, tool, holder);
-    let to = rect.min.to_vec2();
+    let to = egui::emath::TSTransform::new(rect.min.to_vec2(), scale);
     ui.painter().extend(shapes.iter().cloned().map(|mut s| {
-        s.translate(to);
+        s.transform(to);
+        // The transform scales a line's width too: keep the thin line of
+        // a tool without a size one point wide (`scale` is at least 0.1).
+        if let Shape::LineSegment { stroke, .. } = &mut s {
+            stroke.width /= scale;
+        }
         s
     }));
 }

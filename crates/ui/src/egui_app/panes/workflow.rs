@@ -11,7 +11,7 @@ use super::cmd::{Cmd, Group};
 use super::table;
 
 /// The group names of the workflow tabs that the command table has no
-/// anchor for. Captions draw them in capitals.
+/// anchor for. The kit row draws them as written (#5889, sentence case).
 pub(in crate::egui_app) const CREATE: &str = "Create";
 pub(in crate::egui_app) const TOOLPATH: &str = "Toolpath";
 pub(in crate::egui_app) const OUTPUT: &str = "Output";

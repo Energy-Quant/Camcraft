@@ -108,27 +108,27 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     state.field_view = None; // either way, the old traced stock retires
     if state.program_sim.is_some() {
         state.program_sim = None;
-        state.status = String::from("deviate off");
+        *state.status = String::from("deviate off");
         return;
     }
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
             let u = state.units();
-            state.status = deviate_readout(&sim.dev, u);
+            *state.status = deviate_readout(&sim.dev, u);
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
             if let Some(vote) = machine_vote(&state.world) {
-                state.status += &vote;
+                *state.status += &vote;
             }
             if let Some(note) = camcraft_app::stock_sim::carry_engine_note() {
-                state.status += &format!(" - {note}"); // #1168: never silent
+                *state.status += &format!(" - {note}"); // #1168: never silent
             }
             state.program_sim = Some(sim);
             state.doc_version += 1; // the sheet is a new GPU part
         }
         Err(err) => {
             state.program_sim = None;
-            state.status = format!("deviate refused: {err}");
+            *state.status = format!("deviate refused: {err}");
         }
     }
 }
@@ -169,7 +169,7 @@ fn walk_whole_program(state: &mut State) {
     match camcraft_app::stock_view::field_view(&state.world) {
         Ok(fv) => {
             if let Some(note) = &fv.target_note {
-                state.status += &format!(" | traced stock unjudged: {note}");
+                *state.status += &format!(" | traced stock unjudged: {note}");
             }
             state.field_view = Some(Ok(std::sync::Arc::new(fv)));
             // The viewer's mesh rides the same view (M13.1 owed): one
@@ -254,7 +254,7 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
 /// The Deviate verdict in one line: the clean program says so; a
 /// judged-worse program names both truths with their counts, volumes,
 /// worst depth and located XY + sim Z - the sentence a user acts on,
-/// and the test-pinned string law (`sim_readout`'s sibling). Pure, so
+/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
 /// the ui tests keep its shape without a window.
 #[must_use]
 pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
@@ -319,7 +319,7 @@ pub(crate) fn toggle_projection(state: &mut State) {
         ProjectionMode::Perspective => ProjectionMode::Orthographic,
         ProjectionMode::Orthographic => ProjectionMode::Perspective,
     };
-    state.status = match state.cam.projection {
+    *state.status = match state.cam.projection {
         ProjectionMode::Perspective => "perspective projection".to_owned(),
         ProjectionMode::Orthographic => "orthographic projection".to_owned(),
     };
@@ -397,19 +397,15 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
     let picked = if toolless { Some(String::new()) } else { fitting.last().cloned().or_else(|| state.tool_names().pop()) };
     let Some(tool) = picked else {
-        state.status = String::from("cannot add an operation: no tool in the document");
+        *state.status = String::from("cannot add an operation: no tool in the document");
         return;
     };
     let label = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map_or("Operation", |k| k.label);
-    let mut n = 1;
-    let name = loop {
-        let candidate = format!("{label}{n}");
-        if camcraft_app::model::name_is_free(&state.world, &candidate) {
-            break candidate;
-        }
-        n += 1;
+    let Some(name) = state.next_operation_name(label) else {
+        *state.status = format!("cannot add an operation: no free name for {label}");
+        return;
     };
     let mut params = quick_params(kind);
     // #535 / #2011: a quick-add wire contour picks the first condition compatible

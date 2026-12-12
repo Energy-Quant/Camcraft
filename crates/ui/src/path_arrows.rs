@@ -122,7 +122,7 @@ impl ArrowWalk {
 mod tests {
     use super::*;
 
-    const C: [f32; 3] = [0.1, 0.78, 0.82];
+    const C: [f32; 3] = crate::egui_app::colorvision::Semantic::OFF.arrow;
 
     fn p(x: f64) -> Point3 {
         Point3::new(x, 0.0, 0.0)

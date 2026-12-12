@@ -28,7 +28,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use camcraft_tools::lathe_assembly::{ResolvedLathe, without_bar_overhangs};
 /// #3643: a bar or adapter in a bore of a lathe stack, as resolved.
-pub use camcraft_tools::lathe_assembly::BoreSeat;
+pub use camcraft_tools::lathe_assembly::{BoreSeat, seat_warnings};
 use camcraft_tools::milling_cutter;
 use camcraft_tools::tool_assembly::{resolve, AssemblyNode};
 /// #3898: how a link sits on its parent, for the callers outside this crate.

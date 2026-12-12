@@ -22,7 +22,8 @@ use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, seed_pa
 use camcraft_app::sketch_data::SketchData;
 use camcraft_app::sketch_recipe::SketchRecipe;
 use camcraft_app::{cutting_rows, model, setup, sketch};
-use camcraft_app::units::Unit;
+use camcraft_app::units::{MM_PER_INCH, Unit};
+use flecs_ecs::prelude::World;
 
 use super::{ErrorScope, State, UiTarget};
 use crate::file_dialog::FileDialog;
@@ -52,6 +53,8 @@ impl DxfSource {
 #[derive(Clone, Debug)]
 pub struct DxfUnitsPrompt {
     pub source: DxfSource,
+    /// The setup that was active when the drawing was dropped or picked.
+    pub setup: Option<String>,
     /// The drawing's extents in its own (unknown) units.
     pub width: f64,
     pub height: f64,
@@ -113,13 +116,13 @@ impl State {
         let local = sketch::face_frame(&self.world, draft.setup.as_deref())
             .map(|face| transform_inverse_point(Point3::new(x, y, z), face.pos, face.rot));
         let Some(local) = local.filter(|p| p.is_finite() && p.z.abs() < 1e-5) else {
-            self.status = "Click the top face of the stock".into();
+            *self.status = "Click the top face of the stock".into();
             return;
         };
         draft.options.x = local.x;
         draft.options.y = local.y;
         draft.picking = false;
-        self.status = "Text position set on the stock top".into();
+        *self.status = "Text position set on the stock top".into();
     }
 
     pub(crate) fn insert_text_profile(&mut self, setup: Option<&str>, options: &TextOptions) {
@@ -129,7 +132,7 @@ impl State {
         }
         match InsertText::new(&self.world, setup, options) {
             Ok(cmd) => {
-                self.status = format!(
+                *self.status = format!(
                     "Placed {} on the stock top. Select it as the source of an Engrave operation.",
                     cmd.name()
                 );
@@ -157,6 +160,10 @@ impl State {
     /// drawing with no unit and no `units` opens the units prompt.
     pub fn import_dxf(&mut self, source: DxfSource, units: Option<Unit>) {
         let setup = camcraft_app::setup::active(&self.world);
+        self.import_dxf_in(source, setup, units);
+    }
+
+    fn import_dxf_in(&mut self, source: DxfSource, setup: Option<String>, units: Option<Unit>) {
         let options = DxfOptions { units, ..DxfOptions::default() };
         let built = match &source {
             DxfSource::Path(p) => ImportDxf::new(&self.world, setup.as_deref(), p, &options),
@@ -164,28 +171,30 @@ impl State {
         };
         match built {
             Ok(cmd) => {
-                let line = summary_line(cmd.name(), cmd.setup(), cmd.data());
+                let name = cmd.name().to_owned();
+                let line = summary_line(&name, cmd.setup(), cmd.data());
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.status = line;
+                let warning = off_stock_warning(&self.world, self.units(), &name);
+                *self.status = super::locate_ui::with_warning(line, warning);
             }
             Err(CommandError::DxfUnitsMissing { width, height }) => {
-                self.status = format!("{}: the drawing states no units - choose Millimeters or Inches", source.label());
-                self.dxf_units_prompt = Some(DxfUnitsPrompt { source, width, height });
+                *self.status = format!("{}: the drawing states no units - choose Millimeters or Inches", source.label());
+                self.dxf_units_prompt = Some(DxfUnitsPrompt { source, setup, width, height });
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not placed: {err}")),
         }
     }
 
-    /// The units prompt's answer: a unit places the held drawing, `None`
-    /// (Cancel) drops it and places nothing.
+    /// The units prompt's answer: a unit places the held drawing in the
+    /// setup that was active at the drop, `None` (Cancel) places nothing.
     pub fn resolve_dxf_units(&mut self, units: Option<Unit>) {
         let Some(prompt) = self.dxf_units_prompt.take() else {
             return;
         };
         match units {
-            Some(u) => self.import_dxf(prompt.source, Some(u)),
-            None => self.status = format!("{} not placed: no units chosen", prompt.source.label()),
+            Some(u) => self.import_dxf_in(prompt.source, prompt.setup, Some(u)),
+            None => *self.status = format!("{} not placed: no units chosen", prompt.source.label()),
         }
     }
 
@@ -197,7 +206,11 @@ impl State {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
                 self.sketch_ui.drafts.remove(name);
-                self.status = format!("placed {name} at X {x}, Y {y}, {angle_deg} deg on the stock top");
+                let warning = off_stock_warning(&self.world, self.units(), name);
+                *self.status = super::locate_ui::with_warning(
+                    format!("placed {name} at X {x}, Y {y}, {angle_deg} deg on the stock top"),
+                    warning,
+                );
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not moved: {err}")),
         }
@@ -216,7 +229,7 @@ impl State {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
                 self.sketch_ui.chain_picks.remove(name);
-                self.status = format!("moved {count} chain(s) of {name} to layer {layer}");
+                *self.status = format!("moved {count} chain(s) of {name} to layer {layer}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile chains not moved: {err}")),
         }
@@ -232,7 +245,7 @@ impl State {
                 self.doc_version += 1;
                 self.sketch_ui.chain_picks.remove(name);
                 self.sketch_ui.drafts.remove(name);
-                self.status = format!("split {name} into {}", parts.join(", "));
+                *self.status = format!("split {name} into {}", parts.join(", "));
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile not split: {err}")),
         }
@@ -262,7 +275,7 @@ impl State {
         });
         match built {
             Ok(cmd) => {
-                self.status = format!("added {} on {}", cmd.operation(), cmd.profile());
+                *self.status = format!("added {} on {}", cmd.operation(), cmd.profile());
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
             }
@@ -275,7 +288,7 @@ impl State {
             Ok(cmd) => {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
-                self.status = format!("updated recipe for {name}");
+                *self.status = format!("updated recipe for {name}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, err.to_string()),
         }
@@ -303,4 +316,18 @@ pub fn summary_line(name: &str, setup: Option<&str>, data: &SketchData) -> Strin
         chains.closed.len(),
         chains.open.len(),
     )
+}
+
+/// Off-stock warning formatted for UI labels and status lines.
+#[must_use]
+pub(crate) fn off_stock_warning(world: &World, unit: Unit, name: &str) -> Option<String> {
+    let mm = sketch::profile_off_stock_mm(world, name)?;
+    Some(match unit {
+        Unit::Millimeters => sketch::off_stock_warning_text(name, mm),
+        Unit::Inches => format!(
+            "profile '{name}' extends {} in ({} mm) off the stock top",
+            sketch::format_mm(mm / MM_PER_INCH),
+            sketch::format_mm(mm),
+        ),
+    })
 }

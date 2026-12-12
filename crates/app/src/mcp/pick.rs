@@ -89,6 +89,11 @@ pub(super) fn req_pick_target(env: &Env, name: &str) -> Result<Entity, String> {
 
 /// One `{model, id}` pick, checked to be on a part model.
 pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
+    pick_on(env, v, req_model)
+}
+
+/// One `{model, id}` pick whose entity passes `target`.
+pub(super) fn pick_on(env: &Env, v: &Value, target: fn(&Env, &str) -> Result<Entity, String>) -> Result<GeoSel, String> {
     let Value::Object(m) = v else {
         return Err(format!("a pick is an object {{\"model\", \"id\"}}, got {v}"));
     };
@@ -96,7 +101,7 @@ pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
         return Err(format!("a pick has \"model\" and \"id\" only, not \"{k}\""));
     }
     let entity = req_str(m, "model")?;
-    req_model(env, entity)?;
+    target(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
     // #692: the one pick rule - an id is taken only if a click could land on it.
@@ -153,8 +158,23 @@ fn contour_pick_of(env: &Env, v: &Value) -> Result<ContourPick, String> {
 
 /// A pick list: a non-empty array of `{model, id}`.
 pub(super) fn picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
+    picks_on(env, v, key, req_model)
+}
+
+/// An include / exclude boundary's pick list (#5605): model features, or
+/// the sketch chains and layers of a placed DXF profile.
+pub(super) fn boundary_picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
+    picks_on(env, v, key, req_pick_target)
+}
+
+fn picks_on(
+    env: &Env,
+    v: Option<&Value>,
+    key: &str,
+    target: fn(&Env, &str) -> Result<Entity, String>,
+) -> Result<Vec<GeoSel>, String> {
     match v {
-        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_of(env, p)).collect(),
+        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_on(env, p, target)).collect(),
         Some(Value::Array(_)) => Err(format!("\"{key}\" needs at least one pick")),
         None | Some(Value::Null) => Err(format!("\"{key}\" is required")),
         Some(other) => Err(format!("\"{key}\" must be an array of picks, got {other}")),

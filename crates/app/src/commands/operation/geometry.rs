@@ -145,7 +145,7 @@ fn src_items(src: &SrcRef) -> &[GeoSel] {
 /// is solid, has geometry to select from, and the feature id resolves
 /// right now (interactive adds never queue a stale pick; ids that
 /// vanish later go Stale at read time, not Invalid at load).
-fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
+pub(crate) fn valid_pick(world: &World, g: &GeoSel) -> Result<(), CommandError> {
     if g.entity.is_empty() {
         return Err(CommandError::Invalid(
             "a selected feature names no entity".into(),

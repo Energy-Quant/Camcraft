@@ -84,14 +84,15 @@ fn no_gouge(t: &Toolpath, island: bool, side: f64) {
 }
 
 /// The cells of a 0.5 mm grid over the footprint that the tool disc
-/// sweeps at level `z` (feeds and plunges that end on it), within
-/// `r` of the cutter centre.
+/// sweeps at level `z` (feeds and plunges that end on it; an arc, as
+/// a ring level posts them (#5440), along its own curve), within `r` of
+/// the cutter centre.
 fn swept(t: &Toolpath, z: f64, r: f64, side: f64) -> Vec<bool> {
     let segs: Vec<(Point3, Point3)> = t
         .moves
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid && (m.to.z - z).abs() < 1e-6)
-        .map(|m| if m.kind == MoveKind::Plunge { (m.to, m.to) } else { (m.from, m.to) })
+        .flat_map(|m| if m.kind == MoveKind::Plunge { vec![(m.to, m.to)] } else { m.segments3(0.01) })
         .filter(|(a, _)| (a.z - z).abs() < 1e-6)
         .collect();
     let n = (side / 0.5) as usize;

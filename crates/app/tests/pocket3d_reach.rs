@@ -231,8 +231,16 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     // At Z15.5 the body sits at Z16.5, where the slot half-width is sqrt(3.1^2 - 0.6^2) = 3.041 mm,
     // so the 3 mm body keeps |x| <= 0.0414 mm.
     // The shank is as wide as the ball: a wider one is refused by the #1844 reach check.
+    // #5448: the arc cuts only 2 x sqrt(3^2 - 2^2) = 4.47 mm wide at its 1 mm flute top, so the
+    // stock between that and the 6 mm body stays at every level and the body meets it: the shank
+    // law holds those moves, and nothing else blocks.
     let (path, warnings) = slot_pocket(Tool { flute_len: 1.0, shank_d: 6.0, ..ball() });
-    assert!(!warnings.iter().any(|w| w.blocks_post()), "the short-flute ball verifies clean: {warnings:?}");
+    let blocking: Vec<_> = warnings.iter().filter(|w| w.blocks_post()).collect();
+    assert!(!blocking.is_empty(), "the body meets the stock its arc leaves: {warnings:?}");
+    assert!(
+        blocking.iter().all(|w| matches!(w, camcraft_app::verify::Warning::ShankHit { .. })),
+        "only the body's rub blocks: {warnings:?}"
+    );
     let cut = |z: f64| path.moves.iter().filter(in_slot).any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6);
     assert!(cut(15.5), "the short ball cuts the slot at Z15.5: {:?}", path.notes);
     let z15_5_bound = (3.1f64 * 3.1 - 0.6 * 0.6).sqrt() - 3.0;

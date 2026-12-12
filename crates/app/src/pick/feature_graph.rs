@@ -65,10 +65,15 @@ pub struct FeaturePoint {
 pub struct WeldedFace {
     /// Facet indices into the mesh's facet array.
     pub facets: Vec<u32>,
-    /// The selection the rest of the app keys this face by: a `Patch` for
-    /// a multi-strip smooth wall, else the planar `Face`. `None` only for
-    /// a face the topology could not name (a degenerate facet).
+    /// The selection a plain click takes (#5890): a `Patch` for a curved
+    /// face of several strips (a fillet, a cylinder wall), else the planar
+    /// `Face`. `None` only for a face the topology could not name (a
+    /// degenerate facet).
     pub sel: Option<FeatureSel>,
+    /// What a double-click takes: the whole tangent band (the flat, its
+    /// fillets and its walls) as one `Patch`; `None` when the face joins
+    /// nothing tangent.
+    pub tangent: Option<FeatureSel>,
 }
 
 /// The pickable structure of one mesh, local frame.
@@ -230,24 +235,25 @@ fn facet_normal(t: &Triangle) -> [f64; 3] {
 }
 
 fn welded_faces(f: &Features) -> (Vec<u32>, Vec<WeldedFace>) {
-    // Face id -> patch id, for the selection key.
-    let mut patch_of: HashMap<u64, u64> = HashMap::new();
-    for p in feature::patches(f) {
-        for fid in p.faces {
-            patch_of.insert(fid, p.id);
-        }
-    }
+    // Face id -> patch id, for the selection keys: the single curved faces
+    // (a plain click) and the tangent bands (a double-click, #5890).
+    let by_face = |ps: Vec<feature::Patch>| -> HashMap<u64, u64> {
+        ps.into_iter().flat_map(|p| p.faces.into_iter().map(move |fid| (fid, p.id))).collect()
+    };
+    let single = by_face(feature::face_patches(f));
+    let band = by_face(feature::tangent_patches(f));
+    // A flat stands alone, the curved strips weld by connection.
+    let keys = feature::weld_keys(f);
     let mut slot: HashMap<u32, u32> = HashMap::new();
     let mut faces: Vec<WeldedFace> = Vec::new();
     let mut face_of_facet = Vec::with_capacity(f.facet_patch.len());
-    for (t, &root) in f.facet_patch.iter().enumerate() {
-        let k = *slot.entry(root).or_insert_with(|| {
-            let sel = f
-                .facet_face
-                .get(t)
-                .and_then(|&fi| f.faces.get(fi as usize))
-                .map(|fa| patch_of.get(&fa.id).map_or(FeatureSel::Face(fa.id), |p| FeatureSel::Patch(*p)));
-            faces.push(WeldedFace { facets: Vec::new(), sel });
+    for t in 0..f.facet_patch.len() {
+        let own = f.facet_face.get(t).and_then(|&fi| f.faces.get(fi as usize));
+        let key = f.facet_face.get(t).and_then(|&fi| keys.get(fi as usize)).copied().unwrap_or(u32::MAX.wrapping_sub(t as u32));
+        let k = *slot.entry(key).or_insert_with(|| {
+            let sel = own.map(|fa| single.get(&fa.id).map_or(FeatureSel::Face(fa.id), |p| FeatureSel::Patch(*p)));
+            let tangent = own.and_then(|fa| band.get(&fa.id)).map(|p| FeatureSel::Patch(*p));
+            faces.push(WeldedFace { facets: Vec::new(), sel, tangent });
             (faces.len() - 1) as u32
         });
         if let Some(face) = faces.get_mut(k as usize) {
@@ -297,10 +303,22 @@ fn is_feature_edge(f: &Features, tris: &[Triangle], i: usize) -> bool {
     }
 }
 
+/// The indexes into `features.edges` that are feature edges, ascending:
+/// [`FeatureGraph::edges`] for features the caller built from `tris`
+/// itself. The re-import follow (#4215) builds its own features, never
+/// from the digest caches, whose facet order can be another mesh's.
+#[must_use]
+pub fn feature_edges_of(features: &Features, tris: &[Triangle]) -> Vec<u32> {
+    (0..features.edges.len())
+        .filter(|&i| is_feature_edge(features, tris, i))
+        .filter_map(|i| u32::try_from(i).ok())
+        .collect()
+}
+
 fn graph_of(features: Arc<Features>, tris: &[Triangle]) -> FeatureGraph {
     let f = &*features;
     let (face_of_facet, faces) = welded_faces(f);
-    let edges: Vec<u32> = (0..f.edges.len()).filter(|&i| is_feature_edge(f, tris, i)).map(|i| i as u32).collect();
+    let edges: Vec<u32> = feature_edges_of(f, tris);
 
     // Vertex -> incident feature edges.
     let mut incident: HashMap<u32, Vec<u32>> = HashMap::new();

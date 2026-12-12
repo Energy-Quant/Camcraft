@@ -10,6 +10,7 @@
 //! #1945: so does the AI Chat's offline-only switch - and never a key.
 //! #1873: so does the optional path of the cadmpeg program.
 //! #3812: so do the external MCP servers - and never a secret.
+//! #5892: so does the floating viewport toolbar's button list (command-table ids).
 //!
 //! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision).
 
@@ -355,4 +356,41 @@ fn a_save_keeps_the_refused_external_servers() {
         ..ViewPrefs::default()
     };
     assert!(!set.to_json().contains("HUSH"), "a list that the app sets is checked");
+}
+
+#[test]
+fn the_toolbar_choice_survives_a_restart_in_order() {
+    let path = dir("toolbar_order").join(FILE_NAME);
+    let ids: Vec<String> = ["view.top", "inspect.frame", "operation.run"].map(String::from).to_vec();
+    let chosen = ViewPrefs { viewport_toolbar: Some(ids.clone()), ..ViewPrefs::default() };
+    prefs::save(&path, &chosen).expect("save");
+    let (back, note) = prefs::load(&path);
+    assert_eq!(note, None);
+    assert_eq!(back.viewport_toolbar, Some(ids));
+    assert_eq!(back, chosen);
+}
+
+#[test]
+fn no_choice_writes_no_key_and_an_empty_bar_is_kept() {
+    assert!(!ViewPrefs::default().to_json().contains("viewportToolbar"), "the default is the absent key");
+    let empty = ViewPrefs { viewport_toolbar: Some(Vec::new()), ..ViewPrefs::default() };
+    let (back, _) = ViewPrefs::from_json(&empty.to_json()).expect("reads back");
+    assert_eq!(back.viewport_toolbar, Some(Vec::new()), "an empty bar is a choice");
+    let (old, notes) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1"}"#).expect("an older file");
+    assert_eq!((old.viewport_toolbar, notes.is_empty()), (None, true));
+}
+
+/// #5964: the surface installs its other built-in theme names (the
+/// SolidCraft kit's ids); a pick of one passes and a stored one survives
+/// a restart. A name that was never installed is still refused.
+#[test]
+fn an_installed_builtin_theme_is_picked_and_restored() {
+    camcraft_app::commands::theme::install_builtins(|| vec!["test-kit-theme".to_owned()]);
+    assert!(check_theme(&ThemeRef::Named("test-kit-theme".into())).is_ok());
+    assert!(check_theme(&ThemeRef::Named("solarpunk".into())).is_err());
+    let path = dir("installed").join(FILE_NAME);
+    std::fs::write(&path, r#"{"format": "camcraft-prefs/1", "theme": {"named": "test-kit-theme"}}"#).expect("write fixture");
+    let (p, note) = prefs::load(&path);
+    assert_eq!(p.theme, ThemeRef::Named("test-kit-theme".into()));
+    assert_eq!(note, None);
 }

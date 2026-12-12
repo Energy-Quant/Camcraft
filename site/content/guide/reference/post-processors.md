@@ -45,6 +45,7 @@ tests that behavior. A declaration does not implement controller support.
 | `continuousThreading` | Implements chip-break dips as one synchronized chain. The controller manual must support synchronization across consecutive blocks. |
 | `rotariesBeforeTraverse` | `true` says the script turns the rotary axes to each section's pose at the safe Z before the first X/Y traverse. The first-traverse check then reads the work at the operation's own pose. Without it, the check reads every pose that the previous program can leave. A user's own script that declares it gets a note on the path. |
 | `uprightReturn` | `true` says the script retracts to a safe height and turns the rotary axes to zero at the start of each section that follows a tilted section, before its first X/Y traverse. Without it, the engine refuses by name a section that starts with no stated angle after a section that left a rotary axis off zero. |
+| `traverseAtAxisTop` | `true` says the script, in each section, retracts the tool axis to the top of its travel, stops for the operator's check of the tip height and the X/Y path, makes the first X/Y traverse at that top, and then descends to the programmed start in the column of the start point. At post time the first-traverse check then reads the clearance height against the stock top and against the fixtures in that column only. Without it, the check reads the clearance height against each fixture of the setup. Only a shipped post is taken at this declaration: a user's own script is read without it. The Heidenhain Klartext post sets it. |
 | `manualToolChange` | A list of the manual tool change modes for which the script writes a stop, so that the operator can check each tool change, for example `["manual-retract-top"]`. The modes are those of the machine's `tooling.tool_change`: `manual` and `manual-retract-top`. If the machine states a manual mode that the script does not list, the engine refuses by name, with the post and the machine, before a hook runs. A script that lists a mode can also refuse each machine that its stop sequence was not checked on, because the retract and the stop depend on machine parameters. |
 | `trunnionInverseKinematics` | `true` says the script posts a simultaneous 5-axis section on an AC table-table machine without RTCP (`controller.rtcp: false`). The engine solves each block into machine `X Y Z A C` (B is 0) and gives each feed block its inverse-time feed as `InverseTimeFeed` (min^-1, for G93; null on a rapid and on the first positioning block). `FeedRate` keeps mm/min. The engine refuses by name an arc, a canned cycle, cutter compensation, a probing, threading, torch or jet record, incomplete trunnion geometry, and a solved pose outside the stated linear travel. Without it, the script gets the stream unchanged. |
 | `trunnionDatum` | `true` says the script reads the trunnion mount of the setup (`PARAM TrunnionAPivot`, `TrunnionWcsOffset`, `TrunnionWorkDatum`, each `X Y Z` in mm) and writes each block of the section from that work datum. An absent PARAM keeps its default: the `A.pivot` of the machine file, a zero part offset, the datum on the C platter centre. Without it, the engine refuses by name a section that states one of the three. The exception is a simultaneous section that the `trunnionInverseKinematics` pass posts. |
@@ -74,6 +75,11 @@ caller-supplied origin does not lift it), and a word that no station in use
 states is refused as a mismatch that names the station words. The post
 lays such a section on the XZ meridian and mirrors a `+X` station, which the
 simulation frame cannot invert. The posted G-code does not change.
+A turned work offset on a part-in-spindle setup is refused with its reason:
+the table station section is the part's position seen from the tool on the
+table, and it carries no WCS rotation. The NC simulation refuses a turned
+WCS too, because it maps a square WCS only (an origin and an axis sign, no
+rotation).
 
 An undeclared `serves` does not admit plasma or EDM work. On other machines,
 the app also checks whether the post uses a milling or turning dialect.
@@ -312,6 +318,9 @@ Installed builds can invoke `post` directly (`post.exe` on Windows).
 Add `--machine path/to/machine.mch` to provide machine facts.
 Add repeatable `--option key=value` for declared options; the tool validates
 the key, type, and range. `--units` accepts only `mm` or `inch`.
+`--program <n>` sets the program number of the O-word (1 to 99999), and
+`--comment <text>` the program comment on the O-word's line. For example,
+`--option airTest=true` gives a Haas air-test program.
 The three positional paths are always script, input stream, output program.
 
 Read `example.nc`, the warning list, and `trace.txt`. A trace block names
@@ -324,6 +333,10 @@ output and returns success even when the engine reports warnings.
 Warnings go to stderr, or to `--log` when supplied. A log is written only
 when warnings exist, so an old log can be stale; use fresh paths for each
 run. Parse, script, option, and file errors return failure.
+The tool writes the program, the log and the trace to a temporary file
+beside the target and then renames it over the target. If a write fails,
+the error names the file, and a program that was already at that path
+stays as it was: no half-written program is left under its name.
 Do not send this debugging output to a machine as a verified program.
 
 ## Small complete example

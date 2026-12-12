@@ -1,25 +1,25 @@
-//! The ribbon strip: one card (#5500, revD) with the tab row, the painted
-//! cells of the active workflow tab, captions under the groups, dividers,
-//! the door dropdowns and the build badge, split from panes.rs (#4393);
-//! our own design notes and the revD mockups of 2026-11-29.
+//! The ribbon strip: one card (#5500, revD) with the tab row, the active
+//! workflow tab's groups in the SolidCraft kit's ribbon row (#5889), the
+//! group menus and door dropdowns and the build badge, split from
+//! panes.rs (#4393); our own design notes and the revD mockups of
+//! 2026-11-29.
 
 use egui::{Rect, Sense, Ui};
+use solidcraft_ui_kit::ribbon as kit;
 
 use crate::build_info;
 use crate::state::State;
 
 use crate::egui_app::icons::IconSet;
 use crate::egui_app::layout;
-use crate::egui_app::painted;
-use crate::egui_app::theme::{self, Tokens};
+use crate::egui_app::theme::Tokens;
 use crate::egui_app::workspace::card_shadow;
 
-use super::cmd::{Cmd, text_of, tip_of};
-use super::gates::{enabled, follow_gate, icon_of, toggled};
+use super::cmd::Cmd;
 use super::mode_tabs::tab_row;
-use super::ribbon_layout::{ribbon_cells, view_rows_of};
-use super::run::{run_cmd, toggle_pin};
-use super::section_drop::section_drop;
+use super::ribbon_layout::view_rows_of;
+use super::ribbon_row::{MenuKey, RowDrawn, open_fixed, set_open_fixed};
+use super::section_drop::{drop_of, section_drop};
 use super::workflow::{door_tab, tab_plan};
 
 /// The gap between the ribbon card and the window's side edges: the
@@ -31,16 +31,24 @@ const CARD_SIDE: f32 = 8.0;
 /// footer), which had 5 points of room for the whole card.
 pub(in crate::egui_app) const RIBBON_GAP_Y: f32 = 2.0;
 
-/// The window height under which the ribbon drops its row of group names:
-/// below revD's 768 (less a test harness's 16-point frame margin) the
-/// pages under it keep their room (the 1280 x 720 page laws), and the
-/// buttons, their labels and the tabs stay.
-pub(in crate::egui_app) const CAPTIONS_FROM_H: f32 = 740.0;
+/// The window height from which the ribbon's buttons carry their labels
+/// (#5889, decided by the UI owner on 2026-12-06): the kit's labelled row
+/// (card 116) from 800 points, its icon-only row with tips (card 92)
+/// below. The height is the window's as the shell sees it (a test
+/// harness's 16-point frame margin already inside).
+pub(in crate::egui_app) const LABELS_FROM_H: f32 = 800.0;
 
-/// The ribbon panel's height in a window `window_h` tall: the card
-/// (`theme::ribbon_h`, without the group-name row below
-/// `CAPTIONS_FROM_H`) and `RIBBON_GAP_Y` above and below it (the gap to
-/// the application bar and to the cards under it).
+/// Whether the ribbon's buttons carry labels in a window `window_h` tall:
+/// the one source of the 800-point switch, for the panel height and the row.
+#[must_use]
+pub fn ribbon_labels(window_h: f32) -> bool {
+    window_h >= LABELS_FROM_H
+}
+
+/// The ribbon panel's height in a window `window_h` tall: the card (the
+/// tab row and the kit's group height, labelled from `LABELS_FROM_H`) and
+/// `RIBBON_GAP_Y` above and below it (the gap to the application bar and
+/// to the cards under it).
 #[cfg(test)]
 #[must_use]
 pub fn ribbon_panel_h(pal: &Tokens, window_h: f32) -> f32 {
@@ -54,12 +62,8 @@ pub fn ribbon_panel_h_for(pal: &Tokens, window_h: f32, folded: bool) -> f32 {
     if folded {
         return pal.ribbon_tab_h + 2.0 * RIBBON_GAP_Y;
     }
-    let card = if window_h >= CAPTIONS_FROM_H {
-        theme::ribbon_h(pal)
-    } else {
-        theme::ribbon_h(pal) - pal.ribbon_caption_gap - pal.ribbon_caption_row_h
-    };
-    card + 2.0 * RIBBON_GAP_Y
+    let group = if ribbon_labels(window_h) { kit::GROUP_HEIGHT } else { kit::ICON_GROUP_HEIGHT };
+    pal.ribbon_tab_h + group + 2.0 * RIBBON_GAP_Y
 }
 
 /// The ribbon card inside the panel rect `panel`.
@@ -74,19 +78,17 @@ pub(in crate::egui_app) fn card_rect(panel: Rect) -> Rect {
 /// The ribbon: the ground of the panel, then one card with the shadow,
 /// the corner radius and the rim of the Browser and Properties cards
 /// (`workspace::cards`). In the card, the tab row and the active tab's
-/// cells, all from `ribbon_cells`'s geometry. Each cell carries its
-/// bundled glyph, or the painted fallback headless.
+/// groups in the kit's ribbon row (`ribbon_row`), labelled when `labels`
+/// (`ribbon_labels` of the window height, the same call that sized the panel).
 pub fn ribbon(
     ui: &mut Ui,
     state: &mut State,
     pal: &Tokens,
     icons: Option<&IconSet>,
+    labels: bool,
 ) {
     let panel = Rect::from_min_size(ui.cursor().min, ui.available_size());
     let rect = card_rect(panel);
-    // The group names stand under the buttons when the panel holds their
-    // row (`ribbon_panel_h`); the panel's own edge may take a point or two.
-    let captioned = rect.height() + pal.ribbon_caption_row_h * 0.5 >= theme::ribbon_h(pal);
     {
         let p = ui.painter();
         p.rect_filled(panel, 0.0, pal.viewport);
@@ -114,136 +116,116 @@ pub fn ribbon(
     let right = band.right() - super::ribbon_search_ui::reserved_width(ui, pal, band);
     let tabs_right = tab_row(ui, state, pal, band, right);
     // #5499: the command search and Fold / Open stand at the band's right.
-    let right_left = super::ribbon_search_ui::right_end(ui, state, pal, icons, band, tabs_right + pal.item_spacing_x);
-    // #5232: Settings, Home and Donate moved to the application bar; the
-    // update notice keeps the band's right end, left of the search.
-    crate::egui_app::update_notice::draw(
-        ui,
-        state,
-        pal,
-        band,
-        tabs_right + pal.item_spacing_x,
-        right_left - pal.item_spacing_x,
-    );
-    // A folded ribbon is its tab row (#5499): no cells, captions or doors.
+    super::ribbon_search_ui::right_end(ui, state, pal, icons, band, tabs_right + pal.item_spacing_x);
+    // #5232: Settings, Home and Donate moved to the application bar.
+    // #5955: the update notice is a kit toast over the view.
+    // A folded ribbon is its tab row (#5499): no buttons, menus or doors.
     if state.ribbon_view.folded {
         super::mode_tabs::close_doors(state);
+        set_open_fixed(ui, base, None);
         ui.allocate_rect(panel, Sense::hover());
         return;
     }
-    let body = Rect::from_min_max(egui::Pos2::new(rect.left(), band.bottom()), rect.max);
+    let group_h = if labels { kit::GROUP_HEIGHT } else { kit::ICON_GROUP_HEIGHT };
+    let body = Rect::from_min_size(egui::Pos2::new(rect.left(), band.bottom()), egui::Vec2::new(rect.width(), group_h));
     // The plan is read fresh every frame from the facts it is a function
     // of - the tab, the document's machine and its pins (M6.2). No cached
     // shape: a machine mount or an unpin cannot leave a stale group.
     let tab = state.ribbon_view.active(machine);
     let plan = tab_plan(tab, machine, &camcraft_app::ribbon::pinned_of(&state.world));
-    let (cells, captions, dividers, drops) = ribbon_cells(rect, pal, &plan);
-    // Self-heal first: a folded-away door (window widened, pin moved a
-    // cell inline, document swapped) must not leave `ribbon_more`
-    // naming a button that no longer exists.
+    let was_open = (state.ribbon_more.map(MenuKey::Section), open_fixed(ui, base).map(MenuKey::Fixed));
+    let drawn = super::ribbon_row::row(ui, state, pal, icons, base, body, &plan, tab, labels);
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(DRAWN_KEY), drawn.clone()));
+    group_menus(ui, state, pal, base, &drawn, panel, was_open);
+    doors(ui, state, pal, base, &drawn, body);
+    badge(ui, pal, base, body, drawn.right);
+    ui.allocate_rect(panel, Sense::hover());
+}
+
+/// The egui memory key of the last drawn row (tests read it).
+#[cfg(test)]
+pub(in crate::egui_app) const DRAWN_KEY: &str = "camcraft.ribbon.drawn";
+/// The egui memory key of the open group menu's rows (tests read it).
+#[cfg(test)]
+pub(in crate::egui_app) const DROP_KEY: &str = "camcraft.ribbon.drop";
+
+/// The open group menu (#5889: every group's label opens all its
+/// commands). Self-heal first: a menu whose group left the row (another
+/// tab, a machine mount, the » menu) closes itself.
+fn group_menus(
+    ui: &mut Ui,
+    state: &mut State,
+    pal: &Tokens,
+    base: egui::Id,
+    drawn: &RowDrawn,
+    panel: Rect,
+    was_open: (Option<MenuKey>, Option<MenuKey>),
+) {
+    #[cfg(test)]
+    ui.data_mut(|d| d.remove::<Vec<(Cmd, Rect)>>(egui::Id::unique(DROP_KEY)));
     if let Some(s) = state.ribbon_more
-        && !cells.iter().any(|cell| cell.cmd == Cmd::More(s))
+        && drawn.group_of(MenuKey::Section(s)).is_none()
     {
         state.ribbon_more = None;
     }
-    let before = state.ribbon_more;
-    for cell in &cells {
-        let c = cell.cmd;
-        let resp = painted::cell(
-            ui,
-            base.with(cell.salt),
-            cell.rect,
-            &text_of(c),
-            pal,
-            enabled(c, state),
-            toggled(c, state),
-            icon_of(c).and_then(|i| icons.and_then(|s| s.texture(i))),
-        );
-        // The pin gesture lives at the cell, not in a command: the
-        // right-click that answers it names itself in every live tip
-        // (tip_of), and its law - layout rides the document, undo
-        // replays cuts - is ROADMAP M6.2's, recorded in RECOMMENDED.md.
-        // Read before `on_hover_text` moves the response into the
-        // tooltip wiring.
-        let fired = resp.clicked() && enabled(c, state);
-        // A dark Create cell that gets clicked is not a dead pixel:
-        // the refusal speaks (gate_note), the same answer the
-        // dropdown rows give. Hover already taught it; the click
-        // proves it.
-        let gated = resp.clicked() && !fired && matches!(c, Cmd::Create(_));
-        let pin = resp.secondary_clicked();
-        let tip = tip_of(c, state);
-        let name = super::cmd::access_name(c);
-        ui.ctx().accesskit_node_builder(resp.id, |b| {
-            b.set_description(tip.as_str());
-            if let Some(name) = name {
-                b.set_label(name);
-            }
-        });
-        resp.on_hover_text(tip);
-        if fired {
-            run_cmd(c, state);
-        }
-        if gated {
-            follow_gate(c, state);
-        }
-        if let (Cmd::Create(i), true) = (c, pin) {
-            toggle_pin(state, i);
+    if let Some(t) = open_fixed(ui, base)
+        && drawn.group_of(MenuKey::Fixed(t)).is_none()
+    {
+        set_open_fixed(ui, base, None);
+    }
+    let open = state
+        .ribbon_more
+        .map(MenuKey::Section)
+        .or_else(|| open_fixed(ui, base).map(MenuKey::Fixed));
+    let Some(key) = open else {
+        return;
+    };
+    let Some(drop) = drawn.group_of(key).and_then(|g| drop_of(g, panel, pal)) else {
+        return;
+    };
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(DROP_KEY), drop.rows.clone()));
+    let was = was_open.0 == Some(key) || was_open.1 == Some(key);
+    if section_drop(ui, state, pal, base, &drop, was) {
+        match key {
+            MenuKey::Section(s) if state.ribbon_more == Some(s) => state.ribbon_more = None,
+            MenuKey::Section(_) => {}
+            MenuKey::Fixed(_) => set_open_fixed(ui, base, None),
         }
     }
-    // Group captions (#948): under each group's cells when they fit the
-    // group's span and its GAP / 2 bleed (ribbon_layout). A single-door group (Milling 2D, Drilling ...) is one
-    // narrow cell that already names its section, so its caption is
-    // skipped rather than run under the neighbour's.
-    let caption_top = body.top() + pal.ribbon_cell_top_gap + pal.cell_h + pal.ribbon_caption_gap;
-    if captioned {
-        for (mid, width, title) in captions {
-            painted::caption(ui, mid, width, title, body, pal, caption_top);
-        }
-    }
-    // The dividers part the cells and stop above the caption row: a
-    // caption may bleed GAP / 2 past its span (ribbon_layout, #659).
-    // `divider` ends its line 4 px above the rect's bottom.
-    let cells_band = Rect::from_min_max(body.min, egui::Pos2::new(body.right(), caption_top + 4.0));
-    for dx in dividers {
-        painted::divider(ui.painter(), dx, cells_band, pal);
-    }
-    section_drop(ui, state, pal, base, &drops, before);
+}
+
+/// The View, Theme and recent-file doors' dropdowns, anchored on their
+/// button, or on the group label or the » button that holds it.
+fn doors(ui: &mut Ui, state: &mut State, pal: &Tokens, base: egui::Id, drawn: &RowDrawn, body: Rect) {
+    let anchor = |c: Cmd| drawn.anchors.iter().find(|a| a.cmd == c).map(|a| a.rect);
     // The View door's dropdown (layout.rs): the panel toggles and the
-    // layout reset, same popup law as the doors above.
+    // layout reset, same popup law as the group menus.
     if state.ribbon_view_open {
-        match cells.iter().find(|c| c.cmd == Cmd::View) {
+        match anchor(Cmd::View) {
             None => {
-                debug_assert!(false, "ribbon: view door missing from the bar");
                 diag_warn!("ribbon: closing a view list whose button is gone");
                 state.ribbon_view_open = false;
             }
-            Some(cell) => {
-                let rows = view_rows_of(cell.rect, rect, pal);
-                layout::view_drop(ui, state, pal, base.with("view-drop"), cell.rect, &rows);
+            Some(button) => {
+                let rows = view_rows_of(button, body, pal);
+                layout::view_drop(ui, state, pal, base.with("view-drop"), button, &rows);
             }
         }
     }
-    // The Theme door's dropdown (#441): theme_drop.rs, same popup law.
-    if state.ribbon_theme_open {
-        match cells.iter().find(|c| c.cmd == Cmd::Theme) {
-            None => {
-                debug_assert!(false, "ribbon: theme door missing from the bar");
-                diag_warn!("ribbon: closing a theme list whose button is gone");
-                state.ribbon_theme_open = false;
-            }
-            Some(cell) => {
-                let rows = crate::egui_app::theme_drop::rows_of(state, cell.rect, body, pal);
-                crate::egui_app::theme_drop::show(ui, state, pal, base.with("theme-drop"), cell.rect, &rows);
-            }
-        }
-    }
+    // The Theme door's dropdown (#441): the kit's menu popup, theme_door.rs.
+    super::theme_door::draw(ui, state, base.with("theme-drop"), anchor(Cmd::Theme), body);
     // The recent-files lists under Open and Model (#662): recent_drop.rs.
-    crate::egui_app::recent_drop::draw(ui, state, pal, base.with("recent-drop"), &cells, body);
+    crate::egui_app::recent_drop::draw(ui, state, base.with("recent-drop"), &drawn.anchors, body);
+}
+
+/// The build badge right of the row, in what room the row leaves.
+fn badge(ui: &mut Ui, pal: &Tokens, base: egui::Id, body: Rect, row_right: f32) {
     // The source/build label is the rightmost toolbar item. At small window
     // widths it contracts to version plus source, then version alone; the
     // full text remains available on hover.
-    let badge_left = cells.last().map_or(body.left(), |cell| cell.rect.right()) + 8.0;
+    let badge_left = row_right + 8.0;
     let badge_rect = Rect::from_min_max(
         egui::Pos2::new(badge_left, body.top()),
         egui::Pos2::new(body.right() - 8.0, body.bottom()),
@@ -280,5 +262,4 @@ pub fn ribbon(
             );
         }
     }
-    ui.allocate_rect(panel, Sense::hover());
 }

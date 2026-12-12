@@ -1,11 +1,14 @@
 //! M1.1 acceptance: everything is a command, undo/redo is exact, and
 //! malformed input never enters the history.
 //!
-//! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::model_group, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world,
+//! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::model_group, app::shared_geometry, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world,
 //! app::pick::model_plane, app::commands::align_model (#4565).
 
 #[path = "commands_undo/model_groups.rs"]
 mod model_groups;
+// #5985: shared geometries (named pick lists).
+#[path = "commands_undo/shared_geometry.rs"]
+mod shared_geometry;
 #[path = "commands_undo/model_duplicate.rs"]
 mod model_duplicate;
 

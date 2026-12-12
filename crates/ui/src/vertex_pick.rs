@@ -36,10 +36,10 @@ pub fn queue_origin_at_vertex(state: &mut State, entity: &str, id: VertexId) {
         &camcraft_app::operation::GeoSel { entity: entity.to_owned(), feature: FeatureSel::Vertex(id) },
     );
     let Some(pos) = vertex_world(state, entity, id) else {
-        state.status = format!("{what} is no longer in the model");
+        *state.status = format!("{what} is no longer in the model");
         return;
     };
-    state.status = format!("WCS origin set at {what}");
+    *state.status = format!("WCS origin set at {what}");
     state.pending.push_back(CommandKind::SetWcs {
         pos,
         roll_deg: state.wcs_ui.roll_deg,
@@ -56,13 +56,13 @@ pub fn queue_origin_at_face(state: &mut State, entity: &str, sel: FeatureSel, z_
     let target = match pick::face_origin(&state.world, entity, sel.clone()) {
         Ok(t) => t,
         Err(why) => {
-            state.status = format!("origin not set: {why}");
+            *state.status = format!("origin not set: {why}");
             return;
         }
     };
     let pos = if z_only {
         let Some(z) = target.plane_z else {
-            state.status = String::from("origin not set: Z only needs a horizontal planar face");
+            *state.status = String::from("origin not set: Z only needs a horizontal planar face");
             return;
         };
         // The WCS's placed origin is "the current XY"; an unplaced WCS
@@ -81,7 +81,7 @@ pub fn queue_origin_at_face(state: &mut State, entity: &str, sel: FeatureSel, z_
         &state.world,
         &camcraft_app::operation::GeoSel { entity: entity.to_owned(), feature: sel },
     );
-    state.status = format!("WCS origin set on {what}");
+    *state.status = format!("WCS origin set on {what}");
     state.pending.push_back(CommandKind::SetWcs {
         pos,
         roll_deg: state.wcs_ui.roll_deg,
@@ -110,11 +110,11 @@ pub fn queue_wcs_321(state: &mut State) {
     let a = match wcs_321_checked(state) {
         Ok(a) => a,
         Err(why) => {
-            state.status = format!("WCS not aligned: {why}");
+            *state.status = format!("WCS not aligned: {why}");
             return;
         }
     };
-    state.status = String::from("WCS aligned 3-2-1 to the picked face, edge and origin");
+    *state.status = String::from("WCS aligned 3-2-1 to the picked face, edge and origin");
     state.pending.push_back(CommandKind::SetWcs {
         pos: a.pos,
         roll_deg: a.roll_deg,

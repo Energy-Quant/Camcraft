@@ -10,8 +10,10 @@
 //! [`CLICK_TRAVEL_PX`] travel from a held Left promotes to an orbit; a
 //! Left release under that threshold picks - anchor markers first in pick
 //! mode, else the routing of [`GeoPick`]; idle motion refreshes the hover
-//! highlight; the wheel dollies toward the cursor. Everything persistent
-//! rides `State::pending` as a command - picking queues, it never writes
+//! highlight; the wheel dollies toward the cursor. Direct two-finger touch
+//! is owned by `egui_app::viewport_touch`, which suppresses this
+//! one-pointer path while the gesture is live. Everything persistent rides
+//! `State::pending` as a command - picking queues, it never writes
 //! (AGENTS.md).
 //!
 //! The 3D overlay (`overlay_parts` and its producers) and the screen
@@ -43,18 +45,21 @@ pub struct Mods {
     pub command: bool,
     pub shift: bool,
     pub alt: bool,
+    /// The click is the second of a double-click: a face pick takes the
+    /// tangent faces (the whole smooth band), not the one face (#5890).
+    pub double: bool,
 }
 
 impl From<ModifiersState> for Mods {
     fn from(m: ModifiersState) -> Self {
         let command = if cfg!(target_os = "macos") { m.super_key() } else { m.control_key() };
-        Mods { command, shift: m.shift_key(), alt: m.alt_key() }
+        Mods { command, shift: m.shift_key(), alt: m.alt_key(), double: false }
     }
 }
 
 impl From<egui::Modifiers> for Mods {
     fn from(m: egui::Modifiers) -> Self {
-        Mods { command: m.command, shift: m.shift, alt: m.alt }
+        Mods { command: m.command, shift: m.shift, alt: m.alt, double: false }
     }
 }
 
@@ -92,25 +97,17 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 
 /// #1514: is the open operation's selection locked? Picking is a mode: a
 /// viewport click edits an operation's geometry only while its Geometry
-/// tab shows (`op_tab == 0`) or a pick row is armed (a boundary entry; the
-/// setup-page drafts - locate, points, plane, axis, WCS - are their own
-/// modes and are never locked). On any other tab the click does nothing:
-/// the picked geometry stays and the dialog says "Picking off". Ephemeral
-/// view state derived each time from the tab and the drafts; never a
-/// command (selection changes stay undoable commands).
+/// tab shows (`op_tab == 0`) or a pick collector collects (a boundary
+/// entry, a Start/Exit pick, the setup-page drafts: each is its own mode
+/// and owns the click, `pick_collectors`, #5866). On any other tab the
+/// click does nothing: the picked geometry stays and the dialog says
+/// "Picking off". Ephemeral view state derived each time from the tab and
+/// the drafts; never a command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
+    use crate::pick_collectors::{Gesture, owner_accepts};
     !state.op_ui.name.is_empty()
         && !state.section_shown(0)
-        && state.boundary_pick.is_none()
-        && state.locate_pick.is_none()
-        && state.points_pick.is_none()
-        && !state.wcs_ui.pick_circle
-        && !crate::wcs_pick::collecting(state)
-        && !crate::plane_pick::collecting(state)
-        && !crate::model_align_pick::collecting(state)
-        && !crate::axis_pick::collecting(state)
-        && !crate::start_exit_pick::collecting(state)
-        && !state.text_pick_collecting()
+        && owner_accepts(state, Gesture::Click) != Some(true)
 }
 
 /// A click inside the viewport, routed by the pick mode: models,
@@ -125,7 +122,7 @@ pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: Mods) {
     // #1514: off the Geometry tab the click is swallowed whole - no
     // geometry change, and no model select that would swap the dialog.
     if op_pick_locked(state) {
-        state.status = String::from("picking is off - open the Geometry tab to change the selection");
+        *state.status = String::from("picking is off - open the Geometry tab to change the selection");
         return;
     }
     // #692: every feature click resolves through the one pick rule.
@@ -139,19 +136,19 @@ pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: Mods) {
 /// Does a viewport click (and the hover) go through the feature pick
 /// rule rather than the whole-model pick? In a Face, Edge or Vertex mode,
 /// and (#1562) while the Setups page's WCS role draft collects: that row
-/// keeps the toolbar's mode on purpose (it takes faces, edges and points
-/// alike), so in the default Model mode its clicks must still reach
-/// `feature_click`, or the draft never receives a pick. Disarmed or
-/// paused, the mode's own click behaviour is back. #3335: an armed
-/// Boundary row ("Do not touch" included) is the same: it takes faces and
-/// edges whatever the toolbar's mode (`feature_click::ask`), so with
-/// "Click selects" on Models its clicks must still reach the row, not
-/// select the whole model. The page clears the row when the group closes.
+/// keeps the toolbar's mode on purpose, so in the default Model mode its
+/// clicks must still reach `feature_click`, or the draft never receives a
+/// pick. Disarmed or paused, the mode's own click behaviour is back.
+/// #3335 / #6098: an armed Boundary row ("Do not touch" included) or Pick
+/// holes is the same: it takes faces and edges whatever the toolbar's mode
+/// (`feature_click::ask`), so with "Click selects" on Models its clicks
+/// must reach the row or the hole list, not select the whole model.
 pub(crate) fn feature_routed(state: &State) -> bool {
     state.geo_pick != GeoPick::Model
         || state.boundary_pick.is_some()
         || crate::wcs_pick::collecting(state)
         || crate::start_exit_pick::collecting(state)
+        || crate::hole_pick::collecting(state)
         || state.text_pick_collecting()
 }
 
@@ -184,7 +181,7 @@ fn pick_model(state: &mut State, p: [f32; 2]) {
     let hit = hit.map(|(name, _, _)| name);
     // Status is the feedback channel: "nothing happened" should be
     // impossible to believe when a pick always says what it did.
-    state.status = match &hit {
+    *state.status = match &hit {
         Some(name) => format!("selected {name}"),
         None => String::from("no model under the cursor"),
     };
@@ -202,7 +199,7 @@ pub fn queue_boundary_pick(state: &mut State, pick: GeoSel, mods: Mods) {
         return;
     };
     if state.op_ui.name.is_empty() {
-        state.status = String::from("open an operation first - geometry picks fill the open one");
+        *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
     }
     let m = crate::boundary_draft::PickMods { toggle: mods.command, close: mods.shift && !mods.command };
@@ -262,9 +259,23 @@ pub(crate) fn update_hover(state: &mut State, p: [f32; 2], held: bool) {
 /// commands from the other end - viewport and chips are two entrances to
 /// one list, pinned together in `tests/operations.rs`.
 pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
+    queue_feature_pick_as(state, pick, append, false);
+}
+
+/// [`queue_feature_pick`], and with `replace` (the second click of a
+/// double-click, #5890) one that folds into the pick step before it. A
+/// pick that overlaps what the list holds (a face of a picked tangent
+/// band, or the band over faces already picked) never doubles a face.
+pub fn queue_feature_pick_as(state: &mut State, pick: GeoSel, append: bool, replace: bool) {
+    // A fresh pick forgets the step of the last one; it is set again only
+    // when this pick makes a step, so a double-click whose first click made
+    // none (already selected, refused) folds into nothing (#5890).
+    if !replace {
+        state.last_pick_entry = None;
+    }
     let name = state.op_ui.name.clone();
     if name.is_empty() {
-        state.status = String::from("open an operation first - geometry picks fill the open one");
+        *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
     }
     // The Boundary group is collecting (M11.5): the pick fills its draft.
@@ -285,13 +296,23 @@ pub fn queue_feature_pick(state: &mut State, pick: GeoSel, append: bool) {
     };
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     if base.iter().any(|g| g.entity == pick.entity && g.feature == pick.feature) {
-        state.status = format!("{what} is already selected");
+        *state.status = format!("{what} is already selected");
         return;
     }
-    let mut items = base;
-    items.push(pick.clone());
-    state.status = format!("{what} added to {name}");
-    state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
+    let items = match crate::pick_overlap::fold(&state.world, base, &pick) {
+        Ok(items) => items,
+        Err(why) => {
+            *state.status = format!("{what} {why}");
+            return;
+        }
+    };
+    *state.status = format!("{what} added to {name}");
+    let kind = if replace {
+        CommandKind::ReplaceOperationGeometry { name, items }
+    } else {
+        CommandKind::SetOperationGeometry { name, items }
+    };
+    state.pending.push_back(kind);
 }
 
 // ------------------------------------------------- gizmos and anchors
@@ -459,14 +480,18 @@ pub(crate) const GIZMO_OUTLINE_PX: f32 = 5.0;
 const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// Triad extent for the current document (never smaller than 10 mm).
+/// The bounds are `model::solid_world_aabb`'s, each body's read from the
+/// frame cache (#5933: three uncached triangle walks a frame before).
 pub(crate) fn gizmo_len(state: &State) -> f64 {
-    let extent = model::solid_world_aabb(&state.world)
-        .map(|b| {
-            (b.max.x - b.min.x)
-                .max(b.max.y - b.min.y)
-                .max(b.max.z - b.min.z)
-        })
-        .unwrap_or(0.0);
+    let b = model::model_entities(&state.world)
+        .into_iter()
+        .filter_map(|(_, e)| crate::body_extent::world_bounds(state, &e))
+        .fold(crate::body_extent::Bounds::empty(), crate::body_extent::Bounds::union);
+    let extent = if b.any {
+        (b.max[0] - b.min[0]).max(b.max[1] - b.min[1]).max(b.max[2] - b.min[2])
+    } else {
+        0.0
+    };
     // #195: shorter - the triad marks the origin, it does not span the part.
     (extent * 0.15).max(8.0)
 }
@@ -776,14 +801,15 @@ pub(crate) fn gizmo_segments(state: &State, aspect: f64) -> Vec<([f32; 2], [f32;
 
 // ------------------------------------------------------ the ground grid
 
-/// The viewport's clear colour (viewport.rs's `LoadOp::Clear`): the grid
-/// fades toward it at its rim, so the floor never ends on a hard edge.
-const VIEWPORT_BG: [f32; 3] = [0.09, 0.10, 0.12];
+/// The dark ground the grid fades toward at its rim, so the floor never
+/// ends on a hard edge. The live clear colour is the `viewport` token; this
+/// is the line-ink table's `grid_fade` row (#4209).
+const VIEWPORT_BG: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.grid_fade;
 
 /// Minor / major ground-grid ink, a step above [`VIEWPORT_BG`] so the floor
 /// reads as a surface without competing with the part or the toolpath.
-const GRID_MINOR: [f32; 3] = [0.16, 0.17, 0.20];
-const GRID_MAJOR: [f32; 3] = [0.23, 0.25, 0.29];
+const GRID_MINOR: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.grid_minor;
+const GRID_MAJOR: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.grid_major;
 
 /// Grid lines from the camera target to the rim, per axis. The rim sits
 /// beyond what the default framing shows, so no hard edge is ever on
@@ -924,12 +950,9 @@ pub(crate) fn overlay_parts(
     out
 }
 
-/// Overlay palette for cached paths: feed green, rapid blue, plunge red.
-/// Provenance: our own display choice; the three-way move vocabulary
-/// follows the RS-274 motion words, not any vendor's screen.
-pub(crate) const FEED_RGB: [f32; 3] = [0.20, 0.85, 0.35];
-pub(crate) const RAPID_RGB: [f32; 3] = [0.30, 0.50, 0.95];
-pub(crate) const PLUNGE_RGB: [f32; 3] = [0.92, 0.30, 0.25];
+// The move-kind inks of cached paths (feed green, rapid blue, plunge red)
+// are rows of the verdict palettes (`Semantic`, #4209); the move
+// vocabulary follows the RS-274 motion words, not any vendor's screen.
 /// Vertex budget for the overlay buffer (24 bytes each, ~25 MB). Past it
 /// the line list is truncated with a logged diagnostic - never silently,
 /// and never by refusing to draw at all.
@@ -1026,9 +1049,9 @@ fn visit_region_outlines(
     }
 }
 
-/// The region outline's orange, shared by `region_lines` and the height
-/// planes so the "what gets cut" level reads as one thing.
-pub(crate) const REGION_RGB: [f32; 3] = [0.95, 0.58, 0.15];
+// The region outline's orange is shared by `region_lines` and the height
+// planes, so the "what gets cut" level reads as one thing: the
+// `LineInks::region` row through `overlay(Overlay::Region)` (#4209).
 
 /// What `region_lines` actually paints, per SELECTED operation whose
 /// source resolves geometry: the operation's committed `region_z` and its
@@ -1074,10 +1097,10 @@ pub(crate) fn shown_region_levels(state: &State) -> Vec<f64> {
 }
 /// Safety level (our own palette): the clearance plane everything starts
 /// above, and - Contour only - the shorter retract between passes.
-pub(crate) const CLEARANCE_RGB: [f32; 3] = [0.55, 0.60, 0.68];
-pub(crate) const RETRACT_RGB: [f32; 3] = [0.40, 0.70, 0.95];
-/// The depth the stock is cut to: red, unmistakably the low water mark.
-pub(crate) const CUT_RGB: [f32; 3] = [0.90, 0.35, 0.30];
+pub(crate) const CLEARANCE_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.clearance;
+pub(crate) const RETRACT_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.retract;
+// The depth the stock is cut to is red, unmistakably the low water mark:
+// the `LineInks::cut` row through `overlay(Overlay::Cut)` (#4209).
 
 /// One level of the open operation's draft parameters to mark in the viewport.
 pub(crate) struct HeightPlane {
@@ -1660,8 +1683,8 @@ pub(crate) fn shown_picks(state: &State) -> Vec<GeoSel> {
     }
 }
 
-/// The pick violet: the 3D outlines and the picked points' screen marks.
-pub(crate) const PICK_RGB: [f32; 3] = [0.72, 0.44, 0.86];
+// The pick violet of the 3D outlines and the picked points' screen marks
+// is the `LineInks::pick` row through `overlay(Overlay::Pick)` (#4209).
 
 /// The picks' outlines in 3D, violet (see [`selection_feature_lines`]).
 fn feature_lines(state: &State, items: &[GeoSel]) -> Vec<[f32; 6]> {

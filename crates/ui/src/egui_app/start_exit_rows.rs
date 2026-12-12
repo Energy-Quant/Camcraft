@@ -277,7 +277,7 @@ pub(super) fn closed_loop_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
 
 /// One typed pick group: a switch, the X and Y rows, a Clear button and
 /// what the pick does. `labels` is [switch, X, Y, clear].
-fn typed_group(ui: &mut Ui, u: Unit, title: &str, labels: [&str; 4], says: &str, pick: Option<(StartExitRole, &str)>, list: &mut Vec<PathPick>) {
+pub(super) fn typed_group(ui: &mut Ui, u: Unit, title: &str, labels: [&str; 4], says: &str, pick: Option<(StartExitRole, &str)>, list: &mut Vec<PathPick>) {
     group(ui, title, None, |ui| {
         if let Some((role, help)) = pick {
             pick_row(ui, role, help);

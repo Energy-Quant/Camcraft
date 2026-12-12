@@ -7,6 +7,9 @@
 //! an intended output change, with `WRITE_GOLDEN=1 cargo test --release
 //! -p camcraft-app --test pocket_pass_start -- --ignored kernel_baseline`,
 //! then read the diff in crates/app/tests/golden/ (files `kernel_pocket2d_fig8_*`).
+//! A case in `ARM64_CASES` has one golden for each platform (#5356): run
+//! the regeneration on x86_64 and on macOS arm64, and keep `golden_arch`
+//! green.
 
 use super::{PassStart, PocketStrategy, fig8_world, model, pocket_op};
 use crate::common::{gen_to_cltext, write_golden};
@@ -24,7 +27,34 @@ fn record(case: &str, strategy: PocketStrategy, start: PassStart) {
     for w in &warnings {
         text.push_str(&format!("; warning: {}\n", format!("{w:?}").replace('\n', " ")));
     }
-    write_golden(&format!("kernel_pocket2d_fig8_{case}.cl"), &text);
+    write_golden(&golden_name(case), &text);
+}
+
+/// #5356: the cases whose output differs on macOS arm64. One-ULP libm
+/// differences in the tessellation of the fig8 waist cylinders put other
+/// Feed vertices on the same straight waist chords. Each such case keeps
+/// a byte-exact golden for macOS arm64 next to the x86_64 one (Linux and
+/// Windows), and `golden_arch` proves on every platform that the two
+/// hold the same toolpath. Measured: macOS arm64 (M5) and x86_64 Linux,
+/// release; Windows x86_64 is not measured and reads the x86_64 file.
+pub(super) const ARM64_CASES: [&str; 4] = ["waterline_auto", "waterline_outside", "rings_outside", "zigzag"];
+
+pub(super) fn x86_64_golden(case: &str) -> String {
+    format!("kernel_pocket2d_fig8_{case}.cl")
+}
+
+pub(super) fn arm64_golden(case: &str) -> String {
+    format!("kernel_pocket2d_fig8_{case}.macos-arm64.cl")
+}
+
+/// The golden of `case` on this platform. A platform that is not
+/// measured reads the x86_64 file, as before #5356.
+fn golden_name(case: &str) -> String {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) && ARM64_CASES.contains(&case) {
+        arm64_golden(case)
+    } else {
+        x86_64_golden(case)
+    }
 }
 
 /// #4153 pin: the 2D Pocket on fig8 for Waterline with Auto, Inside and

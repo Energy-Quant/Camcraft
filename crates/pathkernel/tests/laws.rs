@@ -72,6 +72,8 @@ mod l6_load;
 mod l7_move;
 #[path = "laws/later_stages.rs"]
 mod later_stages;
+#[path = "laws/link_load.rs"]
+mod link_load;
 #[path = "laws/link_rule.rs"]
 mod link_rule;
 #[path = "laws/load.rs"]

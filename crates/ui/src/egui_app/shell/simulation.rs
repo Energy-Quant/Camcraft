@@ -3,13 +3,12 @@
 
 use crate::state::State;
 
-/// The transport bar's right-hand text: `{op} · {verb}[ · A/B/C] ·
-/// {t}/{total} s`, the verb the current segment reports (RAPID, the live
-/// feed through the units lens, DWELL n s, END at the finish, STANDBY
-/// before the first move), and - since M5.1 stage G - the commanded
-/// letters whenever the head is off home. Pure and `pub(crate)` so the
-/// tests pin the string law without a window.
-pub(crate) fn sim_readout(
+/// The playback place: `{op} · {verb}[ · A/B/C]`, the verb the current
+/// segment reports (RAPID, the live feed through the units lens, DWELL n
+/// s, END at the finish, STANDBY before the first move), and - since M5.1
+/// stage G - the commanded letters whenever the head is off home. The
+/// playback card (#5506) shows it over its timeline.
+pub(crate) fn sim_place(
     sc: &camcraft_app::sim::Script,
     t: f64,
     unit: camcraft_app::units::Unit,
@@ -45,7 +44,7 @@ pub(crate) fn sim_readout(
             }
         }
     };
-    format!("{op} · {verb}{pose} · {t:.1}/{:.1} s", sc.total.max(0.0))
+    format!("{op} · {verb}{pose}")
 }
 
 /// The timeline for this document version: `sim_script` once per

@@ -4,8 +4,12 @@
 //! (`assets/machines/AGENTS.md`) mapped onto the clean-room XYZAC trunnion
 //! model of `crate::kinematics`; no vendor material consulted.
 //!
+//! The platter may be named C or B (a Haas TR's: A tilts the cradle about
+//! X and carries B, the platter, about the cradle's own Z). It is the same
+//! solver: the geometry is the axis vectors, never the letter.
+//!
 //! Incomplete geometry is refused by name, never guessed: a machine
-//! without exactly the rotaries A and C, a C that does not ride on A, a
+//! without exactly the rotaries A and C (or B), a C that does not ride on A, a
 //! rotary without its axis vector, an A without its pivot (unless the
 //! setup states it) and a C without its offset from that pivot.
 
@@ -99,16 +103,17 @@ pub fn ac_trunnion(m: &Machine, ov: &TrunnionOverrides) -> Result<(AcTrunnionCon
     let names: Vec<&str> = rots.iter().map(|a| a.name.as_str()).collect();
     let (Some(a), Some(c), 2) = (
         rots.iter().find(|r| r.name == "A"),
-        rots.iter().find(|r| r.name == "C"),
+        rots.iter().find(|r| r.name == "C" || r.name == "B"),
         rots.len(),
     ) else {
         return Err(format!(
-            "machine {model}: the AC trunnion pass needs exactly the rotaries A and C, the machine states {names:?}"
+            "machine {model}: the AC trunnion pass needs exactly the rotaries A and C (or B, the platter riding on A), the machine states {names:?}"
         ));
     };
+    let p = c.name.as_str();
     if c.parent.as_deref() != Some("A") || a.parent.is_some() {
         return Err(format!(
-            "machine {model}: rotary C must ride on rotary A (C states parent A, A states no parent) for an AC table-table trunnion"
+            "machine {model}: rotary {p} must ride on rotary A ({p} states parent A, A states no parent) for an AC table-table trunnion"
         ));
     }
     if let Some(head) = [a, c].into_iter().find(|r| r.turns_part == Some(false)) {
@@ -120,7 +125,7 @@ pub fn ac_trunnion(m: &Machine, ov: &TrunnionOverrides) -> Result<(AcTrunnionCon
         )
     })?;
     let c_offset = c.offset.ok_or_else(|| {
-        format!("machine {model}: rotary C states no offset (from the A pivot to the C centre at home)")
+        format!("machine {model}: rotary {p} states no offset (from the A pivot to the {p} centre at home)")
     })?;
     let centre = [a_pivot[0] + c_offset[0], a_pivot[1] + c_offset[1], a_pivot[2] + c_offset[2]];
     let cfg = AcTrunnionConfig {
@@ -134,7 +139,12 @@ pub fn ac_trunnion(m: &Machine, ov: &TrunnionOverrides) -> Result<(AcTrunnionCon
         ..AcTrunnionConfig::default()
     };
     validate_trunnion(&cfg).map_err(|e| format!("machine {model}: {e}"))?;
-    Ok((cfg, AxisSpeedLimits::from_machine(m)))
+    let mut limits = AxisSpeedLimits::from_machine(m);
+    if p == "B" {
+        // The solver times the platter as its C.
+        limits.rotary_deg_per_min[2] = limits.rotary_deg_per_min[1];
+    }
+    Ok((cfg, limits))
 }
 
 /// The machine of either door: a raw `.mch` tree (`kinematics.default`)

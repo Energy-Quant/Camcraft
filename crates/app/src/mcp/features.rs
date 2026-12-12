@@ -150,7 +150,9 @@ fn faces_view(
     let by_edge = edge_chains(g);
     // Strip -> welded smooth face, so a strip names the logical face too.
     let mut patch_of: HashMap<u64, u64> = HashMap::new();
-    for p in feature::patches(f) {
+    // A strip names its tangent band (the long-standing meaning), so the
+    // bands go in last and win over the single curved faces (#5890).
+    for p in feature::face_patches(f).into_iter().chain(feature::tangent_patches(f)) {
         for fid in p.faces {
             patch_of.insert(fid, p.id);
         }

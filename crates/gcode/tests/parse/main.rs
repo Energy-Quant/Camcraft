@@ -18,6 +18,8 @@ mod frames;
 mod linuxcnc_tap;
 mod numeric_domain;
 mod passive_m;
+// #5763: path-control events.
+mod path_tolerance;
 // #5214: G97 and G92.1 in a safety line.
 mod preamble_modes;
 mod sections;

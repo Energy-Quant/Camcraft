@@ -55,7 +55,7 @@ mod error;
 pub use error::LatheAssemblyError;
 #[path = "lathe_assembly_sleeve.rs"]
 mod sleeve;
-pub use sleeve::{BoreSeat, LatheShank, shank_of, without_bar_overhangs};
+pub use sleeve::{BoreSeat, LatheShank, seat_warnings, shank_of, without_bar_overhangs};
 
 type Tri = [[f64; 3]; 3];
 

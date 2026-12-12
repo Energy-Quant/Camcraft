@@ -258,3 +258,25 @@ function onOpen() { writeln(JSON.stringify({ v: machine.manualChangeVerified }))
     assert!(seen(&unstated).get("v").is_none());
     assert!(seen(&machine::mirror(&parsed)).get("v").is_none());
 }
+
+/// #5763: `controller.path_tolerance` reads in the file's length unit as mm, refuses a value that is
+/// not a length above 0 by name, and is not given to a post script.
+#[test]
+fn path_tolerance_reads_scales_and_refuses_a_bad_value() {
+    let mm = parse_mch(r#"{"controller":{"path_tolerance":0.02}}"#).unwrap();
+    assert_eq!(mm.path_tolerance, Some(0.02));
+    let inch = json!({"kinematics":{"default":{"units":{"length":"inch"}}},"controller":{"path_tolerance":0.002}});
+    let tol = parse_mch(&inch.to_string()).unwrap().path_tolerance.unwrap();
+    assert!((tol - 0.0508).abs() < 1e-12, "{tol}");
+    assert_eq!(parse_mch(r#"{"controller":{"path_tolerance":null}}"#).unwrap().path_tolerance, None);
+    assert_eq!(parse_mch(r#"{"controller":{}}"#).unwrap().path_tolerance, None);
+    for bad in ["0", "-0.01", "\"tight\"", "true"] {
+        let err = parse_mch(&format!(r#"{{"controller":{{"path_tolerance":{bad}}}}}"#)).unwrap_err();
+        assert_eq!(err, format!("machine file: controller.path_tolerance must be a length above 0, not {bad}"));
+    }
+    let mut file: Value = serde_json::from_str(PICOMAX).unwrap();
+    file["controller"]["path_tolerance"] = json!(0.01);
+    let parsed = parse_mch(&file.to_string()).unwrap();
+    assert_eq!(parsed.path_tolerance, Some(0.01));
+    assert!(!machine::mirror(&parsed).to_string().contains("path_tolerance"), "not mirrored to the script");
+}

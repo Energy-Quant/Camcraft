@@ -79,8 +79,8 @@ fn a_headless_state_keeps_its_picks_in_memory() {
     assert!(state.prefs_path().is_none(), "no store: the user's file is never written by a test");
 }
 
-/// #1873: no control sets the cadmpeg path yet, so a pick that writes the
-/// preferences keeps the path that the file states.
+/// #1873, #1876: the cadmpeg path has its own setter, so a pick that
+/// writes the preferences keeps the path that the file states.
 #[test]
 fn a_pick_keeps_the_stated_cadmpeg_path() {
     let store = temp_dir("cadmpeg").join(FILE_NAME);

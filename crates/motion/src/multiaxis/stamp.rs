@@ -101,8 +101,8 @@ pub(super) fn stamp_axes_ruled(
         )));
     }
     // The ruled reads stay out of stage F: on a ruled facet the tool
-    // lies WITH the blade - that direction is surface truth, not a
-    // free axis to dodge with (RECOMMENDED.md).
+    // lies WITH the blade - that direction is stated only with its flank
+    // proved in air (#6021), not a free axis to dodge with (RECOMMENDED.md).
     stamp_inner(path, facets, r, c, Some(Ruled { dir, ruled, tol }), None)
 }
 
@@ -316,10 +316,15 @@ fn stamp_inner(
             }
         }
     }
-    let stamped = b.finish();
+    let mut stamped = b.finish();
     if !stamped.all_finite() {
         return Err(GenError::Invalid("a 5-axis stamp left the finite horizon".into()));
     }
+    // #6181: the posed path is a new path, but the base plan's notes
+    // (each a fallback the status line must say) stay its notes, first
+    // and in order - a stamp never makes a fallback silent.
+    let own = std::mem::take(&mut stamped.notes);
+    stamped.notes = path.notes.iter().cloned().chain(own).collect();
     Ok(stamped)
 }
 

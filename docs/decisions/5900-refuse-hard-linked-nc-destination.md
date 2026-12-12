@@ -1,0 +1,12 @@
+## #5900 - Refuse a hard-linked NC destination on Unix and record the Windows limit
+
+**Decided:** In `crates/app/src/posting_write.rs::previous`, refuse any destination whose resolved target has more than one hard link on Unix (`std::os::unix::fs::MetadataExt::nlink() > 1`). The refusal covers `write_one`, `write_all`, and a symbolic link whose resolved target has more than one hard link, naming the destination path and link count in the error and leaving all files untouched. On Windows, keep `crates/app` on `std` alone (no new direct `windows-sys` dependency and no untested `unsafe` Win32 FFI) and record the limit, matching `crates/post/src/atomic_write/mod.rs` (#5891, `docs/decisions/5891-post-exe-atomic-write.md`).
+
+**Why:** Both `write_one` and `write_all` stage a temporary file beside the target and rename it over the destination (#5852). On a destination with more than one hard link, the rename detaches the destination from its sibling names and leaves a stale NC program at those names. On Unix, `MetadataExt::nlink()` is stable in `std` with no new dependency. On Windows, `std` has no stable link-count API; adding `windows-sys` to `crates/app/Cargo.toml` is a maintainer dependency decision, and the maintainer away order (#5277) directs agents to take and record the recommended option. Hard links cannot cross volumes, so a sibling link cannot point onto a different machine share.
+
+**Considered and dropped:**
+- Adding a direct `windows-sys` dependency to `crates/app/Cargo.toml` for `GetFileInformationByHandle`: requires maintainer approval for a new direct dependency and cannot be compiled or exercised on a Linux host.
+- Calling `kernel32::GetFileInformationByHandle` through a raw `#[cfg(windows)] unsafe extern "system"` block (as `crates/ui/src/win_console.rs` does): adds `unsafe` FFI to `posting_write.rs` that cannot be compile-checked or tested on Linux and risks breaking the Windows clippy lane or failing on network shares.
+- Falling back to in-place truncation when `nlink() > 1`: violates the atomic publication guarantee of #5852 because a mid-write failure would leave a partial NC program at the destination.
+
+**Cost to change later:** Small and local. If the maintainer chooses Windows enforcement later, add a `#[cfg(windows)]` link-count helper inside `previous()` (or share it with `crates/post/src/atomic_write/mod.rs`) and add a Windows pinning test.

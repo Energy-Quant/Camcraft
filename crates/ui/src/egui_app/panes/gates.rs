@@ -181,11 +181,11 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
     match gate_route(c, state) {
         Some(GateRoute::Tools) => {
             actions::target(state, UiTarget::Tool(String::new()));
-            state.status = format!("{why} - opened the tool library");
+            *state.status = format!("{why} - opened the tool library");
         }
         Some(GateRoute::Stock) => {
             actions::target(state, UiTarget::Stock);
-            state.status = format!("{why} - opened the Stock page");
+            *state.status = format!("{why} - opened the Stock page");
         }
         Some(GateRoute::Machine) => {
             state.ribbon_more = None;
@@ -194,9 +194,9 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
             state.ribbon_recent_open = None;
             let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
             actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine));
-            state.status = format!("{why} - opened the Machine page");
+            *state.status = format!("{why} - opened the Machine page");
         }
-        None => state.status = why,
+        None => *state.status = why,
     }
 }
 
@@ -300,6 +300,6 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         // its own word (no fitting glyph in the bundled set).
         Cmd::View | Cmd::Theme => None,
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
-        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings => None,
+        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }
 }

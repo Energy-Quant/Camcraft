@@ -59,7 +59,7 @@ impl State {
         match executed {
             Ok(()) => {
                 self.doc_version += 1;
-                self.status = match owner {
+                *self.status = match owner {
                     Some(s) => format!("{done} ({s})"),
                     None => done.to_owned(),
                 };
@@ -88,7 +88,7 @@ impl State {
                 if self.feedback.as_ref().is_some_and(|(s, _)| *s == ErrorScope::Setup) {
                     self.feedback = None;
                 }
-                self.status = match owner {
+                *self.status = match owner {
                     Some(s) => format!("post script options set ({s})"),
                     None => String::from("post script options set"),
                 };
@@ -113,7 +113,7 @@ impl State {
                 if !cmd.is_empty() {
                     self.history.execute(&self.world, cmd);
                     self.doc_version += 1;
-                    self.status = String::from("post settings applied");
+                    *self.status = String::from("post settings applied");
                 }
                 if self.feedback.as_ref().is_some_and(|(s, _)| *s == ErrorScope::Setup) {
                     self.feedback = None;
@@ -181,7 +181,7 @@ impl State {
                 }
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                self.status = if own {
+                *self.status = if own {
                     format!("{setup} has its own post options")
                 } else {
                     format!("{setup} follows the document's post options")
@@ -197,7 +197,7 @@ impl State {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                self.status = match value {
+                *self.status = match value {
                     Some(v) => format!("{setup} states nose_to_axis {v:.3} mm"),
                     None => format!("{setup} judges its rotary from the machine's nose_to_axis less its stack"),
                 };
@@ -217,7 +217,7 @@ impl State {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                self.status = if pivot.is_none() && datum.is_none() {
+                *self.status = if pivot.is_none() && datum.is_none() {
                     format!("{setup} states no trunnion mount: the machine file's pivot is used")
                 } else {
                     format!("{setup} states its trunnion mount")
@@ -227,9 +227,21 @@ impl State {
         }
     }
 
-    /// Ask where to write `setup`'s tool list, then write it.
+    /// Ask where to write `setup`'s tool list, then write it; in the
+    /// browser, download it as CSV.
     pub(super) fn tool_list_export_dialog(&mut self, setup: Option<String>) {
         let stem = setup.clone().or_else(|| setup::effective(&self.world, None)).unwrap_or_else(|| "setup".to_owned());
+        if self.browser_build {
+            // #1437: the CSV the desktop writes for the same `.csv` name.
+            let name = crate::browser_files::file_name(&format!("{stem}-tools.csv"), "csv");
+            let text = tool_list_export::csv(&self.world, setup.as_deref());
+            let count = tool_list_export::rows(&self.world, setup.as_deref()).len();
+            match crate::browser_files::offer(&name, text.as_bytes(), "text/csv") {
+                Ok(()) => *self.status = format!("tool list ({count} tool(s)) saved as {name} (downloaded)"),
+                Err(err) => *self.status = format!("tool list download failed: {err}"),
+            }
+            return;
+        }
         let picked: Option<PathBuf> = crate::file_dialog::FileDialog::new()
             .add_filter("CSV", &["csv"])
             .add_filter("Text", &["txt"])
@@ -247,8 +259,8 @@ impl State {
         let text = tool_list_export::for_path(&self.world, setup, path);
         let count = tool_list_export::rows(&self.world, setup).len();
         match std::fs::write(path, text) {
-            Ok(()) => self.status = format!("tool list ({count} tool(s)) written to {}", path.display()),
-            Err(err) => self.status = format!("tool list write failed: {err}"),
+            Ok(()) => *self.status = format!("tool list ({count} tool(s)) written to {}", path.display()),
+            Err(err) => *self.status = format!("tool list write failed: {err}"),
         }
     }
 }

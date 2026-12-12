@@ -129,9 +129,9 @@ pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_n
         if let Some(why) = &item.open_side_err {
             return Err(GenError::Invalid(why.clone()));
         }
-        if !item.closed && control_comp {
+        if !item.closed && item.open_side.is_none() && control_comp {
             return Err(GenError::Invalid(format!(
-                "{comp_name} compensation does not ride open sketch chain {} - choose In computer",
+                "{comp_name} compensation does not ride open sketch chain {} without a Left/Right side - choose In computer or set a chain side",
                 item.label
             )));
         }
@@ -218,7 +218,8 @@ pub(super) fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::
         )
 }
 
-/// Generate the `2D Contour` toolpath for a validated `SketchContourPlan` and its verification region.
+/// The `2D Contour` toolpath of a validated `SketchContourPlan`, its verification region, its carried top, and whether
+/// its closed chains cut a tab, read from the path before the open chains join it (`tab_stock::cuts_tabs`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn generate_plan(
     plan: SketchContourPlan,
@@ -230,7 +231,7 @@ pub(super) fn generate_plan(
     comp_name: &str,
     avoid: Option<&crate::verify::AvoidSpec>,
     carried_top: &mut dyn FnMut(&Region, &Toolpath) -> Option<f64>,
-) -> Result<(Region, Toolpath, Option<f64>), GenError> {
+) -> Result<(Region, Toolpath, Option<f64>, bool), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
     if !cp.picks.start.is_empty() && plan.items.iter().any(|item| !item.closed) && plan.items.len() != 1 {
@@ -364,6 +365,7 @@ pub(super) fn generate_plan(
         }
     }
 
+    let cut_tabs = super::tab_stock::cuts_tabs(&path, cp);
     for item in plan.items.iter().filter(|i| !i.closed) {
         let res = super::contour_sketch_open::generate(item, cp, op_climb, spec_opt, &walls);
         match res {
@@ -405,5 +407,5 @@ pub(super) fn generate_plan(
         append_notes(&mut path.notes, rnotes);
     }
 
-    Ok((verify_region, path, max_carried))
+    Ok((verify_region, path, max_carried, cut_tabs))
 }

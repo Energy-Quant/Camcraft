@@ -1,4 +1,4 @@
-; HSMW-CL v1 scale=0.001mm moves=113
+; HSMW-CL v2 scale=0.001mm moves=108
 START 0 0 20000
 Rapid 36500 3450 20000
 Rapid 36500 3450 15000
@@ -44,12 +44,7 @@ Rapid 26792 27400 15000
 Plunge 26792 27400 0 F100000
 Feed 27400 27400 0 F500000
 Feed 27400 26799 0 F500000
-Feed 27586 26520 0 F500000
-Feed 27744 26212 0 F500000
-Feed 27866 25888 0 F500000
-Feed 27949 25552 0 F500000
-Feed 27993 25208 0 F500000
-Feed 28000 25000 0 F500000
+Arc 28000 25000 0 F500000 I25006 J25001 S-1
 Feed 28000 15000 0 F500000
 Feed 27980 14654 0 F500000
 Feed 27920 14313 0 F500000
@@ -114,3 +109,4 @@ Feed 27394 26808 0 F500000
 Feed 27400 26799 0 F500000
 Rapid 27400 26799 20000
 ; note: Pass start Outside: the outer edge of this area is a wall in the stock, not the open stock edge, so each level starts with a cut of the full tool width along that wall
+; note: Z 0.000: arc output: of 5 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 4 would cross another feed - those stay chords

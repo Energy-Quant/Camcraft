@@ -38,6 +38,17 @@ pub(super) fn refusal(s: &mut Script, records: &[Record]) -> Result<Option<Strin
     Ok(first_unstated_return(records))
 }
 
+/// Whether a motion record of the first section commands a rotary off
+/// zero (#3364). The engine publishes it as `programFirstSectionTilted`
+/// before `onOpen`: a script that describes the part in upright axes
+/// ahead of the first motion must know this before it writes the block.
+pub(super) fn first_section_tilted(records: &[Record]) -> bool {
+    let first = super::wcs_rotate::chunk_bounds(records).into_iter().next();
+    first.and_then(|(a, b)| records.get(a..b)).unwrap_or_default().iter().any(|r| {
+        matches!(r, Record::Move(m) if m.abc.is_some_and(|abc| abc.iter().any(|v| !v.is_finite() || v.abs() > TOL_DEG)))
+    })
+}
+
 /// The pure law over the stream (no script).
 fn first_unstated_return(records: &[Record]) -> Option<String> {
     // The modal A/B/C that the control holds, from the last move that
@@ -196,6 +207,17 @@ mod tests {
             let why_zero = first_unstated_return(&before_zero).unwrap_or_else(|| panic!("{label} before zero must refuse"));
             assert!(why_zero.contains("\"FlatProbe\"") && why_zero.contains("\"Lean\""), "{label}: {why_zero}");
         }
+    }
+
+    #[test]
+    fn only_the_first_section_decides_whether_the_program_opens_tilted() {
+        let lean = || section("Lean", vec![mv(Some([0.0; 3])), mv(Some([0.0, 20.0, 0.0]))]);
+        let flat = || section("Flat", vec![mv(Some([0.0; 3])), mv(None)]);
+        assert!(first_section_tilted(&[lean(), flat()].concat()));
+        assert!(!first_section_tilted(&[flat(), lean()].concat()));
+        assert!(first_section_tilted(&section("Table", vec![mv(Some([0.0, 0.0, 90.0]))])));
+        assert!(first_section_tilted(&section("Bad", vec![mv(Some([f64::NAN, 0.0, 0.0]))])));
+        assert!(!first_section_tilted(&[]));
     }
 
     #[test]

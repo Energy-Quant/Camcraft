@@ -2,13 +2,13 @@
 
 use crate::cl::{TiltedFrame, Toolpath};
 use crate::fixture::{FixtureBox, MACHINE_TABLE};
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 use crate::machine::AxisLimits;
 use crate::verify::{self, Warning};
 
-use super::OpParams;
 use super::kinds::Section;
 use super::material::Z_TOL;
+use super::OpParams;
 
 /// What the first traverse must ride over: the start stock's top in the
 /// path's frame, and the setup's steel in the world (`fixture::
@@ -89,7 +89,7 @@ pub(super) use super::first_traverse_table::{TABLE_UNJUDGED_NOTE, TableRead, tab
 /// them. Turning, plasma and EDM read their clearance on other surfaces
 /// or axes; the rapid laws judge their moves (decision #2901). A lathe's
 /// live-tool cross drill is not a mill's: decision #2965.
-fn answers(params: &OpParams, mill: bool) -> bool {
+pub(super) fn answers(params: &OpParams, mill: bool) -> bool {
     mill && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D | Section::Drilling | Section::MultiAxis)
 }
 
@@ -264,6 +264,42 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
         },
         other => other,
     }
+}
+
+/// Top of the start stock and part geometry in a tilted frame `f`'s local
+/// height scale (#2991, #5769).
+pub(super) fn tilted_stock_top(
+    f: &TiltedFrame,
+    stock_aabb: Option<(Point3, Point3)>,
+    part_facets: &[Triangle],
+) -> f64 {
+    let mut top = stock_aabb
+        .map_or(f64::NEG_INFINITY, |(min, max)| verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p)));
+    if let Some((min, max)) = facet_bounds(part_facets) {
+        top = top.max(verify::box_top(&FixtureBox { min, max }, |p| f.z_local(p)));
+    }
+    top
+}
+
+fn facet_bounds(facets: &[Triangle]) -> Option<(Point3, Point3)> {
+    let first = facets.first()?.a;
+    let (mut lo, mut hi) = (first, first);
+    for t in facets {
+        for p in [t.a, t.b, t.c] {
+            lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+            hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+        }
+    }
+    Some((lo, hi))
+}
+
+pub(super) fn local_start_path(path: &Toolpath, f: &TiltedFrame) -> Toolpath {
+    let Some(mut m) = path.moves.first().copied() else {
+        return Toolpath::new(Vec::new());
+    };
+    m.from = f.to_local(m.from);
+    m.to = f.to_local(m.to);
+    Toolpath::new(vec![m])
 }
 
 #[cfg(test)]

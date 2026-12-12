@@ -407,5 +407,7 @@ fn open_chain_safety_refuses_side_compensation_and_g41_by_name() {
 
 #[path = "contour_dxf_sketch/open_chain_side.rs"]
 mod open_chain_side;
+#[path = "contour_dxf_sketch/open_chain_comp.rs"]
+mod open_chain_comp;
 #[path = "contour_dxf_sketch/open_side_json_contract.rs"]
 mod open_side_json_contract;

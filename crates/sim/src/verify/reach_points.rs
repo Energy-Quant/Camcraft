@@ -1,9 +1,9 @@
 //! Law (c) sample points along one move (#4696): a straight move is read along its whole length, not only at its end - the shop practice that a shank must clear the wall along the whole cut (machine-tool handbooks), on our own disc-spacing bound.
 
-use super::laws::law_points;
 use super::rest::Cut;
 use crate::cl::Move;
 use crate::geo2d::Point2;
+use crate::geometry::Point3;
 
 /// The most points one straight move is read at. A move longer than
 /// this many spacings is read at a wider spacing: an absurd length must
@@ -17,7 +17,7 @@ const MAX_SAMPLES: usize = 1 << 20;
 /// Discs of radius R at spacing s cover the swept band but for a sliver
 /// R - sqrt(R^2 - s^2/4) at its outer edge; s = 2 sqrt(R tol) keeps that
 /// sliver within tol / 2, inside the `chord_tol` budget the arc chords
-/// of [`law_points`] already have. Infinite (the end point alone, as
+/// of [`super::laws::law_points`] already have. Infinite (the end point alone, as
 /// ever) when there is no positive radius to tie it to.
 pub(super) fn reach_step(r: f64, bands: &[(f64, f64, f64)], chord_tol: f64) -> f64 {
     let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
@@ -44,12 +44,18 @@ pub(super) fn reach_step(r: f64, bands: &[(f64, f64, f64)], chord_tol: f64) -> f
 /// rapid the rapid laws judge. A move no longer than `step` is its end
 /// alone - byte for byte the reading every short move always had.
 ///
-/// An arc keeps [`law_points`]: its chord joints, read at the end's Z.
-/// A length or a Z that is not finite gives the end alone; the
+/// An arc gives its start and its chord joints - the points of
+/// [`super::laws::law_points`] - each at its own Z on the arc
+/// ([`Move::segments3`], #5698). A helix is not level: read at its
+/// end's Z, a rising one passed a wall with its band taken at the high
+/// end. A level arc reads as it always did.
+/// A straight length or Z that is not finite gives the end alone; the
 /// NonFinite law names that move.
 pub(super) fn reach_points(m: &Move, chord_tol: f64, step: f64) -> Vec<(Point2, f64)> {
     if m.arc.is_some() {
-        return law_points(m, chord_tol).into_iter().map(|p| (p, m.to.z)).collect();
+        let at = |p: Point3| (Point2::new(p.x, p.y), p.z);
+        let chords = m.segments3(chord_tol);
+        return chords.first().map(|&(a, _)| at(a)).into_iter().chain(chords.iter().map(|&(_, b)| at(b))).collect();
     }
     let end = (Point2::new(m.to.x, m.to.y), m.to.z);
     let (dx, dy, dz) = (m.to.x - m.from.x, m.to.y - m.from.y, m.to.z - m.from.z);
@@ -148,6 +154,28 @@ mod tests {
         }
         let far = feed((0.0, 0.0, 0.0), (1.0e300, 0.0, 0.0));
         assert_eq!(reach_points(&far, 0.01, 1.0).len(), MAX_SAMPLES);
+    }
+
+    #[test]
+    fn an_arc_is_read_at_its_own_z_from_its_start_to_its_end() {
+        use super::super::laws::law_points;
+        let helix = |z0: f64, z1: f64| feed((10.0, 0.0, z0), (-10.0, 0.0, z1)).with_arc(Point2::new(0.0, 0.0), true);
+        // A half-turn of radius 10 that climbs 6: its points are the law points, and Z rides the sweep.
+        let m = helix(2.0, 8.0);
+        let pts = reach_points(&m, 0.01, 1.0);
+        let xy: Vec<Point2> = pts.iter().map(|p| p.0).collect();
+        assert_eq!(xy, law_points(&m, 0.01));
+        assert_eq!(pts.first(), Some(&(Point2::new(10.0, 0.0), 2.0)));
+        assert_eq!(pts.last(), Some(&(Point2::new(-10.0, 0.0), 8.0)));
+        for &(p, z) in &pts {
+            let swept = p.y.atan2(p.x) / std::f64::consts::PI;
+            assert!((z - (2.0 + 6.0 * swept)).abs() < 1e-9, "{p:?} {z}");
+        }
+        // A level arc: the same points, every one at the arc's Z.
+        let level = helix(5.0, 5.0);
+        let pts = reach_points(&level, 0.01, 1.0);
+        assert_eq!(pts.len(), law_points(&level, 0.01).len());
+        assert!(pts.iter().all(|&(_, z)| z == 5.0), "{pts:?}");
     }
 
     #[test]

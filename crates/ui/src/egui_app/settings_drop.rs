@@ -14,10 +14,11 @@ pub(super) const SETTINGS: &str = "Settings";
 /// The button's hover text.
 pub(super) const TIP: &str = "Open the Settings window: appearance, graphics, graphics device and updates";
 
-/// A click opens the Settings window, or closes it when it is up.
+/// A click opens the Settings window, or closes it as Cancel does when it
+/// is up (#5957: every setting goes back).
 pub(super) fn toggle(state: &mut State) {
-    if state.settings_open {
-        state.settings_open = false;
+    if state.settings.open {
+        super::settings_window::cancel(state);
     } else {
         super::settings_window::open(state);
     }

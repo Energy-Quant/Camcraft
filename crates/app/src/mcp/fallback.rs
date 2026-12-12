@@ -75,6 +75,7 @@ pub fn is_read_only_tool(name: &str) -> bool {
             | "list_tool_catalog"
             | "list_holder_library"
             | "list_features"
+            | "measure"
             | "get_operation_geometry"
             | "get_tool_cutter_profile"
             | "suggest_cutting_data"

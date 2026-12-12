@@ -10,7 +10,9 @@
 //! contrast module (#4394); this file reads the kit through the old paths.
 //!
 //! Gate map (M4.4): covers ui::egui_app::theme_files, ui::egui_app::theme,
-//! ui::egui_app (the colour-literal guard, #1120).
+//! ui::egui_app (the colour-literal guard, #1120), ui::interact,
+//! ui::boundary_viz, ui::sketch_overlay, ui::work_envelope,
+//! ui::align_pick_viz, ui::path_arrows (the colour-array guard, #4209).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,6 +29,10 @@ mod colour_literals;
 mod colour_scan;
 #[path = "theme_files/dropdown.rs"]
 mod dropdown;
+#[path = "theme_files/kit_themes.rs"]
+mod kit_themes;
+#[path = "theme_files/line_inks.rs"]
+mod line_inks;
 #[path = "theme_files/tool_inks.rs"]
 mod tool_inks;
 #[path = "theme_files/viewport_inks.rs"]

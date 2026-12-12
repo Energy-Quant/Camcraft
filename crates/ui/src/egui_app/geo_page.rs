@@ -25,10 +25,15 @@ pub fn edge_hint() -> String {
     format!("{} adds an edge · Shift+click picks the whole loop", chord("click"))
 }
 
+/// The Face mode's one-line hint (#5890): what a plain and a double click take.
+pub fn face_hint() -> String {
+    "Click: one face · Double-click: tangent faces".to_owned()
+}
+
 /// The "Click selects" hover: what each modifier does to a viewport pick.
 pub fn click_selects_hint() -> String {
     format!(
-        "Click in the viewport - {key} adds; in Edge mode Shift takes the whole loop and Alt one edge. \
+        "Click in the viewport - {key} adds; in Edge mode Shift takes the whole loop and Alt one edge; a double-click on a face takes the tangent faces. \
          {key}+drag adds every visible edge (Edge) or face (Face) in a box - hidden ones too with Pick through on: drag right for what lies inside it, left for what it touches.",
         key = command_key()
     )
@@ -75,6 +80,11 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         // Multi-select was there but nobody could find it (user hand
         // test 2026-11-06): say it where the mode is chosen.
         list_row(ui, RichText::new(edge_hint()).weak());
+    }
+    if state.geo_pick == GeoPick::Face {
+        // #5890: a plain click takes the one face; say where the tangent
+        // faces are, in view and not only in a tooltip.
+        list_row(ui, RichText::new(face_hint()).weak());
     }
     if state.op_ui.src_kind == 2 {
         crate::frame_cost::time("ui/properties.op.picks.chips", || chips(ui, state, target, pal));

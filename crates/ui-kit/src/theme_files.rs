@@ -32,6 +32,8 @@ use serde_json::Value;
 use crate::contrast;
 use crate::theme::Tokens;
 
+mod kit;
+pub use kit::{KIT_FORMAT, KitFileReader, KitTheme, from_kit, install_kit, kit_palette_of, kit_theme, kit_themes};
 mod names;
 pub use names::{COLOR_NAMES, GEOM_NAMES};
 mod overlay;
@@ -161,9 +163,9 @@ impl Cache {
 pub enum ThemeSource<'a> {
     /// The compiled-in dark column.
     Dark,
-    /// A built-in by name (`dark` or `light`).
+    /// A built-in by name (`dark`, `light`, or a kit theme's id, #5964).
     Named(&'a str),
-    /// A `camcraft-theme/1` file on disk.
+    /// A `camcraft-theme/1` or `solidcraft-theme/1` file on disk.
     File(&'a Path),
 }
 
@@ -182,7 +184,10 @@ pub fn resolve_source(cache: &mut Cache, source: ThemeSource<'_>) -> Result<(Tok
         ThemeSource::Named(name) => match name {
             "dark" => Ok((Tokens::DARK, Vec::new())),
             "light" => Ok((Tokens::LIGHT, Vec::new())),
-            other => Err(format!("built-in theme {other} is not one of dark, light")),
+            other => match kit_theme(other) {
+                Some(k) => Ok((k.tokens, Vec::new())),
+                None => Err(format!("built-in theme {other} is not one of dark, light or the kit's themes")),
+            },
         },
         ThemeSource::File(path) => match &*cache.get(path) {
             Ok(theme) => Ok((theme.tokens, theme.notes.clone())),
@@ -201,6 +206,9 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
     };
     match top.get("format") {
         Some(Value::String(f)) if f == FORMAT => {}
+        // #5964: the kit's own format goes to the kit's reader; this
+        // reader stays the converter of `camcraft-theme/1` files.
+        Some(Value::String(f)) if f == KIT_FORMAT => return kit::read_kit_file(text, origin),
         Some(Value::String(f)) => {
             return Err(format!(
                 "{origin}: format \"{f}\" is not \"{FORMAT}\" - this build cannot read it, refused whole"
@@ -236,7 +244,7 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
         Some(Value::String(b)) => return Err(format!("{origin}: unknown theme base \"{b}\"")),
         _ => return Err(format!("{origin}: missing \"base\" (\"dark\" or \"light\")")),
     };
-    let colors = read_map(&top, "colors", COLOR_NAMES, origin, &mut |k, v| match v {
+    let colors = read_map(&top, "colors", COLOR_NAMES, &mut notes, origin, &mut |k, v| match v {
         Value::String(s) => parse_hex(s)
             .ok_or_else(|| format!("{origin}: colors.{k} is not \"#rrggbb\"/\"#rrggbbaa\" (got \"{s}\")")),
         Value::Array(_) => Err(format!(
@@ -244,7 +252,7 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
         )),
         _ => Err(format!("{origin}: colors.{k} must be a colour string")),
     })?;
-    let geom = read_map(&top, "geometry", GEOM_NAMES, origin, &mut |k, v| match v {
+    let geom = read_map(&top, "geometry", GEOM_NAMES, &mut notes, origin, &mut |k, v| match v {
         Value::Number(n) => match n.as_f64() {
             Some(x) if x.is_finite() => Ok(x),
             _ => Err(format!("{origin}: geometry.{k} is not a finite number")),
@@ -272,6 +280,7 @@ fn read_map<T>(
     top: &serde_json::Map<String, Value>,
     field: &str,
     vocab: &[&str],
+    notes: &mut Vec<String>,
     origin: &str,
     check: &mut dyn FnMut(&str, &Value) -> Result<T, String>,
 ) -> Result<HashMap<String, T>, String> {
@@ -292,6 +301,10 @@ fn read_map<T>(
             return Err(format!("{origin}: {field} key of {} bytes, past the {MAX_KEY_LEN} cap", k.len()));
         }
         if !vocab.contains(&k.as_str()) {
+            if field == "geometry" && names::RETIRED_GEOM_NAMES.contains(&k.as_str()) {
+                notes.push(format!("{origin}: retired geometry token \"{k}\" ignored"));
+                continue;
+            }
             let mut msg = format!(
                 "{origin}: unknown token \"{k}\" under \"{field}\" - this format's {field} names are: {}",
                 vocab.join(", ")

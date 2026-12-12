@@ -56,6 +56,9 @@ pub(crate) struct Settings {
     pub no_key: bool,
     /// The queued check repeats a failed local check: keep the status while it runs.
     rechecking: bool,
+    /// The key entry was drawn this frame (#5958): a hidden AI pane drops
+    /// the typed key (`sweep_editor`).
+    pub editor_drawn: bool,
 }
 
 impl Default for Settings {
@@ -74,6 +77,7 @@ impl Default for Settings {
             shows_test_result: false,
             no_key: false,
             rechecking: false,
+            editor_drawn: false,
         }
     }
 }
@@ -83,6 +87,16 @@ impl Settings {
     pub fn close_editor(&mut self) {
         self.draft.clear();
         self.editing = false;
+    }
+
+    /// After the panes drew (#5958): an entry that no pane drew this frame
+    /// (the AI pane hidden, folded or closed, the start page up) closes, and
+    /// the typed key is dropped; it is never kept out of sight.
+    pub fn sweep_editor(&mut self) {
+        if self.editing && !self.editor_drawn {
+            self.close_editor();
+        }
+        self.editor_drawn = false;
     }
 
     pub fn busy(&self) -> bool {

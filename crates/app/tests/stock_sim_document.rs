@@ -41,6 +41,10 @@ mod nc_cutter_comp;
 #[path = "stock_sim_document/nc_holder_body.rs"]
 mod nc_holder_body;
 
+// #5883: the NC target-model body law judges the installed body and neck.
+#[path = "stock_sim_document/nc_body_law.rs"]
+mod nc_body_law;
+
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()
         .into_iter()

@@ -143,3 +143,34 @@ fn open_project_and_script_rows_carry_the_reason_and_the_spot() {
     assert!(out.ok, "{:?}", out.errors);
     assert_failure_rows(&out.result, "cam.operations()");
 }
+
+#[test]
+fn get_job_updates_first_traverse_warning_count_after_fixture_move() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let file = dir.path().join("fixture_warn.camproj");
+
+    let world = new_world();
+    let mut h = History::default();
+    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    let mut p = face();
+    if let OpParams::Face { clearance_z, cut_z, .. } = &mut p {
+        *clearance_z = Height::fixed(25.0);
+        *cut_z = Height::fixed(9.0);
+    }
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, p).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    let clamp = camcraft_app::model::spawn(&world, "Clamp1");
+    let facets = camcraft_app::geometry::cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 40.0)).facets.to_vec();
+    camcraft_app::model::set_facets(&world, &clamp, facets.into());
+    camcraft_app::model::set_rev(&world, &clamp, 1);
+    h.execute(&world, camcraft_app::commands::TagFixture::new(&world, "Clamp1", None).expect("tag"));
+    project::save(&world, &file).expect("save");
+
+    let mut s = Server::new();
+    call(&mut s, 1, "open_project", json!({ "path": file.to_string_lossy() }));
+    let job = call(&mut s, 2, "get_job", json!({}));
+    assert_eq!(op(&job, "Face1")["warnings"], json!(1), "{job}");
+}

@@ -1,30 +1,43 @@
-//! The Settings window (#4493, design on #3025): one in-app window for the
-//! per-user application settings - Appearance (with the
-//! UI scale of #4563), Graphics, Graphics device (read-only), Tools and
-//! import, AI, Updates and About. #4494 (F2) moved the last three per-user rows in
-//! (`settings_moved.rs`). Each choice applies at once and
-//! goes to the per-user file (`prefs.json`, `view.json`), outside the
-//! project file and the undo history (#877). Each section that holds a
-//! setting has "Reset to defaults". The ribbon's Settings button and the
-//! menu bar's "Settings…" row open it.
+//! The Settings window (#4493): one window for the per-user application
+//! settings - Appearance (with the UI scale of #4563), Graphics, Graphics
+//! device (read-only), Tools and import, AI, Viewport toolbar, Updates and
+//! About. #4494 (F2) moved three per-user rows in (`settings_moved.rs`).
+//! #5957: the window is SolidCraft's kit Preferences window as it is
+//! (`prefs_window`): the page list, the search over every page, Restore
+//! page defaults, and OK / Cancel / Apply over a snapshot
+//! (`state_settings.rs`). A choice shows at once; Apply and OK write it
+//! to the per-user files (`prefs.json`, `view.json`), Cancel and Esc put
+//! it back. None is on the undo history (#877). This replaces the
+//! apply-at-once window of #3025. The app bar's gear opens it.
 //!
-//! Provenance: our own window, written from the section list of issues
-//! #3025 and #4493 and common desktop settings-dialog practice; our own
-//! wording. No vendor material.
+//! Provenance: our own pages, written from the section list of issues
+//! #3025 and #4493; the window is SolidCraft's public kit component (MIT
+//! OR Apache-2.0 at the pinned rev; decision 655). Our own wording.
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
 use camcraft_app::view::{Antialias, LineWidth, UiScale};
 use egui::{ComboBox, Ui};
+use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
+use solidcraft_ui_kit::{Icon, settings_page};
 
 use super::layout;
-use crate::display_quality::QualityPreset;
+use super::settings_graphics as graphics;
+use super::settings_rows::row;
 use crate::state::{CommandKind, State};
 
 /// The window title and its AccessKit name.
 pub(crate) const TITLE: &str = "Settings";
-/// The reset button of each section that holds a setting.
-pub(crate) const RESET: &str = "Reset to defaults";
+/// The kit's Restore Defaults for the page shown (our catalog's words,
+/// `layout/kit_text.rs`); the tests press it by this name.
+#[cfg(test)]
+pub(crate) const RESET: &str = "Restore page defaults";
+/// The footer of the kit's window (#5957).
+pub(crate) const OK: &str = "OK";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const APPLY: &str = "Apply";
+/// The prefix of the names the kit's window publishes (`settings:ok`, ...).
+pub(crate) const PREFIX: &str = "settings";
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
@@ -51,14 +64,17 @@ pub enum Section {
     Tools,
     /// #4494: the AI Chat policy.
     Ai,
+    /// #5892: the floating viewport toolbar's buttons.
+    Toolbar,
     Updates,
     About,
 }
 
 impl Section {
-    pub(crate) const ALL: [Section; 7] = [
-        Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Updates,
-        Section::About,
+    #[cfg(test)]
+    pub(crate) const ALL: [Section; 8] = [
+        Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Toolbar,
+        Section::Updates, Section::About,
     ];
 
     /// The section's name in the list.
@@ -69,8 +85,23 @@ impl Section {
             Section::Device => "Graphics device",
             Section::Tools => "Tools and import",
             Section::Ai => "AI",
+            Section::Toolbar => "Viewport toolbar",
             Section::Updates => "Updates",
             Section::About => "About",
+        }
+    }
+
+    /// The name the kit publishes the section's tab under.
+    pub(crate) const fn handle(self) -> &'static str {
+        match self {
+            Section::Appearance => "settings:page:Appearance",
+            Section::Graphics => "settings:page:Graphics",
+            Section::Device => "settings:page:Device",
+            Section::Tools => "settings:page:Tools",
+            Section::Ai => "settings:page:Ai",
+            Section::Toolbar => "settings:page:Toolbar",
+            Section::Updates => "settings:page:Updates",
+            Section::About => "settings:page:About",
         }
     }
 }
@@ -78,7 +109,7 @@ impl Section {
 /// Open the window (view state, not a command). The ribbon's dropdowns
 /// close, so no list stays open over it.
 pub(crate) fn open(state: &mut State) {
-    state.settings_open = true;
+    state.settings.open = true;
     state.ribbon_more = None;
     state.ribbon_view_open = false;
     state.ribbon_theme_open = false;
@@ -88,7 +119,19 @@ pub(crate) fn open(state: &mut State) {
 /// Open the window on one section (#4494: the links of the moved rows).
 pub(crate) fn open_at(state: &mut State, section: Section) {
     open(state);
-    state.settings_section = section;
+    state.settings.open_at(section as usize, PAGES.len());
+}
+
+/// Close the window as Cancel does: every setting goes back.
+pub(crate) fn cancel(state: &mut State) {
+    // Cancel asks nothing of the host's drafts: it cannot be refused.
+    let _ = press(state, prefs_window::Button::Cancel);
+}
+
+/// Press a footer button (or Restore page defaults) without the pointer,
+/// as a command or a key would: the kit does what the click does.
+pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(), String> {
+    prefs_window::press(state, PAGES, button)
 }
 
 /// The entry label of a line width.
@@ -124,57 +167,80 @@ pub(crate) fn samples_line(offered: &[u32]) -> String {
     offered.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
 }
 
-/// Draw the window while it is open. The title bar's close button closes it.
+/// Draw the window while it is open: the kit's Preferences window, with
+/// its page list, its search, Restore page defaults and OK / Cancel /
+/// Apply over a snapshot (#5957). The files wait for Apply or OK.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    if !state.settings_open {
-        return;
+    if state.settings.open {
+        layout::ensure_kit_icons();
+        state.hold_prefs();
+        state.settings_frame_start();
+    } else if state.holds_prefs() {
+        // Closed by a path other than the kit's close: what is held is
+        // written (as OK would), never kept back for the session.
+        state.prefs_hold.keys = false;
+        let _ = state.write_held_prefs(false);
     }
-    let mut open = true;
-    super::window_chrome::window(ctx, TITLE)
-        .id(egui::Id::unique("settings-window"))
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(true)
-        .default_size([520.0, 300.0])
-        // First shown in the middle of the screen, clear of the menu bar
-        // and the ribbon; the user can move it from there.
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
-        .show(ctx, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(130.0);
-                    for s in Section::ALL {
-                        if ui.selectable_label(state.settings_section == s, s.label()).clicked() {
-                            state.settings_section = s;
-                        }
-                    }
-                });
-                ui.separator();
-                ui.vertical(|ui| match state.settings_section {
-                    Section::Appearance => appearance(ui, state),
-                    Section::Graphics => graphics(ui, state),
-                    Section::Device => device(ui, state),
-                    Section::Tools => super::settings_moved::tools(ui, state),
-                    Section::Ai => super::settings_moved::ai(ui, state),
-                    Section::Updates => updates(ui, state),
-                    Section::About => super::settings_about::draw(ui),
-                });
-            });
-        });
-    if !open {
-        state.settings_open = false;
+    let options = prefs_window::Options {
+        id: egui::Id::unique("settings-window"),
+        prefix: PREFIX,
+        labels: prefs_window::Labels {
+            title: TITLE,
+            icon: "settings",
+            ok: OK,
+            cancel: CANCEL,
+            apply: APPLY,
+            restore_defaults_hint: "Put back the default value of each setting on this page.",
+        },
+        sidebar_footer: None,
+        above_page: None,
+    };
+    let was_open = state.settings.open;
+    prefs_window::show(ctx, state, PAGES, &options, |_| {});
+    if was_open {
+        state.settings_frame_end();
     }
 }
 
-/// The reset button at the foot of a section.
-pub(crate) fn reset_button(ui: &mut Ui, help: &str) -> bool {
-    ui.add_space(layout::GROUP_GAP);
-    ui.button(RESET).on_hover_text(help).clicked()
+/// One page of the list: the section's name and its drawing.
+const fn page(section: Section, icon: &'static str, draw: Draw, defaults: fn(&mut State)) -> Page<State> {
+    Page::Host(HostPage {
+        icon: Icon::Kit(icon),
+        label: section.label(),
+        group: None,
+        handle: section.handle(),
+        scroll: true,
+        draw,
+        defaults,
+    })
 }
 
-/// Theme and colour vision. A pick queues the same `SelectTheme` /
-/// `SelectColorVision` that the Theme door queues (theme_drop.rs).
+type Draw = fn(&mut Ui, &mut State);
+
+/// The pages, in `Section` order. A page icon the CamCraft icon set does
+/// not hold yet paints nothing.
+const PAGES: &[Page<State>] = &[
+    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| appearance(ui, s)), appearance_defaults),
+    page(Section::Graphics, "prefs_graphics", |ui, s| settings_page(ui, |ui| graphics::page(ui, s)), graphics::defaults),
+    page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
+    page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
+        s.set_import_tool_holders(true);
+    }),
+    page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
+        super::settings_moved::set_offline_only(s, false);
+    }),
+    page(Section::Toolbar, "prefs_toolbar", |ui, s| settings_page(ui, |ui| super::settings_toolbar::draw(ui, s)), |s| {
+        super::viewport_toolbar::reset(s);
+    }),
+    page(Section::Updates, "prefs_updates", |ui, s| settings_page(ui, |ui| updates(ui, s)), |s| {
+        set_check_for_updates(s, true);
+    }),
+    page(Section::About, "prefs_about", |ui, _| super::settings_about::draw(ui), |_| {}),
+];
+
+/// Theme and colour vision. A pick runs the same `SelectTheme` /
+/// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
+/// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
     let theme = theme_of(&state.world);
     let vision = color_vision_of(&state.world);
@@ -182,156 +248,92 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     let mut chose_theme: Option<usize> = None;
     let options = state.theme_options();
     let selected = state.theme_selection_text();
-    layout::prop_row_hint(ui, THEME, "The colours of the whole application.", |ui| {
-        let r = ComboBox::from_id_salt("settings-theme").selected_text(selected).show_ui(ui, |ui| {
-            for (k, (label, cmd)) in options.iter().enumerate() {
-                let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
-                let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
-                let r = ui.add_enabled(why.is_none(), egui::Button::selectable(current, label.as_str()));
-                let r = match why {
-                    Some(why) => r.on_disabled_hover_text(why),
-                    None => r,
-                };
-                if r.clicked() && !current {
-                    chose_theme = Some(k);
+    let help = "The colours of the whole application.";
+    row(ui, THEME, Some(help), |ui| {
+        layout::prop_row_hint(ui, THEME, help, |ui| {
+            let r = ComboBox::from_id_salt("settings-theme").selected_text(selected).show_ui(ui, |ui| {
+                for (k, (label, cmd)) in options.iter().enumerate() {
+                    let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
+                    let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
+                    let r = ui.add_enabled(why.is_none(), egui::Button::selectable(current, label.as_str()));
+                    let r = match why {
+                        Some(why) => r.on_disabled_hover_text(why),
+                        None => r,
+                    };
+                    if r.clicked() && !current {
+                        chose_theme = Some(k);
+                    }
                 }
-            }
+            });
+            layout::name_by_row(ui, r.response);
         });
-        layout::name_by_row(ui, r.response);
     });
-    layout::prop_row_hint(ui, COLOR_VISION, "Remap the colours for a colour-vision deficiency.", |ui| {
-        let r = ComboBox::from_id_salt("settings-vision").selected_text(vision.label()).show_ui(ui, |ui| {
-            for mode in ColorVision::ALL {
-                if ui.selectable_label(mode == vision, mode.label()).clicked() && mode != vision {
-                    chose = Some(CommandKind::SelectColorVision(mode));
+    let help = "Remap the colours for a colour-vision deficiency.";
+    row(ui, COLOR_VISION, Some(help), |ui| {
+        layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
+            let r = ComboBox::from_id_salt("settings-vision").selected_text(vision.label()).show_ui(ui, |ui| {
+                for mode in ColorVision::ALL {
+                    if ui.selectable_label(mode == vision, mode.label()).clicked() && mode != vision {
+                        chose = Some(CommandKind::SelectColorVision(mode));
+                    }
                 }
-            }
+            });
+            layout::name_by_row(ui, r.response);
         });
-        layout::name_by_row(ui, r.response);
     });
     ui_scale_row(ui, state);
     if let Some((_, cmd)) = chose_theme.and_then(|k| options.into_iter().nth(k)) {
-        state.pending.push_back(cmd);
+        state.settings_pick(cmd);
     }
     if let Some(cmd) = chose {
-        state.pending.push_back(cmd);
-    }
-    if reset_button(ui, "Use the Dark theme, no colour-vision remap and a 100 % UI scale.") {
-        let d = camcraft_app::prefs::ViewPrefs::default();
-        if theme != d.theme {
-            state.pending.push_back(CommandKind::SelectTheme(d.theme));
-        }
-        if vision != d.color_vision {
-            state.pending.push_back(CommandKind::SelectColorVision(d.color_vision));
-        }
-        if state.ui_scale != UiScale::default() {
-            state.select_ui_scale(UiScale::default());
-        }
+        state.settings_pick(cmd);
     }
 }
 
-/// #4563: the UI scale. A pick is a per-user view setting, kept at once
-/// (never a command); the shell zooms egui to it (`ui_scale.rs`).
+/// Restore page defaults on Appearance: the Dark theme, no colour-vision
+/// remap and a 100 % UI scale.
+fn appearance_defaults(state: &mut State) {
+    let d = camcraft_app::prefs::ViewPrefs::default();
+    if theme_of(&state.world) != d.theme {
+        state.settings_pick(CommandKind::SelectTheme(d.theme));
+    }
+    if color_vision_of(&state.world) != d.color_vision {
+        state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
+    }
+    if state.ui_scale != UiScale::default() {
+        state.select_ui_scale(UiScale::default());
+    }
+}
+
+/// #4563: the UI scale. A pick is a per-user view setting (never a
+/// command); the shell zooms egui to it (`ui_scale.rs`).
 fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let mut chose = None;
     let hint = "The size of the whole application: text, icons and spacing. Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it too.";
-    layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-        let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
-            for s in UiScale::ALL {
-                if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
-                    chose = Some(s);
+    row(ui, UI_SCALE, Some(hint), |ui| {
+        layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
+            let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
+                for s in UiScale::ALL {
+                    if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
+                        chose = Some(s);
+                    }
                 }
-            }
+            });
+            layout::name_by_row(ui, r.response);
         });
-        layout::name_by_row(ui, r.response);
     });
     if let Some(s) = chose {
         state.select_ui_scale(s);
     }
 }
 
-/// #2958: the overlay line width and the anti-aliasing. Each pick is kept
-/// at once by its `State` method (which also refuses an unoffered count).
-fn graphics(ui: &mut Ui, state: &mut State) {
-    layout::prop_row_hint(ui, LINE_WIDTH, "The width of toolpaths, height planes, outlines and axes.", |ui| {
-        for w in LineWidth::ALL.into_iter().rev() {
-            if ui.radio(state.line_width == w, line_label(w)).clicked() && state.line_width != w {
-                state.select_line_width(w);
-            }
-        }
-    });
-    layout::prop_row_hint(
-        ui,
-        ANTIALIAS,
-        "Smooths the edges of models and stock. 4x uses the most graphics memory.",
-        |ui| {
-            for a in Antialias::ALL.into_iter().rev() {
-                let why = antialias_refusal(state, a);
-                let r = ui.add_enabled(why.is_none(), egui::RadioButton::new(state.antialias == a, a.word()));
-                let r = match &why {
-                    Some(why) => r.on_disabled_hover_text(why),
-                    None => r,
-                };
-                if r.clicked() && state.antialias != a {
-                    state.select_antialias(a);
-                }
-            }
-        },
-    );
-    super::settings_graphics::rows(ui, state);
-    super::settings_moved::origin_names_row(ui, state);
-    if reset_button(
-        ui,
-        "Use a 1.5 pt line width and 4x anti-aliasing, show the origin names, and use the Performance preset (ground shadow and ambient occlusion off). If 4x is unavailable, use the highest offered count.",
-    ) {
-        // The shading rows live in this section, so the reset covers them.
-        if QualityPreset::active(state.effects()) != Some(QualityPreset::Performance) {
-            QualityPreset::Performance.apply(state);
-            state.persist_view();
-        }
-        if !state.show_gizmo_names {
-            state.set_gizmo_names(true);
-        }
-        if state.line_width != LineWidth::default() {
-            state.select_line_width(LineWidth::default());
-        }
-        let default = Antialias::default();
-        let reset_antialias = if state.samples_offered.contains(&default.samples()) {
-            Some(default)
-        } else {
-            Antialias::ALL
-                .into_iter()
-                .filter(|a| state.samples_offered.contains(&a.samples()))
-                .max_by_key(|a| a.samples())
-        };
-        if let Some(next) = reset_antialias.filter(|&a| a != state.antialias) {
-            state.select_antialias(next);
-        }
-    }
-}
-
-/// The graphics device the viewport runs on: read-only.
-fn device(ui: &mut Ui, state: &State) {
-    let (adapter, backend) = device_of(state.gpu_line.as_deref())
-        .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
-    layout::prop_row(ui, ADAPTER, |ui| ui.label(adapter));
-    layout::prop_row(ui, BACKEND, |ui| ui.label(backend));
-    layout::prop_row_hint(ui, SAMPLES, "The anti-aliasing sample counts that this device offers.", |ui| {
-        ui.label(samples_line(&state.samples_offered))
-    });
-    layout::hint(ui, "Read-only: the device is chosen when CamCraft starts.");
-}
-
 /// The startup update check (#2428).
 fn updates(ui: &mut Ui, state: &mut State) {
+    let help = "Check GitHub for new releases once per day on startup";
     let mut on = state.check_for_updates;
-    let r = layout::check_row(ui, CHECK_FOR_UPDATES, &mut on)
-        .on_hover_text("Check GitHub for new releases once per day on startup");
-    if r.changed() {
+    let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed();
+    if changed {
         set_check_for_updates(state, on);
-    }
-    if reset_button(ui, "Check for updates on startup.") && !state.check_for_updates {
-        set_check_for_updates(state, true);
     }
 }
 

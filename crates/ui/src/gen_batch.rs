@@ -142,14 +142,14 @@ impl State {
                 Some((name, err)) => {
                     self.refuse(ErrorScope::Operation, format!("nothing regenerated - {name}: {err}"));
                 }
-                None => self.status = "nothing is stale".to_owned(),
+                None => *self.status = "nothing is stale".to_owned(),
             }
             return;
         }
         let n = command.regenerated();
         self.history.execute(&self.world, command);
         self.doc_version += 1;
-        self.status = if skipped.is_empty() {
+        *self.status = if skipped.is_empty() {
             format!("regenerated {n} operation(s)")
         } else {
             format!("regenerated {n} operation(s); {} skipped - {}", skipped.len(), skipped.join("; "))

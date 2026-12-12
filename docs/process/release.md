@@ -27,9 +27,12 @@ cut takes the highest bump of the commits of its range (**Cut range**).
 **When to cut: only MAJOR and MINOR.** There are no patch cuts. A fix
 merges to `main` when it is reviewed and gated, and ships in the next minor
 or major release (a cut fix also ships in the cut that copies it, **Cut
-fix**). Cut when merged `feat` work or gated breaking PRs wait to
-ship, not on a calendar. `release.yml` builds and publishes on `vX.Y.0`
-tags only.
+fix**). Cut when merged `feat` work or breaking changes wait to
+ship, not on a calendar. `release.yml` orchestrates the `build-*.yml` artifact workflows
+(`build-linux.yml`, `build-macos.yml`, `build-windows.yml`, `build-aur.yml`,
+`build-snap.yml`, `build-flatpak.yml`, `build-wasm.yml`, `build-site.yml`)
+and publishes on `vX.Y.0` tags only. Each `build-*.yml` workflow can also
+run alone by `workflow_dispatch` with `ref` and `runner` inputs.
 
 **Fixes are tested in the background.** `post-merge.yml` runs the batch
 tier on each push to `main`. A red run opens or updates the issue `main is
@@ -76,11 +79,11 @@ in time: `main` continues while the cut runs on its own branch. The
 - **The cut list.** A cut does not clear all `P1` and `P2` issues. Before a
   cut starts, the maintainer decides which open issues and PRs the cut
   includes. That list is the cut list. The agent proposes it one time, in
-  the question dialog: each open `P1` and `P2` and each waiting breaking PR,
+  the question dialog: each open `P1` and `P2` and each open breaking PR,
   with "in" or "out" recommended. The maintainer's answer is the list.
 - **The cut line.** When the list is set, it is closed. Nothing is added to
   it: not a new `P1`, not a defect that a review of a listed PR finds in
-  other code, not a PR that became `merge-ready` later. Only the maintainer
+  other code, not a PR that got `clean-head` or `merge-ready` later. Only the maintainer
   adds an item, in his own words.
   - An agent does not hold, delay or restart a cut for an item that is not
     on the list. An agent does not ask to add one. It files the issue, tells
@@ -98,7 +101,7 @@ in time: `main` continues while the cut runs on its own branch. The
   waits for merged before it.
   - A PR that merges after the split ships in the next minor, unless it is a
     cut fix.
-  - A breaking PR merges only before the split of a cut that lists it.
+  - A breaking PR does not wait for a cut (**When PRs merge**).
   - The release branch gets two kinds of commits only: the release commits
     (decisions, release notes, changelog rows, the contributor manifest,
     snapshot goldens, the version bump) and the copies of cut fixes. Before
@@ -163,8 +166,9 @@ in time: `main` continues while the cut runs on its own branch. The
 - Cuts and tags stay with the maintainer.
 
 **Every cut tag is published.** A cut is not complete until its tag is on
-GitHub, `release.yml` has attached the artifact to a GitHub release, and the
-release branch is back on `main` (**Merge back**). A tag that is only local
+GitHub, `release.yml` (through its `build-*.yml` workflows) has attached the
+artifacts to a GitHub release, and the release branch is back on `main`
+(**Merge back**). A tag that is only local
 is an incomplete cut. Never move or push again an existing tag. A fix after
 the tag merges to `main` and ships in the next minor. At the cut, comment
 `shipped in vX.Y.Z` on each issue that a PR of the cut range closed.

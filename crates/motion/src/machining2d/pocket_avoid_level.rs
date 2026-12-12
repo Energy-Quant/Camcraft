@@ -18,6 +18,7 @@ use super::level_rings::ring_plan;
 use super::levels::{Cert, Motion, WalkState, walk_one_level};
 use super::pass_start::StartSide;
 use super::pocket::{PocketParams, PocketStrategy, non_sliver_center, pocket_over_with_relief};
+use crate::machining3d::LevelSeam;
 use super::pocket_avoid::{AvoidSource, pocket_avoid_over};
 use super::pocket_emit::{PocketWalks, emit_pocket_passes};
 use super::pocket_hsm::EntryRoom;
@@ -78,7 +79,8 @@ pub(super) fn plan_avoid_level(
                 // #3744: Auto round a part cuts the one ring set from one side.
                 let side = &super::ring_side::resolve(level_center, strategy, p.tool_diameter * 0.5, side)?;
                 let (ps, pnotes) = ring_plan(region, level_center, p, strategy, side)?;
-                notes.extend(pnotes.into_iter().filter(|n| !notes.contains(n)).collect::<Vec<_>>());
+                // #3622: a guard fallback is said for its level, so each level counts.
+                super::pass_start::add_level_notes(notes, pnotes, z);
                 Ok(Some((ps, strategy, None, Vec::new(), level_center.clone())))
             }
         }
@@ -176,7 +178,7 @@ pub(super) fn emit_rest_avoid(
                 true,
                 &cr.reliefs,
                 spec,
-                AvoidSource::Plain { region, side: &auto_side, holes: &[] },
+                AvoidSource::Plain { region, side: &auto_side, holes: &[], seam: LevelSeam::default() },
             );
         }
         return pocket_over_with_relief(
@@ -188,6 +190,7 @@ pub(super) fn emit_rest_avoid(
             &[],
             &cr.reliefs,
             &auto_side,
+            &LevelSeam::default(),
         );
     }
     let corner_reliefs: Vec<ResolvedRelief> = if relief.is_off() {
@@ -239,6 +242,7 @@ pub(super) fn emit_rest_avoid(
             cleared_links: false,
             ring_links: None,
             air: None,
+            seam: LevelSeam::default(),
         },
     )
 }

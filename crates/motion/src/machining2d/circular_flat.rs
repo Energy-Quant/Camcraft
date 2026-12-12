@@ -8,10 +8,12 @@ use crate::cl::PathBuilder;
 use crate::geo2d::Region;
 
 use super::super::face::GenError;
-use super::super::levels::{Cert, Motion, run_level_walks};
+use super::super::levels::{Cert, Motion, WalkState, run_level_walks, walk_one_level};
+use super::super::Lead;
+use crate::links::Link;
 use super::super::ring_links::RingLinks;
 use super::super::{PASS_START_NOTE, PassStart};
-use super::{CircularParams, ring_levels, ring_loop, ring_walk};
+use super::{CircularParams, circular_exit, ring_levels, ring_loop, ring_walk};
 
 /// Walk the rings `0..=last` of the flat disk level by level. Each level
 /// has one entry, on the first ring of the order; each next ring is
@@ -54,6 +56,21 @@ pub(super) fn walk(
     }
     let links = RingLinks::new(None, p.tool_diameter * 0.5, None).map_err(|e| e.with_ghost_moves(b.moves()))?;
     let motion = motion.with_ring_links(Some(links));
-    run_level_walks(b, &passes, &zs, &motion, Some(&runs), cert.as_ref(), cert.as_ref());
+    // `validate` refused every other shape by name.
+    let Some(Lead::Perpendicular { length }) = p.links.approach.lead_out else {
+        run_level_walks(b, &passes, &zs, &motion, Some(&runs), cert.as_ref(), cert.as_ref());
+        return Ok(());
+    };
+    // A lead-out is stated: each level's way out comes before its lift, so
+    // the levels are walked here (`run_level_walks`, with the way out
+    // between them). Levels linked at depth lead out in the plane too, and
+    // lift at feed only after the last one - the link starts at depth.
+    let stays = motion.links.level == Link::KeepDown;
+    let mut ws = WalkState::new(motion.top_z);
+    for (i, &z) in zs.iter().enumerate() {
+        walk_one_level(b, z, &passes, Some(&runs), &motion, cert.as_ref(), cert.as_ref(), None, &mut ws);
+        circular_exit::leave(b, p, length, rc, z, &motion, !stays || i + 1 == zs.len());
+    }
+    ws.finish(b, &motion);
     Ok(())
 }

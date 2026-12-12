@@ -173,28 +173,24 @@ fn at_origin(params: &str, dy: f64) -> String {
     s
 }
 
-fn refused(source: &str) -> String {
-    match engine::run_with(OPT_IN, &mirror(Some(false)), source, &Value::Null) {
-        Err(camcraft_post::post::PostError::Refused(why)) => why,
-        other => panic!("expected a refusal, got {:?}", other.map(|o| o.program)),
-    }
-}
-
-/// #5223: the pass solves about the world origin, so a section whose work
-/// offset origin stands elsewhere is refused by name, never solved about
-/// the wrong point.
+/// #5223: the pass solves about the section's work offset origin, so a
+/// setup whose origin stands elsewhere posts the program it posts at the
+/// world origin, and an origin an earlier section states carries on.
 #[test]
-fn a_simultaneous_section_at_a_shifted_work_offset_origin_is_refused_by_name() {
-    let why = refused(&at_origin("PARAM OriginX 0.000000\nPARAM OriginY 80.000000\nPARAM OriginZ 0.000000\n", 80.0));
-    for part in ["operation S5", "work offset origin", "X 0.0000 Y 80.0000 Z 0.0000", "world origin", "RTCP"] {
-        assert!(why.contains(part), "{part:?} not in {why}");
-    }
+fn a_simultaneous_section_solves_about_its_shifted_work_offset_origin() {
+    let post = |s: &str| engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null).expect("posts").program;
+    let home = post(&stream("simultaneous 5-axis"));
+    let shifted = at_origin("PARAM OriginX 0.000000\nPARAM OriginY 80.000000\nPARAM OriginZ 0.000000\n", 80.0);
+    assert_eq!(post(&shifted), home);
     // The origin is modal: an earlier section states it, this one does not.
     let before = "; HSMW-CNC v1\nPARAM OperationName Face\nPARAM OriginZ -12.500000\nTOOL 1 BALL6\nSECTION\n\
                   Rapid X 0 Y 0 Z 30000\nFeed X 5000 Y 0 Z 30000 F 500000\nENDSECTION\n";
-    let two = stream("simultaneous 5-axis").replacen("; HSMW-CNC v1\n", before, 1);
-    let why = refused(&two);
-    assert!(why.contains("operation S5") && why.contains("Z -12.5000"), "{why}");
+    let mut two = stream("simultaneous 5-axis").replacen("; HSMW-CNC v1\n", before, 1);
+    for (p, abc) in POINTS {
+        two = two.replace(&word(&p, &abc), &word(&[p[0], p[1], p[2] - 12.5], &abc));
+    }
+    let got = post(&two);
+    assert!(got.ends_with(&home), "{got}\n--- the section at the world origin:\n{home}");
 }
 
 /// The zero-origin program is unchanged when the stream states the origin.

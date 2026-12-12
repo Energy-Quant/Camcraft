@@ -1,31 +1,29 @@
 //! The light-viewport inks (#698): on a light ground the viewport's
 //! overlay, wire and palette inks flip to darker sets that clear 3:1
 //! (WCAG 1.4.11) against the ground, while the dark set stays the house
-//! look byte for byte. The dark values are the consts they already were
-//! (interact.rs, boundary_viz.rs, colorvision's EDGE_WIRE); the light
-//! values are ours, pinned by `viewport_ground_tests`. The light-ground
-//! palettes are in the token table (`theme/verdict.rs`, #1120).
+//! look byte for byte. The overlay and wire inks of both grounds are in
+//! the line-ink table (`theme/line_inks.rs`, #4209), pinned by
+//! `viewport_ground_tests`. The light-ground palettes are in the token
+//! table (`theme/verdict.rs`, #1120).
 //! Provenance: our own palette, specced from the WCAG 2.x contrast
 //! definition `contrast` implements; no HSMWorks material consulted.
 
 use egui::Color32;
 
-use super::colorvision::EDGE_WIRE;
 use super::theme;
+use super::theme::LineInks;
 
 /// Whether a ground reads light. The test and its threshold moved to the
 /// UI kit with the theme (#4394); the old path stays for the viewport.
 pub use super::contrast::light_ground;
 
-/// The wireframe line on a light viewport: the dark ground's cool gray
-/// vanishes on paper, so the light ground gets a dark ink (8:1 on the
-/// light viewport, pinned).
-const EDGE_WIRE_LIGHT: [f32; 3] = [0.20, 0.23, 0.28];
-
-/// The wireframe edge ink for a ground (viewport `fs_edge`'s `gray`).
+/// The wireframe edge ink for a ground (viewport `fs_edge`'s `gray`). On
+/// a light viewport the dark ground's cool gray vanishes on paper, so the
+/// light set has a dark ink (8:1 on the light viewport, pinned). The
+/// values are in the line-ink table (#4209).
 #[must_use]
 pub const fn wire_ink(light: bool) -> [f32; 3] {
-    if light { EDGE_WIRE_LIGHT } else { EDGE_WIRE }
+    LineInks::for_ground(light).edge_wire
 }
 
 /// The viewport overlay inks that were tuned against the dark ground.
@@ -40,23 +38,19 @@ pub enum Overlay {
     RowHover,
 }
 
-/// An overlay ink on a ground: the dark consts as they were, or the
-/// light set (each clears 3:1 on the light viewport; the test pins it).
+/// An overlay ink on a ground: the dark set as it was, or the light set
+/// (each clears 3:1 on the light viewport; the test pins it). The values
+/// are in the line-ink table (#4209).
 #[must_use]
 pub fn overlay_ink(o: Overlay, light: bool) -> [f32; 3] {
-    match (o, light) {
-        (Overlay::Region, false) => crate::interact::REGION_RGB,
-        (Overlay::Region, true) => [0.70, 0.35, 0.00],
-        (Overlay::Retract, false) => crate::interact::RETRACT_RGB,
-        (Overlay::Retract, true) => [0.05, 0.40, 0.75],
-        (Overlay::Cut, false) => crate::interact::CUT_RGB,
-        (Overlay::Cut, true) => [0.70, 0.12, 0.10],
-        (Overlay::Pick, false) => crate::interact::PICK_RGB,
-        (Overlay::Pick, true) => [0.45, 0.15, 0.62],
-        (Overlay::Hover, false) => crate::boundary_viz::HOVER_RGB,
-        (Overlay::Hover, true) => [0.70, 0.40, 0.00],
-        (Overlay::RowHover, false) => [1.00, 0.25, 0.75],
-        (Overlay::RowHover, true) => [0.85, 0.00, 0.50],
+    let inks = LineInks::for_ground(light);
+    match o {
+        Overlay::Region => inks.region,
+        Overlay::Retract => inks.retract,
+        Overlay::Cut => inks.cut,
+        Overlay::Pick => inks.pick,
+        Overlay::Hover => inks.hover,
+        Overlay::RowHover => inks.row_hover,
     }
 }
 
@@ -75,18 +69,8 @@ pub fn overlay(o: Overlay) -> [f32; 3] {
 /// inks stay the theme keys that name them (#1120).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubeInk {
-    /// The disc behind the cube, and its rim (also the bar's outline).
-    pub disc: Color32,
+    /// The bar's outline and handle rim.
     pub rim: Color32,
-    /// Face fill at the darkest head-light angle, and at the brightest.
-    pub face_shade: Color32,
-    pub face_lit: Color32,
-    /// A hovered face's fill.
-    pub face_hover: Color32,
-    /// Face outline.
-    pub edge: Color32,
-    /// Face label.
-    pub label: Color32,
     /// The ribbon's ground, a button's fill, its hovered fill, and
     /// whether the button wears the rim outline.
     pub bar: Color32,
@@ -112,20 +96,12 @@ pub fn cube_ink(light: bool) -> CubeInk {
 }
 
 /// The cube inks for a ground, from a token table (#1120, #5425): the
-/// kit's panel, header, border, selection and control tokens for the
-/// surfaces, the cube keys for the inks. The brighter of header and
-/// border is the lit face on either ground.
+/// kit's border and control tokens for the bar and handles, and the
+/// remaining ink keys.
 #[must_use]
 pub fn cube_ink_on(t: &theme::Tokens, light: bool) -> CubeInk {
-    let (face_shade, face_lit) = if light { (t.border, t.ink_alt) } else { (t.ink_alt, t.border) };
     CubeInk {
-        disc: t.ink,
         rim: if light { t.border } else { theme::with_alpha(t.border, DARK_RIM_ALPHA) },
-        face_shade,
-        face_lit,
-        face_hover: t.selection_bg,
-        edge: t.cube_edge,
-        label: t.cube_label,
         bar: theme::with_alpha(t.ink, BAR_ALPHA),
         button: t.field_bg,
         button_hover: t.field_hover,

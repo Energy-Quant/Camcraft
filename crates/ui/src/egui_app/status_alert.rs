@@ -1,8 +1,8 @@
-//! The status strip's alert reading (#192): a refusal on the status line
-//! is drawn so it cannot be missed - the palette's error ink, bold, on an
-//! error-tinted band, behind a "!" marker - until the next status
-//! replaces it. Ordinary status text (saved, generated, ready) stays as
-//! it was, dim. Provenance: our own UI law.
+//! The status message's alert reading (#192): a refusal is shown so it
+//! cannot be missed. #5955: its kit toast has the error dot and no
+//! lifetime, until it is closed or the next status replaces it; ordinary
+//! status text (saved, generated) goes after a few seconds.
+//! Provenance: our own UI law.
 
 use crate::state::State;
 
@@ -42,7 +42,7 @@ mod tests {
     fn ordinary_status_is_not_an_alert() {
         let mut state = State::new();
         for s in ["ready", "saved /tmp/a.camproj", "generated Contour1: 105 moves", "stock set", ""] {
-            state.status = s.to_owned();
+            *state.status = s.to_owned();
             assert!(!is_alert(&state), "{s:?} read as an alert");
         }
     }
@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn the_notes_of_a_clean_operation_are_not_an_alert() {
         let mut state = State::new();
-        state.status = "generated 2D Adaptive1: 4269 moves (0 plunge(s), 3 level(s), 1617 arc(s)), 0 warning(s) -             arc output: of 789 fitted arcs, 169 could not be proved inside the cutter-centre area, 85 would add a kink             and 2 would cross another feed - those stay chords - Carried stock: the operation's top Z20.000 is below             the material over its region (Z22.000) - the first descent starts over that material and feeds down;             the first level engages 2.000 mm"
+        *state.status = "generated 2D Adaptive1: 4269 moves (0 plunge(s), 3 level(s), 1617 arc(s)), 0 warning(s) -             arc output: of 789 fitted arcs, 169 could not be proved inside the cutter-centre area, 85 would add a kink             and 2 would cross another feed - those stay chords - Carried stock: the operation's top Z20.000 is below             the material over its region (Z22.000) - the first descent starts over that material and feeds down;             the first level engages 2.000 mm"
             .to_owned();
         assert!(!is_alert(&state), "{}", state.status);
     }
@@ -72,7 +72,7 @@ mod tests {
             "operation not created: invalid parameters: no stock; set up stock first",
             "operation not created: invalid parameters: a 2D Contour operation must cut downward: top 0 below bottom 5",
         ] {
-            state.status = s.to_owned();
+            *state.status = s.to_owned();
             assert!(is_alert(&state), "{s:?} not read as an alert");
         }
     }
@@ -100,7 +100,7 @@ mod tests {
         state.drain_actions();
         assert!(state.feedback.is_some(), "the refusal is recorded: {}", state.status);
         assert!(is_alert(&state), "{}", state.status);
-        state.status = "ready".into();
+        *state.status = "ready".into();
         assert!(!is_alert(&state), "a later status retires the alert");
     }
 }

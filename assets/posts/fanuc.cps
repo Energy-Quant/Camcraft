@@ -410,7 +410,12 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
     p.A = j.A; p.B = j.B; p.C = j.C; p.jointAngles = true;
   }
   if (!tcpmOn) {
+    // #3321: the TCPM arm is not commanded under AI contour control -
+    // G05.1 Q0 first, then Q1 again so the leaned cut keeps AICC.
+    var aicc = smoothActive;   // only aiccOn() sets it
+    if (aicc) aiccOff();
     block(["G43.4", "H" + pad2(tNo)]);
+    if (aicc) aiccOn();
     tcpmOn = true;
     lastA = p.A; lastB = p.B; lastC = p.C;
     return [angleWord("A", p.A), angleWord("B", p.B), angleWord("C", p.C)];
@@ -650,6 +655,8 @@ function unitBlock() {
 // origin. Written once, after G20 / G21 and before the first operation's
 // G90 / G54 and tool change. A stock no block describes (PARAM StockShape)
 // gets a comment that says why, never a block that draws another blank.
+// #3364: so does a first operation that turns a rotary - the block states
+// no work plane (programFirstSectionTilted, set by the engine).
 // An inverted Z never reaches here: the engine refuses it.
 var mgiDone = false;
 function mgiNum(v) { return has(v) ? Number(v) : NaN; }
@@ -670,6 +677,9 @@ function manualGuideBlank() {
     else if (!(hi[i] - lo[i] > 0)) why = "STOCK HAS NO SIZE";
   }
   if (!why && has(wcsYaw) && Math.abs(wcsYaw) > 1e-6) why = "WCS ROTATED ABOUT Z";
+  if (!why && typeof programFirstSectionTilted !== "undefined" && programFirstSectionTilted) {
+    why = "FIRST OPERATION TURNS A ROTARY AXIS";
+  }
   if (!why && shape === "cylinder-z") {
     if (!(dia > 0)) why = "BAR DIAMETER NOT STATED";
     else if (!(hi[2] - orgZ >= 0)) why = "BAR END FACE BELOW THE WORK ORIGIN";
@@ -1403,6 +1413,7 @@ function onProbeMove() {
   compRefuse("a probing move");
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
+  aiccOff();                 // #3321: no G31 skip under AI contour control
   block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
   // The travel axis: where the target and the nominal trip differ most.
   var d = [Math.abs(p.X - p.ExpectX), Math.abs(p.Y - p.ExpectY), Math.abs(p.Z - p.ExpectZ)];
@@ -1435,6 +1446,7 @@ function onProbeGuard() {
   compRefuse("a protected probe move");
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
+  aiccOff();                 // #3321: no G31 skip under AI contour control
   block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
   var to = [p.X, p.Y, p.Z], from = [p.StartX, p.StartY, p.StartZ], org = [orgX, orgY, orgZ];
   for (var ai = 0; ai < 3; ai++) {

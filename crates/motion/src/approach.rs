@@ -224,6 +224,15 @@ pub const NOT_CENTER_CUTTING: &str = "entry: the tool is not centre-cutting and 
 /// that is not centre-cutting. Generators turn it into their error.
 pub const CENTER_CUT_REFUSAL: &str = "entry refused: the tool is not centre-cutting";
 
+/// #5612: an entry Ramp with no ramp angle rides the default angle
+/// (`links::DEFAULT_RAMP_ANGLE`) along the first cut; where that ramp is
+/// too short and no helix stands in, the operation is refused by name -
+/// never a steep chord or a plunge into solid. The text does not advise
+/// "set a ramp angle": with an angle set a pass restart with no clear ramp or
+/// helix still takes the old named plunge until #5730 lands.
+pub const RAMP_ENTRY_REFUSAL: &str =
+    "entry refused: no ramp at the default ramp angle and no helix fits; try a smaller helix radius or another entry";
+
 /// A low return crossed an earlier feed and has no proved rapid landing.
 pub const MICROLIFT_REFUSAL: &str = "entry refused: a crossing microlift has no proved rapid landing; use another entry or pocket strategy";
 
@@ -250,6 +259,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
             [
                 CENTER_CUT_REFUSAL,
                 MICROLIFT_REFUSAL,
+                RAMP_ENTRY_REFUSAL,
                 AIR_ENTRY_REFUSAL,
                 OUTSIDE_AIR_REFUSAL,
                 PREDRILLED_ONLY_REFUSAL,

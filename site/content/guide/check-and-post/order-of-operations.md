@@ -111,6 +111,13 @@ the setup opened deep enough is refused by name ("the hole at (x, y) is not
 drilled yet"). Sequence spot, drill, then thread or tap, and use the
 simulation to confirm.
 
+A through hole can run out into open air below the part. When the drill
+went through a lug into a gap, such as the gap between the two lugs of a
+clevis or the air under an overhang, the tap or thread mill may run down
+into that gap. The check reads the material that the earlier operations
+really left over the hole, not only the top surface. Stock that no drill
+opened is still refused.
+
 ### The simulation as the check
 
 Step through **Simulate** in program order before posting, and use **Deviate**

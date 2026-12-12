@@ -24,6 +24,7 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::operation::OpStatus;
 use camcraft_app::posting;
+use camcraft_app::verify::Warning;
 
 /// A 6 mm end mill.
 const CUTTER: &str = "EM-0600-4FL";
@@ -214,4 +215,28 @@ fn a_part_moved_into_a_stock_source_cut_on_a_turned_stock_never_posts() {
     let err = posting::post_setup(&world, &out).expect_err("a cut into the moved part never posts");
     assert!(err.contains("S1") && err.contains("regenerate"), "{err}");
     assert!(!out.exists(), "blocked output is never written");
+}
+
+#[test]
+fn lowering_a_clamp_that_warned_at_generation_still_catches_moved_kept_part() {
+    // #5769: if an op cached `FirstTraverseLow { fixture: true }` at
+    // generation, lowering the clamp without regeneration clears the live
+    // warning so `kept_moved` must still check moved kept parts (#1628).
+    let clamp = boxed(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 30.0));
+    let keep = boxed(Point3::new(-40.0, -20.0, 0.0), Point3::new(-5.0, 20.0, TOP));
+    let (world, mut h) = job(vec![("part", pocket_block(20.0)), ("keep", keep), ("clamp", clamp)], true);
+    h.execute(&world, TagFixture::new(&world, "clamp", None).expect("tag clamp"));
+    h.execute(&world, CreateOperation::new(&world, "N1", CUTTER, SrcRef::Entity("part".into()), trace()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "N1").expect("generate"));
+    let e = model::find_by_name(&world, "N1").expect("op");
+    let tp = model::toolpath_of(&world, &e).expect("cached path");
+    assert!(tp.warnings.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{:?}", tp.warnings);
+
+    // Lower clamp below clearance Z25 and move kept part into N1's flank.
+    let lowered = Location { pos: Point3::new(0.0, 0.0, -20.0), ..Location::default() };
+    h.execute(&world, camcraft_app::commands::MoveFixture::new(&world, "clamp", lowered).expect("lower clamp"));
+    let near = Location { pos: Point3::new(4.3, 0.0, 0.0), ..Location::default() };
+    h.execute(&world, MoveModel::new(&world, "keep", near).expect("move keep"));
+    assert_ok(&world, "N1");
+    assert_refused_by_name(&world, "lowered-kept-moved", "N1", "keep");
 }

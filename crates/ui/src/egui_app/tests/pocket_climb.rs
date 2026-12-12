@@ -116,16 +116,13 @@ fn pocket_climb_milling_applies_once_and_undo_restores_the_original_value() {
 }
 
 #[test]
-fn layout_page_pocket_feeds_climb_milling_fits_at_1280x720() {
-    let h = pocket_feeds();
-    let leaf = super::layout::leaf_rect(&h.state().dock, &Tab::Properties)
-        .expect("the Properties pane is laid out");
+fn layout_page_pocket_feeds_climb_milling_is_reachable_at_1280x720() {
+    // #6191: reachable at the minimum window, scroll allowed (was "fits").
+    let mut h = pocket_feeds();
+    use super::fit_rule::{Room, Which, reachable_at_min_window_as};
+    reachable_at_min_window_as(&mut h, "Pocket feeds", Room::Leaf(Tab::Properties), Role::CheckBox, Which::Any, CLIMB);
     let caption = h.get_by_role_and_label(Role::Label, CLIMB).rect();
     let checkbox = h.get_by_role_and_label(Role::CheckBox, CLIMB).rect();
-    assert!(
-        leaf.expand(1.0).contains_rect(caption) && leaf.expand(1.0).contains_rect(checkbox),
-        "caption {caption:?} and checkbox {checkbox:?} must fit in Properties {leaf:?}"
-    );
     assert!(
         caption.right() <= checkbox.left() && caption.y_range().contains(checkbox.center().y),
         "caption {caption:?} and checkbox {checkbox:?} must sit side by side on one row"

@@ -114,7 +114,7 @@ const SPIRAL_STEPS: [f64; 11] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22, 0
 
 /// Where no step of the ladder holds the load, the least overload up
 /// to this multiple of it is cut (and named) rather than left standing.
-const OVERLOAD_CAP: f64 = 2.0;
+pub(crate) const OVERLOAD_CAP: f64 = 2.0;
 
 /// A contact standing for less than this load (ae/D) is a graze.
 const BITE_LOAD: f64 = 0.005;

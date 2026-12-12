@@ -179,8 +179,8 @@ impl OpParams {
                 Some("tip offset must be finite and non-negative".into())
             }
             // #4303: the finish sequence and the finish feed, by field and value.
-            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => finish
-                .and_then(|f| f.refusal(*stock_to_leave))
+            OpParams::Contour { stock_to_leave, finish, finish_feed, .. } => crate::machining2d::stock_to_leave_refusal(*stock_to_leave)
+                .or_else(|| finish.and_then(|f| f.refusal(*stock_to_leave)))
                 .or_else(|| crate::machining2d::finish_feed_refusal(*finish_feed)),
             // #5639: the lean and the tilt cap, by field, range and value.
             OpParams::MultiAxisDeburr { lead_deg, lag_deg, max_tilt_deg, .. } => {
@@ -329,7 +329,7 @@ impl OpParams {
                             .any(|prev| prev.entity == o.entity && prev.chain == o.chain)
                 });
                 overrides_ok
-                    && nneg(*stock_to_leave)
+                    && nneg(*stock_to_leave) && crate::machining2d::stock_to_leave_refusal(*stock_to_leave).is_none()
                     && clearance_z.is_sane()
                     && retract_z.is_sane()
                     && top_z.is_sane()
@@ -932,6 +932,7 @@ impl OpParams {
                 plunge_feed,
                 climb: _,
                 link_style: _,
+                lateral_shift,
                 lead_deg,
                 lag_deg,
                 max_tilt_deg,
@@ -952,6 +953,9 @@ impl OpParams {
                     && *max_tilt_deg > 0.0
                     && *max_tilt_deg <= 180.0
                     && direction(stated_axis)
+                    // #6037: any finite shift; its reach against the
+                    // work is the kernel's own refusal, by name.
+                    && lateral_shift.is_finite()
             }
             // The wrap ladder's door (M5.1 stage E2): the Pocket3D
             // door's numbers - plain stepover, radial stepdown, the

@@ -21,7 +21,7 @@ impl State {
                 crate::actions::target(self, UiTarget::Model(copy.clone()));
                 self.layout_request = Some(LayoutRequest::Show(Panel::Properties));
                 self.doc_version += 1;
-                self.status = format!("duplicated model {source} as {copy}");
+                *self.status = format!("duplicated model {source} as {copy}");
             }
             Err(error) => self.refuse(
                 super::ErrorScope::Setup,

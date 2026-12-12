@@ -11,7 +11,7 @@
 //! Gate map (M4.4): covers app::commands (ImportDxf, MoveSketch,
 //! DeleteEntity, SelectEntity, DeleteSetup, MoveModel, CreateOperation,
 //! ChangeOperationKind, SetOperationSetup, GenerateOperation),
-//! app::sketch, app::sketch_model, app::schema (Sketch), app::model,
+//! app::sketch, app::sketch_bounds, app::sketch_model, app::schema (Sketch), app::model,
 //! app::operation (heights), geometry::sketch_data.
 
 use std::path::{Path, PathBuf};
@@ -396,4 +396,69 @@ fn stock_source_word_is_reserved_for_explicit_profile_names_and_file_stems() {
         let why = refusal(GenerateOperation::new(&world, "Pkt"), "profile generation");
         assert!(why.contains("DXF profile 'profile'") && why.contains("is not generated yet"), "{why}");
     }
+}
+
+#[test]
+fn off_stock_distance_handles_box_rotation_cylinder_and_from_model_stock() {
+    let (world, mut history) = (new_world(), History::default());
+    // Box stock: 100 x 50 x 10 (X in [-50, 50], Y in [-25, 25]).
+    run(
+        &world,
+        &mut history,
+        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 50.0, dz: 10.0 }, Location::default()),
+        "box stock",
+    );
+    // 60 x 20 rectangle from (0, 0) to (60, 20): at origin extends 10 mm past +X (50).
+    let rect = concat!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n",
+        "0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n",
+        "10\n0\n20\n0\n10\n60\n20\n0\n10\n60\n20\n20\n10\n0\n20\n20\n",
+        "0\nENDSEC\n0\nEOF\n",
+    );
+    let import = ImportDxf::from_bytes(&world, None, "rect.dxf", rect.as_bytes(), &DxfOptions::default()).expect("import");
+    let warn = import.warning().expect("import warns when profile leaves box");
+    assert!(warn.contains("rect") && warn.contains("10 mm"), "{warn}");
+    history.execute(&world, import);
+
+    // Moved to (-30, -10): X in [-30, 30], Y in [-10, 10], inside stock.
+    let mv_in = MoveSketch::new(&world, "rect", -30.0, -10.0, 0.0).expect("move in");
+    assert_eq!(mv_in.warning(), None);
+    history.execute(&world, mv_in);
+    assert_eq!(sketch::off_stock_warning(&world, "rect"), None);
+
+    // Rotated 90 deg at (0, 0): X in [-20, 0], Y in [0, 60] -> 35 mm off +Y (25).
+    let mv_rot = MoveSketch::new(&world, "rect", 0.0, 0.0, 90.0).expect("move rot");
+    let rwarn = mv_rot.warning().expect("rotated profile warns");
+    assert!(rwarn.contains("rect") && rwarn.contains("35 mm"), "{rwarn}");
+    history.execute(&world, mv_rot);
+
+    // Cylinder stock: diameter 100 (radius 50). Circle of radius 10 at (35, 35) has center dist 49.497,
+    // so outer rim reaches 59.497 mm (9.50 mm off the cylinder top) despite sitting inside [-50, 50]^2.
+    run(
+        &world,
+        &mut history,
+        SetStock::new(&world, StockShape::Cylinder { diameter: 100.0, height: 10.0 }, Location::default()),
+        "cyl stock",
+    );
+    let disc = concat!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n",
+        "0\nCIRCLE\n8\nhole\n10\n35\n20\n35\n40\n10\n",
+        "0\nENDSEC\n0\nEOF\n",
+    );
+    let imp_disc = ImportDxf::from_bytes(&world, None, "disc.dxf", disc.as_bytes(), &DxfOptions::default()).expect("disc");
+    let dwarn = imp_disc.warning().expect("disc extends radially off cylinder");
+    assert!(dwarn.contains("disc") && dwarn.contains("9.5 mm"), "{dwarn}");
+    history.execute(&world, imp_disc);
+
+    // FromModel stock: cube [-20, 20] x [-20, 20] x [0, 10] -> disc at (35, 35) r=10 reaches hypot(15, 15) + 10 = 31.21 mm off the corner.
+    let blk = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0));
+    history.execute(&world, ImportModel::from_mesh("blank", blk));
+    run(
+        &world,
+        &mut history,
+        SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Location::default()),
+        "from model",
+    );
+    let fwarn = sketch::off_stock_warning(&world, "disc").expect("FromModel warns");
+    assert!(fwarn.contains("disc") && fwarn.contains("31.21 mm"), "{fwarn}");
 }

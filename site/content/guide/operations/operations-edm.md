@@ -200,6 +200,13 @@ the deepest reading at any height, so you can see whether the model's
 tolerance explains it. The value must be below the kerf offset and at
 most 0.25 mm.
 
+A cut with a **Taper angle** is judged under the importer's own chord
+promise, 0.005 mm. A model that was imported at reduced fidelity never
+widens that tolerance: a coarse model makes the check stricter, not
+looser. A model whose accuracy CamCraft does not know (a project saved
+before CamCraft recorded mesh fidelity) is refused in words that name the
+model; import it again to give the check a known accuracy.
+
 **Inside corners.** On **Geometry**, **Sharp inside corners at the wire
 radius** is off by default: a corner, slot or neck that the kerf cannot
 reach is refused. Turn it on only when the wire's own corner radius is
@@ -211,6 +218,12 @@ it does not admit arbitrary narrow slots or acute corners. A refusal
 saying "even with sharp inside corners stated" means the leftover
 exceeds that wire radius + gap. Open the corner to at least 60 degrees,
 round it in the model, or choose a thinner-wire condition.
+
+The note also names the narrow notches: a shallow notch or slot narrower
+than twice the wire radius + gap stays uncut, and the note says so with
+that width. With skim passes, the note gives what the last pass leaves,
+because no pass stands nearer the profile than the last one; it ends with
+"(after the last pass, skim N)" and replaces the rough pass's note.
 
 ## Agie Wire EDM (AgieVision)
 

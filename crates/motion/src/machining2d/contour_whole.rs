@@ -23,6 +23,7 @@ use super::contour_params::{ContourParams, Side};
 use super::contour_start;
 use super::contour_step::Said;
 use super::contour_whole_fence::{Planned, Sink, WholePlan, flush};
+use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{band_sweep, reach_up};
 use super::contour_whole_slice::{next_region, whole_region_at};
 use super::face::GenError;
@@ -226,7 +227,8 @@ pub fn contour_whole_bodies_with(
         let path = super::contour::contour_on_bodies(top_region, part, bodies, p)?;
         return Ok((path, vec![top_region.clone()]));
     }
-    let plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at)?;
+    let mut plan = plan_whole(top_region, part, bodies, p, p.stock_to_leave, area_at)?;
+    say_gap(&mut plan.lead_notes, &plan.walked, &plan.planned, p)?;
     let walked = plan.walked.clone();
     Ok((plan.finish(p)?, walked))
 }

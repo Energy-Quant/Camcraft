@@ -183,8 +183,11 @@ fn kept_moved(world: &World) -> Option<String> {
     ops.iter().find_map(|(name, e)| {
         let op = model::operation_of(world, e)?;
         let tp = model::toolpath_of(world, e)?;
-        // A convicted op is refused by its own cached findings, by name.
-        if tp.warnings.iter().any(crate::verify::Warning::blocks_post) {
+        // A convicted op is refused by its own effective findings, by name.
+        if operation::first_traverse_effective_warnings(world, name, &op, &tp.path, &tp.warnings)
+            .iter()
+            .any(crate::verify::Warning::blocks_post)
+        {
             return None;
         }
         operation::kept_rejudge::moved_part_problem(world, name, &op, &tp.path)

@@ -123,6 +123,22 @@ pub fn turns_rotaries_first(cps: &str) -> Result<bool, PostError> {
     Ok(v.as_boolean() == Some(true))
 }
 
+/// Whether the script's manifest declares `traverseAtAxisTop = true`
+/// (#5769): in each section it retracts the tool axis to the top of its
+/// travel, stops for the operator's check of the tip height and the X/Y
+/// path, makes the first X/Y traverse at that top, and only then descends
+/// to the programmed start in the column of the start point. The
+/// programmed clearance height then does not govern that traverse. A
+/// script that does not declare it is read the strict way (the first X/Y
+/// traverse at the clearance height).
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn traverses_at_axis_top(cps: &str) -> Result<bool, PostError> {
+    let v = Script::load(cps)?.eval_src("typeof traverseAtAxisTop !== \"undefined\" && traverseAtAxisTop === true")?;
+    Ok(v.as_boolean() == Some(true))
+}
+
 /// Whether the script's manifest declares `axisInversion = true` - it is
 /// verified on the mirrored stream, which a flipped WCS axis also needs
 /// (#374, #1649).

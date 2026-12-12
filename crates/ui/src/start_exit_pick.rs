@@ -55,7 +55,7 @@ pub(crate) fn act_id() -> egui::Id {
 pub fn arm(state: &mut State, role: StartExitRole) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::StartExit);
     state.op_ui.start_exit_pick = Some(role);
-    state.status = format!("Picking {}: click on the part or stock in the viewport", role.label());
+    *state.status = format!("Picking {}: click on the part or stock in the viewport", role.label());
 }
 
 /// Disarm viewport picking.
@@ -67,7 +67,7 @@ pub fn disarm(state: &mut State) {
 pub fn toggle(state: &mut State, role: StartExitRole) {
     if state.op_ui.start_exit_pick == Some(role) {
         disarm(state);
-        state.status = format!("Stopped picking {}", role.label());
+        *state.status = format!("Stopped picking {}", role.label());
     } else {
         arm(state, role);
     }
@@ -81,7 +81,9 @@ pub fn toggle(state: &mut State, role: StartExitRole) {
 pub(crate) fn pick_tab(params: &OpParams) -> Option<usize> {
     use crate::egui_app::op_tabs::{SEC_GEO, SEC_LEADS, has_section};
     match params {
-        OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Bore { .. } => Some(SEC_LEADS),
+        OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Bore { .. } | OpParams::Offset2D { .. } => {
+            Some(SEC_LEADS)
+        }
         OpParams::Face { .. } | OpParams::Drill { .. } | OpParams::Thread { .. } => {
             Some(if has_section(params.kind(), SEC_LEADS) { SEC_LEADS } else { SEC_GEO })
         }
@@ -109,7 +111,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     if model::find_by_name(&state.world, &found.entity)
         .is_some_and(|e| model::is_fixture(&state.world, &e))
     {
-        state.status = format!(
+        *state.status = format!(
             "'{}' is a fixture - click on the part or stock for the {}",
             found.entity,
             role.label()
@@ -118,7 +120,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     }
     let [x, y, z] = found.at;
     if !x.is_finite() || !y.is_finite() || !z.is_finite() {
-        state.status = format!("that pick on '{}' has no finite position", found.entity);
+        *state.status = format!("that pick on '{}' has no finite position", found.entity);
         return;
     }
     // #3325: both slot kinds take the same viewport pick as the 2D Contour.
@@ -132,7 +134,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     let mut at = Point2::new(x, y);
     if let OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } = &state.op_ui.params {
         let Some(centre) = hole_under_click(holes, at) else {
-            state.status = format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label());
+            *state.status = format!("{kind}: that click is on no hole of this operation - click on one of its holes for the {}", role.label());
             return;
         };
         at = centre;
@@ -143,7 +145,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     };
     if tilted {
-        state.status = format!("{kind}: clear tilt before picking the {}", role.label());
+        *state.status = format!("{kind}: clear tilt before picking the {}", role.label());
         return;
     }
     let pick = camcraft_app::path_picks::PathPick::xy(at);
@@ -157,7 +159,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         list.push(pick);
     }
     let u = state.units();
-    state.status = format!(
+    *state.status = format!(
         "{kind} {}: ({} {}, {} {}) on '{}' - Apply or Generate to commit",
         role.label(),
         units::len(x, u, 3),
@@ -203,6 +205,7 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
     }
     let (picks, top_z) = match &state.op_ui.params {
         OpParams::Contour { picks, top_z, tilt: None, .. }
+        | OpParams::Offset2D { picks, top_z, tilt: None, .. }
         | OpParams::Slot { picks, top_z, tilt: None, .. }
         | OpParams::TrochoidalSlot { picks, top_z, .. }
         | OpParams::Bore { picks, top_z, .. }

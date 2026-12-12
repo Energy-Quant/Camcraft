@@ -13,7 +13,9 @@
 //! Provenance: our own UI over plain shop practice (re-clamping a part
 //! face-down or turned); no vendor material consulted.
 
-use egui::{ComboBox, Ui};
+use egui::Ui;
+
+use super::layout::{kit_choice, kit_menu};
 
 use super::fields::numeric;
 
@@ -21,6 +23,9 @@ use camcraft_app::setup_align::{self, AlignPreset};
 use camcraft_app::setup_turn::TurnPivot;
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// The words and angles for a stored alignment live in the app (the
 /// setup sheet prints the same words); the page reads them from there.
@@ -40,27 +45,24 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
         let lab = ui.label("    Part alignment").on_hover_text(FLOW_TIP);
-        let r = ComboBox::from_id_salt(("setup_align", setup))
-            .selected_text(align_text(current))
-            .show_ui(ui, |ui| {
-                for p in AlignPreset::ALL {
-                    let tip = match p {
-                        AlignPreset::AsModelled => "Undo every move: the part back in its import pose.",
-                        _ => "Turn the part this way from where it sits now, about its centre.",
-                    };
-                    if ui.selectable_label(false, p.label()).on_hover_text(tip).clicked() {
-                        queued = Some(match p {
-                            AlignPreset::AsModelled => CommandKind::AlignPart {
-                                setup: setup.to_owned(),
-                                angles: [0.0; 3],
-                                pivot: TurnPivot::PartCentre,
-                            },
-                            _ => CommandKind::TurnPart { setup: setup.to_owned(), angles: p.angles(), pivot: TurnPivot::PartCentre },
-                        });
-                    }
+        let r = kit_menu(ui, ("setup_align", setup), &align_text(current), PICK_W, |ui| {
+            for p in AlignPreset::ALL {
+                let tip = match p {
+                    AlignPreset::AsModelled => "Undo every move: the part back in its import pose.",
+                    _ => "Turn the part this way from where it sits now, about its centre.",
+                };
+                if ui.selectable_label(false, p.label()).on_hover_text(tip).clicked() {
+                    queued = Some(match p {
+                        AlignPreset::AsModelled => CommandKind::AlignPart {
+                            setup: setup.to_owned(),
+                            angles: [0.0; 3],
+                            pivot: TurnPivot::PartCentre,
+                        },
+                        _ => CommandKind::TurnPart { setup: setup.to_owned(), angles: p.angles(), pivot: TurnPivot::PartCentre },
+                    });
                 }
-            })
-            .response
+            }
+        })
             .on_hover_text(
                 "Shows how the part sits now. A choice flips or turns it from there, about the part's \
                  centre - it adds to the face, point and axis moves, never replaces them; \"As modelled\" \
@@ -85,14 +87,8 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     });
     ui.horizontal(|ui| {
         let lab = ui.label("      about");
-        let r = ComboBox::from_id_salt(("setup_align_pivot", setup))
-            .selected_text(pivot.label())
-            .show_ui(ui, |ui| {
-                for p in TurnPivot::ALL {
-                    ui.selectable_value(&mut pivot, p, p.label());
-                }
-            })
-            .response
+        let rows: Vec<_> = TurnPivot::ALL.into_iter().map(|p| (p, p.label().to_owned(), None)).collect();
+        let r = kit_choice(ui, ("setup_align_pivot", setup), &mut pivot, &rows, PICK_W)
             .on_hover_text(
                 "What stays put as the part turns: the WCS origin keeps the part's point on \
                  the origin there; the part centre keeps the centre of its bounds put.",

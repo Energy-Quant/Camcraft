@@ -150,7 +150,7 @@ fn os_quit_request_over_unsaved_changes_prompts_once() {
 }
 
 #[test]
-fn unsaved_prompt_save_is_primary_enter_saves_and_escape_cancels() {
+fn unsaved_prompt_save_is_primary_enter_answers_nothing_and_escape_cancels() {
     let mut harness = shell_harness();
     let path = temp_project("enter-save");
     let _ = std::fs::remove_file(&path);
@@ -176,14 +176,26 @@ fn unsaved_prompt_save_is_primary_enter_saves_and_escape_cancels() {
     assert!(st.unsaved_prompt.is_none() && !st.request_quit, "Esc cancels");
     assert!(harness.query_by_label("Unsaved changes").is_none(), "prompt closed on Esc");
 
-    // Enter activates Save and completes the held quit.
+    // #6176: Enter answers nothing - a decision prompt has no default.
     quit(&mut harness);
     harness.key_press(egui::Key::Enter);
     harness.run();
     let st = &harness.state().state;
+    assert!(!path.exists(), "Enter writes no project");
+    assert!(st.unsaved_prompt.is_some() && !st.request_quit, "Enter leaves the question open");
+    assert!(st.history.is_dirty(), "the document stays unsaved");
+
+    // A click on Save still saves and completes the held quit.
+    harness
+        .get_all_by_role_and_label(egui::accesskit::Role::Button, "Save")
+        .find(|n| n.rect().top() > prompt_top)
+        .expect("Unsaved changes Save button")
+        .click();
+    harness.run();
+    let st = &harness.state().state;
     let written = path.exists();
     let _ = std::fs::remove_file(&path);
-    assert!(written, "Enter activates Save and writes the project");
+    assert!(written, "Save writes the project");
     assert!(!st.history.is_dirty(), "saved document is clean");
     assert!(st.request_quit, "held quit completes after Save");
 }

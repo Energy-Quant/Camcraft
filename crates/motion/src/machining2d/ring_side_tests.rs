@@ -118,7 +118,9 @@ fn side(start: PassStart, stock: Option<Region>, around_part: bool) -> StartSide
 /// #3744 pin: Auto round a part takes one of the two sides of the one
 /// ring set: Outside when the stock box leaves the outer edge in air,
 /// Inside when the stock is unknown or the outer edge stands in the
-/// stock. A chosen side, a pocket and a row strategy stay as they are.
+/// stock. A chosen side and a row strategy stay as they are. #5608: a
+/// pocket (not round a part) round an island takes Outside when its
+/// outer edge is in air, and keeps Auto, with no footprint, otherwise.
 #[test]
 fn auto_picks_one_side_of_the_one_ring_set() {
     let (stock, _, center) = dog_bone();
@@ -128,7 +130,10 @@ fn auto_picks_one_side_of_the_one_ring_set() {
     assert_eq!(pick(&side(PassStart::Auto, None, true), w), PassStart::Inside);
     let big = region(vec![rect(-60.0, -45.0, 60.0, 45.0)]);
     assert_eq!(pick(&side(PassStart::Auto, Some(big.clone()), true), w), PassStart::Inside, "the outer edge stands in the stock");
-    assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), false), w), PassStart::Auto, "a pocket keeps Auto");
+    assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), false), w), PassStart::Outside, "#5608: a pocket edge in air");
+    let kept = resolve(&center, w, R, &side(PassStart::Auto, Some(big.clone()), false)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!((kept.start, kept.stock.is_none()), (PassStart::Auto, true), "#5608: a pocket edge on stock keeps Auto");
+    assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), false), PocketStrategy::Zigzag), PassStart::Auto, "rows keep Auto");
     assert_eq!(pick(&side(PassStart::Auto, Some(stock.clone()), true), PocketStrategy::Zigzag), PassStart::Auto);
     assert_eq!(pick(&side(PassStart::Inside, Some(stock), true), w), PassStart::Inside);
     assert!(resolve(&center, w, f64::NAN, &side(PassStart::Auto, Some(big), true)).is_err(), "NaN is refused");
@@ -230,4 +235,112 @@ fn the_side_tolerance_covers_a_sharp_corner_without_splitting_into_walls() {
     let ring0 = ps.iter().filter(|p| p.level == 0).count();
     let walls = ps.iter().filter(|p| p.level == WALL).count();
     assert_eq!((ring0, walls), (1, 1), "sharp diamond keeps one ring 0 and one outer wall: ({ring0}, {walls})");
+}
+
+/// #5608 review pin: Auto must inspect the implicit last-to-first edge,
+/// just like each explicit edge, before it declares an outer loop in air.
+#[test]
+fn auto_around_part_checks_stock_on_every_outer_edge() {
+    auto_checks_stock_on_every_outer_edge(true, PassStart::Inside);
+}
+
+#[test]
+fn auto_pocket_checks_stock_on_every_outer_edge() {
+    auto_checks_stock_on_every_outer_edge(false, PassStart::Auto);
+}
+
+fn auto_checks_stock_on_every_outer_edge(around_part: bool, expected: PassStart) {
+    let edges = [
+        rect(20.0, -15.0, 50.0, 15.0),
+        rect(-50.0, -15.0, -20.0, 15.0),
+        rect(-20.0, 10.0, 20.0, 40.0),
+        rect(-20.0, -40.0, 20.0, -10.0),
+    ];
+    for rotation in 0..4 {
+        let mut outer = rect(-30.0, -20.0, 30.0, 20.0);
+        outer.rotate_left(rotation);
+        let center = region(vec![outer, rect(-5.0, -5.0, 5.0, 5.0)]);
+        for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
+            for (edge, strip) in edges.iter().enumerate() {
+                let stock = region(vec![strip.clone()]);
+                let actual = resolve(
+                    &center,
+                    strategy,
+                    R,
+                    &side(PassStart::Auto, Some(stock), around_part),
+                )
+                .unwrap_or_else(|e| panic!("resolve: {e:?}"));
+                assert_eq!(
+                    actual.start, expected,
+                    "stock on edge {edge}, input rotation {rotation}, {strategy:?}, around_part={around_part}"
+                );
+                if !around_part {
+                    assert!(
+                        actual.stock.is_none(),
+                        "a pocket on stock keeps its existing core-first Auto"
+                    );
+                }
+            }
+            let air = region(vec![rect(-10.0, -10.0, 10.0, 10.0)]);
+            let actual = resolve(
+                &center,
+                strategy,
+                R,
+                &side(PassStart::Auto, Some(air), around_part),
+            )
+            .unwrap_or_else(|e| panic!("resolve: {e:?}"));
+            assert_eq!(
+                actual.start,
+                PassStart::Outside,
+                "open-air control, input rotation {rotation}, {strategy:?}"
+            );
+        }
+    }
+}
+
+/// A Loop retains its start vertex, unlike Region's normalized loops.
+/// Each rotation moves a different physical edge into the implicit close.
+#[test]
+fn closed_loop_wall_classification_is_independent_of_start_vertex() {
+    use crate::machining2d::level_order::{on_wall, on_wall_loop};
+
+    let strips = [
+        rect(20.0, -15.0, 50.0, 15.0),
+        rect(-50.0, -15.0, -20.0, 15.0),
+        rect(-20.0, 10.0, 20.0, 40.0),
+        rect(-20.0, -40.0, 20.0, -10.0),
+    ];
+    for rotation in 0..4 {
+        let mut pts = rect(-30.0, -20.0, 30.0, 20.0);
+        pts.rotate_left(rotation);
+        let ring = Loop::new(pts).unwrap_or_else(|e| panic!("loop: {e:?}"));
+        for (edge, strip) in strips.iter().enumerate() {
+            let stock = region(vec![strip.clone()]);
+            assert!(
+                on_wall_loop(&ring, Some(&stock), R, 0.25 * R),
+                "edge {edge}, start rotation {rotation}"
+            );
+        }
+        let air = region(vec![rect(-10.0, -10.0, 10.0, 10.0)]);
+        assert!(
+            !on_wall_loop(&ring, Some(&air), R, 0.25 * R),
+            "open-air control, start rotation {rotation}"
+        );
+    }
+    let stock = region(vec![rect(-10.0, 10.0, 10.0, 30.0)]);
+    let open = [
+        Point2::new(-30.0, 20.0),
+        Point2::new(-30.0, -20.0),
+        Point2::new(30.0, -20.0),
+        Point2::new(30.0, 20.0),
+    ];
+    assert!(
+        !on_wall(&open, Some(&stock), R, 0.25 * R),
+        "an open Piece has no last-to-first cut"
+    );
+    let ring = Loop::new(open.to_vec()).unwrap_or_else(|e| panic!("loop: {e:?}"));
+    assert!(
+        on_wall_loop(&ring, Some(&stock), R, 0.25 * R),
+        "the same vertices in a Loop include the closing cut"
+    );
 }

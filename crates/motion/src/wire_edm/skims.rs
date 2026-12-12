@@ -158,6 +158,14 @@ pub fn wire_passes(loops: &[Loop], chains: &[Vec<Point2>], rough: &WireParams, s
             p.wire_diameter * 0.5,
             p.gap,
         ));
+        // #3366: no pass stands nearer the profile than the last one
+        // ([`check_passes`]), so its corner rest is what the part keeps:
+        // it replaces the rough pass's note, which reads too large.
+        if i + 1 == skims.len() {
+            path.notes.retain(|n| !n.starts_with(super::SHARP_NOTE));
+            let left = pass.notes.into_iter().filter(|n| n.starts_with(super::SHARP_NOTE));
+            path.notes.extend(left.map(|n| format!("{n} (after the last pass, skim {})", i + 1)));
+        }
     }
     Ok(path)
 }

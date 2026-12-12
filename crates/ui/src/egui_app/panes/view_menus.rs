@@ -1,15 +1,18 @@
 //! The View menu's two submenus (#4498): Panels (the panel toggles, the
 //! Panel setups window, Reset layout) and Theme (the switcher rows and the
-//! colour-vision modes). They show the rows of the ribbon's View and Theme
-//! doors and file the same requests and commands; nothing here changes
-//! state of its own. Our own code over the doors' rows; no vendor material.
+//! colour-vision modes), as SolidCraft kit items (#5959). They show the
+//! rows of the ribbon's View and Theme doors and file the same requests and
+//! commands; nothing here changes state of its own. Our own code over the
+//! doors' rows; no vendor material.
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use egui::Ui;
+use solidcraft_ui_kit::Item;
 
 use crate::egui_app::layout::{self, ViewRow};
 use crate::state::{CommandKind, LayoutRequest, State};
+
+use super::menu_rows::{Act, Rows};
 
 /// The menu text of a row label: a trailing "..." is the one-character "…"
 /// of the desktop menu convention, which a row that opens a dialog ends with.
@@ -20,75 +23,62 @@ pub(in crate::egui_app) fn dots(label: &str) -> String {
     }
 }
 
+/// The label of the row that opens the Settings window's full theme list (#5964).
+pub(in crate::egui_app) const MORE_THEMES: &str = "More themes...";
+
+/// The Colour vision group title of View > Theme.
+pub(in crate::egui_app) const COLOUR_VISION: &str = "Colour vision";
+
 /// View > Panels: one check row for each panel (the viewport is always
-/// open), then Panel setups… and Reset layout.
-pub(super) fn panels(ui: &mut Ui, state: &mut State) {
+/// open, its row greyed), then Panel setups… and Reset layout.
+pub(super) fn panels(rows: &mut Rows, state: &State) -> Vec<Item> {
+    let mut out = Vec::new();
     for row in layout::ROWS {
         let label = dots(layout::row_label(row));
         match row {
             ViewRow::Viewport => {
-                let mut on = true;
-                ui.add_enabled(false, egui::Checkbox::new(&mut on, label))
-                    .on_disabled_hover_text("The 3D viewport is always open");
+                out.push(rows.item(&label, Act::Nothing).checked(true).off_because(Some("The 3D viewport is always open".to_owned())));
             }
-            ViewRow::Panel(p) => {
-                let mut on = state.panels_open.get(p);
-                if ui.checkbox(&mut on, label).changed() {
-                    state.layout_request = Some(LayoutRequest::Toggle(p));
-                }
-            }
+            ViewRow::Panel(p) => out.push(rows.item(&label, Act::Layout(LayoutRequest::Toggle(p))).checked(state.panels_open.get(p))),
             ViewRow::Setups => {
-                ui.separator();
-                if ui.button(label).clicked() {
-                    state.panel_setups_open = true;
-                }
+                out.push(Item::sep());
+                out.push(rows.item(&label, Act::PanelSetups));
             }
-            ViewRow::Reset => {
-                if ui.button(label).clicked() {
-                    state.layout_request = Some(LayoutRequest::Reset);
-                }
-            }
+            ViewRow::Reset => out.push(rows.item(&label, Act::Layout(LayoutRequest::Reset))),
         }
     }
+    out
 }
 
 /// View > Theme: the theme rows (the current one checked), then the
-/// colour-vision modes. A pick queues the door's own command.
-pub(super) fn theme(ui: &mut Ui, state: &mut State) {
+/// colour-vision modes. A pick queues the door's own command; a pick of
+/// the theme or mode in force changes nothing.
+pub(super) fn theme(rows: &mut Rows, state: &State) -> Vec<Item> {
     let current = theme_of(&state.world);
     let vision = color_vision_of(&state.world);
-    for (label, cmd) in state.theme_options() {
+    let mut out = Vec::new();
+    for (label, cmd) in state.theme_door_options() {
+        if matches!(cmd, CommandKind::SelectThemeDialog) {
+            // #5964: the kit's themes are in the Settings window's list.
+            out.push(rows.item(&dots(MORE_THEMES), Act::MoreThemes));
+        }
         let why = if state.browser_build { crate::browser_files::refusal(&cmd, false) } else { None };
-        let live = why.is_none();
         let text = dots(&label);
-        let resp = match cmd {
-            CommandKind::SelectTheme(r) => {
-                let same = r == current;
-                let mut on = same;
-                let resp = ui.add_enabled(live, egui::Checkbox::new(&mut on, text));
-                if resp.changed() && !same {
-                    state.pending.push_back(CommandKind::SelectTheme(r));
-                }
-                resp
-            }
-            other => {
-                let resp = ui.add_enabled(live, egui::Button::new(text));
-                if resp.clicked() {
-                    state.pending.push_back(other);
-                }
-                resp
-            }
+        let item = match cmd {
+            CommandKind::SelectTheme(r) if r == current => rows.item(&text, Act::Nothing).checked(true),
+            CommandKind::SelectTheme(r) => rows.item(&text, Act::Queue(Box::new(CommandKind::SelectTheme(r)))).checked(false),
+            other => rows.item(&text, Act::Queue(Box::new(other))),
         };
-        if let Some(why) = why {
-            resp.on_disabled_hover_text(why);
-        }
+        out.push(match why {
+            Some(why) => item.off_because(Some(why.to_string())),
+            None => item,
+        });
     }
-    ui.separator();
-    ui.weak("Colour vision");
+    out.push(Item::sep());
+    out.push(Item::heading(COLOUR_VISION));
     for mode in ColorVision::ALL {
-        let mut on = mode == vision;
-        if ui.checkbox(&mut on, mode.label()).changed() && mode != vision {
-            state.pending.push_back(CommandKind::SelectColorVision(mode));
-        }
+        let act = if mode == vision { Act::Nothing } else { Act::Queue(Box::new(CommandKind::SelectColorVision(mode))) };
+        out.push(rows.item(mode.label(), act).checked(mode == vision));
     }
+    out
 }

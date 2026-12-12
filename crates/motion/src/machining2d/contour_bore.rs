@@ -23,7 +23,8 @@ use super::arcs::Seg;
 use super::contour_entry::{Engage, flatten};
 use super::contour_wall_ramp::zig_segs_onto;
 use super::descent::{Lvl, dive_link, feed_down, substituted_dive};
-use super::descent_dive::{along_pass, dive_point, links_to};
+use super::descent_dive::dive_point;
+use super::descent_pass_room::{along_pass, links_to};
 use super::slots::chord_clears;
 
 /// One bore-side descent's level facts.
@@ -119,7 +120,7 @@ pub(super) fn bore_entry(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lead: 
                     feed_down(b, d, z, top_at(b, d), m, pf);
                     dive_link(b, &lvl, d, e2, z, m)
                 }
-                None => sub(b, "the disc fits nowhere here"),
+                None => sub(b, super::entry_warn::PLUNGE_NO_ROOM),
             }
         }
         Entry3D::Ramp if a.ramp_zigs() => {

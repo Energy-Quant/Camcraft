@@ -1726,6 +1726,7 @@ fn seed_rotary_flow(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         link_style: crate::multiaxis::RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 90.0,
@@ -2996,5 +2997,14 @@ pub fn retype_params(cur: &OpParams, kind: usize) -> OpParams {
             &KindInfo::ALL[0]
         }
     };
-    (row.seed)(&c)
+    let mut out = (row.seed)(&c);
+    // #5613: a fresh Drill (from `seed_params` or `quick_params`, where `cur`
+    // carries no top plane) puts its R plane a clear gap above the model top
+    // instead of on the face (`R0.`). Retyping from a depth op keeps its top.
+    if top_of(cur).is_none()
+        && let OpParams::Drill { top_z, .. } = &mut out
+    {
+        *top_z = Height::of(HeightReference::TopOfModel, crate::drilling::DEFAULT_R_CLEARANCE);
+    }
+    out
 }

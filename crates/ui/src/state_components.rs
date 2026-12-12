@@ -7,11 +7,9 @@
 //! `SyncDocumentComponent`). The user library file is not the document:
 //! "Save to My library" and "Delete from My library" write the file
 //! (`component_library::store`) and have no undo, as a machine file.
-//! Frame cost (`crates/ui/AGENTS.md`): the library file is read when the
-//! window opens or after a write of it, never on a still frame
-//! (`library_loads`).
-//! Provenance: our own view state and handlers over our own commands; no
-//! HSMWorks material involved.
+//! Frame cost (`crates/ui/AGENTS.md`): the library file is read when the window
+//! opens or after a write of it, never on a still frame (`library_loads`).
+//! Provenance: our own view state and handlers over our own commands; no HSMWorks material.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -58,6 +56,8 @@ pub struct ComponentsView {
     pub selected: Option<String>,
     /// The document row the action buttons act on.
     pub doc_selected: Option<String>,
+    /// #6294: the library row whose delete waits for the kit prompt's named confirm.
+    pub delete_ask: Option<String>,
 }
 
 /// The editor draft of one document component: what the user typed,
@@ -201,7 +201,7 @@ impl State {
             self.doc_version += 1;
         }
         match out {
-            Ok(msg) => self.status = msg,
+            Ok(msg) => *self.status = msg,
             Err(e) => self.refuse(ErrorScope::Tool, e),
         }
     }

@@ -194,6 +194,81 @@ fn a_drill_cache_saved_before_the_2443_bump_reads_stale_and_does_not_post() {
     assert!(!posted.program.contains("G83"), "no full-retract peck from the old Auto law");
 }
 
+/// The stamp of `params` as a document saved before the #5766 salt wrote it.
+fn stamp_before_5766(world: &World, tool: &str, params: &OpParams) -> GenStamp {
+    SKIP_R_PLANE_SALT.with(|c| c.set(true));
+    let old = current_stamp(world, tool, &SrcRef::Stock, params, "Op", None);
+    SKIP_R_PLANE_SALT.with(|c| c.set(false));
+    old.expect("digest")
+}
+
+/// #5766: only an upright drill's stamp carries the R-plane salt; a cross
+/// drill and a Face keep theirs.
+#[test]
+fn the_5766_salt_moves_an_upright_drill_stamp_only() {
+    use crate::commands::AddTool;
+    use crate::drilling::{CrossHole, CycleChoice};
+    use crate::geometry::Point3;
+    use crate::operation::Height;
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 35.0 }, Default::default()).expect("stock"));
+    for name in ["EM-0600-4FL", "DR-0600"] {
+        h.execute(&world, AddTool::new(&world, name, catalog_tool(name)).expect("tool"));
+    }
+    let drill = |cross: Vec<CrossHole>| OpParams::Drill {
+        clearance_z: Height::fixed(60.0), retract_z: None, top_z: Height::fixed(30.0), bottom_z: None,
+        cycle: CycleChoice::Drill, peck: 0.0, dwell: 0.0, feed: 300.0, plunge_feed: 90.0,
+        holes: vec![], cross, break_through: None, break_through_from: Default::default(), picks: Default::default(),
+    };
+    let cross = vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }];
+    let face = OpParams::Face {
+        holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
+        clearance_z: Height::fixed(60.0), cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+    };
+    let now = |tool: &str, p: &OpParams| current_stamp(&world, tool, &SrcRef::Stock, p, "Op", None).expect("digest");
+    let upright = drill(vec![]);
+    assert_ne!(now("DR-0600", &upright), stamp_before_5766(&world, "DR-0600", &upright), "an upright drill cache saved before reads Stale");
+    let x = drill(cross);
+    assert_eq!(now("DR-0600", &x), stamp_before_5766(&world, "DR-0600", &x), "a cross drill keeps its stamp");
+    assert_eq!(now("EM-0600-4FL", &face), stamp_before_5766(&world, "EM-0600-4FL", &face), "a Face keeps its stamp");
+}
+
+/// #5766: a Drill cache saved before the salt reads Stale and does not post.
+#[test]
+fn a_drill_cache_saved_before_the_5766_salt_reads_stale_and_does_not_post() {
+    let world = crate::world::new_world();
+    let proj = repo("examples/catalog/2d/first-part/first-part.camproj");
+    crate::project::load_noted(&world, &proj).unwrap_or_else(|e| panic!("load {}: {e}", proj.display()));
+    let mut h = History::default();
+    for (op, _) in crate::setup::operation_order(&world) {
+        h.execute(&world, GenerateOperation::new(&world, &op).expect("generate"));
+    }
+    let e = crate::model::find_by_name(&world, "Drill1").expect("the drill op loads");
+    let op = crate::model::operation_of(&world, &e).expect("op");
+    let current = op.stamp.expect("cached").0;
+    SKIP_R_PLANE_SALT.with(|c| c.set(true));
+    let old = current_stamp(&world, &op.tool, &op.src, &op.params, "Drill1", op.setup.as_deref()).expect("digest").0;
+    SKIP_R_PLANE_SALT.with(|c| c.set(false));
+    assert_ne!(current, old, "the salt separates a saved cache from a fresh one");
+
+    let path = std::env::temp_dir().join(format!("camcraft-5766-pre-salt-{}.camproj", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    crate::project::save(&world, &path).expect("save");
+    let text = std::fs::read_to_string(&path).expect("read");
+    let from = format!("\"stamp\": {current}");
+    assert_eq!(text.matches(&from).count(), 1, "one stamp on the drill op");
+    std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite");
+    let back = crate::world::new_world();
+    crate::project::load(&back, &path).expect("load the pre-salt file");
+    let _ = std::fs::remove_file(&path);
+    let e = crate::model::find_by_name(&back, "Drill1").expect("the drill op loads");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before the salt reads stale");
+    let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
+    assert!(err.contains("Drill1: inputs moved since generation"), "{err}");
+}
+
 /// The published synthetic caches were written with generator version 2.
 /// Fix that version explicitly to isolate the sketch law from a later
 /// global output-version bump; never rewrite the recorded fixtures.
@@ -218,4 +293,83 @@ fn closed_chamfer_fixture_stamps_separate_sketch_law_at_version_two() {
             assert_eq!(at_two, saved, "{file}: the model law keeps its saved-version stamp");
         }
     }
+}
+
+/// #5640: a pocket whose include lies inside the area it machines now
+/// refuses (`INCLUDE_ADDS_NOTHING`); the old law cut the whole area. A
+/// cache the old law left - the include on the op, the path over the whole
+/// area, the stamp of the version before the bump - reads Stale after a
+/// save and load, never posts, and generated again it refuses by name.
+/// Version 3 is the cache before #5781, version 4 the cache of #5781 alone
+/// (main's bump, the same number #5640 first took): both read Stale.
+#[test]
+fn a_redundant_include_cache_saved_before_the_5640_bump_reads_stale_and_does_not_post() {
+    redundant_include_cache_saved_at_version_reads_stale(3);
+}
+
+#[test]
+fn a_redundant_include_cache_saved_at_version_4_reads_stale_and_does_not_post() {
+    redundant_include_cache_saved_at_version_reads_stale(4);
+}
+
+fn redundant_include_cache_saved_at_version_reads_stale(saved_version: u64) {
+    use crate::commands::{CreateOperation, ImportModel};
+    use crate::geometry::{Point3, cube};
+    use crate::operation::{AreaControls, BoundaryMode, BoundaryShape, ExtraBoundary, FeatureSel, GeoSel, Height};
+    const TOOL: &str = "EM-1000-4FL";
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(60.0, 40.0, 10.0))));
+    h.execute(&world, ImportModel::from_mesh("mark", cube(Point3::new(10.0, 10.0, -31.0), Point3::new(30.0, 30.0, -30.0))));
+    h.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let mut params = crate::operation::seed_params(crate::operation::OpType::Pocket.ordinal());
+    if let OpParams::Pocket { top_z, bottom_z, clearance_z, retract_z, stepdown, .. } = &mut params {
+        *top_z = Height::fixed(10.0);
+        *bottom_z = Height::fixed(5.0);
+        *clearance_z = Height::fixed(40.0);
+        *retract_z = None;
+        *stepdown = 5.0;
+    }
+    h.execute(&world, CreateOperation::new(&world, "P", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "P").expect("generate"));
+    let e = crate::model::find_by_name(&world, "P").expect("the op");
+    assert_eq!(status_of(&world, &e), OpStatus::Ok, "the whole-area path is current");
+
+    let mark = crate::model::find_by_name(&world, "mark").expect("mark");
+    let features = crate::model::features_of(&world, &mark).expect("features");
+    let face = features.faces.iter().find(|f| f.normal[2].abs() > 0.99).map(|f| f.id).expect("a flat face");
+    let mut op = crate::model::operation_of(&world, &e).expect("op");
+    op.area = AreaControls {
+        extra: vec![ExtraBoundary {
+            mode: BoundaryMode::Include,
+            shape: BoundaryShape::Picks(vec![GeoSel { entity: "mark".into(), feature: FeatureSel::Face(face) }]),
+        }],
+        ..Default::default()
+    };
+    // The cache the old law left carries the stamp of an older version; the
+    // #5640 bump (5, above #5781's 4) must stand above it.
+    const { assert!(GENERATOR_OUTPUT_VERSION >= 5, "#5640 bumped the generator-output version to 5") };
+    op.stamp = op_stamp_at(&world, &op, "P", saved_version);
+    assert!(op.stamp.is_some(), "the old version digests");
+    assert_ne!(op.stamp, op_stamp(&world, &op, "P"), "the bump separates the old cache from a fresh one");
+    e.entity_view(&world).set(op);
+
+    // #6050: one file per saved version. The version 3 and version 4 tests
+    // run in parallel in one process; with one shared name, one test removed
+    // or overwrote the file between the save and the load of the other.
+    let path = std::env::temp_dir()
+        .join(format!("camcraft-5640-pre-bump-v{saved_version}-{}.camproj", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    crate::project::save(&world, &path).expect("save");
+    let back = crate::world::new_world();
+    crate::project::load(&back, &path).expect("load the pre-bump file");
+    let _ = std::fs::remove_file(&path);
+    let e = crate::model::find_by_name(&back, "P").expect("the op loads");
+    assert!(crate::model::toolpath_nonempty(&back, &e), "the old whole-area path came back with the file");
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "the cache saved before the bump reads stale");
+    let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale cache never posts");
+    assert!(err.contains("P: inputs moved since generation"), "{err}");
+    let op = crate::model::operation_of(&back, &e).expect("op");
+    let err = crate::operation::generate(&back, &op, "P").map(|_| ()).expect_err("generated again it refuses");
+    assert!(err.to_string().contains(crate::operation::INCLUDE_ADDS_NOTHING), "{err}");
 }

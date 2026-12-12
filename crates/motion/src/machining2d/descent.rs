@@ -1,8 +1,9 @@
 //! The planar ladder's descents, one plan per motion (moved out of
 //! `levels.rs` by M11.2 C so a level change can take any of them, from
 //! any plane; M11.3 B/D their shapes and feeds, `approach.rs`): plunge,
-//! the ramp chord, the zig-zag ramp at a maximum angle along the level's
-//! first cut, the helix at a radius and pitch, the vertical-plane arc.
+//! the ramp chord (no steeper than the default angle, #5612), the
+//! zig-zag ramp at a maximum angle along the level's first cut, the
+//! helix at a radius and pitch, the vertical-plane arc.
 //! Each is PLANNED first (so a keep-down link knows where the descent
 //! starts) and POSTED second, from whatever plane the tool travels at.
 //!
@@ -20,19 +21,19 @@
 //! are this crate's (M8.1's superset law, `entry::dive_room`,
 //! `entry_arc`). No vendor material consulted.
 
-use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
-use crate::cl::{MoveKind, PathBuilder, lattice};
-use crate::entry::{Entry3D, disc_clears, dive_room, helix_about};
+use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING, RAMP_ENTRY_REFUSAL};
+use crate::cl::{MoveKind, PathBuilder};
+use crate::entry::{Entry3D, helix_about};
 use crate::entry_arc::{ArcLead, arc_lead_swept, pts_dir, push_arc_lead, seg_dir};
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::links::{helix_turns, plan_zig_legs, push_zig};
+use crate::links::{plan_zig_legs, push_zig};
 use crate::ring_zig::push_zig_ring;
 
 use super::arcs::{ARC_FIT_TOL, Seg};
 use super::levels::{Cert, Motion};
 
-use super::descent_dive::{along_pass, axial_why, links_to};
+use super::descent_dive::axial_why;
 use super::descent_xy::{XyArc, push_xy, with_arc};
 pub(super) use super::descent_dive::{dive_link, dive_point, entry_restart, feed_down, feed_down_over, restart, substituted_dive};
 
@@ -134,6 +135,16 @@ pub(super) fn plan(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, prev_z
 /// [`plan`] onto the pass start itself, without the horizontal arc.
 pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, prev_z: f64, m: &Motion) -> Descent {
     let d = plan_arm(arm, zig, l, leg, z, prev_z, m);
+    // #5612: the default-angle ramp that fits nowhere - a helix by name,
+    // else refused by name; never the steep chord or a plunge.
+    if no_angle_ramp(arm, zig, m)
+        && let Descent::Sub(why) = d
+    {
+        return match plan_arm(Entry3D::Helix, false, l, leg, z, prev_z, m) {
+            h @ Descent::Helix(..) => Descent::Named(Box::new(h), format!("entry: {why} - helix entry instead")),
+            _ => Descent::Refused(format!("{RAMP_ENTRY_REFUSAL} - {why}, onto Z {z:.3}")),
+        };
+    }
     if arm == Entry3D::Helix
         && let Descent::Sub(why) = d
         && let Some(r) = ramp_fallback(l, z, prev_z, m)
@@ -154,6 +165,12 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
     Descent::Refused(format!("{CENTER_CUT_REFUSAL} - {why}, and no helix or ramp fits onto Z {z:.3}"))
 }
 
+/// #5612: an entry Ramp with no angle (not a transition, ring or Bore ramp):
+/// level entries and pass restarts alike ramp at 3 deg, else helix, else refuse.
+pub(super) fn no_angle_ramp(arm: Entry3D, zig: bool, m: &Motion) -> bool {
+    arm == Entry3D::Ramp && !zig && !m.ring_zig && !m.links.approach.ramp_zigs()
+}
+
 /// The ramp fallback: the zig-zag along the first cut at the entry's
 /// ramp angle (3 deg when the entry sets none) - every point
 /// on the proved cut.
@@ -167,56 +184,6 @@ pub(super) fn ramp_fallback(l: &Lvl, z: f64, prev_z: f64, m: &Motion) -> Option<
 /// none (#3567 plans a dead end's ramp by it too).
 pub(super) fn fallback_ramp_angle(a: &crate::approach::Approach) -> f64 {
     if a.ramp_zigs() { a.ramp_angle } else { crate::links::DEFAULT_RAMP_ANGLE }
-}
-
-/// The helix onto `e`: placed so its orbit closes ON `e` (M11.3 - no
-/// link, no second dive) where some center a radius off `e` has the
-/// orbit's room, else at the floor's widest room with a link to `e`.
-/// Radii from the op's down to the user's minimum.
-fn plan_helix(
-    l: &Lvl,
-    e: Point2,
-    z: f64,
-    from: f64,
-    pitch_of: impl Fn(f64) -> f64,
-    m: &Motion,
-) -> Result<Hel, &'static str> {
-    let room: &Region = l.cen.room();
-    let mut why = "the widened disc fits nowhere at this level";
-    for r in m.links.approach.helix_radii(m.helix_radius) {
-        let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
-            why = "the helix pitch asks too many turns";
-            continue;
-        };
-        if let Cert::RingDisk { center, radius, .. } = l.cen {
-            if let Some(c) = super::circular_helix::tangent_center(*center, *radius, e, r) {
-                return Ok(Hel { start: e, center: c, turns: t, r, from });
-            }
-            why = "no helix fits inside this ring with a chord long enough to post";
-            continue;
-        }
-        // On the pass start, else on the first pass a little along it
-        // (linked back to the start at depth on the pass's own line).
-        let starts = std::iter::once(e).chain(along_pass(l, m).into_iter().filter(|&q| links_to(l, q, e)));
-        for q in starts {
-            for k in 0..8 {
-                let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
-                let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
-                if disc_clears(room, c, r + 1e-3) {
-                    return Ok(Hel { start: q, center: c, turns: t, r, from });
-                }
-            }
-        }
-        // The found point is the orbit's CENTER; the dive starts at its
-        // near side, `rh` west - one radius of center-room certifies the
-        // whole swept tube exactly (`entry::dive_room`).
-        if let Some(c) = dive_room(room, r + 1e-3) {
-            let s = Point2::new(lattice(c.x - r), lattice(c.y));
-            let center = Point2::new(lattice(s.x + r), lattice(s.y));
-            return Ok(Hel { start: s, center, turns: t, r, from });
-        }
-    }
-    Err(why)
 }
 
 pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, prev_z: f64, m: &Motion) -> Descent {
@@ -249,18 +216,27 @@ pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, pr
         // to the centre, one ring radius - the same steep dive.
         Entry3D::Ramp if m.ring_zig => ramp_fallback(l, z, prev_z, m)
             .unwrap_or(Descent::Sub("the ring is too short to ramp at the angle")),
-        Entry3D::Ramp if l.cen.chord_ok(leg, e) => {
-            // The leg limit takes the chord's last stretch: a piece of
-            // the proved chord, re-proved after the lattice snap.
+        // #5612: with no angle set, the chord stands only where it is
+        // proved and no steeper than the default angle (as #1664's bore
+        // contour); else the ramp zig-zags along the first cut at it.
+        // The leg limit takes the chord's last stretch: a piece of the
+        // proved chord, re-proved after the lattice snap.
+        Entry3D::Ramp => {
+            let zf = descent_from(m, prev_z, true);
             let s = a.ramp_start(leg, e);
             let s = if l.cen.chord_ok(s, e) { s } else { leg };
-            Descent::Ramp(s, descent_from(m, prev_z, true))
+            let run = (e.x - s.x).hypot(e.y - s.y);
+            let gentle = run.is_finite() && zf - z <= crate::links::DEFAULT_RAMP_ANGLE.to_radians().tan() * run;
+            if gentle && l.cen.chord_ok(s, e) {
+                Descent::Ramp(s, zf)
+            } else {
+                ramp_fallback(l, z, prev_z, m).unwrap_or(Descent::Sub("the first cut is too short to ramp at the default angle"))
+            }
         }
-        Entry3D::Ramp => Descent::Sub("the ramp's chord is blocked"),
         Entry3D::Helix => {
             let from = descent_from(m, prev_z, false);
             let pitch = |r: f64| if zig { m.links.helix_pitch } else { a.entry_pitch(r) };
-            match plan_helix(l, e, z, from, pitch, m) {
+            match super::descent_helix::plan_helix(l, e, z, from, pitch, m) {
                 Ok(h) => Descent::Helix(h),
                 Err(why) => Descent::Sub(why),
             }
@@ -286,7 +262,7 @@ pub(super) fn plan_arm(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, pr
         // room (M8.1: never dwelling on a wall).
         Entry3D::Plunge => match dive_point(l, e, m) {
             Some(d) => Descent::Plunge(d),
-            None => Descent::Sub("the disc fits nowhere here"),
+            None => Descent::Sub(super::entry_warn::PLUNGE_NO_ROOM),
         },
     }
 }
@@ -400,10 +376,7 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             push_arc_lead(b, lead, tz, *zf, fd, a.plunge(m.plunge_feed));
             Vec::new()
         }
-        Descent::Sub(why) => {
-            super::entry_warn::mark_stand_in(b, m, None);
-            link(substituted_dive(b, l, e, z, m, why, tz))
-        }
+        Descent::Sub(why) => link(substituted_dive(b, l, e, z, m, why, tz)),
         Descent::Named(inner, note) => {
             b.note_once(note);
             super::entry_warn::mark_stand_in(b, m, Some(note));

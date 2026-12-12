@@ -30,7 +30,7 @@ use super::pages;
 use super::panes;
 use super::post_refusal;
 use super::theme;
-use super::viewcube;
+use super::viewport_hud;
 
 pub(crate) const VIEW3D_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Ribbon strip height: the rows and gaps of the theme plus its cell box
@@ -118,12 +118,14 @@ pub(crate) fn shell_layout(
         .frame(egui::Frame::NONE)
         .exact_size(panes::menu_bar_h(&pal))
         .show(ui, |ui| panes::app_bar(ui, &mut *state, &pal, icons));
+    // #5889: one window height decides the panel and the labels.
+    let window_h = ui.max_rect().height();
     egui::Panel::top("ribbon")
         .frame(egui::Frame::NONE)
-        .exact_size(panes::ribbon_panel_h_for(&pal, ui.max_rect().height(), state.ribbon_view.folded))
+        .exact_size(panes::ribbon_panel_h_for(&pal, window_h, state.ribbon_view.folded))
         .show(ui, |ui| {
             let _s = crate::frame_cost::span("ui/ribbon");
-            panes::ribbon(ui, &mut *state, &pal, icons);
+            panes::ribbon(ui, &mut *state, &pal, icons, panes::ribbon_labels(window_h));
         });
     dock.settle(state);
     egui::Panel::bottom("status")
@@ -156,32 +158,35 @@ pub(crate) fn shell_layout(
     // them (the ribbon's own bottom gap stays) and 4 below, so no page loses
     // a row. The sides keep their 8.
     let central = egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 });
-    egui::CentralPanel::default().frame(central).show(ui, |ui| {
-        // #2384: the start page stands in for the dock while it is up.
-        if super::home::is_open(state) {
-            super::home::page(ui, state, &pal);
-            return;
-        }
-        // #4483: the fold law turns folded side cards into pills.
-        if dock.hold_folds() {
-            ui.ctx().request_repaint();
-        }
-        // #5354: the 3D view is the ground under the cards; the target
-        // covers it, and the visible view keeps its own lens (`view_lens`).
-        let ground = workspace::ground_of(ui);
-        state.ground_rect = (parr(ground.min), parr(ground.max));
-        // #5228: the panes draw as cards over the view, through the seam.
-        dock.show(ui, &pal, &mut ShellTabs {
-            state: &mut *state,
-            tex,
-            icons,
-            viewport_points,
-            left_press,
+    // #2384: the start page stands in for the dock while it is up. The
+    // kit's page is its own central panel (#5961).
+    if super::home::is_open(state) {
+        super::home::page(ui, state);
+    } else {
+        egui::CentralPanel::default().frame(central).show(ui, |ui| {
+            // #4483: the fold law turns folded side cards into pills.
+            if dock.hold_folds() {
+                ui.ctx().request_repaint();
+            }
+            // #5354: the 3D view is the ground under the cards; the target
+            // covers it, and the visible view keeps its own lens (`view_lens`).
+            let ground = workspace::ground_of(ui);
+            state.ground_rect = (parr(ground.min), parr(ground.max));
+            // #5228: the panes draw as cards over the view, through the seam.
+            dock.show(ui, &pal, &mut ShellTabs {
+                state: &mut *state,
+                tex,
+                icons,
+                viewport_points,
+                left_press,
+            });
+            dock.chips(ui, state, &pal);
         });
-        dock.chips(ui, state, &pal);
-    });
+    }
     // A locate draft whose form the dock did not draw is dropped (#566).
     crate::locate_pick::sweep(state);
+    // #5958: an API key entry that no pane drew drops the typed key.
+    state.ai_chat.settings.sweep_editor();
     state.sweep_text_profile();
     crate::axis_pick::disarm_hidden(state); // #664/#667: undrawn rows' picks stop
     // Last, so it floats over the dock: the #2397 tool shape editor - the
@@ -201,9 +206,9 @@ pub(crate) fn shell_layout(
     // stands). None on a fresh State, closed by ✖, reopened by the next
     // successful post, so the snapshot never moves until a post happens.
     super::gcode_view::gcode_window(ui.ctx(), state);
-    // #265: a refused post's reason, kept on screen past the status
-    // line's next write. None on a fresh State, so no snapshot moves.
-    post_refusal::window(ui.ctx(), state);
+    // #265, #5955: the post's Details and a failed import's notice (None on a fresh State).
+    post_refusal::details(ui.ctx(), state);
+    super::import_failure::notice(ui.ctx(), state);
     // M3.3 stage C: the machine editor - same window law as both above
     // (in-app egui::Window over the dock, None on a fresh State, so
     // snapshots never move until the Setup pane opens it).
@@ -217,6 +222,9 @@ pub(crate) fn shell_layout(
     super::fixture_library_dialog::window(ui.ctx(), state);
     // #2339: the Panel setups window - same window law, closed by default.
     super::panel_setups::window(ui.ctx(), state);
+    // #3393: the cut recipe kit window, drawn here and not in the browser
+    // pane, so the kit reads its words from the catalog.
+    super::browser_pane::cut_recipe_dialog::window(ui.ctx(), state);
     super::guided_setup::window(ui.ctx(), state);
     // #1874: the length unit of a STEP file that states none.
     super::step_units_prompt::window(ui.ctx(), state);
@@ -311,10 +319,13 @@ impl PaneBody for ShellTabs<'_> {
 /// gesture table), an LMB drag past the click-travel threshold orbits (a
 /// Ctrl/Shift drag in Edge/Face mode with an op open draws a pick box
 /// instead, #979 - `crate::box_pick`), MMB
-/// orbits, RMB pans, wheel dollies toward the cursor. egui's press/drag
-/// bookkeeping differs from winit's raw stream, so the gestures are read
-/// off `ui.input` directly, the same CLICK_TRAVEL_PX law applied by hand;
-/// the spike's simplified mapping is retired.
+/// orbits, RMB pans, wheel dollies toward the cursor. A direct touch uses
+/// one finger as the mouse emulation path; `viewport_touch` takes ownership
+/// when two fingers appear, so their midpoint pans and pinch zooms without
+/// also orbiting or releasing a pick. egui's press/drag bookkeeping differs
+/// from winit's raw stream, so the gestures are read off `ui.input`
+/// directly, the same CLICK_TRAVEL_PX law applied by hand; the spike's
+/// simplified mapping is retired.
 fn viewport_panel(
     ui: &mut egui::Ui,
     state: &mut State,
@@ -326,85 +337,31 @@ fn viewport_panel(
     // shows its spindle axis across the screen.
     crate::view_frame::sync(state);
     // M1.7c move simulation: the timeline is rebuilt from the world on
-    // every document change (`cached_script` below, keyed on
-    // `doc_version`), which is why a document switch needs no reset -
-    // the playhead simply indexes the new program. The transport
-    // bar takes its strip BEFORE the image so `avail` measures what the 3D
-    // view actually gets. Like the view cube and the hover hint, all of it
-    // draws only while the ribbon cell is armed: a snapshot with no
-    // simulation running sees zero churn. The playhead is immediate-mode
-    // view state (AGENTS.md's explicit exemption), never a command.
+    // every document change (`cached_script`, keyed on `doc_version`),
+    // which is why a document switch needs no reset - the playhead simply
+    // indexes the new program. #5506: the transport is the playback card
+    // at the bottom of the view (`playback_card`); the lines about the
+    // run (a hidden stock, an early stop, the calculation before
+    // playback) keep their strip at the top, BEFORE the image, so they
+    // are never under a card. All of it draws only while the ribbon cell
+    // is armed: a snapshot with no simulation running sees zero churn.
+    // The playhead is immediate-mode view state (AGENTS.md's explicit
+    // exemption), never a command.
     let mut sim_marker: Option<([f64; 3], [f64; 3])> = None;
+    // The frame's script: one `cached_script` call serves the clock, the card and the marker.
+    let mut sim_script = None;
     if state.sim.is_some() {
         let sc = crate::frame_cost::time("ui/viewport.sim_script", || cached_script(state));
-        let total = sc.total.max(0.0);
-        let unit = camcraft_app::units::of(&state.world);
+        sim_script = Some(std::sync::Arc::clone(&sc));
         // Clamp a stalled frame's dt: a hiccup never teleports the tool
         // through material. Held while the stock removal is calculated.
-        crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), total);
-        let held = crate::play_precalc::holds_playhead(state);
-        let starts = super::sim_steps::cached_op_starts(state);
-        let mut stop = false;
-        ui.horizontal(|ui| {
-            let Some(sim) = state.sim.as_mut() else {
-                return;
-            };
-            let at_end = total > 0.0 && !sim.playing && sim.t >= total;
-            let label = if sim.playing { "Pause" } else { "Play" };
-            if ui
-                .button(label)
-                .on_hover_text("Start or stop the tool at the playhead")
-                .clicked()
-            {
-                if at_end {
-                    // Pressing Play on a finished run rewinds; the
-                    // transport has no separate back-to-start button.
-                    sim.t = 0.0;
-                    sim.playing = true;
-                } else {
-                    sim.playing = !sim.playing;
-                }
-            }
-            if ui.button("Stop").on_hover_text("Leave simulation").clicked() {
-                stop = true;
-            }
-            if total > 0.0 {
-                // #2608: step to an operation's start (sim_steps).
-                super::sim_steps::op_step_buttons(ui, sim, &sc, &starts, held);
-                // #1119: the scrub and the speed have no label beside them.
-                let scrub = ui.add_enabled(!held, egui::Slider::new(&mut sim.t, 0.0..=total).show_value(false));
-                let _ = super::fields::named(scrub, "Simulation time");
-                let speed = egui::ComboBox::from_id_salt("sim_speed")
-                    .selected_text(format!("{:.0}x", sim.speed))
-                    .show_ui(ui, |ui| {
-                        for sp in [1.0, 2.0, 4.0, 8.0] {
-                            ui.selectable_value(&mut sim.speed, sp, format!("{sp:.0}x"));
-                        }
-                    });
-                let _ = super::fields::named(speed.response, "Playback speed");
-                // Readout AFTER the widgets: the scrub sets t this frame.
-                let t = sim.t;
-                ui.label(sim_readout(&sc, t, unit));
-            } else {
-                ui.label(if sc.truncated {
-                    "timeline truncated - too many moves or too long to time"
-                } else {
-                    "nothing to run"
-                });
-            }
-        });
-        crate::play_precalc::transport_row(ui, state);
-        if stop {
-            state.sim = None;
-        } else if !sc.is_empty()
-            && let Some(sim) = &state.sim
-        {
-            // #4266: ONE display frame - the marker sits on the carried
-            // tip, the same pose the tool body draws from
-            // (`world::sim_tool_tris`), not the original program point.
-            sim_marker = sim_marker_pose(&sc, sim.t);
+        crate::play_precalc::advance_playhead(state, f64::from(ui.input(|i| i.stable_dt).clamp(0.0, 0.1)), sc.total.max(0.0));
+        let top = ui.cursor().min.y;
+        // #5741: the strip also says a truncated timeline, so it reads the frame's script.
+        crate::play_precalc::transport_row(ui, state, &sc);
+        if ui.cursor().min.y > top {
+            ui.separator();
         }
-        ui.separator();
     }
     // M2.3 stage B: the Deviate verdict bar, parallel to the transport -
     // it takes its strip before the image, and draws only while the
@@ -450,7 +407,15 @@ fn viewport_panel(
         }
         ui.separator();
     }
-    let avail = ui.available_size();
+    let mut avail = ui.available_size();
+    // #5506: the playback card takes the bottom of the view's room, below
+    // the strips above. A room too short for it gives the card up, never a strip.
+    let mut card = None;
+    if state.sim.is_some() {
+        let (view, c) = super::playback_card::split(ui, egui::Rect::from_min_size(ui.cursor().min, avail));
+        avail = view.size();
+        card = c;
+    }
     if avail.x > 1.0 && avail.y > 1.0 {
         // The 3D extent deferral (last frame's layout sizes next frame's
         // target); `interact` hit-tests pointers against viewport_rect,
@@ -475,49 +440,96 @@ fn viewport_panel(
     // global pointer coords imgui's viewport_rect fed the raw-event path.
     let ([rx0, ry0], [rx1, ry1]) = (parr(resp.rect.min), parr(resp.rect.max));
     state.viewport_rect = ([rx0, ry0], [rx1, ry1]);
+    let stopped = match (card, &sim_script) {
+        (Some(card), Some(sc)) => super::playback_card::draw(ui, state, card, sc),
+        (None, Some(sc)) => super::playback_card::draw_bare(ui, state, at, sc),
+        _ => false,
+    };
+    if stopped {
+        state.sim = None;
+    }
+    if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
+        && !sc.is_empty()
+    {
+        // #4266: ONE display frame - the marker sits on the carried
+        // tip, the same pose the tool body draws from
+        // (`world::sim_tool_tris`), not the original program point.
+        sim_marker = sim_marker_pose(sc, sim.t);
+    }
     let pal = theme::current();
     super::file_drop::paint_hint(ui, resp.rect, &pal);
-    // #2257: the progress overlay while a toolpath generates.
-    // A press on it (Cancel) is the overlay's, never a viewport pick.
-    let overlay = super::gen_overlay::paint(ui, resp.rect, state, &pal);
-    let over_overlay = overlay.is_some_and(|r| ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| r.contains(p)));
+    // #2257, #5955: a press on a notice over the view is the notice's, never a pick.
+    let over_overlay = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| super::view_notices::covers(ui.ctx(), p));
     let hot = resp.hovered() && !over_overlay;
     state.viewport_hot = hot;
     let (rw, rh) = (rx1 - rx0, ry1 - ry0);
     // The M1.5 corner furniture, laid out from the pane rect alone: the
     // pointer law consults it before it arms any gesture, the overlay
     // pass draws it last, and both calls see the same rects.
-    let mut hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+    // #5892: the toolbar's buttons are the person's choice.
+    let toolbar = super::viewport_toolbar::items(state);
+    let mut hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
 
     // One wheel notch must dolly by one line in both shells: egui bakes
     // `line_scroll_speed` pixels into smooth_scroll_delta, so undo it here
     // (the imgui shell sees raw mouse_wheel = notches).
-    let line_px = ui.ctx().options(|o| o.input_options.line_scroll_speed).max(1.0);
-    let (pos, mods, mid_press, right_press, left_pressed, left_released, other_released, motion, wheel) =
-        ui.input(|a| {
-            let p = &a.pointer;
-            (
-                p.interact_pos().or_else(|| p.hover_pos()),
-                interact::Mods::from(a.modifiers),
-                p.button_pressed(egui::PointerButton::Middle),
-                p.button_pressed(egui::PointerButton::Secondary),
-                p.button_pressed(egui::PointerButton::Primary),
-                p.button_released(egui::PointerButton::Primary),
-                p.button_released(egui::PointerButton::Middle)
-                    || p.button_released(egui::PointerButton::Secondary),
-                // Frame-to-frame pointer delta. egui's `motion()` only
-                // fills from raw OS motion events (never from PointerMoved
-                // in a kittest harness), while `delta()` tracks every
-                // position change in both the window and the harness - the
-                // per-frame motion both shells want.
-                p.delta(),
-                if a.smooth_scroll_delta.y != 0.0 {
-                    Some(a.smooth_scroll_delta.y / line_px)
-                } else {
-                    None
-                },
-            )
-        });
+    let line_px = ui
+        .ctx()
+        .options(|o| o.input_options.line_scroll_speed)
+        .max(1.0);
+    let (
+        pos,
+        mods,
+        mid_press,
+        right_press,
+        left_pressed,
+        left_released,
+        other_released,
+        motion,
+        scroll,
+        touch,
+        any_touches,
+    ) = ui.input(|a| {
+        let p = &a.pointer;
+        (
+            p.interact_pos().or_else(|| p.hover_pos()),
+            // #5890: the release of a double-click picks tangent faces.
+            interact::Mods { double: p.button_double_clicked(egui::PointerButton::Primary), ..interact::Mods::from(a.modifiers) },
+            p.button_pressed(egui::PointerButton::Middle),
+            p.button_pressed(egui::PointerButton::Secondary),
+            p.button_pressed(egui::PointerButton::Primary),
+            p.button_released(egui::PointerButton::Primary),
+            p.button_released(egui::PointerButton::Middle)
+                || p.button_released(egui::PointerButton::Secondary),
+            // Frame-to-frame pointer delta. egui's `motion()` only
+            // fills from raw OS motion events (never from PointerMoved
+            // in a kittest harness), while `delta()` tracks every
+            // position change in both the window and the harness - the
+            // per-frame motion both shells want.
+            p.delta(),
+            a.smooth_scroll_delta,
+            a.multi_touch(),
+            a.any_touches(),
+        )
+    });
+    let touch_can_start = touch.is_some_and(|touch| {
+        hot && resp.rect.contains(touch.center_pos)
+            && hud.as_ref().is_none_or(|h| !h.contains(touch.center_pos))
+    });
+    let touch_frame =
+        super::viewport_touch::update(state, touch, any_touches, touch_can_start, resp.rect);
+    if touch_frame.started {
+        left_press.take();
+        crate::move_drag::cancel(state);
+        crate::turn_drag::cancel(state);
+    }
+    let touch_owns_input = any_touches || touch_frame.active;
+    if mid_press || right_press || left_pressed {
+        state.trackpad_navigation = false;
+    }
+    let trackpad_consumed_scroll = ui.input(|input| {
+        super::viewport_trackpad::update(state, input, pos, resp.rect, hot && !touch_owns_input)
+    });
 
     // Presses - only over the pane, like the imgui hot-window gate. A press
     // is remembered, not acted on: the release decides pick vs orbit. The
@@ -525,14 +537,19 @@ fn viewport_panel(
     // press time and is never remembered, so the release-pick below sees
     // no press to release and the motion pass sees nothing to promote -
     // the whole gesture is absorbed, exactly like a ribbon button's.
-    if hot && let Some(p) = pos {
+    if !touch_frame.active && hot && let Some(p) = pos {
         let over_hud = hud.as_ref().is_some_and(|h| h.contains(p));
         if let Some(h) = &hud
             && over_hud
             && left_pressed
-            && viewcube::click(state, h, p)
+            && viewport_hud::click(state, h, p)
         {
-            hud = viewcube::Hud::with_controls(resp.rect, state.move_handles || state.rotate_handles);
+            let toolbar = super::viewport_toolbar::items(state);
+            hud = viewport_hud::Hud::with_items(resp.rect, state.move_handles || state.rotate_handles, &toolbar);
+        }
+        // #5892: a right-click on the toolbar opens its settings page.
+        if over_hud && right_press && hud.as_ref().is_some_and(|h| h.bar.contains(p)) {
+            super::settings_window::open_at(state, super::settings_window::Section::Toolbar);
         }
         if !over_hud && interact::inside_viewport(state, parr(p)) {
             if state.look_at_plane_armed && left_pressed {
@@ -564,13 +581,18 @@ fn viewport_panel(
                 }
             }
         }
-        if let (Some(steps), Some(p)) = (wheel, pos)
+        if !trackpad_consumed_scroll
+            && !touch_owns_input
+            && let Some(p) = pos
             && rw > 1.0
             && rh > 1.0
+            && scroll.y != 0.0
         {
             let [x, y] = parr(p);
             let ndc = [(x - rx0) / rw * 2.0 - 1.0, 1.0 - (y - ry0) / rh * 2.0];
-            state.cam.dolly_cursor(ndc, (rw / rh) as f64, steps);
+            state
+                .cam
+                .dolly_cursor(ndc, (rw / rh) as f64, scroll.y / line_px);
         }
     }
 
@@ -603,13 +625,13 @@ fn viewport_panel(
     // Releases. A short press released inside the pane is a pick; a same-
     // frame press+release (fast click) is handled here, not at the press.
     // A body drag's release is its one command, never a pick.
-    if left_released && (state.body_drag.is_some() || state.body_turn.is_some()) {
+    if !touch_frame.active && left_released && (state.body_drag.is_some() || state.body_turn.is_some()) {
         left_press.take();
         crate::move_drag::resnap(state, mods.shift);
         crate::turn_drag::resnap(state, mods.shift);
         crate::move_drag::release(state);
         crate::turn_drag::release(state);
-    } else if left_released {
+    } else if !touch_frame.active && left_released {
         let press = left_press.take();
         if state.drag.is_some() {
             state.drag = None;
@@ -628,7 +650,7 @@ fn viewport_panel(
             interact::pick_at(state, parr(p), mods);
         }
     }
-    if other_released && state.drag.is_some() {
+    if !touch_frame.active && other_released && state.drag.is_some() {
         state.drag = None;
     }
 
@@ -646,7 +668,7 @@ fn viewport_panel(
             crate::move_drag::resnap(state, mods.shift);
             crate::turn_drag::resnap(state, mods.shift);
         }
-    } else if motion != egui::Vec2::ZERO {
+    } else if !touch_frame.active && motion != egui::Vec2::ZERO {
         match state.drag {
             Some(DragMode::Orbit) => state.cam.orbit(motion.x, motion.y),
             Some(DragMode::Pan) => state.cam.pan(motion.x, motion.y),
@@ -670,7 +692,7 @@ fn viewport_panel(
             }
         }
     }
-    if let Some(p) = pos {
+    if !touch_frame.active && let Some(p) = pos {
         crate::frame_cost::time("ui/viewport.hover", || interact::update_hover(state, parr(p), left_press.is_some() || state.body_drag.is_some() || state.body_turn.is_some()));
     }
 
@@ -925,9 +947,9 @@ fn viewport_panel(
             ui.ctx(),
             resp.rect,
             !empty,
-            hud.as_ref().map(|h| h.cube),
+            hud.as_ref().map(|h| h.compass),
             &font,
-            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect(resp.rect), |h| h.bar),
+            hud.as_ref().map_or_else(|| super::viewport_bar::bar_rect_for(resp.rect, toolbar.len()), |h| h.bar),
         );
         if let (Some(r), Some(g)) = (furn.placed.empty, &furn.empty_text) {
             ui.painter().galley_with_override_text_color(
@@ -939,7 +961,7 @@ fn viewport_panel(
         // #5231: the hint line under the Display pill (or the live mode
         // while dragging), and the heights key card at the top-left.
         super::viewport_hint::paint(ui, &furn, state, &font);
-        let cube = hud.as_ref().map(|h| h.cube);
+        let cube = hud.as_ref().map(|h| h.compass);
         let key = crate::frame_cost::time("ui/viewport.heights_key", || {
             super::heights_key::paint(ui, resp.rect, state, cube, furn.placed.bar, &font)
         });
@@ -951,7 +973,7 @@ fn viewport_panel(
         });
         // #5505: the move-type key takes the same place; it draws only when the heights key does not.
         crate::frame_cost::time("ui/viewport.move_key", || {
-            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.cube), furn.placed.bar, &font);
+            super::move_key::paint(ui, resp.rect, state, hud.as_ref().map(|h| h.compass), furn.placed.bar, &font);
         });
         // The corner furniture paints last of all: opaque over the scene,
         // and it lights the feature a click would command.
@@ -961,21 +983,25 @@ fn viewport_panel(
             } else {
                 None
             };
-            viewcube::draw(ui, h, &state.cam, state, hp, font);
+            if let Some(action) = viewport_hud::draw(ui, h, state, hp, font) {
+                viewport_hud::apply(state, action);
+            }
             if let Some(controls) = h.controls {
                 super::viewport_bar::controls::draw(ui, state, controls);
             }
-            super::display_menu::draw(ui, state, h.nav_rect(viewcube::Nav::Display), resp.rect);
+            super::display_menu::draw(ui, state, h.nav_rect(viewport_hud::Nav::Display), resp.rect);
         }
     }
+    // #5955: the progress card and the toasts, over everything the view draws.
+    super::view_notices::paint(ui, resp.rect, hud.as_ref().map(|h| h.bar), toolbar.len(), state);
     // The furniture asks for the pointer's hand, not the crosshair.
-    if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_or_cube_contains(p))) {
+    if hot && hud.as_ref().is_some_and(|h| pos.is_some_and(|p| h.nav_contains(p))) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
 }
 
 mod simulation;
-pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_readout};
+pub(crate) use simulation::{cached_script, gcode_segment, sim_marker_pose, sim_place};
 #[cfg(test)]
 pub(crate) use simulation::sim_script;
 

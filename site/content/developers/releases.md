@@ -40,10 +40,9 @@ ideas), and weighted by effort (`effort:low` to `effort:max`).
    reviewer that did not write it. `main` is protected: every change
    reaches it through a pull request, with merge commits only.
 
-A `fix`, `perf`, `refactor` or `feat` PR merges once its review is clean; a
-breaking PR merges only before the split of a cut that lists it. Some changes, such as
-one to posted G-code, stock simulation or a collision or gouge check, also
-wait for the maintainer.
+A `fix`, `perf`, `refactor` or `feat` PR merges once its review is clean,
+a breaking one too. Some changes also wait for the maintainer, such as one
+that loosens a rule of the agents, and some pull requests from outside.
 
 ## The release cut
 

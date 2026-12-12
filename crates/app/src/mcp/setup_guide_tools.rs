@@ -10,7 +10,7 @@ use super::setup_tools::{cmd_err, obj, opt_nums, point};
 use super::tools::{opt_str, Tool};
 use crate::commands::setup::guide::{SetupGuideBlock, SetupGuideDraft};
 use crate::machine::library::MachineSource;
-use crate::schema::Location;
+use crate::schema::{Location, PostRef};
 use crate::script::Env;
 use crate::setup;
 
@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "finish_setup_guide",
-    description: "Create a setup as the New setup guide's Finish does, as one undo step: optional name, an optional machine for this setup only (builtin or path), optional block stock (size, position) and an optional work origin. The whole guide is checked against the live document first; a refusal changes neither the document nor the undo history. On a document without setups, the first setup adopts the existing stock and work origin: when that changes the machine, stock or origin of operations without a setup, it is refused until confirm_unassigned_operations is true. Sizes and positions in mm.",
+    description: "Create a setup as the New setup guide's Finish does, as one undo step: optional name, an optional machine for this setup only (builtin or path), an optional registry post for this setup only (post), optional block stock (size, position) and an optional work origin. The whole guide is checked against the live document first; a refusal changes neither the document nor the undo history. On a document without setups, the first setup adopts the existing stock and work origin: when that changes the machine, post, stock or origin of operations without a setup, it is refused until confirm_unassigned_operations is true. Sizes and positions in mm.",
     schema: s_finish_setup_guide,
     run: finish_setup_guide,
 }];
@@ -53,6 +53,16 @@ fn block(a: &Map<String, Value>) -> Result<Option<SetupGuideBlock>, String> {
     }))
 }
 
+fn post_ref(a: &Map<String, Value>) -> Result<Option<PostRef>, String> {
+    match opt_str(a, "post")? {
+        None => Ok(None),
+        Some(s) if s.trim().is_empty() => {
+            Err("\"post\" must not be empty (omit \"post\" to follow the document's post)".into())
+        }
+        Some(s) => Ok(Some(PostRef::Named(s.trim().to_owned()))),
+    }
+}
+
 fn finish_setup_guide(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let confirm = match a.get("confirm_unassigned_operations") {
         None | Some(Value::Null) => false,
@@ -62,7 +72,7 @@ fn finish_setup_guide(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     let draft = SetupGuideDraft {
         name: opt_str(a, "name")?.map(str::to_owned),
         machine: machine_source(a)?,
-        post: None,
+        post: post_ref(a)?,
         block: block(a)?,
         origin: opt_nums::<3>(a, "origin")?.map(point),
         confirm_unassigned_operations: confirm,
@@ -78,6 +88,7 @@ fn s_finish_setup_guide() -> Value {
             "name": { "type": "string", "description": "Setup name; defaults to the next free SetupN." },
             "builtin": { "type": "string", "description": "A built-in machine for this setup only; omitted (with path) follows the document's machine." },
             "path": { "type": "string", "description": "A .mch machine file for this setup only." },
+            "post": { "type": "string", "description": "A built-in post name for this setup only (see list_posts); omitted follows the document's post." },
             "stock": {
                 "type": "object",
                 "description": "Block stock for the setup. Omitted: the first setup keeps the existing stock; a later setup starts without stock.",

@@ -12,7 +12,7 @@
 //! Provenance: our own order and checks over the level curves of
 //! `level_rings`; no vendor material consulted.
 
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::{Loop, Point2, Region};
 
 use super::face::GenError;
 use super::level_flanks::{Material, full_width_at};
@@ -289,8 +289,20 @@ fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reac
     near.into_iter().take(8).map(|(_, q)| q).find(|&q| linkable(q, s, center, planned, done, reach, step, air))
 }
 
+/// A `Loop` closes implicitly; sample that last-to-first edge too.
+pub(super) fn on_wall_loop(ring: &Loop, stock: Option<&Region>, tool_r: f64, step: f64) -> bool {
+    let mut pts = ring.points().to_vec();
+    if pts.first() != pts.last()
+        && let Some(&first) = pts.first()
+    {
+        pts.push(first);
+    }
+    on_wall(&pts, stock, tool_r, step)
+}
+
 /// A start ring stands on a wall when its disc lies wholly in the stock
 /// somewhere (with no footprint known, everything is stock).
+/// An open or explicitly closed piece keeps exactly its own walk.
 pub(super) fn on_wall(pts: &[Point2], stock: Option<&Region>, tool_r: f64, step: f64) -> bool {
     let Some(s) = stock else { return true };
     samples(pts, step).iter().any(|&q| s.contains(q) && edge_dist(q, s) >= 0.9 * tool_r)

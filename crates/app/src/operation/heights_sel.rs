@@ -213,6 +213,25 @@ pub fn microlift_sane(
     params.microlift_refusal(r.clearance, r.top?)
 }
 
+/// The tab door (#5978): a 2D Contour tab taller than the resolved cut
+/// depth, in the generator's words
+/// ([`crate::machining2d::tab_depth_refusal`]). An unresolved height is
+/// refused elsewhere, by name.
+#[must_use]
+pub fn contour_tab_refusal(
+    world: &World,
+    setup: Option<&str>,
+    src: &SrcRef,
+    params: &OpParams,
+) -> Option<String> {
+    let OpParams::Contour { tab_count, tab_height, .. } = params else {
+        return None;
+    };
+    let frame = OpFrame::new(setup.map(str::to_owned), params.tilt()).checked_frame().ok()?;
+    let heights = resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
+    crate::machining2d::tab_depth_refusal(*tab_count, *tab_height, heights.top?, heights.bottom?)
+}
+
 /// Refuse an enabled contour finish sequence whose resolved depth ladder
 /// exceeds the motion planner's total pass bound, before a command exists.
 #[must_use]

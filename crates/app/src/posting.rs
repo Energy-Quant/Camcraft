@@ -383,6 +383,8 @@ mod wire;
 pub use wire::{wire_clause, WireClause, WIRE_VERDICT};
 #[path = "posting_per_op.rs"]
 mod per_op;
+#[path = "posting_write.rs"]
+mod write;
 #[path = "posting_suppressed.rs"]
 mod suppressed;
 #[path = "posting_wcs_rotation.rs"]
@@ -560,6 +562,9 @@ pub mod nose;
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
 pub mod swing_standing;
+// #5455: where the swing clauses measure from.
+#[path = "posting_swing_pivot.rs"]
+pub mod swing_pivot;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
 pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
@@ -690,13 +695,10 @@ pub fn post_setup_unwritten(world: &World) -> Result<Posted, String> {
     posted
 }
 
-/// Write a gated program to `out_path`; a failed write removes what it
-/// left, because a half-written program is the silent wrong answer.
+/// Write a gated program to `out_path` atomically (#5852): a failed
+/// write leaves the previous file as it was, never a half-written one.
 fn write_program(out_path: &Path, posted: Posted) -> Result<Posted, String> {
-    std::fs::write(out_path, posted.program.as_bytes()).map_err(|e| {
-        let _ = std::fs::remove_file(out_path);
-        format!("cannot write {}: {e}", out_path.display())
-    })?;
+    write::write_one(out_path, &posted.program)?;
     Ok(posted)
 }
 
@@ -1026,16 +1028,18 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
+    // #5455: a swing judged about a WCS origin nobody placed on the pivot,
     // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
     // a spindle housing the fixture check could not judge.
     let not_judged = [
+        swing_pivot::not_stated(world),
         pattern::not_judged(world),
         crate::part_in_spindle::not_judged(world),
         crate::fixture_struck::housing_not_judged(world),
     ]
-        .into_iter()
-        .flatten()
-        .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
+    .into_iter()
+    .flatten()
+    .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     GateReport { problems, not_judged, warnings: plasma.warnings }
 }
 
@@ -1190,6 +1194,18 @@ pub fn op_streams(world: &World) -> Result<Vec<(String, Vec<cnc::Record>)>, Stri
 /// `false` for an explicit script, which posts every post's setups of a
 /// machine in one file.
 pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String, Vec<cnc::Record>)>, String> {
+    op_streams_through(world, by_post, &|_| None)
+}
+
+/// [`op_streams_by`] for a program that a given script writes: `script`
+/// gives that script's text for an operation's declared setup (`None`:
+/// the setup's mounted post). #5769: the live first-traverse recheck reads
+/// the rotary order of the script that writes the program, not the mount's.
+pub(crate) fn op_streams_through(
+    world: &World,
+    by_post: bool,
+    script: &dyn Fn(Option<&str>) -> Option<String>,
+) -> Result<Vec<(String, Vec<cnc::Record>)>, String> {
     let ops = program_ops(world)?;
 
     // The T../H.. law (#221): a tool's own number (#2442: every file and
@@ -1367,12 +1383,10 @@ pub(crate) fn op_streams_by(world: &World, by_post: bool) -> Result<Vec<(String,
             // The scallop reading (M13.9) is a quality note: shown on
             // the op, never a WARN record - a WARN record holds the
             // post, and a scallop is neither a gouge nor a collision.
-            warnings: cache
-                .warnings
-                .iter()
-                .filter(|w| w.blocks_post())
-                .map(|w| format!("{name}: {w}"))
-                .collect(),
+            // #5769: merge live first-traverse clearance verdicts against
+            // current workholding so fixture moves update post readiness
+            // without regenerating the toolpath.
+            warnings: crate::operation::first_traverse_post_warnings(world, name, &op, &cache.path, &cache.warnings, script(setup).as_deref()),
         };
         let mut records = post::dump(&posted, &d);
         // #542: a sinker burn's condition and pickup ride the section.

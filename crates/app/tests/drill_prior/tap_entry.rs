@@ -166,3 +166,141 @@ fn a_tap_in_a_setup_with_no_stock_is_refused_by_name() {
     let msg = try_tap(&world, &mut history, CycleChoice::Tap);
     assert!(msg.contains("Tap1") && msg.contains("not drilled yet") && msg.contains("no stock"), "{msg}");
 }
+
+/// Build a two-setup clevis (or single-lug overhang when `far_lug == false`)
+/// matching #5622: stock 60(X) x 70(Y) x 50(Z), Setup1 cuts the gap from
+/// Z 50 down to Z 15, Setup2 turns +90 deg about X so +Y is up (near lug
+/// Z 15..35, gap Z -15..15, optional far lug Z -35..-15) and drills through
+/// the near lug at (X 0, Y -35) before tapping to `tap_bottom`.
+fn clevis_tap_result(far_lug: bool, drill_bottom: f64, tap_bottom: f64) -> String {
+    use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateSetup, ImportModel, SetStock};
+    use camcraft_app::drilling::Hole;
+    use camcraft_app::geo2d::Point2;
+    use camcraft_app::geometry::{Mesh, Point3, cube};
+    use camcraft_app::links::Links;
+    use camcraft_app::machining2d::PocketStrategy;
+    use camcraft_app::machining3d::Entry3D;
+    use camcraft_app::operation::Height;
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+
+    // Base Z 0..15, near lug Y 15..35 Z 15..50, optional far lug Y -35..-15 Z 15..50.
+    let mut facets = cube(Point3::new(-30.0, -35.0, 0.0), Point3::new(30.0, 35.0, 15.0)).facets.to_vec();
+    facets.extend(cube(Point3::new(-30.0, 15.0, 15.0), Point3::new(30.0, 35.0, 50.0)).facets.iter().cloned());
+    if far_lug {
+        facets.extend(cube(Point3::new(-30.0, -35.0, 15.0), Point3::new(30.0, -15.0, 50.0)).facets.iter().cloned());
+    }
+    h.execute(&world, ImportModel::from_mesh("clevis", Mesh::from_facets(facets)));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 70.0, dz: 50.0 }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+
+    let em = catalog_tool("EM-1000-4FL");
+    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", em).expect("em"));
+    let d14 = Tool { diameter: 14.0, shank_d: 14.0, flute_len: 80.0, shank_len: 30.0, ..catalog_tool("DR-0600") };
+    h.execute(&world, AddTool::new(&world, "DR-1400", d14).expect("drill"));
+    let tap_m16 = Tool { diameter: 16.0, shank_d: 16.0, pitch: 2.0, flute_len: 80.0, shank_len: 30.0, ..catalog_tool("TAP-M6") };
+    h.execute(&world, AddTool::new(&world, "TAP-M16", tap_m16).expect("tap"));
+
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let pocket = OpParams::Pocket3D {
+        pass_start: Default::default(),
+        links: Links::ROUGH3D,
+        stepover: 6.0,
+        stock_to_leave: 0.0,
+        clearance_z: Height::fixed(60.0),
+        retract_z: None,
+        top_z: Height::fixed(50.0),
+        bottom_z: Height::fixed(15.0),
+        stepdown: 12.0,
+        feed: 1500.0,
+        plunge_feed: 400.0,
+        climb: true,
+        strategy: PocketStrategy::Zigzag,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        rest_rough: false,
+        optimal_load: camcraft_app::load::load_of_degrees(60.0),
+        feed_opt: false,
+        shell: false,
+        method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Slot1", "EM-1000-4FL", SrcRef::Entity("clevis".into()), pocket).expect("slot"));
+    h.execute(&world, GenerateOperation::new(&world, "Slot1").expect("generate slot"));
+
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [90.0, 0.0, 0.0]).expect("turn +90 X"));
+    let tris = camcraft_app::setup_align::parts_facets_in(&world, Some("Setup2"));
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for t in &tris {
+        for p in [t.a, t.b, t.c] {
+            for (i, v) in [p.x, p.y, p.z].into_iter().enumerate() {
+                lo[i] = lo[i].min(v);
+                hi[i] = hi[i].max(v);
+            }
+        }
+    }
+
+    // Hole at X=0, Y=center of the upper lug (old Z=35 -> new Y = lo[1] + 15).
+    let hole_y = lo[1] + 15.0;
+    let lug_top = hi[2];
+    let lug_inner = hi[2] - 20.0;
+    let hole = Hole { xy: Point2::new(0.0, hole_y), radius: 7.0, entry_z: lug_top, floor_z: lug_inner, through: true, stepped: false };
+    let dr_params = OpParams::Drill {
+        break_through: Some(0.0),
+        break_through_from: Default::default(),
+        clearance_z: Height::fixed(lug_top + 20.0),
+        retract_z: None,
+        top_z: Height::fixed(lug_top + 1.0),
+        bottom_z: Some(Height::fixed(lug_inner + drill_bottom)),
+        cycle: CycleChoice::Drill,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 200.0,
+        plunge_feed: 100.0,
+        holes: vec![hole],
+        cross: vec![],
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-1400", SrcRef::Stock, dr_params).expect("drill"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+
+    let tap_hole = Hole { xy: Point2::new(0.0, hole_y), radius: 8.0, entry_z: lug_top, floor_z: lug_inner + tap_bottom, through: false, stepped: false };
+    let tp_params = OpParams::Drill {
+        break_through: None,
+        break_through_from: Default::default(),
+        clearance_z: Height::fixed(lug_top + 20.0),
+        retract_z: None,
+        top_z: Height::fixed(lug_top + 1.0),
+        bottom_z: Some(Height::fixed(lug_inner + tap_bottom)),
+        cycle: CycleChoice::Tap,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 200.0,
+        plunge_feed: 100.0,
+        holes: vec![tap_hole],
+        cross: vec![],
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Tap1", "TAP-M16", SrcRef::Stock, tp_params).expect("tap"));
+    generate(&world, &mut h)
+}
+
+#[test]
+fn a_tap_running_out_into_a_carried_clevis_gap_is_accepted_and_solid_stock_is_refused() {
+    // Drill full-diameter past the lug inner face (tip at -5.5 relative to lug_inner);
+    // tap runs 10 mm into the 30 mm gap (-10.0 relative to lug_inner).
+    let two_lug = clevis_tap_result(true, -5.5, -10.0);
+    assert_eq!(two_lug, "", "two-lug clevis tap into gap: {two_lug}");
+    let one_lug = clevis_tap_result(false, -5.5, -10.0);
+    assert_eq!(one_lug, "", "single-lug overhang tap into air: {one_lug}");
+    // Safety: a drill that stops short inside the near lug is still refused.
+    let shallow = clevis_tap_result(true, 3.0, -10.0);
+    assert!(shallow.contains("not drilled yet"), "shallow drill must be refused: {shallow}");
+    // Safety: a tap that crosses the 30 mm gap and enters the far lug is still refused.
+    let hits_far = clevis_tap_result(true, -5.5, -35.0);
+    assert!(hits_far.contains("not drilled yet"), "tap entering far lug must be refused: {hits_far}");
+}

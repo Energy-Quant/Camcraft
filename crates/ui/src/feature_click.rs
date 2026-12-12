@@ -16,7 +16,7 @@ use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::pick::{self, EdgeUnit, FeaturePick, PickKinds, PickQuery, PickRay, PickTarget, Projection};
 
 use crate::axis_pick::AxisBy;
-use crate::interact::{Mods, queue_boundary_pick, queue_feature_pick, ray_at};
+use crate::interact::{Mods, queue_boundary_pick, queue_feature_pick_as, ray_at};
 use crate::state::{GeoPick, HoverHit, State};
 use crate::viewport::ProjectionMode;
 
@@ -62,6 +62,11 @@ impl Ask {
 pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     if state.wcs_ui.pick_circle {
         return crate::wcs_circle_pick::CIRCLE_ASK; // #739: the WCS circle-centre pick
+    }
+    if crate::measure_pick::collecting(state) {
+        // #5176: Measure reads a face, one edge run or a point.
+        let unit = if mods.alt { EdgeUnit::Segment } else { EdgeUnit::Run };
+        return Ask { kinds: PickKinds { faces: true, edges: true, points: true, centres: false }, unit };
     }
     let chain = if mods.alt {
         EdgeUnit::Segment
@@ -115,7 +120,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
             AxisBy::Edge => PickKinds::EDGES,
             AxisBy::Points => PickKinds { centres: true, ..PickKinds::POINTS }, // #692
         }
-    } else if crate::wcs_pick::collecting(state) || crate::start_exit_pick::collecting(state) {
+    } else if crate::wcs_pick::collecting(state) || crate::start_exit_pick::collecting(state) || crate::hole_pick::collecting(state) {
         // #701 / #1448: accept faces, edges and vertices while keeping the
         // toolbar's own pick mode untouched.
         PickKinds { faces: true, edges: true, points: true, centres: false }
@@ -187,6 +192,23 @@ pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
     state.hover = feature_at(state, p, ask).map(|(pick, sel)| hover_of(&pick, sel));
 }
 
+/// Is a setup-page or one-shot picker armed, so a click belongs to it?
+fn drafts_collecting(state: &State) -> bool {
+    state.text_pick_collecting()
+        || crate::start_exit_pick::collecting(state)
+        // #6098: the first click toggled the hole; the second keeps it.
+        || crate::hole_pick::collecting(state)
+        || state.locate_pick.is_some()
+        || state.wire_sync.armed
+        || state.points_pick.is_some()
+        || crate::wcs_pick::collecting(state)
+        || crate::axis_pick::collecting(state)
+        || crate::plane_pick::collecting(state)
+        || crate::cylinder_pick::collecting(state)
+        || crate::model_align_pick::collecting(state)
+        || crate::origin_pick::collecting(state)
+}
+
 /// A Face/Edge/Vertex click: resolve it by the one rule, then hand it to
 /// whoever collects - in main's order: a fixture locate draft, the
 /// three-points plane, a #701 WCS role draft, an axis or plane row, the
@@ -194,16 +216,30 @@ pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
 /// through the edge pick's Ctrl/Shift law, faces and points straight into
 /// the list).
 pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
+    // #5890: the second click of a double-click upgrades an operation's
+    // pick to the tangent faces. Every other picker (plane, locate, axis,
+    // ...) took its face on the first click; the second leaves it, and its
+    // status line, alone.
+    if mods.double && drafts_collecting(state) {
+        return;
+    }
     let ask = ask(state, mods);
-    let Some((found, sel)) = feature_at(state, p, ask) else {
+    let Some((found, mut sel)) = feature_at(state, p, ask) else {
         state.hover = None;
-        state.status = if state.text_pick_collecting() {
+        *state.status = if state.text_pick_collecting() {
             "Click the top face of the stock".into()
         } else {
             format!("no {} under the cursor", ask.noun())
         };
         return;
     };
+    // #5890: a plain click took the one face; the second click of a
+    // double-click takes the tangent faces round it instead.
+    if mods.double
+        && let Some(band) = pick::graph_of(&state.world, &found.entity).and_then(|g| pick::tangent_selection(&g, &found))
+    {
+        sel = Some(band);
+    }
     // Mirror the pick in the hover so highlight and click agree.
     state.hover = Some(hover_of(&found, sel.clone()));
     if state.text_pick_collecting() {
@@ -214,11 +250,20 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         crate::start_exit_pick::take(state, &found);
         return;
     }
+    // #6098: a plain click toggles the one hole under it.
+    if crate::hole_pick::collecting(state) {
+        crate::hole_pick::take(state, &found);
+        return;
+    }
     let Some(feature) = sel else {
-        state.status = format!("the pick on '{}' names no feature - try beside it", found.entity);
+        *state.status = format!("the pick on '{}' names no feature - try beside it", found.entity);
         return;
     };
     let pick = GeoSel { entity: found.entity, feature };
+    if crate::measure_pick::collecting(state) {
+        crate::measure_pick::take(state, pick); // #5176: read only, never the selection
+        return;
+    }
     if state.locate_pick.is_some() {
         crate::locate_pick::take(state, pick); // #561: the locate mates; refuses an edge by name
         return;
@@ -263,12 +308,12 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         (PickTarget::Point(_), true) => {
             // A point bounds nothing: refused by name, never drafted.
             let what = camcraft_app::pick::geo_label(&state.world, &pick);
-            state.status = format!("{what} is a point - a boundary takes faces or edges");
+            *state.status = format!("{what} is a point - a boundary takes faces or edges");
         }
         (PickTarget::Edge { .. } | PickTarget::SketchChain { .. }, false) => {
             crate::edge_pick::queue_edge_pick(state, pick, mods)
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
-        _ => queue_feature_pick(state, pick, append),
+        _ => queue_feature_pick_as(state, pick, append, mods.double),
     }
 }

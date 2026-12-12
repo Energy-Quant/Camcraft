@@ -249,3 +249,110 @@ impl Body {
         Ok(if self.empty_at(k) { Vec::new() } else { vec![(self.floor_at(k), self.dex.top_at(k))] })
     }
 }
+
+impl Dexel {
+    /// Highest remaining material Z over the XY disk (`q`, `r`), reading
+    /// retained continuous carried spans when finite bounds exist so an
+    /// undercut air gap or cut-through overhang is seen as air (#5622).
+    ///
+    /// Returns `None` when this grid has no finite continuous history (e.g. a
+    /// plain single-setup block) or invalid disk inputs, `Some(Ok(top))` when
+    /// every covered column was read (`None` if no column is covered, `-inf`
+    /// if every covered column is air), and `Some(Err(_))` when a ray failed
+    /// or hit its budget so callers fail closed to the conservative column top.
+    pub(crate) fn carried_top_in_disk(
+        &self,
+        q: crate::geo2d::Point2,
+        r: f64,
+        z_slack: f64,
+    ) -> Option<Result<Option<f64>, String>> {
+        if !(r.is_finite()
+            && r >= 0.0
+            && self.cell.is_finite()
+            && self.cell > 0.0
+            && q.x.is_finite()
+            && q.y.is_finite()
+            && z_slack.is_finite()
+            && z_slack >= 0.0)
+        {
+            return None;
+        }
+        let h = self.history.as_deref()?;
+        let (lo, hi) = h.bounds();
+        if !(lo.is_finite() && hi.is_finite()) {
+            return None;
+        }
+        let rr = r + self.cell * 0.5;
+        let reach: Vec<[f64; 4]> = h.cuts.iter().map(Cut::reach).collect();
+        let (bx0, bx1, by0, by1) = (q.x - rr, q.x + rr, q.y - rr, q.y + rr);
+        let ids: Vec<usize> = reach
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| !(b[1] < bx0 || b[0] > bx1 || b[3] < by0 || b[2] > by1))
+            .map(|(i, _)| i)
+            .collect();
+        let per_col_pairs = ids.len().saturating_add(h.clips.len()).saturating_add(1);
+        let mut pairs = 0usize;
+        let mut read_col = |ix: usize, iy: usize| -> Result<f64, String> {
+            pairs = pairs.saturating_add(per_col_pairs);
+            if pairs > READ_PAIRS {
+                return Err(READ_BUDGET.into());
+            }
+            let c = self.center(ix, iy);
+            let spans = h.spans_among(c.x, c.y, Some((&ids, &reach)))?;
+            let mut z = f64::NEG_INFINITY;
+            for (a, b) in spans {
+                if !(a.is_finite() && b.is_finite()) {
+                    return Err("carried span is not finite".into());
+                }
+                if b - a > z_slack {
+                    z = z.max(b);
+                }
+            }
+            Ok(z)
+        };
+        let mut top: Option<f64> = match self.col(q) {
+            Some(k) => match read_col(k % self.nx, k / self.nx) {
+                Ok(z) => Some(z),
+                Err(e) => return Some(Err(e)),
+            },
+            None => None,
+        };
+        let lo_i = |v: f64, o: f64| ((v - rr - o) / self.cell).floor().max(0.0);
+        let hi_i = |v: f64, o: f64, n: usize| ((v + rr - o) / self.cell).ceil().min(n as f64);
+        let (ix0, ix1) = (lo_i(q.x, self.x0), hi_i(q.x, self.x0, self.nx));
+        let (iy0, iy1) = (lo_i(q.y, self.y0), hi_i(q.y, self.y0, self.ny));
+        let r2 = r * r;
+        let mut iy = iy0;
+        while iy < iy1 {
+            let mut ix = ix0;
+            while ix < ix1 {
+                let c = self.center(ix as usize, iy as usize);
+                let (ex, ey) = (c.x - q.x, c.y - q.y);
+                if ex * ex + ey * ey <= r2 {
+                    match read_col(ix as usize, iy as usize) {
+                        Ok(z) => top = Some(top.map_or(z, |t| t.max(z))),
+                        Err(e) => return Some(Err(e)),
+                    }
+                }
+                ix += 1.0;
+            }
+            iy += 1.0;
+        }
+        Some(Ok(top))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_hull_fallback_for_test(&mut self, fill_top: f64) {
+        if let Some(arc) = &mut self.history {
+            std::sync::Arc::make_mut(arc).active = false;
+        }
+        let keep = self.history.clone();
+        for k in 0..self.cells() {
+            if self.top_at(k).is_finite() {
+                self.set(k, fill_top);
+            }
+        }
+        self.history = keep;
+    }
+}

@@ -14,10 +14,13 @@ you can look around the window described below; if it does not, that page
 says so, and the front page says which it is. The browser version opens a
 model or a project with the browser's file picker. Save and Save As download
 the project. Post downloads the program when Output is set to one combined
-program; one file for each operation is refused. Its other file commands
-(recent files, machine, post, theme, fixture and tool library files, and the
-setup sheet, tool list and stock exports) are greyed, or refused with the
-reason on the status line. For real work, install a
+program; one file for each operation is refused. The setup sheet, the tool
+list, the machined stock STL and the tool library export download as files
+too. File commands that need a folder or a picker the browser does not
+have yet (recent files, theme files, fixture files and the fixture
+library, and a few exports such as the Agie inspection file, profile DXF
+and holder files) are greyed, or refused with the reason on the status
+line. For real work, install a
 [desktop build](@/guide/getting-started/install.md).
 
 ## The window
@@ -44,12 +47,15 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   machine can run, **Simulate** and **Post**. A milling machine has Setup, 2D,
   3D, Drill, Multi-axis, Simulate and Post; a lathe has Setup, Drill, Turn,
   Simulate and Post. Opening an operation selects the tab of its section.
-  The group name is printed in capitals under its buttons (on the Setup tab
-  FILE, SETUP, EDIT and VIEW; on a section tab CREATE, TOOLPATH, INSPECT and
-  OUTPUT; on Simulate PLAYBACK, STOCK and VIEW; on Post OUTPUT and FILE). In a
-  window shorter than 740 points the group names are hidden and the buttons
-  and their labels stay. A tab that does not fit the row goes into the **»**
-  menu at its end, and the Left and Right keys move between the tabs.
+  Each group has its name under its buttons (on the Setup tab File, Setup,
+  Edit and View; on a section tab Create, Toolpath, Inspect and Output; on
+  Simulate Playback, Stock and View; on Post Output and File). Click a
+  group's name to open a menu of all the group's commands. In a window at
+  least 800 points high the buttons carry labels; in a lower window the row
+  shows icons only, and each button's tip gives its command. In a narrow
+  window the buttons get narrower, then a group folds into one button, and
+  then into the **»** menu at the end of the row; no command is dropped. The
+  Left and Right keys move between the tabs.
   - **Setup:** the File group has {{ <icon name="file-plus" /> }} **New** (Ctrl+N),
     {{ <icon name="folder-open" /> }} **Model** (import a model, Ctrl+I),
     {{ <icon name="file-import" /> }} **Open** (a project, Ctrl+O),
@@ -87,11 +93,26 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     next start.
 - **The browser** lists the document: {{ <icon name="tree-part" /> }} models, {{ <icon name="tree-setup" /> }} setups with their {{ <icon name="tree-stock" /> }} stock,
   {{ <icon name="tree-machine" /> }} machine, {{ <icon name="act-post" /> }} post, {{ <icon name="tree-fixture" /> }} fixtures and {{ <icon name="tools" /> }} tools, and the {{ <icon name="tree-op-group" /> }} operations.
-  - Each operation row ends in a fixed state column: a glyph and one word,
-    **current**, **never** (not generated yet), **stale**, **review**,
-    **refused** (the post refuses it) or **blocked**. The word is never cut;
-    a long name is cut first. The kind of the operation, and the reason of a
-    blocked row, are in the hover text.
+  - Each operation row has a state word: **current**, **never** (not
+    generated yet), **stale**, **review**, **refused** (the post refuses
+    it) or **blocked**. A quiet or warned row shows its word at the end of
+    the row; a stale or review row, or one with warnings, also wears a
+    warning mark. A refused or blocked row, or one whose generation
+    failed, wears an error mark and a "Show ... in Issues" button (with the
+    operation's name) in place of the word. The button opens the Issues
+    card at its row, where the reason is told. The hover text starts with
+    the state word and the kind of the operation, and holds the row's
+    warnings.
+  - Rows fold with their arrows, and the eye on a row hides or shows it.
+    The radio on a setup row makes it the active setup. Drag an operation
+    to change the program order: a drop on the top 30 percent of a row
+    puts it before that row, and a drop on the rest puts it after.
+  - The keyboard works in the tree: the arrow keys walk the rows, Left and
+    Right fold and unfold, Enter opens a row as a click does, and F2
+    renames a model group.
+  - The tool library row is **Project tools** ("Every tool in this
+    project"). Under a setup, **Tools in this setup** lists the tools that
+    the setup's operations use, with their tool numbers.
   - The Machine row reads **not set** with a warning mark when the setup has
     no machine; a click opens the machine page.
   - While the program has no operation, a hint at the foot of the browser
@@ -106,12 +127,15 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
 - **The viewport** shows the model, stock, toolpaths and simulation. It is
   the room that the browser and properties cards leave free, and it is drawn
   under them. It has no tab bar.
-- **The status strip** at the bottom shows the last message at the left and
-  three chips at the right: the **units**, the **work offset** that the
+- **Messages** show as small notices at the bottom right of the viewport.
+  An ordinary message goes after a few seconds; a refusal or a warning
+  stays until you close it. A refused post and a failed import also stay in
+  the **Issues** card.
+- **The status strip** at the bottom shows three chips at the right: the **units**, the **work offset** that the
   setup's post uses (for example G54, or `preset 1` on a Heidenhain post) and
   the **post**. Hover a chip to read what it is. The strip does not show an
   operation count. **Regenerate all stale** runs in the background with a
-  progress overlay and **Cancel**, and the window stays usable.
+  progress card and **Cancel**, and the window stays usable.
 
 ### Cards, folds and pills
 
@@ -123,23 +147,41 @@ saved by an older build are converted when they load. A setup that cannot be
 converted is refused by name and the default layout stays; loading never
 rewrites the saved file, so an older build can still read it.
 
-Fold a side card and it becomes a **pill** at its own top corner of the
-view: the browser at the top left, the properties pane at the top right
-under the view cube. The pill shows the title and the state as text, or, for
-properties, the open operation and its state. One click on the pill unfolds
-the card. A folded card takes no room, so the view uses it. Where the view
-has no room for a pill, the card keeps a small strip with an unfold button.
+Fold a side card and it stays at its place as its header strip: the grip,
+the title with its state as text, and an expand arrow, at the top of its
+column and at the width of the open card. The rest of the column goes to
+the view. One click on the arrow opens the card again at the same place and
+size. A click or a drag on a folded strip does not pick or orbit in the
+view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 ### In the viewport
 
-- **The Display pill** at the bottom centre holds **Display** and four view
-  buttons: fit all, toolpaths, iso view and the wireframe switch. The other
-  tools (Move, Rotate, pick through, Orbit, Pan, Zoom, world axes, projection)
-  are in the Display menu, in the group **Tools** at its top. In a narrow
-  view (below about 254 points of width) the pill shrinks to the Display
-  button alone, and its menu lists the four view buttons as rows. It stays
-  visible down to a view 128 points wide and 260 points high; below that the
-  view shows no pill and no view cube.
+- **The Display pill** at the bottom centre is the viewport toolbar. It
+  holds **Display** and, by default, the view controls: the front, top,
+  right and isometric views, orbit, pan, zoom and fit all. Toolpaths and
+  the wireframe switch are not on the default bar. Show the toolpaths with
+  **Paths** in the Inspect group of the ribbon, and pick the wireframe look
+  in the Display menu, under **Display mode**. You can put both buttons
+  back on the bar. Right-click the toolbar, or open
+  **Settings > Viewport toolbar**, to add a button (other views,
+  projection, toolpaths, wireframe, Generate, Simulate, Post), remove one,
+  move one left or right, or restore the default buttons. The bar holds up
+  to 12 buttons. The choice is kept for you, not in the project. The other
+  tools (Move, Rotate, pick through, Orbit, Pan, Zoom, world axes,
+  projection) are in the Display menu, in the group **Tools** at its top.
+  In a narrow view the pill shrinks to the Display button alone, and its
+  menu lists the toolbar buttons as rows. It stays visible down to a view
+  128 points wide and 260 points high; below that the view shows no pill
+  and no view compass.
+- **Measure features** (the button beside **Look at a face** in the
+  Display menu) opens the **Measure** panel. Click a face, an edge or a point of a
+  part, a fixture or the stock: one pick reads its feature (a face's height,
+  area and normal, a hole's diameter and depth, an edge's length, a point's
+  X Y Z), and a second pick adds dX, dY, dZ, the straight distance and, for
+  two parallel flat faces, the gap between them. Readings are in the active
+  setup's WCS (the default) or in World, and say how exact the model's mesh
+  is. Measuring changes nothing and adds no undo step. Over MCP, `measure`
+  gives the same readings.
 - **The hint line** under the pill reads "Left pick, drag orbit, middle pan,
   wheel zoom, F fit all", and names the gesture while you drag.
 - **The heights key** at the top left lists the height planes of the open
@@ -152,10 +194,11 @@ has no room for a pill, the card keeps a small strip with an unfold button.
 - **Direction arrows** on a path are small filled arrows in a second colour
   (teal on the dark viewport). Their size stays about the same at every zoom
   level, and a long path has one arrow for a long run of feed.
-- **The view cube** shows its face labels printed on the faces: they turn,
-  tilt and shrink with the cube, and a face that points away shows none. The
-  TOP label reads upright. A caption under the cube names the active work
-  offset and the view, for example "G54 · Top front right".
+- **The view compass** at the top right of the view has six axis tips.
+  Click a tip to look along that axis; click it again to look from the
+  opposite side. **Home** frames the whole scene, and a drag on the compass
+  orbits the view. The isometric view is the **Iso** button of the toolbar.
+  A caption under the compass names the active work offset and the view.
 - **The default view** looks from the operator side, from the front and
   above (+X, -Y, +Z).
 - The **WCS page** states, in the hover text of a greyed quarter-turn
@@ -166,9 +209,10 @@ has no room for a pill, the card keeps a small strip with an unfold button.
 
 The interface uses SolidCraft's palette, the IBM Plex faces and its contrast
 rule: body text reads at least 4.5:1 and secondary labels at least 3:1 on the
-built-in themes. The open operation tab, the Donate pill and the enabled
-**New blank** button use a darker accent fill so that their labels meet that
-rule. Warnings, errors and success keep their own colours. Windows, dialogs
+built-in themes. The open operation tab and the enabled **New blank**
+button use a darker accent fill so that their labels meet that rule. The
+**Donate** pill is a plain application bar control, in the bar's own shade,
+so that **Generate** stays the one primary action. Warnings, errors and success keep their own colours. Windows, dialogs
 and menus have a hairline border, rounder corners and a shadow, and the
 form controls (check boxes, buttons, drop-downs, number fields) are the kit's;
 a number field that you leave without typing keeps its exact value.
@@ -257,6 +301,17 @@ clearly in both Horizon Day and Teal Night. Browser rows, their eye
 toggles and context-menu rows carry accessibility labels, so a screen
 reader or an automated test can name them.
 
+The theme list on the **Appearance** page of **Settings** has **Dark** and
+**Light** first, then the built-in themes of SolidCraft's look, such as
+Nord, Gruvbox, Tokyo Night and SolidCraft 95. The short theme lists
+(**View > Theme** and the ribbon's theme button) end in **More themes…**,
+which opens that page. A theme changes the windows, menus and panels; the
+3D view keeps the ground of Dark or Light, so toolpaths, moves and
+warnings read the same in every theme. **Browse…** loads a theme file in
+CamCraft's own format or in SolidCraft's theme format. A theme that the
+active colour-vision mode cannot read is refused by name at the pick
+("theme not selected: ..."), and nothing changes.
+
 ### Line width and anti-aliasing
 
 Open **Settings** on the application bar, then select **Graphics** to set
@@ -272,19 +327,31 @@ how the viewport draws:
 
 Both choices are kept for the next start.
 
+The **Settings** window has a page list at the left and a search field
+that finds a setting on every page. A choice shows at once, but it is
+written only when you click **Apply** or **OK**. **Cancel**, or Esc, puts
+every change back. **Restore page defaults** sets the open page back to
+its defaults. Settings are not on the undo history.
+
 ## The Issues card
 
 The **Issues card** is the info and error window under the view. It is a card
 of the panel host like the others, so you can dock, fold and float it. A new
 layout starts with it closed, and a closed card shows as a pill. Its tab
-row has one tab, **Issues**, with the number of open issues.
+row has three tabs: **Issues**, with the number of open issues; **Jobs**,
+with the number of running and waiting generations; and **Checks**. The
+card opens on Issues.
 
 ### Issues
 
-The Issues tab has one row for each open issue. A row has a glyph and a word
-for its level (failed, stale, review or note), the cause in one sentence and
-one fix button. A failed row wraps its whole cause, so the reason is never
-cut. Failed rows come first, and the number on the tab counts all rows.
+The Issues tab has one row for each open issue. Each row is a report card:
+its title is the cause in one sentence, its subtitle the word for its level
+(failed, stale, review or note), and it has one fix button. Unfold a row for
+its details; **Copy details** copies the whole cause, and the cause is also
+in the row's hover text. The card's **Report** button opens the window to
+report a problem. Its **Delete** button deletes nothing: an issue goes when
+its cause is fixed, and the status line says so. Failed rows come first,
+and the number on the tab counts all rows.
 
 | The cause | The button | What it does |
 |---|---|---|
@@ -299,16 +366,42 @@ cut. Failed rows come first, and the number on the tab counts all rows.
 
 An operation that was never generated has no row; the browser shows it as
 **never**. The rows read the same operation state as the browser, the
-Properties band and the status line, so the four never disagree. A refusal
+Properties band and the status line, so the four never disagree. The card
+is the one place that tells the reason of a failure: a failed generation
+opens the card at its row, and the band and the browser row point to it. A refusal
 row stays after you edit the document, and it adds "The document has changed
 since." The row goes when a post passes, when you close the **Post refused** window, or when you open or start another document.
+
+### Jobs
+
+The Jobs tab has one row for the running generation: the operation, the
+time it has run, how far it is (a percent, or a step when the generator
+gives no total), a bar and **Cancel**. Each waiting job has a row with
+**Cancel** too. A row's Cancel stops that job only, and the queue goes on;
+**Cancel generation** in the view overlay still stops the running job and
+drops the queue. Under them the tab lists the failed and refused operations
+(each says "see Issues"), a failure that no operation state records, with
+its whole cause, and the recent generated and cancelled ends. The tab label
+counts failed and refused apart, for example "Jobs 0 · 1 failed".
+
+### Checks
+
+The Checks tab has three rows: **Collision**, **Machine travel** and
+**Fixture**. Each reads passed, failed or did not run. A check passes only
+when every operation has a current toolpath and nothing was found; with a
+stale, never generated or blocked operation it did not run, and says how
+many. With no machine, travel and fixture did not run. When a check fails,
+the tab label says so ("Checks · 1 failed"). The post gate stays the binding
+verdict: the tab never lifts a post refusal.
 
 ### The Issues pill
 
 Fold or close the card and it becomes the **Issues pill** at the lower left
 of the view. The pill reads "Issues" and then a glyph and the counts as text, for example "1 failed · 1 note". A standing **Post refused** window counts apart as
 "refused", so the "failed" count equals the failed and refused operations
-in the browser pill. One click on the pill opens the card again.
+in the browser pill. One click on the pill opens the card again. The
+pill's close button does not clear it ("Issues cannot be cleared"): the
+issues go when their causes are fixed.
 
 ## A first toolpath
 

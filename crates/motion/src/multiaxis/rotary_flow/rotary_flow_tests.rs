@@ -77,6 +77,7 @@ fn params<'a>(tool: &'a Tool) -> RotaryFlowParams<'a> {
         plunge_feed: 100.0,
         climb: true,
         link_style: RotaryLinkStyle::Lift,
+        lateral_shift: 0.0,
     }
 }
 
@@ -667,7 +668,7 @@ fn the_guard_still_refuses_a_move_that_sweeps_the_angled_end() {
         moves: vec![Move::new(MoveKind::Feed, p3(44.0, 8.0, 1.0), p3(30.0, 8.0, 1.0), Some(500.0))],
         ..Default::default()
     };
-    let e = prove_path(&path, &facets, &boxes, 6.0).expect_err("the sweep crosses the angled face");
+    let e = prove_path(&path, &facets, &boxes, 6.0, 0.01).expect_err("the sweep crosses the angled face");
     let msg = format!("{e}");
     assert!(msg.contains("sweeps the ball"), "{msg}");
     assert!(e.location().is_some(), "the refusal names its spot: {msg}");

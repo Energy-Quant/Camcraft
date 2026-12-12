@@ -8,8 +8,13 @@
 //!
 //! Gate map (#760): covers app::operation (stamp, generate/run_job, wcs_yaw),
 //! app::posting (wcs_rotation, stream_records, post_setup), post::wcs_rotate,
-//! app::machine, app::setup_sheet.
+//! app::machine, app::setup_sheet. `quarter_turn` (#5603): verify under a
+//! quarter-turned G54 (Bore rings, pocket-wall Contour).
 //! Lane shape (M4.4): all tests here run in seconds.
+
+mod common;
+#[path = "wcs_rotation_carry/quarter_turn.rs"]
+mod quarter_turn;
 
 use flecs_ecs::prelude::*;
 
@@ -27,11 +32,6 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, setup_sheet};
-use camcraft_app::drilling::Hole;
-use camcraft_app::geo2d::Point2;
-use camcraft_app::links::{Approach, Link, Links};
-use camcraft_app::machining3d::Entry3D;
-use camcraft_app::verify::Warning;
 
 fn face_params(stepover: f64, cut_z: f64, clear_z: f64) -> OpParams {
     OpParams::Face {
@@ -393,79 +393,4 @@ fn setup_sheet_states_z_rotation_without_refusing_while_tilt_still_refuses() {
         sheet_tilt.contains("the post refuses"),
         "Z-tilted offset must still warn on the setup sheet:\n{sheet_tilt}"
     );
-}
-
-/// #5603: a Bore whose D10 rings link at depth, on a D58 bore 20 deep in
-/// the middle of a 120 x 80 x 40 block: the rough takes 2 a level leaving
-/// 0.3, the finish 14 a level. Its rings start on the keep-down link back
-/// to the centre, so the path touches itself exactly there.
-fn ring_bore(stepdown: f64, stock_to_leave: f64) -> OpParams {
-    OpParams::Bore {
-        entry: Entry3D::Helix,
-        pass_start: Default::default(),
-        break_through: None,
-        strategy: Default::default(),
-        links: Links {
-            level: Link::KeepDown,
-            pass: Link::KeepDown,
-            approach: Approach { helix_angle: 4.5, ..Approach::DEFAULT },
-            ..Links::PLANAR
-        },
-        clearance_z: Height::fixed(50.0),
-        retract_z: Some(Height::fixed(43.0)),
-        top_z: Height::fixed(40.0),
-        bottom_z: Some(Height::fixed(20.0)),
-        stock_to_leave,
-        stepdown,
-        feed: 2400.0,
-        plunge_feed: 800.0,
-        climb: true,
-        tolerance: 0.01,
-        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 29.0, entry_z: 40.0, floor_z: 20.0, through: false, stepped: false }],
-        picks: Default::default(),
-    }
-}
-
-/// The rough and the finish generated under a G54 at `origin` turned by
-/// `rot`: each op's verify warnings.
-fn ring_bores_under(origin: [f64; 3], rot: [f64; 4]) -> Vec<Vec<Warning>> {
-    let world = new_world();
-    let mut h = History::default();
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 80.0, dz: 40.0 }, Default::default()).expect("stock"));
-    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog tool");
-    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool).expect("add tool"));
-    let pos = Point3::new(origin[0], origin[1], origin[2]);
-    h.execute(&world, SetWcsOrigin::new(&world, Location { pos, rot }).expect("place G54"));
-    [("Rough", 2.0, 0.3), ("Finish", 14.0, 0.0)]
-        .into_iter()
-        .map(|(name, stepdown, leave)| {
-            let op = CreateOperation::new(&world, name, "EM-1000-4FL", SrcRef::Stock, ring_bore(stepdown, leave)).expect("create op");
-            h.execute(&world, op);
-            h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
-            model::toolpath_of(&world, &model::find_by_name(&world, name).expect("op")).expect("toolpath").warnings
-        })
-        .collect()
-}
-
-/// #5603: verify gives a Bore's rings the same findings under a work frame
-/// turned a quarter turn about Z as with no turn. The turn must carry the
-/// path exactly: in f64 a quarter turn's cosine reads 6e-17, and that
-/// rounding moved each ring's end a hair across the link it touches, which
-/// the crossing law read as "feed moves cross in XY at shared depth".
-#[test]
-fn ring_bores_verify_the_same_under_a_quarter_turned_wcs() {
-    let unturned = ring_bores_under([0.0; 3], IDENTITY_Q);
-    let crossing = |w: &Warning| matches!(w, Warning::Crossing { .. });
-    assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
-    // The issue's placement, the other quarter turns, and a G54 off the
-    // world origin (the turn then carries the origin's shift too).
-    #[allow(clippy::approx_constant)] // the issue's own rounded quaternion, as typed
-    let turns = [
-        ([0.0; 3], [0.0, 0.0, -0.7071068, 0.7071068]),
-        ([0.0; 3], quat_from_euler(0.0, 0.0, 90f64.to_radians())),
-        ([0.0; 3], quat_from_euler(0.0, 0.0, 180f64.to_radians())),
-        ([12.3, -4.56, 7.0], quat_from_euler(0.0, 0.0, -90f64.to_radians())),
-    ];
-    let turned: Vec<_> = turns.iter().map(|&(origin, rot)| ring_bores_under(origin, rot)).collect();
-    assert_eq!(turned, vec![unturned; turns.len()], "G54s {turns:?}");
 }

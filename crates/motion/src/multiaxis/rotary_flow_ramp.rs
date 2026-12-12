@@ -76,6 +76,13 @@ pub(super) fn flow_ramp(
                      that a {:.3} mm push-out step is lost in the float spacing",
                     0.25 * r
                 ),
+                PushFail::OutOfReach => {
+                    let at = format!("the spiral seam at cross {t:.2} place {x:.2}");
+                    return GenError::invalid_at(
+                        PushFail::reach_words(&at, basis.shift, rho, r),
+                        station(ax, basis, th, v, rho),
+                    );
+                }
             };
             GenError::invalid_at(format!("Rotary Flow: {msg}"), station(ax, basis, th, v, rho))
         })
@@ -95,6 +102,7 @@ pub(super) fn flow_ramp(
         boxes,
         r,
         tol,
+        what: "Rotary Flow: the spiral seam",
     };
     // The last point held in a local: the walk appends behind it, and
     // a ramp always appends at least its endpoint - no panic on a
@@ -173,6 +181,11 @@ pub(super) fn seam_link(
                 "the next pass's start at cross {t1:.2} stands so far from the axis that a \
                  {:.3} mm push-out step is lost in the float spacing",
                 0.25 * r
+            ),
+            PushFail::OutOfReach => format!(
+                "the next pass's start at cross {t1:.2} stands beyond the {:.3} mm lateral shift's \
+                 reach",
+                basis.shift
             ),
         })
     };

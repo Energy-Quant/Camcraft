@@ -27,8 +27,10 @@
 //! chain's two far ends. An open mesh is refused by name. A seam that
 //! crosses a feature which is not turned (a D-flat, a keyway) is moved:
 //! the azimuth basis turns to a seam angle where the bar is turned
-//! ([`super::rotary_seam_angle`], #226), and only a feature all the way
-//! round is refused. The wrap is a
+//! ([`super::rotary_seam_angle`], #226); an unstructured mesh, where no
+//! azimuth holds two alike columns, has its seam cut straight through a
+//! plain band ([`super::rotary_seam_cut`], #5794); and only a feature
+//! all the way round is refused. The wrap is a
 //! closed solid exactly when the model was: a revolve's ring slices
 //! to a closed contour at every level the way block work expects,
 //! and a pass running most of a lap rewraps to a closed ring
@@ -74,8 +76,8 @@ use crate::machining3d::{self, Pocket3DParams};
 use super::axis;
 use super::radial::RadialHeights;
 use super::rotary_seam;
-use super::rotary_seam_angle;
-use super::rotary_sheet::{self, Basis, Sheet};
+use super::rotary_seam_cut;
+use super::rotary_sheet::{Basis, Sheet};
 use super::tilt::AxisControl;
 use super::wrap_exit;
 
@@ -310,22 +312,12 @@ fn develop_about(
     // `rotary_seam_angle`), and the turned sheet is judged again. The
     // world exit maps back through the same basis, so the seam's place
     // changes where the development splits, never where metal is cut.
+    // Where no angle is turned because the mesh is unstructured, the
+    // seam is cut straight through a plain band (#5794, `rotary_seam_cut`).
     let r = p.tool_diameter * 0.5;
     let period = TAU * rho_ref;
     let rho_eps = 1e-12 * rho_max;
-    let mut basis = Basis { e1, e2 };
-    let mut sheet = rotary_sheet::lay(facets, &ax, basis, rho_ref, rho_eps);
-    if rotary_seam::seam_columns(&sheet.seam_cols, rho_max).is_some() {
-        let Some(delta) = rotary_seam_angle::turned_seam(facets, &ax, basis, rho_eps, rho_max)? else {
-            let n = rotary_seam::seam_columns(&sheet.seam_cols, rho_max).unwrap_or(0);
-            return Err(rotary_seam::seam_refusal(n, true));
-        };
-        basis = basis.turned(u, delta);
-        sheet = rotary_sheet::lay(facets, &ax, basis, rho_ref, rho_eps);
-        if let Some(n) = rotary_seam::seam_columns(&sheet.seam_cols, rho_max) {
-            return Err(rotary_seam::seam_refusal(n, false));
-        }
-    }
+    let (sheet, basis) = rotary_seam_cut::sheet(facets, &ax, Basis { e1, e2 }, rho_ref, rho_eps, rho_max)?;
     let Sheet { mut wrap, edges, s_lo, s_hi, .. } = sheet;
     let Basis { e1, e2 } = basis;
 

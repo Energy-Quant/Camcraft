@@ -1,9 +1,10 @@
-//! #4444: a background generation shows its live progress (overlay and
+//! #4444: a background generation shows its live progress (the progress
+//! card, #5955 the kit's `progress_action`, and
 //! operation page), and Cancel stops the worker: the job's cancel flag is
 //! set, and a result that comes after Cancel lands nothing - the
 //! operation keeps the state it had, never a partial path.
 //!
-//! Gate map: covers ui::gen_worker, ui::egui_app::gen_overlay, ui::egui_app::op_page.
+//! Gate map: covers ui::gen_worker, ui::egui_app::view_notices, ui::egui_app::op_page.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use std::sync::atomic::Ordering;
@@ -12,14 +13,16 @@ use std::time::Duration;
 
 use camcraft_app::commands::GenerateOperation;
 
-use super::super::gen_overlay::CANCEL;
+use super::super::view_notices::CANCEL;
 use super::super::op_page::status_text;
 use super::structural::painted;
+use egui_kittest::kittest::NodeT;
 use super::*;
 use crate::gen_worker::{GenProgress, overlay_text};
 
 fn overlay(h: &Harness<'static, ShellUi>) -> Option<String> {
-    painted(h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("Generating "))
+    // The card's row ends in its seconds; the op page's line does not.
+    painted(h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("Generating ") && t.ends_with(" s"))
 }
 
 #[test]
@@ -109,27 +112,10 @@ fn a_real_worker_cancelled_at_once_leaves_no_toolpath() {
     assert!(r.percent != Some(100) || r.complete, "a reading of 100 % is only a complete result");
 }
 
-/// The overlay bar of the last frame: the track rect and the accent rect
-/// that starts where the track starts (the fill, or the activity sweep).
-fn overlay_bar(h: &Harness<'static, ShellUi>) -> Option<(egui::Rect, Option<egui::Rect>)> {
-    fn walk(shape: &egui::Shape, out: &mut Vec<(egui::Rect, egui::Color32)>) {
-        match shape {
-            egui::Shape::Rect(r) => out.push((r.rect, r.fill)),
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            _ => {}
-        }
-    }
-    let pal = super::super::theme::current();
-    let mut rects = Vec::new();
-    for s in &h.output().shapes {
-        walk(&s.shape, &mut rects);
-    }
-    let track = rects.iter().find(|(_, c)| *c == pal.overlay_track)?.0;
-    let fill = rects
-        .iter()
-        .find(|(r, c)| *c == pal.accent && (r.min.y - track.min.y).abs() < 0.01 && (r.height() - track.height()).abs() < 0.01)
-        .map(|(r, _)| *r);
-    Some((track, fill))
+/// #5955: the reading of the kit progress meter in the progress card
+/// ("40%"), from its AccessKit progress node.
+fn meter(h: &Harness<'static, ShellUi>) -> Option<String> {
+    h.query_all_by_role(egui::accesskit::Role::ProgressIndicator).find_map(|n| n.accesskit_node().label())
 }
 
 #[test]
@@ -142,10 +128,7 @@ fn the_overlay_bar_fills_to_the_percent() {
     progress.add_total(5);
     progress.add_steps(2); // 40 %
     h.run_steps(2);
-    let (track, fill) = overlay_bar(&h).expect("the overlay paints its track");
-    let fill = fill.expect("a known percent paints a fill");
-    assert!((fill.min.x - track.min.x).abs() < 0.01, "the fill starts at the track's start");
-    assert!((fill.width() - track.width() * 0.4).abs() < 0.5, "40 % of {} is {}", track.width(), fill.width());
+    assert_eq!(meter(&h).as_deref(), Some("40%"), "the kit meter fills to the percent");
 }
 
 #[test]
@@ -164,14 +147,14 @@ fn a_2d_job_with_no_generator_count_shows_no_percent_and_no_filled_bar() {
     assert!(!text.contains('%') && !text.contains("step"), "a 2D job never reads nearly done: {text}");
     let (line, _, _) = status_text(&h.state().state, "Contour1");
     assert!(line.starts_with("Generating \u{b7} "), "the op page says only that it works: {line}");
-    let (track, fill) = overlay_bar(&h).expect("the overlay paints its track");
-    // The activity sweep is a quarter of the track at most, never a fill.
-    assert!(fill.is_none_or(|f| f.width() <= track.width() * 0.25 + 0.5), "{fill:?} on {track:?}");
+    // #5955: the kit meter stays empty; it never reads nearly done.
+    assert_eq!(meter(&h).as_deref(), Some("0%"), "no filled meter without a count");
     // A generator that does announce its count gives the percent.
     progress.add_total(4);
     progress.add_steps(1);
     h.run_steps(2);
     assert!(overlay(&h).expect("shows").contains(" - 50 % - "), "3 of 6 steps");
+    assert_eq!(meter(&h).as_deref(), Some("50%"), "the meter follows");
 }
 
 #[test]

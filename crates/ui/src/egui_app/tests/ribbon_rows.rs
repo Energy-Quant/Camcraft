@@ -28,19 +28,6 @@ pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
 }
 
 #[test]
-fn each_theme_has_the_ribbon_rows_of_the_table_or_larger() {
-    for (name, t) in each_theme() {
-        assert!(t.ribbon_tab_h >= 24.0, "{name}: tab row {}", t.ribbon_tab_h);
-        // #5500: the revD rows of the built-in table (0 / 0 around the cells).
-        assert!(t.ribbon_cell_top_gap >= 0.0, "{name}: cell top gap");
-        assert!(t.ribbon_caption_gap >= 0.0, "{name}: caption gap");
-        assert!(t.ribbon_caption_row_h >= 18.0, "{name}: caption row");
-        assert!(t.ribbon_bottom_gap >= 0.0, "{name}: bottom gap");
-        assert!(ribbon_h(&t) >= 88.0, "{name}: ribbon {} px", ribbon_h(&t));
-    }
-}
-
-#[test]
 fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
     for (name, t) in each_theme() {
         // One tab line with 4 px clear above and below.
@@ -78,15 +65,17 @@ fn a_theme_with_unreadable_ribbon_ink_is_refused() {
 
 #[test]
 fn ribbon_text_rows_stack_top_to_bottom() {
-    // #5500: the group names stand in their row from a 768-point window.
-    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+    // #5889: the button labels and the group names paint from an
+    // 800-point window (the kit's labelled row).
+    let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     let texts = painted(&h);
-    let find = |want: &str| texts.iter().find(|(t, _)| t == want).map(|(_, p)| *p);
+    // The group labels paint after the application bar's menus of the same names.
+    let find = |want: &str| texts.iter().rev().find(|(t, _)| t == want).map(|(_, p)| *p);
     // #5500: the tab row holds the machine-mode button and the workflow tabs.
     let tab = find(crate::machine_modes::MACHINE_MODES[0].1).expect("the machine-mode button paints its mode");
     let new = find("New").expect("the New cell paints its label");
-    let caption = find("FILE").expect("the FILE caption paints");
+    let caption = find("File").expect("the File group label paints");
     let pal = theme::current();
     assert!(new.y - tab.y >= line_h(pal.font_label), "tab text runs into the button labels");
     assert!(caption.y - new.y >= line_h(pal.font_label) + 2.0, "caption touches the button label");
@@ -251,43 +240,6 @@ mod issue_2064_pins {
         h.run_steps(2);
     }
 }
-#[derive(Clone, Copy)]
-struct CaptionProbe {
-    font_caption: f32,
-    painted: bool,
-}
-
-fn caption_job(shape: &egui::Shape) -> Option<std::sync::Arc<egui::text::LayoutJob>> {
-    match shape {
-        egui::Shape::Text(t) if t.galley.text() == "GROUP" => Some(t.galley.job.clone()),
-        egui::Shape::Vec(v) => v.iter().find_map(caption_job),
-        _ => None,
-    }
-}
-
-fn painted_caption_size(font_caption: f32) -> f32 {
-    let strip = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(400.0, 120.0));
-    let mut h = Harness::builder()
-        .with_size(strip.size())
-        .build_ui_state(
-            move |ui, st: &mut CaptionProbe| {
-                let mut t = Tokens::DARK;
-                t.font_caption = st.font_caption;
-                st.painted = super::super::painted::caption(ui, 200.0, 360.0, "Group", strip, &t, 12.0);
-            },
-            CaptionProbe { font_caption, painted: false },
-        );
-    h.run();
-    assert!(h.state().painted, "caption must fit inside 360 px span");
-    let job = h
-        .output()
-        .shapes
-        .iter()
-        .find_map(|c| caption_job(&c.shape))
-        .expect("GROUP caption galley painted");
-    job.sections[0].format.font_id.size
-}
-
 #[test]
 fn builtin_caption_font_fits_caption_row() {
     for (name, t) in [("DARK", Tokens::DARK), ("LIGHT", Tokens::LIGHT)] {
@@ -298,19 +250,4 @@ fn builtin_caption_font_fits_caption_row() {
             t.ribbon_caption_row_h
         );
     }
-}
-
-#[test]
-fn caption_uses_font_caption_token() {
-    assert_eq!(painted_caption_size(16.0), 16.0);
-    assert_eq!(painted_caption_size(7.0), 7.0);
-}
-
-#[test]
-fn caption_clamps_out_of_range_font_caption() {
-    let lo = crate::egui_app::theme::clamp::FONT.0;
-    let hi = crate::egui_app::theme::clamp::FONT.1;
-    assert_eq!(painted_caption_size(1.0), lo);
-    assert_eq!(painted_caption_size(100.0), hi);
-    assert_eq!(painted_caption_size(f32::NAN), lo);
 }

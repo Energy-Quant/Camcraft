@@ -101,10 +101,15 @@ pub fn verify_bodies_with_prior<'a>(
     // acquit the solid or undercut laws' shank collisions.
     let mut reach_warns = Vec::new();
     reach::band_reach(path, cx, &rest, chord_tol, &mut reach_warns);
+    // (c4) The bands (c) excuses in the kerf, above the flutes (#5448) -
+    // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
+    // re-read below reads it too; a move another law already named is
+    // left to that law.
+    super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, &mut reach_warns);
     if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
         && let Some(prior) = prior()
     {
-        super::prior::acquit_reach_by_prior(path, cx, &prior, z_tol, &mut reach_warns);
+        super::prior::acquit_reach_by_prior(path, cx, bodies, &prior, z_tol, &mut reach_warns);
     }
     warns.extend(reach_warns);
 
@@ -147,6 +152,10 @@ pub fn verify_bodies_with_prior<'a>(
     // judged against the floor the cuts before it left under the full
     // disc, at the op's stated stepdown. Advisory by the #3525 pattern.
     super::plunge_depth::plunge_depth(path, cx, &rest, &cutter, &mut warns);
+
+    // (d4) Descents into the thin stock the prism misses (#5681) -
+    // [`super::thin_stock`]: silent unless the context names that stock.
+    super::thin_stock::thin_stock(path, cx, &rest, &cutter, &mut warns);
 
     // (e) Cycle reach - [`reach::cycle_reach`].
     reach::cycle_reach(path, cx, &mut warns);

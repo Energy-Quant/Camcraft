@@ -8,11 +8,13 @@ use super::*;
 /// The project file's text, exactly what [`save`] writes (#1431): the
 /// browser build hands it to a download instead of a path.
 pub fn save_text(world: &World) -> Result<String, ProjectError> {
-    let file = super::wire::collect(world);
+    let mut file = super::wire::collect(world);
     for dto in &file.entities {
         super::validate::validate_kind(dto, dto.kind.unwrap_or(EntityKind::Model))?;
     }
     super::model_group_dto::validate_members(&file.entities)?;
+    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
+    super::cache_codec::compress_file(&mut file)?;
     serde_json::to_string_pretty(&file).map_err(|error| {
         tracing::warn!("project not saved: {error}");
         corrupt(error.to_string())

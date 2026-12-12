@@ -72,7 +72,13 @@ More: [Setups](@/guide/set-up/setups.md).
 ## Drill and tap a hole pattern
 
 1. Add **Drill** on the **Drill** tab. Click **Detect holes** to find the holes in the
-   model, or pick the hole edges yourself.
+   model, or pick the holes yourself: click **Pick holes** on the Geometry
+   tab, then click a hole's wall or round edge in the view to add it, and
+   click a listed hole to take it out. Each pick is one undo step. The
+   clicks work in the default Models selection mode, and the second click
+   of a double-click does not take the hole out again. Click **Stop picking
+   holes** when you are done. Bore and Thread have the same button; over
+   MCP, `add_picked_hole` and `remove_picked_hole` do the same.
 2. Choose the cycle (**Cycle**): spot, drill, peck, deep or tap. For peck,
    set **Peck depth**.
 3. Add one operation per tool: a spot drill first, then the drill, then a

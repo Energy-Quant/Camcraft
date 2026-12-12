@@ -37,6 +37,8 @@ fn the_app_bar_names_the_document_and_the_menus() {
         assert!(h.query_by_role_and_label(Role::Button, b).is_some(), "the app bar has no {b:?} button");
     }
     assert!(panes::HELP_URL.starts_with("https://"), "Help opens a secure link");
+    assert_eq!(panes::HELP_URL, "https://neotech.github.io/Camcraft/guide/", "Help opens the rendered guide, not the source folder");
+    assert!(!panes::HELP_URL.contains("/tree/"), "Help must not open the GitHub source tree");
     let painted = super::structural::painted(&h);
     assert!(painted.iter().any(|(t, _)| t == panes::NAME), "the bar paints the app's name");
     // An edit marks the document as changed in its tab.
@@ -356,21 +358,18 @@ fn the_document_tab_fill_shows_in_both_themes() {
 }
 
 /// #5232 review: the bar is the revD height of 36 points (the old menu
-/// bar was 24), in both themes. The pages give the 12 points back, so at
-/// 1366x768 the Boundary row of the 2D Contour and 2D Pocket pages lies
-/// inside the Properties pane's visible body, above its Generate footer.
-/// This Boundary-row check is new in this PR (main has none).
+/// bar was 24), in both themes. #6191: the Boundary row of the 2D Contour
+/// and 2D Pocket pages and their Generate button stay reachable at the
+/// minimum window (1280 x 720), scroll allowed. Before, this test pinned
+/// the row above the fold at 1366 x 768 (a "no scroll" pin).
 #[test]
 fn layout_window_app_bar_height_and_boundary_row() {
     for t in [theme::Tokens::DARK, theme::Tokens::LIGHT] {
         let old = (t.control_height + 4.0).max(t.font_row * 1.3 + 6.0).round();
         assert_eq!(panes::menu_bar_h(&t), old.max(36.0), "the app bar is the revD height of 36 points");
     }
-    // The seeded 2D Contour page ends at its Boundary row near the
-    // footer at this size; the 2D Pocket page has the same row.
     for pocket in [false, true] {
         let mut h = shell_harness();
-        h.set_size(egui::Vec2::new(1366.0, 768.0));
         h.run_steps(3);
         if pocket {
             super::do_not_touch::seed_part_and_offset(&mut h.state_mut().state, camcraft_app::operation::OpType::Pocket);
@@ -378,59 +377,18 @@ fn layout_window_app_bar_height_and_boundary_row() {
             crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
         }
         h.run_steps(4);
-        boundary_row_shows(&h);
+        boundary_row_reachable(&mut h);
     }
 }
 
-/// The Boundary row of the open operation page lies in the Properties
-/// pane, inside the page body that scrolls above the footer.
-fn boundary_row_shows(h: &H) {
+/// The workflow tabs sit under the bar; the Boundary row and Generate of
+/// the open operation page are reachable in the Properties pane.
+fn boundary_row_reachable(h: &mut H) {
     let bar_bottom = 8.0 + panes::menu_bar_h(&theme::current());
     // #5500: the workflow tabs sit under the bar.
     for tab in ["Setup", "Simulate"] {
         let r = h.get_by_role_and_label(Role::Tab, tab).rect();
         assert!(r.top() >= bar_bottom - 1.0, "ribbon tab {tab} {r:?} sits under the bar");
     }
-    let props = super::layout::leaf_rect(&h.state().dock, &Tab::Properties).expect("the Properties pane");
-    let footer = h
-        .query_all_by_role_and_label(Role::Button, "Generate")
-        .map(|n| n.rect())
-        .find(|r| props.contains_rect(*r))
-        .expect("the page's Generate button");
-    let row = h.get_by_label("Boundary").rect();
-    assert!(props.contains_rect(row), "the Boundary row {row:?} lies in the Properties pane {props:?}");
-    // The page body scrolls above the footer: its visible bottom is the
-    // bottom of its scroll bar, when the body overflows; else the whole
-    // body shows above the footer.
-    let body_bottom = h
-        .query_all_by_role(Role::ScrollBar)
-        .map(|n| n.rect())
-        .filter(|r| props.contains_rect(*r) && r.bottom() <= footer.top())
-        .map(|r| r.bottom())
-        .fold(footer.top(), f32::min);
-    let ink = boundary_ink(h, props);
-    assert!(row.top() < body_bottom, "the Boundary row {row:?} starts above the page body's bottom {body_bottom}");
-    // The glyph mesh carries a one-point anti-alias feather.
-    assert!(ink.bottom() <= body_bottom + 1.0, "the Boundary title's ink {ink:?} is cut at the page body's bottom {body_bottom}");
-}
-
-/// The ink bounds of the painted "Boundary" title in the Properties pane.
-fn boundary_ink(h: &H, props: egui::Rect) -> egui::Rect {
-    fn walk(shape: &egui::Shape, props: egui::Rect, out: &mut Vec<egui::Rect>) {
-        match shape {
-            egui::Shape::Text(t) if t.galley.text() == "Boundary" => {
-                let ink = t.galley.mesh_bounds.translate(t.pos.to_vec2());
-                if props.contains(ink.center()) {
-                    out.push(ink);
-                }
-            }
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, props, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for s in &h.output().shapes {
-        walk(&s.shape, props, &mut out);
-    }
-    out.into_iter().next().expect("the painted Boundary title")
+    super::fit_rule::reachable_at_min_window(h, "operation page", super::fit_rule::Room::Leaf(Tab::Properties), &["Boundary", "Generate"]);
 }

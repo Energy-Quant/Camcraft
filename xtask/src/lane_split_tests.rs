@@ -112,3 +112,31 @@ fn a_lane_with_no_step_is_an_error_not_a_green_run() {
     let e = lane_split::apply(one, Lane { index: 2, of: 2 }).expect_err("lane 2 of a one-step plan is empty");
     assert!(e.contains("lane 2/2 has no step"), "{e}");
 }
+
+/// The lane numbers of the `gate` matrix of `post-merge.yml` (#6065): the line `lane: [1, 2, 3]`.
+fn post_merge_lanes() -> Vec<usize> {
+    let wf = std::fs::read_to_string(repo().join(".github/workflows/post-merge.yml")).expect("read post-merge.yml");
+    let line = wf.lines().find(|l| l.trim_start().starts_with("lane: [")).expect("the gate job has a lane matrix");
+    let list = line.trim().trim_start_matches("lane: [").trim_end_matches(']');
+    list.split(',').map(|n| n.trim().parse().expect("a lane number")).collect()
+}
+
+#[test]
+fn the_post_merge_lanes_run_each_batch_step_exactly_one_time() {
+    let numbers = post_merge_lanes();
+    let of = numbers.len();
+    // The workflow passes `--lane <matrix.lane>/<strategy.job-total>`: the numbers must be 1..=N.
+    assert_eq!(numbers, (1..=of).collect::<Vec<_>>(), "the matrix numbers the lanes 1..=N, each one time");
+    assert!((1..=MAX_LANES).contains(&of), "post-merge runs 1..={MAX_LANES} lanes, not {of}");
+    let batch = plan::batch(&repo());
+    let mut want = names(&tests_of(&batch.steps));
+    want.sort();
+    let mut got = Vec::new();
+    for index in numbers {
+        let mine = names(&tests_of(&lane(&batch, index, of)));
+        assert!(!mine.is_empty(), "post-merge lane {index}/{of} runs at least one step");
+        got.extend(mine);
+    }
+    got.sort();
+    assert_eq!(got, want, "the post-merge lanes together run the batch plan, each step one time");
+}

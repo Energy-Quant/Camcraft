@@ -111,3 +111,27 @@ fn a_long_failure_reason_and_an_unresolved_height_keep_generate_on_screen_at_102
     assert!(card.contains_rect(word), "the state word is on the card: {word:?} in {card:?}");
     assert!(card.contains_rect(generate), "Generate is on the card: {generate:?} in {card:?}");
 }
+
+#[test]
+fn a_failed_run_is_one_line_whose_see_issues_link_opens_the_issues_card() {
+    // #5889: the failed band is its word and a "See Issues" link, nothing more.
+    let mut h = window(1024.0, 640.0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    let err = camcraft_app::commands::CommandError::Machining("Contour1: refused".to_owned());
+    assert!(tx.send(Err(err)).is_ok());
+    h.run_steps(4);
+    let word = rect_of(&h, "Failed");
+    // The seed has moves from an earlier run: "See Issues · N moves ...".
+    let link = h.query_all_by_label_contains("See Issues").next().expect("the See Issues link").rect();
+    // #6191: the "one line within 2 px" pin left; the refusal word and its
+    // link stay reachable on the card.
+    assert!(word.left() < link.left(), "the word {word:?} comes before the link {link:?}");
+    super::fit_rule::reachable_at_min_window(&mut h, "Failed band", super::fit_rule::Room::Leaf(Tab::Properties), &["Failed", "See Issues"]);
+    assert!(h.query_all_by_label_contains("details").next().is_none(), "no details row: the reason is in Issues");
+    h.state_mut().state.issues_view.reveal = None;
+    h.query_all_by_label_contains("See Issues").next().expect("the See Issues link").click();
+    h.run_steps(3);
+    assert!(h.state().dock.is_open(&Tab::Issues), "the link opens the Issues card");
+}

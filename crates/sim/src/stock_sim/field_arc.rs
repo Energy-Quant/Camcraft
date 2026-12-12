@@ -269,6 +269,52 @@ impl ArcPiece {
     }
 }
 
+/// The pieces of `sw` (count, sweep of each): `arc_chords`' piece
+/// budget (sagitta <= tol), capped at a quarter turn so every piece
+/// sits within its chord's sagitta band. `None` for a budget that
+/// reads as no piece at all.
+fn piece_steps(sw: &ArcSweep, chord_tol: f64) -> Option<(usize, f64)> {
+    let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
+    let budget = (2.0 * (1.0 - (tol / sw.rad).clamp(-1.0, 1.0)).acos()).min(FRAC_PI_2);
+    if budget.is_nan() || budget <= 0.0 {
+        return None;
+    }
+    let n = ((sw.span / budget - 1e-9).ceil().clamp(1.0, 1e6) as usize).max(1);
+    Some((n, sw.span / n as f64))
+}
+
+/// The straight chords that stand for the XY arc of `m` on the f32 cut
+/// twin (#2628), as tip points with each chord's claim margin: the
+/// pieces of [`arc_sweeps`]' circle and helix law at `chord_tol`, each
+/// piece read as the chord between its two anchors.
+///
+/// The margin pairs the pose at a fraction `u` of the piece with the
+/// chord point at the same `u`. Both Z values are linear in `u` (the
+/// helix law and the chord), so they agree. In the plane, with the
+/// piece's half angle `b` and the chord across the circle at
+/// `R cos b`, the pair is apart by `R (cos ub' - cos b)` across and
+/// `R (sin ub' - u' sin b)` along (`u' = 2u - 1`, `ub' = u' b`), which
+/// are at most `R (1 - cos b)` (the sagitta) and `R (b - sin b)`
+/// (`sin` is concave on `[0, b]`). Every pose of the piece is a
+/// translate of the chord pose within that sum, and the tool solid
+/// does not turn, so a claim shrunk by it never removes more than the
+/// true arc. The end stations of a radius off by rounding are left
+/// out: leaving out a pose only removes less. `None` for a degenerate
+/// arc (`ArcSweep::of`) or a budget with no piece.
+pub(crate) fn arc_twin_chords(m: &Move, arc: ArcMove, chord_tol: f64) -> Option<Vec<(Point3, Point3, f64)>> {
+    let sw = ArcSweep::of(m, arc)?;
+    let (n, step) = piece_steps(&sw, chord_tol)?;
+    let at = |t: f64, z: f64| {
+        let b = sw.a0 + sw.dir * t;
+        Point3::new(sw.ox + sw.rad * b.cos(), sw.oy + sw.rad * b.sin(), z)
+    };
+    let z = |j: usize| if j == n { sw.to.z } else { sw.from.z + (sw.to.z - sw.from.z) * (j as f64 / n as f64) };
+    let half = step * 0.5;
+    let extra = sw.rad * ((1.0 - half.cos()) + (half - half.sin()));
+    let out: Vec<_> = (0..n).map(|j| (at(step * j as f64, z(j)), at(step * (j + 1) as f64, z(j + 1)), extra)).collect();
+    out.iter().all(|(a, b, e)| a.is_finite() && b.is_finite() && e.is_finite()).then_some(out)
+}
+
 /// The swept solids of an upright tool on the XY arc of `m`: its
 /// pieces, plus a station at an end whose radius disagrees with the
 /// arc's by rounding (`dexel_arc`'s end discs). `None` sends the move
@@ -278,15 +324,7 @@ pub(crate) fn arc_sweeps(m: &Move, arc: ArcMove, kind: &ToolKind, chord_tol: f64
     let sw = ArcSweep::of(m, arc)?;
     let (lift, proto) = arc_kind(kind)?;
     let mk = || proto.copy();
-    // `arc_chords`' piece budget (sagitta <= tol), capped at a quarter
-    // turn so every piece sits within its chord's sagitta band.
-    let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
-    let budget = (2.0 * (1.0 - (tol / sw.rad).clamp(-1.0, 1.0)).acos()).min(FRAC_PI_2);
-    if budget.is_nan() || budget <= 0.0 {
-        return None;
-    }
-    let n = ((sw.span / budget - 1e-9).ceil().clamp(1.0, 1e6) as usize).max(1);
-    let step = sw.span / n as f64;
+    let (n, step) = piece_steps(&sw, chord_tol)?;
     let (za, zb) = (sw.from.z + lift, sw.to.z + lift);
     let mut out = Vec::with_capacity(n + 2);
     for j in 0..n {

@@ -59,7 +59,11 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             // notes under it.
             let room = avail - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE) - 80.0 - 96.0;
             let cap = room.min(avail * 0.4).max(24.0);
-            details_open = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
+            let (open, see_issues) = crate::frame_cost::time("ui/properties.op.status", || band::draw(ui, state, pal, &b, key, cap));
+            details_open = open;
+            if see_issues {
+                state.issues_view.reveal = Some(target.to_owned());
+            }
             details = b.details;
             needs_review_banner(ui, state, target);
         }
@@ -116,7 +120,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             }
             let open = state.op_groups.is_open(kind, sec);
             let warn = match sec {
-                SEC_FEEDS => os.as_ref().filter(|o| o.word == Word::Blocked).map(|o| o.blocked.clone().unwrap_or_default()),
+                SEC_FEEDS => feeds_warn(os.as_ref()),
                 SEC_HEIGHTS => unresolved.clone(),
                 _ => None,
             };
@@ -200,9 +204,16 @@ fn section_body(
             super::super::sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+            super::super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
             super::super::start_exit_rows::not_taken_groups(ui, kind);
             super::super::turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
         }
         _ => super::super::params_page::params_fields(ui, state, sec),
     }
+}
+
+/// The warn hover of the Feeds group header (#6006): a blocked operation
+/// names the state; the reason is in the Issues card, once.
+pub(crate) fn feeds_warn(os: Option<&OperationState>) -> Option<String> {
+    os.filter(|o| o.word == Word::Blocked).map(|_| "Blocked - see Issues".to_owned())
 }

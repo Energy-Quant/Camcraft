@@ -5,7 +5,8 @@
 //! wider than the holder cylinder strikes the clamp (CAM: the operation
 //! and the move; NC: the source line), a stepped nose clears in both, a
 //! tool with no body keeps the plain cylinder, and a library row carries
-//! no body. Provenance: our own composition of the CAM and NC laws; no
+//! no body. #5903: the machine check of the NC program reads the same
+//! installed length for the Z span and the tool table. Provenance: our own composition of the CAM and NC laws; no
 //! vendor material consulted.
 
 use flecs_ecs::prelude::World;
@@ -15,6 +16,7 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, SetStock, SetToolBody, TagFixture, ToolBodySpec,
 };
 use camcraft_app::geometry::{Point3, Triangle};
+use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::model;
 use camcraft_app::nc_sim::{simulate_nc_text, NcFindingKind, NcSimOptions, NcSimReport};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -207,4 +209,56 @@ fn a_library_row_that_carries_a_collar_is_judged_as_installed() {
     let lib = NcSimOptions { library: vec![row], tool_map: vec![(1, "LIB-EM".into())], ..Default::default() };
     let (r, _) = nc(&world, &lib);
     assert!(!fixture_lines(&r).is_empty(), "the row's collar strikes the post: {:?}", r.findings);
+}
+
+#[test]
+fn a_holder_body_past_the_z_slide_is_refused_by_the_nc_machine_check() {
+    // #5903: T1 is the document's bare tool, 12 + 40 + 35 = 87 mm. T2 is the
+    // same stored record in a library row whose holder body is 185 mm tall:
+    // installed, it is 237 mm. Both tips stay in Z 25..30, so the gauge line
+    // spans 155 mm, past the 147 mm slide. The stored record alone spans 5 mm.
+    let (world, _h) = face_world();
+    let (donor, mut dh) = face_world();
+    let z0 = shank_top();
+    let tall = ToolBodySpec { source: "tall.stl".into(), facets: prism(20.0, z0, z0 + 185.0, 24), axis: [0.0, 0.0, 1.0], offset: 0.0 };
+    dh.execute(&donor, SetToolBody::new(&donor, TOOL, Some(tall)).expect("a sane body"));
+    let body = camcraft_app::tool_body::body_of(&donor, &model::find_by_name(&donor, TOOL).expect("tool"));
+    assert!(body.is_some(), "the donor tool carries the body");
+    let axis = |name: &str, stroke| AxisLimits { name: name.into(), stroke, ..Default::default() };
+    let mill = |max_tool_length| Machine {
+        model: "NC Z span mill".into(),
+        axes: vec![axis("X", None), axis("Y", None), axis("Z", Some(147.0))],
+        max_tool_length,
+        ..Default::default()
+    };
+    let text = "G21 G90 G54\nT1 M6\nS8000 M3\nG0 X0 Y0 Z30\nG1 Z25 F300\nT2 M6\nS8000 M3\nG0 X0 Y0 Z30\nG1 Z25 F300\nM30";
+    let machine = |body: Option<camcraft_app::schema::ToolBody>, m: Machine| {
+        let row = LibraryTool { body, ..LibraryTool::bare("LIB-LONG", tool()) };
+        let mut parse = ParseOptions::default();
+        parse.dialect.initial_position = Point3::new(0.0, 0.0, 30.0);
+        let opts = NcSimOptions {
+            initial_position_known: true,
+            target: Some(Vec::new()),
+            fixtures: Some(Vec::new()),
+            library: vec![row],
+            tool_map: vec![(2, "LIB-LONG".into())],
+            machine: Some(m),
+            ..Default::default()
+        };
+        let r = simulate_nc_text(&world, text, &parse, &opts).expect("simulates");
+        assert_eq!(r.sections.len(), 2, "one section for each tool");
+        r.findings.into_iter().filter(|f| f.kind == NcFindingKind::Machine).map(|f| f.message).collect::<Vec<_>>()
+    };
+    let found = machine(body.clone(), mill(None));
+    assert!(
+        found.iter().any(|m| m.contains("spans 155.000 mm in Z (tip plus tool length)") && m.contains("the slide is 147.000 mm long")),
+        "the installed length moves the Z slide: {found:?}"
+    );
+    let bare = machine(None, mill(None));
+    assert!(bare.is_empty(), "one tool length, a 5 mm span: {bare:?}");
+    // #368: the tool table reads the same installed length.
+    let found = machine(body, mill(Some(150.0)));
+    assert!(found.iter().any(|m| m.contains("tool LIB-LONG is 237.0 mm long, the machine takes 150.0")), "{found:?}");
+    let bare = machine(None, mill(Some(150.0)));
+    assert!(!bare.iter().any(|m| m.contains("mm long, the machine takes")), "87 mm fits: {bare:?}");
 }

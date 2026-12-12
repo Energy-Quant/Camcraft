@@ -94,9 +94,9 @@ fn playback_plays_the_ops_before_the_first_one_without_a_toolpath() {
 
     // On the timeline, an op at or past the stop holds the stock at the
     // plan's end; an op that is not in the document is still refused.
-    let at_stop = Progress { op: "Face2".into(), segs_done: 3, span: 9 };
+    let at_stop = Progress { op: "Face2".into(), segs_done: 3, span: 9, connector: false };
     assert_eq!(index.position_at(&at_stop, 0.5), Some((index.total(), 0.0)));
-    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 3, span: 9 };
+    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 3, span: 9, connector: false };
     assert_eq!(index.position_at(&ghost, 0.5), None);
 }
 
@@ -109,7 +109,7 @@ fn playback_never_skips_an_op_without_a_toolpath_to_cut_the_next() {
     let index = seed.index();
     assert_eq!(index.stop(), Some("Face1"));
     assert_eq!(index.total(), 0, "nothing plays before the stop");
-    let face2 = Progress { op: "Face2".into(), segs_done: 2, span: 5 };
+    let face2 = Progress { op: "Face2".into(), segs_done: 2, span: 5, connector: false };
     assert_eq!(index.position_at(&face2, 0.5), Some((0, 0.0)), "Face2 is past the stop");
     let mut play = FieldPlay::from_seed(seed).expect("playback builds");
     let uncut = frame(&play.view().stock);

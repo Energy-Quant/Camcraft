@@ -119,7 +119,7 @@
         },
         "params": {
           "pocket": {
-            "stepover": 2.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.0,
             "clearance_z": {
               "reference": "top_of_stock",
@@ -153,7 +153,7 @@
             }
           }
         },
-        "stamp": 10052381299552209310,
+        "stamp": 3582596872004249947,
         "cache": {
           "moves": [
             {
@@ -467,7 +467,7 @@
         },
         "params": {
           "pocket": {
-            "stepover": 2.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.0,
             "clearance_z": {
               "reference": "top_of_stock",
@@ -501,7 +501,7 @@
             }
           }
         },
-        "stamp": 1973237150882551723,
+        "stamp": 6596414757215503475,
         "cache": {
           "moves": [
             {
@@ -1237,7 +1237,7 @@
         },
         "params": {
           "pocket": {
-            "stepover": 2.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.0,
             "clearance_z": {
               "reference": "top_of_stock",
@@ -1271,7 +1271,7 @@
             }
           }
         },
-        "stamp": 7650796448268075853,
+        "stamp": 14743760459214431936,
         "cache": {
           "moves": [
             {

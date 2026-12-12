@@ -105,17 +105,11 @@ fn lum(c: Color32) -> f64 {
 fn the_light_cube_sits_a_step_under_the_viewport_with_darker_edges() {
     let k = cube_ink(true);
     let ground = Tokens::LIGHT.viewport;
-    assert!(lum(k.face_lit) < lum(ground), "faces darker than the ground");
-    assert_ne!(k.face_hover, k.face_lit, "a hovered face is not the lit face");
-    assert!(lum(k.face_shade) < lum(k.face_lit), "the shaded face darker than the lit one");
-    assert!(lum(k.edge) < lum(k.face_shade), "edges darker than the faces");
-    for (what, c) in [("label", k.label), ("hint", k.hint), ("glyph", k.glyph_off)] {
+    assert_eq!(k.rim, Tokens::LIGHT.border, "light rim uses border token");
+    assert_ne!(k.button_hover, k.button, "a hovered button is not the idle button");
+    for (what, c) in [("glyph_on", k.glyph_on), ("glyph_off", k.glyph_off)] {
         let r = contrast::ratio(c, k.button);
-        assert!(r >= GRAPHIC, "{what} on the light cube button reads {r:.2}:1");
-    }
-    for face in [k.face_shade, k.face_lit, k.face_hover] {
-        let r = contrast::ratio(k.label, face);
-        assert!(r >= GRAPHIC, "the label on a light face reads {r:.2}:1");
+        assert!(r >= GRAPHIC, "{what} on the light bar button reads {r:.2}:1");
     }
     let r = contrast::ratio(k.hint, ground);
     assert!(r >= contrast::BODY, "the corner hint reads {r:.2}:1 on the light viewport");
@@ -129,32 +123,22 @@ fn the_dark_cube_wears_the_kit_surfaces_and_keeps_its_inks() {
     // #5425: the surfaces are the kit's tokens; the inks stay the cube
     // keys of the token table, byte for byte.
     let (k, t) = (cube_ink(false), Tokens::DARK);
-    assert_eq!(k.disc, t.ink, "the kit's navigation card");
     assert_eq!(k.rim, super::theme::with_alpha(t.border, super::ground_ink::DARK_RIM_ALPHA), "a quiet rim");
-    assert_eq!((k.face_shade, k.face_lit, k.face_hover), (t.ink_alt, t.border, t.selection_bg));
     assert_eq!((k.button, k.button_hover), (t.field_bg, t.field_hover), "kit control fills");
-    assert_eq!(k.edge, Color32::from_white_alpha(170));
-    assert_eq!(k.label, Color32::from_white_alpha(230));
     assert_eq!(k.hint, Color32::from_white_alpha(200));
     assert_eq!(k.marker, [Color32::from_gray(225), Color32::from_gray(240), Color32::WHITE]);
     assert!(!k.outline_buttons);
-    for face in [k.face_shade, k.face_lit, k.face_hover] {
-        let r = contrast::ratio(k.label, face);
-        assert!(r >= GRAPHIC, "the label on a dark face reads {r:.2}:1");
-    }
-    assert!(lum(k.face_shade) < lum(k.face_lit), "the shaded face darker than the lit one");
-    assert_ne!(k.face_hover, k.face_lit, "a hovered face is not the lit face");
-    assert_ne!(k.face_hover, k.face_shade, "a hovered face is not the shaded face");
-    assert!(contrast::ratio(k.edge, k.face_lit) >= GRAPHIC, "dark edges read on the lit face");
-    assert!(contrast::ratio(k.edge, k.face_shade) >= GRAPHIC, "dark edges read on the shaded face");
+    assert!(contrast::ratio(k.glyph_on, k.button) >= GRAPHIC, "active glyph reads on dark button");
+    assert!(contrast::ratio(k.glyph_off, k.button) >= GRAPHIC, "idle glyph reads on dark button");
 }
 
 #[test]
 fn the_dark_disc_is_darker_than_the_viewport_ground() {
     let k = cube_ink(false);
-    assert!(lum(k.disc) < lum(Tokens::DARK.viewport), "the dark disc sits under the ground");
+    assert!(lum(k.bar) < lum(Tokens::DARK.viewport), "the dark bar sits under the ground");
     let l = cube_ink(true);
-    assert!(lum(l.disc) > lum(Tokens::LIGHT.viewport), "the light disc is paler than its ground");
+    assert_eq!(l.rim, Tokens::LIGHT.border, "the light rim uses the border token");
+    assert_ne!(k.bar, l.bar, "light and dark bars are distinct");
 }
 
 #[test]
@@ -186,13 +170,38 @@ fn the_light_wireframe_and_axis_inks_clear_3_to_1() {
 
 #[test]
 fn the_dark_ground_keeps_the_house_inks() {
-    assert_eq!(overlay_ink(Overlay::Region, false), crate::interact::REGION_RGB);
-    assert_eq!(overlay_ink(Overlay::Retract, false), crate::interact::RETRACT_RGB);
-    assert_eq!(overlay_ink(Overlay::Cut, false), crate::interact::CUT_RGB);
-    assert_eq!(overlay_ink(Overlay::Pick, false), crate::interact::PICK_RGB);
-    assert_eq!(overlay_ink(Overlay::Hover, false), crate::boundary_viz::HOVER_RGB);
+    assert_eq!(overlay_ink(Overlay::Region, false), [0.95, 0.58, 0.15]);
+    assert_eq!(overlay_ink(Overlay::Retract, false), [0.40, 0.70, 0.95]);
+    assert_eq!(overlay_ink(Overlay::Cut, false), [0.90, 0.35, 0.30]);
+    assert_eq!(overlay_ink(Overlay::Pick, false), [0.72, 0.44, 0.86]);
+    assert_eq!(overlay_ink(Overlay::Hover, false), [1.0, 0.85, 0.40]);
     assert_eq!(wire_ink(false), [0.62, 0.66, 0.72]);
     assert_eq!(palette_for(ColorVision::Off, false), &Semantic::OFF);
+}
+
+/// #4209: each line-colour const that stays now reads a row of the
+/// line-ink table, and the move kinds are verdict rows; each keeps the
+/// number it was written as. The overlay inks are pinned above.
+#[test]
+fn each_line_colour_const_keeps_its_value_after_the_table_move() {
+    use crate::interact as i;
+    for (name, got, want) in [
+        ("CLEARANCE_RGB", i::CLEARANCE_RGB, [0.55, 0.60, 0.68]),
+        ("RETRACT_RGB", i::RETRACT_RGB, [0.40, 0.70, 0.95]),
+        ("OFF.feed", Semantic::OFF.feed, [0.20, 0.85, 0.35]),
+        ("OFF.rapid", Semantic::OFF.rapid, [0.30, 0.50, 0.95]),
+        ("OFF.plunge", Semantic::OFF.plunge, [0.92, 0.30, 0.25]),
+        ("SKETCH_RGB", crate::sketch_overlay::SKETCH_RGB, [0.35, 0.85, 0.95]),
+        ("OPEN_END_RGB", crate::sketch_overlay::OPEN_END_RGB, [0.95, 0.25, 0.80]),
+        ("ENVELOPE_RGB", crate::work_envelope::ENVELOPE_RGB, [0.35, 0.55, 0.70]),
+        ("wire_ink(dark)", wire_ink(false), [0.62, 0.66, 0.72]),
+        ("wire_ink(light)", wire_ink(true), [0.20, 0.23, 0.28]),
+        ("RowHover(dark)", overlay_ink(Overlay::RowHover, false), [1.00, 0.25, 0.75]),
+        ("RowHover(light)", overlay_ink(Overlay::RowHover, true), [0.85, 0.00, 0.50]),
+    ] {
+        assert_eq!(got, want, "{name}");
+    }
+    assert_eq!(crate::align_pick_viz::PICK_RGB8, [184, 112, 219]);
 }
 
 #[test]
@@ -336,4 +345,39 @@ fn text_ink_ends_on_a_mid_grey_ground() {
     let out = text_ink_on([0.5, 0.5, 0.5], ground);
     assert_ne!(out, ground, "the ink left the ground colour");
     assert!(contrast::ratio(out, ground) >= contrast::BODY, "the better pole reaches the body tier here");
+}
+
+/// #5964: a kit theme drives the chrome, never the viewport ground. Its
+/// viewport is the built-in table's of the same ground, so every move,
+/// arrow, overlay and wire ink - fixed sets, chosen by that ground - reads
+/// on it exactly as on the built-in table, in each colour-vision mode, and
+/// clears 3:1 wherever it does there (SolidCraft 95's own teal viewport
+/// dropped a rapid move to 1.3:1).
+#[test]
+fn every_kit_theme_keeps_the_built_in_viewport_ground() {
+    super::theme_files::install();
+    let kit = super::theme_files::kit_themes();
+    assert!(!kit.is_empty(), "the kit's themes are installed");
+    for k in kit {
+        let light = light_ground(k.tokens.viewport);
+        let built_in = if light { Tokens::LIGHT } else { Tokens::DARK };
+        assert_eq!(k.tokens.viewport, built_in.viewport, "{}: the viewport ground is the built-in one", k.id);
+        assert_eq!(light, contrast::light_ground(k.tokens.ink), "{}: one ground for the CAM groups and the inks", k.id);
+        for mode in [ColorVision::Off, ColorVision::Protan, ColorVision::Deutan, ColorVision::Tritan] {
+            let p = palette_for(mode, light);
+            let mut inks: Vec<(String, [f32; 3])> = vec![
+                ("feed".into(), p.feed),
+                ("rapid".into(), p.rapid),
+                ("plunge".into(), p.plunge),
+                ("arrow".into(), p.arrow),
+                ("wire".into(), wire_ink(light)),
+            ];
+            inks.extend(OVERLAYS.iter().map(|o| (format!("{o:?}"), overlay_ink(*o, light))));
+            for (name, c) in inks {
+                let here = contrast::ratio(ink(c), k.tokens.viewport);
+                let there = contrast::ratio(ink(c), built_in.viewport);
+                assert!(here >= there.min(GRAPHIC), "{} {mode:?}: {name} reads {here:.2}:1", k.id);
+            }
+        }
+    }
 }

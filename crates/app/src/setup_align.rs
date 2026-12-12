@@ -220,7 +220,7 @@ pub fn solid_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
     if alignment(world, declared).is_none() {
         return model::solid_world_aabb(world);
     }
-    models_aabb_in(world, declared, |_| true)
+    models_aabb_in(world, declared, Kept::Every, |_| true)
 }
 
 /// The PARTS' bounds in a setup's frame - every model but the fixtures
@@ -229,18 +229,18 @@ pub fn solid_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
 /// by the collision laws, never measured as the part.
 #[must_use]
 pub fn part_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
-    models_aabb_in(world, declared, |e| !model::is_fixture(world, e))
+    models_aabb_in(world, declared, Kept::Parts, |e| !model::is_fixture(world, e))
 }
 
-fn models_aabb_in(world: &World, declared: Option<&str>, keep: impl Fn(&Entity) -> bool) -> Option<Aabb> {
-    let tris: Vec<Triangle> = model::model_entities(world)
-        .into_iter()
-        .filter(|(_, e)| keep(e))
-        .filter_map(|(_, e)| facets_in(world, &e, declared))
-        .flatten()
-        .collect();
-    bounds(tris.iter().flat_map(|t| [t.a, t.b, t.c]))
-}
+use memo::{Kept, models_aabb_in};
+pub(crate) use memo::prune as prune_bounds_memo;
+
+#[path = "setup_align_memo.rs"]
+mod memo;
+
+#[cfg(test)]
+#[path = "setup_align_bounds_tests.rs"]
+mod bounds_tests;
 
 /// [`model::solid_world_radius_about`] in a setup's frame.
 #[must_use]

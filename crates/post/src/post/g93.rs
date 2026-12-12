@@ -82,6 +82,12 @@ pub struct G93Options {
     /// Optional fallback speed (`deg/min`) for pure rotary reorientations (`ds_tip == 0`)
     /// when stated machine axis limits are absent.
     pub rotary_only_deg_per_min: Option<f64>,
+    /// Time a rapid that turns a rotary by the stated axis limits and
+    /// return it as a feed (#5313: a control whose G0 moves each axis at
+    /// its own speed leaves the solved line while a rotary turns). A rapid
+    /// that holds every rotary, or turns one with no stated limit, stays a
+    /// rapid. Default `false`.
+    pub time_turning_rapids: bool,
 }
 
 impl Default for G93Options {
@@ -92,6 +98,7 @@ impl Default for G93Options {
             pos_eps_mm: 1e-9,
             ang_eps_deg: 1e-7,
             rotary_only_deg_per_min: None,
+            time_turning_rapids: false,
         }
     }
 }
@@ -133,7 +140,8 @@ impl G93SegmentInput {
     }
 }
 
-/// Solved `G93` inverse-time breakdown for one non-rapid, non-empty feed block.
+/// Solved `G93` inverse-time breakdown for one non-empty feed block, or for a
+/// rapid that turns a rotary when [`G93Options::time_turning_rapids`] is set.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct G93Timing {
     /// Part-space tip chord length `||tip_1 - tip_0||` (mm).
@@ -151,7 +159,7 @@ pub struct G93Timing {
 /// Result of solving one motion segment for `G93` posting.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum G93Decision {
-    /// Non-rapid segment carrying active motion and a finite inverse-time `F` word.
+    /// Feed segment carrying active motion (or a timed turning rapid) and a finite inverse-time `F` word.
     Feed(G93Timing),
     /// Rapid move: executed in `G94` (`G0`), never emits a `G93` `F` word.
     Rapid,
@@ -236,7 +244,7 @@ pub fn solve_g93_segment(
     validate_vec3(seg.rotary_deg_from, "rotary_deg_from")?;
     validate_vec3(seg.rotary_deg_to, "rotary_deg_to")?;
 
-    if seg.kind == MoveKind::Rapid {
+    if seg.kind == MoveKind::Rapid && !opts.time_turning_rapids {
         return Ok(G93Decision::Rapid);
     }
 
@@ -257,6 +265,14 @@ pub fn solve_g93_segment(
     ];
     let max_d_xyz = d_xyz.into_iter().fold(0.0_f64, f64::max);
     let max_d_rot = d_rot.into_iter().fold(0.0_f64, f64::max);
+    // Asked to time rapids: one that holds every rotary is still a G0, and so
+    // is one turning a rotary that states no limit to time it by.
+    if seg.kind == MoveKind::Rapid
+        && (max_d_rot <= opts.ang_eps_deg
+            || (0..3).any(|i| d_rot[i] > opts.ang_eps_deg && limits.rotary_deg_per_min[i].is_none()))
+    {
+        return Ok(G93Decision::Rapid);
+    }
 
     if ds_tip <= opts.pos_eps_mm && max_d_xyz <= opts.pos_eps_mm && max_d_rot <= opts.ang_eps_deg {
         return Ok(G93Decision::Skip);
@@ -274,6 +290,17 @@ pub fn solve_g93_segment(
         {
             dt_lim = dt_lim.max(d_rot[i] / w_max);
         }
+    }
+
+    if seg.kind == MoveKind::Rapid {
+        // A turning rapid has no tip feed: the axes' own limits time it.
+        return Ok(G93Decision::Feed(G93Timing {
+            ds_tip_mm: ds_tip,
+            dt_cut_min: 0.0,
+            dt_lim_min: dt_lim,
+            dt_min: dt_lim,
+            f_inv_min: (1.0 / dt_lim).clamp(opts.f_min, opts.f_max),
+        }));
     }
 
     let dt_cut = if ds_tip > opts.pos_eps_mm {

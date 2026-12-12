@@ -14,6 +14,7 @@
 //! Gate map: covers app::operation (generate, params digest, planner_switch), app::mcp
 //! (edit_operation, undo), app::project (params, params_impl),
 //! motion::machining2d (pass_start, level_rings, level_order, air_entry,
+//! air_stock, pass_start_stock (#5821 thin_stock),
 //! ring_set, ring_links, ring_entry),
 //! sim::verify (entry_advice), pathkernel::engine (the #4055 switch).
 //! Provenance: our own regression of the maintainer's report; no vendor
@@ -33,6 +34,8 @@ mod planner_switch;
 mod shared_planner;
 #[path = "offset_pass_start/start_side_entry.rs"]
 mod start_side_entry;
+#[path = "offset_pass_start/thin_stock.rs"]
+mod thin_stock;
 #[path = "offset_pass_start/kernel_laws_fig8.rs"]
 mod kernel_laws_fig8;
 /// The law measures of `camcraft-motion`'s test helpers (#4154), shared

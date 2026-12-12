@@ -52,6 +52,7 @@ pub(crate) mod categories;
 pub(crate) mod component_edit;
 pub(crate) mod components;
 pub(crate) mod convert;
+mod delete_prompt;
 mod details_tab;
 pub(crate) mod frame;
 pub(crate) mod holder_drawing;
@@ -80,8 +81,13 @@ pub(crate) mod stack;
 pub(crate) mod thread_form;
 pub(crate) mod thumbs;
 pub(crate) mod tool_tab;
+/// #5958: the frame on the kit `Window`.
+mod window;
+pub(crate) use window::tool_library_window;
+#[cfg(test)]
+pub(crate) use window::page_height;
 
-use egui::{Id, Ui};
+use egui::Ui;
 
 use crate::actions;
 use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
@@ -139,67 +145,6 @@ pub(crate) fn width(screen: egui::Rect) -> (f32, f32) {
     let room = (right - screen.left() - MARGIN).max(320.0);
     let w = WIDE_W.min(room);
     (w, (right - w).max(screen.left() + MARGIN))
-}
-
-/// Draw the window when it is open (`state.tool_library` is `Some`).
-/// #4334: the window has no egui title bar; the frame's header holds the
-/// title and the close button (the AccessKit name stays [`TITLE`]), and
-/// the window moves by a drag on its background. Closing is view state,
-/// nothing is queued.
-pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
-    if state.tool_library.is_none() {
-        state.guided_tool = None;
-        return;
-    }
-    let screen = ctx.viewport_rect();
-    let (w, left) = width(screen);
-    // One window frame for all windows (#4797); the panels give their own margins.
-    let frame = super::window_chrome::frame(ctx).inner_margin(0.0);
-    super::window_chrome::window(ctx, TITLE)
-        .id(Id::unique("tool-library"))
-        .title_bar(false)
-        .frame(frame)
-        .collapsible(false)
-        .resizable(true)
-        // Left of the Properties pane, so the two can be used at the same
-        // time; as wide as the rows and the preview need (#3897).
-        .default_pos([left, screen.top() + 0.15 * screen.height()])
-        .default_size([w, (screen.height() * 0.7).max(320.0)])
-        .min_width(w)
-        .show(ctx, |ui| body(ui, state));
-    super::guided_tool::window(ctx, state);
-}
-
-/// #4334: the header, the footer, then the page between them.
-fn body(ui: &mut Ui, state: &mut State) {
-    // The tool editor's draft follows the document before the header and
-    // the footer read it (a cheap swap; the rows read it again later).
-    let gone = state.with_library_draft(|state, _| !state.tool_ui.exists).unwrap_or(false);
-    if gone {
-        state.close_tool_in_library();
-    }
-    let Some(mut face) = frame::face(state) else {
-        return;
-    };
-    let draft = frame::Draft { changed: component_edit::changed(state), holder_refusal: holder_form::refusal(state) };
-    if let frame::Face::UserHolder { users, .. } = &mut face {
-        *users = holder_form::users(state).len();
-    }
-    let band = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6));
-    let head = egui::Panel::top("tool_library_head")
-        .frame(band)
-        .show(ui, |ui| frame::header(ui, state, &face))
-        .inner;
-    let foot = egui::Panel::bottom("tool_library_foot")
-        .frame(band)
-        .show(ui, |ui| frame::footer(ui, state, &face, &draft))
-        .inner;
-    egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 6)))
-        .show(ui, |ui| page(ui, state));
-    if let Some(ask) = head.or(foot) {
-        act(state, &face, ask);
-    }
 }
 
 /// The page the window shows: the component editor stands in for the

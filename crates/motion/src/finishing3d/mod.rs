@@ -124,6 +124,7 @@ mod finish_seam;
 #[cfg(test)]
 mod finish_seam_tests;
 mod rim;
+mod ring_holes;
 mod rings;
 mod ring_seam;
 mod scan;
@@ -158,6 +159,6 @@ pub use raster::{blend, parallel, parallel_angle_refusal, parallel_with_angle};
 pub use raster_seam::{parallel_seamed, RasterEnds, RasterSeam};
 pub use finish_seam::{finish_seamed, raster_ends_kept};
 pub use swarf::{swarf, swarf_multi};
-pub use ring_seam::{waterline, waterline_seamed, RingSeam};
+pub use ring_seam::{waterline, waterline_outside_seamed, waterline_seamed, RingSeam};
 pub use morph::morph;
 pub use shadow::{contour, contour_from, project, reads_pass_start};

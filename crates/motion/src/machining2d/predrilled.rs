@@ -37,7 +37,7 @@ use crate::cl::lattice;
 use crate::geo2d::{Point2, Region};
 
 use super::descent::{Descent, Lvl};
-use super::descent_dive::links_to;
+use super::descent_pass_room::links_to;
 use super::levels::Motion;
 
 /// Height slack: a hole open exactly to the level's plane serves it.

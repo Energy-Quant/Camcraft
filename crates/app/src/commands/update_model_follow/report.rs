@@ -25,9 +25,10 @@ pub struct PickNote {
     pub operation: String,
     /// The operation's label, as people see it.
     pub label: String,
-    /// `"face"` or `"curved face"`.
+    /// `"face"`, `"curved face"` or `"edge"` (#4215).
     pub kind: &'static str,
-    /// The face's SolidCraft names before the import, sorted.
+    /// The face's SolidCraft names before the import, sorted; for an
+    /// edge, the names of the two faces at each of its edges, as `a | b`.
     pub names: Vec<String>,
     /// Why it did not follow; `None` for a followed pick.
     pub why: Option<String>,
@@ -119,7 +120,8 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-/// A pick in words: `face 'F2:side:b'`, `curved face 'a + b'`, or the
+/// A pick in words: `face 'F2:side:b'`, `curved face 'a + b'`,
+/// `edge 'F2:bottom | F2:side:a'`, or the
 /// bare kind when it had no names.
 fn shown(p: &PickNote) -> String {
     if p.names.is_empty() {

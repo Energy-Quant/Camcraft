@@ -44,6 +44,8 @@ Open the project in the app with **Open**, or post it from the
 camcraft-cli process examples/first-continuous-4axis-part.camproj -o first-continuous-4axis-part.nc
 ```
 
+The walkthrough puts the chuck on the left side of the table. For a rotary on the right side, see [A rotary on the right side of the table](@/guide/multi-axis/continuous-4-axis.md#a-rotary-on-the-right-side-of-the-table).
+
 ## The job and how the bar is held
 
 The stock is a 3/4 in round bar in the microARC 4 chuck, with 2 in out of

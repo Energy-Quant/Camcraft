@@ -69,11 +69,21 @@ Checked against the machine file at post, when it states them: axis travel
 tool length and diameter against the tool table, changer capacity, and
 rotary letters and angles.
 
-A machine file can also state the length of a slide (`stroke`). Then the
-check judges the whole span that a program reaches in one set-up, not only each
-position: a move from X-300 to X+300 is refused on a 500 mm slide. A program that
-fits still gets a note, because the file does not say where the preset stands
-on the slide. The Picomax 55 file states its three strokes.
+A machine file can also state the length of a slide (`stroke`, in mm, on
+an axis). Then the check judges the whole span that a program reaches in one
+set-up, not only each position: a move from X-300 to X+300 is refused on a
+500 mm slide. Rapids and arc bulges count. A program that fits still gets a
+note, because the file does not say where the preset stands on the slide:
+check at the control that the preset leaves the whole span on the slide.
+The Picomax 55 file states its three strokes.
+
+The Z slide carries the spindle, so its span is measured at the gauge line:
+the tip Z plus the length of the tool. Two tools of different lengths in one
+set-up move the Z slide by their difference too, even on a flat program. A
+tool that states no length cannot be judged on a Z stroke, and the check
+refuses it by name. The span check runs at post, on pattern copies, in the
+NC simulation of an external program (with the installed tool length) and
+in the simulation viewer.
 
 Posts: Fanuc (the default), Haas, Siemens 840D, Heidenhain, Mazak,
 Tormach PathPilot, Doosan DNM and Makera Carvera. Machine files:
@@ -81,6 +91,22 @@ Tormach PathPilot, Doosan DNM and Makera Carvera. Machine files:
 To exchange tool tables with Tormach PathPilot (`.csv`) or Hurco WinMax
 (`.TCM`), see
 [Machine tool tables](@/guide/set-up/tools.md#machine-tool-tables-tormach-pathpilot-and-hurco-winmax).
+
+The library also has the **Makera Z1 Pro** (`makera-z1-pro.mch`), which
+posts through the Makera Carvera post. Its file states X and Y ±200 mm and
+Z ±100 mm of travel, a 13000 rpm spindle, and 2000 mm/min on each axis for
+the cutting feed and the rapid.
+
+The **3040 router (FluidNC)** (`fluidnc-3040.mch`) is a mill file for a
+generic 3040 hobby router, and posts through the **FluidNC** post. The post
+writes the Grbl 1.1 words, posts drill cycles as plain moves and a tool
+change as `M0`, and its header says that the post is not verified on a
+machine. The machine file holds typical values, not the data sheet of one
+maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 800 W spindle from
+6000 to 24000 rpm, a manual collet change, no coolant and no safe retract.
+X and Y cut at 2000 mm/min with a 2500 mm/min rapid; Z cuts at 800 mm/min
+with a 1000 mm/min rapid. Confirm each value for your own machine in the
+Machines file editor before you post.
 **Doosan DNM 5700** is the 3-axis machine; **Doosan DNM 5700 + rotary
 table** is the separate rotary configuration. Pick the one that matches
 your installed hardware.
@@ -119,7 +145,11 @@ The post reads these control and tooling settings from the machine file.
   offset of zero, and a marking head on a different machine kind. A Center
   Punch that marks with the marking head needs this block.
 - `tooling.max_tool_number` is the highest tool number of the tool table.
-  Both Heidenhain posts refuse a higher tool number by name.
+  Every post refuses a higher tool number by name, before it writes the
+  program: "tool number ... is above the machine tool table maximum ...".
+  Renumber the tool, or state the control's real limit in the machine file.
+  A machine that states no limit keeps the post's own rule. The shipped
+  Tormach PathPilot mills state 1000, and the PathPilot lathes 99.
 - `tooling.d_number: "tool-number"` makes the Siemens 840D post write a
   cutting edge D equal to the tool number T.
 - `tooling.spindle_mount` states the taper of the spindle. Each taper of
@@ -140,7 +170,10 @@ The post reads these control and tooling settings from the machine file.
 
 The **Fehlmann Picomax 55** file states its travel limits, rigid tapping,
 5 preset rows, tool numbers up to 254 and the two flags of its manual tool
-change. The library also has the
+change. It also states a cutting feed limit for each axis: 11,000 mm/min
+for X and Y and 6,000 mm/min for Z. A milling feed above the limit of an
+axis is refused at post, and the message names the move and the axis. The
+library also has the
 **Haas VF-2SS YT** (`haas-vf2ssyt.mch`), with -508 to 508 mm of Y travel.
 
 In the browser's View controls, select **Show work envelope** to draw the
@@ -343,7 +376,7 @@ judge laser removal, and the post gate says so. Machine file:
 The library includes **Sodick ALC400G** (`sodick-alc400g.mch`): X/Y
 travel is 400/300 mm and U/V travel is 150/150 mm, centred on zero in
 the file. Its stated taper maximum is 25 degrees at 130 mm work height.
-The file ships an example starter set (#3214): the conditions `C110`,
+The file ships an example starter set: the conditions `C110`,
 `C120` and `C130`, guide heights 0 and 130 mm, and automatic threading.
 These are not Sodick figures. Replace them with the rows of your
 control's condition table and your machine's guide heights before you
@@ -365,7 +398,7 @@ then the first `G01`. Set Z0 at the control to the height of the upper
 head above the part. The post writes no `G20` or `G21`, because the
 LN2W control refuses `G21`: it posts millimetre documents only, and the
 unit setting of the control must be millimetres. The post writes
-a constant taper as a 4-axis program (#4075): after the `C` word it
+a constant taper as a 4-axis program: after the `C` word it
 writes `TP` (the cut's bottom above the worktable), `TN` (the cut's
 top above the worktable) and `G74`. Each cut is `G01 X Y U V`: X Y on
 the cut's bottom, U V the top minus the bottom. `G75` follows the last

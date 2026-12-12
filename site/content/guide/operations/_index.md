@@ -41,7 +41,11 @@ defaults and common refusals, in [2D milling operations](@/guide/operations/oper
 ## The settings tabs
 
 An operation's page groups its settings on tabs. A kind shows only the
-tabs it has settings for:
+tabs it has settings for. 2D Contour is the exception: its page is one
+column of fold groups with a status band at the top (see
+[2D Contour](@/guide/operations/operations-2d.md#2d-contour)).
+
+The tabs are:
 
 - {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
@@ -81,6 +85,14 @@ same rule:
 - **A face is the whole face.** Clicking anywhere on a flat face, or on a
   smooth curved wall, picks all of it, never one of the triangles the model
   is drawn with.
+- **A click takes one face; a double-click takes the tangent faces.** A
+  plain click picks the one face under the cursor. A double-click adds the
+  faces that run on from it without a crease (a fillet and the walls it
+  blends), in the same undo step as the first click. The Face mode hint
+  says so: "Click: one face · Double-click: tangent faces". A box select
+  takes one item for each flat or curved face. **Do not touch** follows
+  the same rule: a click protects one face, and a double-click protects
+  the tangent band.
 - **An edge is a real model edge:** where two faces meet at a crease, or the
   open border of a sheet. The lines between the triangles inside a face, or
   around a smooth wall, are never pickable.
@@ -103,6 +115,32 @@ id a click could not have picked is refused by name.
 Operations post in the order the browser lists them. Which order to choose,
 and why, is covered in [Order of operations](@/guide/check-and-post/order-of-operations.md).
 
+## Cut recipes
+
+A cut recipe keeps the settings of an operation that cut well, so that you
+can use them again on other geometry. It holds the operation's kind, its
+tool, every parameter (depths, stepdown, feeds, tabs, leads, ramps) and the
+workpiece material in force. Recipes are kept in your own recipe library,
+not in the document.
+
+- **Save:** right-click an operation in the browser and choose **Save as
+  Cut Recipe**. Type a **Recipe name** and click **Save**. A name that is
+  already in the library asks before it replaces that recipe.
+- **Apply:** right-click the **Operations** row and choose **Apply Cut
+  Recipe…**. Pick a recipe, then click **Apply to Current Pick** to add the
+  operation on the model or geometry that you picked before you opened the
+  list, or **Apply to Stock**. The new operation is one undo step and is not
+  generated until you generate it.
+
+A recipe is refused by its name when its tool is no longer in the
+document, or when its material is not the material in force; every check
+of a new operation applies as well. Over MCP, `save_cut_recipe`,
+`list_cut_recipes` and `apply_cut_recipe` do the same.
+
+This recipe is not the same thing as the cut data of a waterjet or laser
+tool (per material and thickness) on the
+[Machines](@/guide/check-and-post/machines.md) page.
+
 ## Generating
 
 {{ <icon name="act-generate" /> }} **Generate** computes the toolpath and checks it. An operation can be in
@@ -115,18 +153,18 @@ one of three states (shown by its browser icon):
 - {{ <icon name="badge-ok" /> }} **Generated:** the cached toolpath matches its inputs.
 
 In the desktop app, a toolpath generates in the background. While it runs,
-a panel at the top centre of the viewport shows **Generating** with the
+a card at the top centre of the viewport shows **Generating** with the
 operation's name, "(2 of 5)" when more operations wait their turn, the
-seconds it has run, an activity bar and a **Cancel generation** button. The
-panel goes away when the toolpath lands, when generation is refused (the
-message stays in the status line), or when you cancel. Cancel keeps the old
+seconds it has run, a progress bar and a **Cancel generation** button. The
+card goes away when the toolpath lands, when generation is refused (the
+reason stays in the **Issues** card), or when you cancel. Cancel keeps the old
 toolpath and drops the operations that wait.
 
 The window stays usable meanwhile: you can turn the view, select and edit.
 If you edit, undo or delete the operation while it generates, its result is
-discarded and the status line asks you to generate it again, so an old
+discarded and a message asks you to generate it again, so an old
 result never overwrites newer settings. **Regenerate all stale** uses the
-same background worker and progress panel. The batch lands as one undoable
+same background worker and progress card. The batch lands as one undoable
 step. **Cancel generation** stops the batch without replacing the old
 toolpaths. A single Generate that you start meanwhile waits until the batch ends.
 
@@ -141,10 +179,10 @@ can be clicked to frame it.
 A refused generation gives a fourth state, **Failed**: the operation stores the reason and the spot, shows the reason where it shows the operation's state, and never posts. See
 [Reading a refusal](@/guide/reference/refusals.md) for what clears it.
 
-While a job runs, the operation page and the progress overlay show how far
+While a job runs, the operation page and the progress card show how far
 it is. A 3D operation shows a percentage, or "step 7" when only steps are
-counted. A 2D operation shows no percentage: the overlay at the top of the
-view shows the operation, the seconds it has run and a sweeping bar, and the
+counted. A 2D operation shows no percentage: the card at the top of the
+view shows the operation, the seconds it has run and an empty bar, and the
 status line of the operation page says only "Generating". The bar fills, and
 a percentage shows, only when the generator knows its total. The percentage
 never goes back, and it reads 100 % only when the toolpath lands.
@@ -161,11 +199,18 @@ also show on [The Issues card](@/guide/getting-started/first-run.md).
 ## Checking
 
 - {{ <icon name="act-show-paths" /> }} **Paths** ({{ <icon name="act-hide-paths" /> }} when hidden) shows every cached toolpath at once.
-- {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock with a transport bar;
-  drag the playback slider to jump. **Next op** (Page Down) and
+- {{ <icon name="act-simulate" /> }} **Simulate** plays the program against the stock. The playback card at
+  the bottom of the view has back, play or pause and forward, a timeline
+  with one named segment for each operation, the time, the speed, and
+  **Stop**, which leaves the simulation. Click or drag on the timeline to
+  move the playhead; click an operation's name to go to its start. In a
+  window too short for the card, Pause and Stop stay in a small strip at the
+  bottom right of the view. **Next op** (Page Down) and
   **Previous op** (Page Up) pause the playback at the start of an
   operation, with the stock that the earlier operations leave. The readout
-  names the operation.
+  names the operation. When the window is too short for the playback
+  controls, a small strip at the bottom right of the view keeps **Pause**
+  (or **Play**) and **Stop**, so you can always stop the playback.
 - {{ <icon name="tree-stock" /> }} **Deviate** compares the machined stock with the model and colours where
   material is left or where the program cut into the part. **Frame rest**
   and **Frame gouge** take the view to the worst spot of each.

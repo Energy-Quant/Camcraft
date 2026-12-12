@@ -60,6 +60,8 @@ pub mod mcp;
 pub mod ai;
 pub mod model;
 pub mod model_group;
+// #5985: named pick lists that operations can share.
+pub mod shared_geometry;
 // #864: models imported coarser than the importer promises.
 pub mod model_fidelity;
 // #2996: what a model checked at reduced accuracy says.
@@ -70,10 +72,14 @@ pub mod mesh_solids;
 pub mod source_faces;
 pub mod model_vouch;
 pub mod operation;
+pub mod op_time;
+mod op_time_memo;
 pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #6239: the line on the old NC file in a post refusal.
+pub mod post_refusal_note;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
 // #530: the op-family door at post.
@@ -142,6 +148,7 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
 pub mod setup_offsets;

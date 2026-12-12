@@ -68,9 +68,9 @@ pub(super) fn text_form(ui: &mut Ui, state: &mut State, disabled_help: Option<&s
         {
             if !picking {
                 pick_collectors::activate(state, Collector::Text);
-                state.status = "Click the top face of the stock to set X and Y.".into();
+                *state.status = "Click the top face of the stock to set X and Y.".into();
             } else {
-                state.status = "Stopped picking the text position.".into();
+                *state.status = "Stopped picking the text position.".into();
             }
             let Some(draft) = state.sketch_ui.text.as_mut() else {
                 return;

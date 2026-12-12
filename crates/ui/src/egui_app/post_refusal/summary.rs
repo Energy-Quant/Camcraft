@@ -72,27 +72,41 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
     let operations = setup::operation_order(world);
     let mut cache = HashMap::new();
     for (name, entity) in &operations {
-        model::with_toolpath(world, entity, |path| {
-            let flute = path.warnings.iter().find(|warning| {
-                matches!(warning, Warning::FluteShort { flute_mm, depth_mm, .. }
-                    if flute_mm.is_finite() && *flute_mm > 0.0 && depth_mm.is_finite() && depth_mm > flute_mm)
-            }).copied();
-            for warning in path.warnings.iter().filter(|warning| warning.blocks_post()) {
-                let finding = CachedFinding {
-                    operation: name,
-                    warning: *warning,
-                    flute,
-                };
-                cache
-                    .entry(format!("{name}: {warning}"))
-                    .and_modify(|existing| {
-                        if *existing != Some(finding) {
-                            *existing = None;
-                        }
-                    })
-                    .or_insert(Some(finding));
-            }
-        });
+        let Some(warnings) = model::with_toolpath(world, entity, |path| {
+            model::operation_of(world, entity).map_or_else(
+                || path.warnings.clone(),
+                |op| {
+                    camcraft_app::operation::first_traverse_effective_warnings(
+                        world,
+                        name,
+                        &op,
+                        &path.path,
+                        &path.warnings,
+                    )
+                },
+            )
+        }) else {
+            continue;
+        };
+        let flute = warnings.iter().find(|warning| {
+            matches!(warning, Warning::FluteShort { flute_mm, depth_mm, .. }
+                if flute_mm.is_finite() && *flute_mm > 0.0 && depth_mm.is_finite() && depth_mm > flute_mm)
+        }).copied();
+        for warning in warnings.iter().filter(|warning| warning.blocks_post()) {
+            let finding = CachedFinding {
+                operation: name,
+                warning: *warning,
+                flute,
+            };
+            cache
+                .entry(format!("{name}: {warning}"))
+                .and_modify(|existing| {
+                    if *existing != Some(finding) {
+                        *existing = None;
+                    }
+                })
+                .or_insert(Some(finding));
+        }
     }
 
     let mut rows = Vec::<Row<'_>>::new();
@@ -171,6 +185,7 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::HolderHit { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
+        | Warning::RapidNotJudged { at }
         | Warning::RapidInPart { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::FirstTraverseUnderTable { at, .. }

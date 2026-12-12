@@ -67,9 +67,9 @@ struct Shell {
     /// release decides pick-vs-orbit - the imgui App's `left_press` plumbed
     /// into the frame builder the same way `viewport_points` is (M-e).
     left_press: Option<[f32; 2]>,
-    /// Content digest of the scene last uploaded to View3D; re-uploads are
-    /// gated on it (App::sync_gpu's law, mirrored).
-    scene_digest: u64,
+    /// The scene last uploaded to View3D; re-uploads are gated on it
+    /// (App::sync_gpu's law, mirrored; #5933).
+    scene_gate: super::scene_gate::SceneGate,
     exit_code: i32,
     failed: bool,
     exit_requested: bool,
@@ -137,7 +137,7 @@ impl Shell {
             icons: None,
             viewport_points: [600.0, 400.0],
             left_press: None,
-            scene_digest: 0,
+            scene_gate: Default::default(),
             exit_code: 0,
             failed: false,
             exit_requested: false,
@@ -219,7 +219,7 @@ impl Shell {
 
         let mut renderer = Renderer::new(&device, config.format, RendererOptions::default());
         let scene = world::collect(&self.state);
-        self.scene_digest = scene.digest();
+        let _ = self.scene_gate.changed(&scene);
         view.set_document(&device, &queue, &scene.parts);
         view.set_shade(&device, &queue, &scene.shade);
         view.set_overlay(&device, &queue, &scene.overlay.flat());

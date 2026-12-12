@@ -11,7 +11,8 @@
 //!
 //! Gate map (#89, #122): covers app::operation (drill_reach, drill_top,
 //! drill_prior, the Drill arm of generate, the Drill stamp), app::rest
-//! (PriorPlan), app::posting (the gate).
+//! (PriorPlan), app::posting (the gate), camcraft_motion::machining2d
+//! (thread_step, #6125), app::operation::kept_rejudge (thread_grant).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
@@ -19,11 +20,18 @@ mod common;
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
 mod auto_material;
+// #5766: a drill's hole-to-hole rapid at R over a faced top is air.
+#[path = "drill_prior/r_plane_after_face.rs"]
+mod r_plane_after_face;
 #[path = "drill_prior/reamer_counterbore_ops.rs"]
 mod reamer_counterbore_ops;
 // #5180: a tap into a hole the program ahead has not drilled is refused.
 #[path = "drill_prior/tap_entry.rs"]
 mod tap_entry;
+// #6125: a thread below a counterbore step, its boundaries and the
+// kept-path re-judge of its grant.
+#[path = "drill_prior/thread_step.rs"]
+mod thread_step;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

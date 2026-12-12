@@ -46,6 +46,7 @@ mod circular_helix;
 mod thread_mill;
 mod thread_passes;
 mod thread_ride;
+mod thread_step;
 mod trochoid_air;
 mod trochoid_bore;
 mod trochoid_level;
@@ -65,6 +66,8 @@ mod contour_bore;
 mod contour_chain;
 mod contour_chain_room;
 mod contour_comp;
+mod contour_comp_open;
+mod contour_comp_open_geom;
 mod contour_comp_pick;
 mod contour_comp_room;
 mod contour_depth;
@@ -81,11 +84,14 @@ mod contour_wall_ramp;
 mod contour_whole;
 mod contour_whole_fence;
 mod contour_whole_finish;
+mod contour_whole_gap;
 mod contour_whole_reach;
 mod contour_whole_slice;
 mod air_entry;
 mod descent;
 mod descent_dive;
+mod descent_helix;
+mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;
 mod equal_steps;
@@ -120,6 +126,8 @@ mod ring_side;
 mod pocket;
 mod pocket_plan;
 mod pocket_emit;
+mod offset_picks;
+mod pocket_seat;
 mod pocket_zigzag;
 mod pocket_hsm;
 mod pocket_hsm_start;
@@ -128,6 +136,7 @@ mod pocket_troch;
 mod predrilled;
 mod adaptive;
 mod adaptive_method;
+mod adaptive_helix_pitch;
 mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
@@ -153,6 +162,8 @@ mod trace_avoid;
 mod trace_picks;
 mod slot_ends;
 mod slot_lap;
+mod slot_along;
+mod slot_path;
 mod slot_picks;
 mod slot_room;
 mod slot_predrilled;
@@ -200,8 +211,11 @@ pub use chamfer_open::{chamfer_open_runs, chamfer_open_runs_on_edges, chamfer_op
 pub use chamfer_ride::{ride_loops as chamfer_ride_loops, wall_lean as chamfer_wall_lean};
 pub use circular::{circular, CircularParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
+pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, MAX_STOCK_TO_LEAVE_MM};
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
-pub use contour_avoid_open::{contour_along_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid};
+pub use contour_avoid_open::{
+    contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
+};
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
@@ -210,7 +224,8 @@ pub use contour_finish::{
     finish_feed_refusal, finish_schedule,
 };
 pub use contour_auto::{auto_side, AutoSide, AUTO_BAND, AUTO_PROBE_DZ};
-pub use contour_chain::contour_along_chain;
+pub use contour_chain::{contour_along_chain, contour_along_sided_chain};
+pub use contour_comp_open::open_wall_at_leave;
 pub use contour_chain_room::{
     SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
 };
@@ -244,9 +259,13 @@ pub use kernel_region::{
 };
 pub use crate::approach::OUTSIDE_AIR_REFUSAL;
 pub use kernel_held::{held_note, plan_incomplete_warning, read_held};
-pub use entry_warn::{ENTRY_STAND_IN_NOTE, PLUNGE_INTO_STOCK_NOTE, entry_stand_ins, entry_warnings, is_entry_stand_in};
+pub use entry_warn::{
+    ENTRY_STAND_IN_NOTE, PLUNGE_INTO_STOCK_NOTE, STAND_IN_DIVE_NOTE, entry_stand_ins, entry_warnings, is_entry_stand_in,
+    is_stand_in_dive,
+};
 pub use pass_start::{
     PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, StartSide, advised, entry_advice, pass_start_fallbacks,
+    uncounted as uncounted_fallback,
 };
 pub use pocket::{
     pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, PocketParams, PocketStrategy,
@@ -255,6 +274,7 @@ pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_with_relief, pocket_avoid_started,
     pocket_avoid_started_on, pocket_avoid_with_relief,
 };
+pub use offset_picks::{OFFSET_PICK_Z_UNREAD, offset_picked_on};
 pub use predrilled::PreHole;
 pub(crate) use predrilled::reseat as reseat_on_hole;
 pub use rest2d::{
@@ -278,7 +298,10 @@ pub use slot_ends::extended_ends as slot_extended_ends;
 pub use slot_picks::picked_ends as slot_picked_ends;
 pub use slot_picks::trochoidal_slot_starts_at_a;
 pub use slot_room::{SlotBound, SlotFit, FIT_TOL as SLOT_FIT_TOL};
+pub use slot_along::slot_along;
+pub use slot_path::{CenterPath, CenterPiece, JOIN_TOL as SLOT_PATH_JOIN_TOL, PATH_SAG as SLOT_PATH_SAG};
 pub use slot_round::{round_floor_refusal, slot_round, FLOOR_TOL as SLOT_FLOOR_TOL};
+pub use tab_bridge::TABS_HELD_NOTE;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_with_entry_neck, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
 pub use vcarve::{v_carve, VCarveParams};
 pub use unreached::{unreached_corner_note, unreached_corners, unreached_note, unreached_pieces};
@@ -295,6 +318,7 @@ pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,
     DEFAULT_MICROLIFT,
 };
+pub use thread_step::resolve_thread_steps;
 pub use thread_mill::{thread_mill, PassSchedule, ThreadHole, ThreadParams, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, EXTERNAL_THREAD_DEPTH_PER_PITCH, THREAD_DEPTH_PER_PITCH};
 pub(crate) use pocket::plan_passes;
 pub(crate) use pocket_zigzag::{SeamWrap, ringed_passes as zigzag_ringed_passes};

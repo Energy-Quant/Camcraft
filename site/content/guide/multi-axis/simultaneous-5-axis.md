@@ -26,7 +26,10 @@ the checks, and a recipe.
 - A post that writes TCP: `fanuc.cps` or `doosan-dnm.cps`. Every other
   shipped post lacks this simultaneous 5-axis mode. The Tormach and Haas
   posts support continuous A-about-X work, which is a different mode.
-  The Mach4 post supports indexed AC work only.
+  The Mach4 post supports indexed AC work only. The Haas post also writes a
+  simultaneous section on an A B trunnion without TCP: it solves the joint
+  positions itself and writes them in G93 inverse time (see
+  [Posting](@/guide/check-and-post/posting.md)).
 
 ## Checks
 

@@ -252,7 +252,7 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
         .query_all_by_role(egui::accesskit::Role::Window)
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window is titled by the tool");
-    for label in ["Body", "Profile", "Close"] {
+    for label in ["Body", "Profile"] {
         assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
     for label in ["Stick-out", "Holder gauge length", "Apply holder"] {
@@ -262,41 +262,33 @@ fn properties_shows_a_summary_and_the_shape_window_holds_the_shape() {
     assert!(h.query_by_label("Shank diameter").is_some(), "Properties keeps the summary");
 }
 
-/// #2007: the Properties tool page keeps its action row (Add tool beside
-/// Close) fixed at the bottom without scrolling, and uses plain labels
-/// without "(0 = next free)". #3930: a saved tool's summary has no Apply;
-/// its door and Close stay in view. Before:
-/// `tool_page_keeps_apply_and_add_tool_beside_close_without_scrolling`.
+/// #2007: the Properties tool page keeps its action row (Add tool left of
+/// Close), and uses plain labels without "(0 = next free)". #3930: a
+/// saved tool's summary has no Apply; its door and Close stay reachable.
+/// #6191: "reachable at 1280 x 720, scroll allowed" replaces "in view
+/// without scrolling" and "one row within 4 px". Before:
+/// `tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling`.
 #[test]
-fn tool_page_keeps_its_buttons_and_add_tool_beside_close_without_scrolling() {
+fn tool_page_keeps_its_buttons_and_add_tool_beside_close_reachable() {
+    use super::fit_rule::{Room, reachable_at_min_window};
     let mut h = shell_harness();
     select_tool(&mut h);
-    let leaf = super::super::layout::leaf_rect(&h.state().dock, &Tab::Properties).expect("Properties leaf");
-    let door = h.get_by_label(EDIT_IN_LIBRARY).rect();
-    let close = h.get_by_label("Close").rect();
-    assert!(leaf.expand(1.0).contains_rect(door), "{EDIT_IN_LIBRARY} {door:?} must stay visible in Properties {leaf:?}");
-    assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} must stay visible in Properties {leaf:?} without scrolling");
+    reachable_at_min_window(&mut h, "Tool page", Room::Leaf(Tab::Properties), &[EDIT_IN_LIBRARY, "Close"]);
     assert!(h.query_by_label("Apply").is_none(), "a summary has nothing to apply");
 
     crate::actions::begin_new_tool(&mut h.state_mut().state);
     h.run_steps(3);
+    reachable_at_min_window(&mut h, "New tool page", Room::Leaf(Tab::Properties), &["Add tool", "Close"]);
     let add = h.get_by_label("Add tool").rect();
-    let close = h.get_by_label("Close").rect();
-    assert!(leaf.expand(1.0).contains_rect(add), "Add tool {add:?} must stay visible in Properties {leaf:?} without scrolling");
-    assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} must stay visible in Properties {leaf:?} without scrolling");
-    assert!((add.center().y - close.center().y).abs() < 4.0, "Add tool {add:?} and Close {close:?} share a row");
+    let close = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Close").rect();
     assert!(add.max.x <= close.min.x, "Add tool sits left of Close: {add:?} vs {close:?}");
     assert!(h.query_by_label("Tool number (0 = next free)").is_none(), "no raw (0 = next free) label on Tool number");
     assert!(here(&h, "Tool number"), "Catalog shows plain Tool number");
 
     h.state_mut().state.tool_ui.name.clear();
     h.run_steps(3);
-    let warn = h.get_by_label("Name the tool first.").rect();
-    let add = h.get_by_label("Add tool").rect();
-    let close = h.get_by_label("Close").rect();
-    assert!(leaf.expand(1.0).contains_rect(warn), "block message {warn:?} stays visible in {leaf:?}");
-    assert!(leaf.expand(1.0).contains_rect(add), "Add tool {add:?} stays visible with message in {leaf:?}");
-    assert!(leaf.expand(1.0).contains_rect(close), "Close {close:?} stays visible with message in {leaf:?}");
+    // The Blocked message is a refusal: it stays reachable with the buttons.
+    reachable_at_min_window(&mut h, "New tool page, blocked", Room::Leaf(Tab::Properties), &["Name the tool first.", "Add tool", "Close"]);
 }
 
 #[test]

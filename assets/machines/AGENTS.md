@@ -410,6 +410,13 @@ unstated capability into existence.
   with rows 0..5 states 5. The post engine refuses a higher offset by
   setup name, for each post. Unstated keeps the post's own limit. A
   value above the post's limit does not raise that limit.
+- `controller.path_tolerance` (#5763, optional length above 0, in the
+  file's length unit like `arc_tolerance`): the largest corner blending
+  that the work on this machine allows. The post read-back holds each
+  cutting move of a program to it (exact stop, or a `G64 P` at or below
+  it) on a control whose tolerance word it reads. Unstated or null: no
+  such check. Any other value refuses the file by name. It is not given
+  to a post script, so it cannot change posted output.
 - `controller.post` (#2374, optional string): the name of the built-in
   post (`posting::BUILTINS`) that writes this machine's programs. The
   Setup page offers it when the machine is mounted and the setup posts

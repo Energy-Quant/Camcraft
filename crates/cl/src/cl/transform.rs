@@ -38,7 +38,7 @@ mod mirror;
 mod rotary;
 
 pub use copies::{copies, MAX_COPIES};
-pub use mirror::{mirror_plane, MirrorMode, MirrorPlane, PassFamily};
+pub use mirror::{mirror_plane, MirrorMode, MirrorPlane, PassEnds, PassFamily};
 pub use rotary::{rotate_about_axis, RotaryAxis};
 
 /// Why a transform refused a path. Each names the record or the input

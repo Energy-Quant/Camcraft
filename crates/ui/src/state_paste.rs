@@ -9,7 +9,7 @@ use super::{CommandKind, State};
 impl State {
     pub(crate) fn paste_operation(&mut self) {
         let Some(clip) = self.operation_clipboard.clone() else {
-            self.status = String::from("nothing to paste: copy an operation first");
+            *self.status = String::from("nothing to paste: copy an operation first");
             return;
         };
         let base = format!("{} Copy", clip.label);
@@ -24,7 +24,7 @@ impl State {
                 break candidate;
             }
             let Some(next) = suffix.checked_add(1) else {
-                self.status = String::from("paste failed: too many copies of this operation");
+                *self.status = String::from("paste failed: too many copies of this operation");
                 return;
             };
             suffix = next;

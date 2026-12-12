@@ -134,5 +134,5 @@ fn pocket3d_picks_ride_edit_operation_and_undo_restores_them() {
         .and_then(|t| t.iter().find(|t| t["name"] == "edit_operation"))
         .map(|t| t["inputSchema"]["properties"]["params"]["description"].as_str().unwrap_or_default().to_owned())
         .unwrap_or_default();
-    assert!(doc.contains("Region picks, taken by 3D Pocket"), "the schema names the region kind: {doc}");
+    assert!(doc.contains("Region picks, taken by 2D Offset, 3D Pocket"), "the schema names the region kind: {doc}");
 }

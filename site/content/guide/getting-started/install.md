@@ -7,8 +7,8 @@ aliases = ["guide/install/"]
 
 Releases are published on the
 [GitHub releases page](https://github.com/NeoTech/Camcraft/releases). Each
-release carries builds for Windows x64, Linux x86_64, macOS (universal, Apple
-Silicon and Intel) and Arch Linux.
+release carries builds for Windows x64, Linux x86_64, macOS (Apple Silicon)
+and Arch Linux.
 
 ## Windows
 
@@ -44,9 +44,10 @@ See [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
 
 The app runs from `CamCraft.app/Contents/MacOS/camcraft-ui`. The
 command-line tool (`camcraft-cli`) and the post processor (`post`) sit in
-the same `MacOS` folder. The release files are `camcraft-<version>-macos-universal.dmg`
-(the disk image) and `camcraft-<version>-macos-universal.zip` (the portable
-archive, which holds `CamCraft.app`).
+the same `MacOS` folder. The release files are for Apple Silicon Macs:
+`camcraft-<version>-macos-arm64.dmg` (the disk image) and
+`camcraft-<version>-macos-arm64.zip` (the portable archive, which holds
+`CamCraft.app`).
 
 ## What is in the archives
 

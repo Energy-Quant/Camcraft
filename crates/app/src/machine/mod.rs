@@ -219,10 +219,8 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // "Tool length" is the whole protrusion from the spindle nose
         // to the tip - what the magazine's clearance measures: cutter,
         // shank, and the holder the setup assumes above them.
-        out.check_tool_size(
-            machine, Some(SourceLocation::Operation(name)), &op.tool,
-            tool.flute_len + tool.shank_len + tool.holder_len, tool.diameter,
-        );
+        let length = tool.flute_len + tool.shank_len + tool.holder_len;
+        out.check_tool_size(machine, Some(SourceLocation::Operation(name)), &op.tool, length, tool.diameter);
         // The handoff step (M5.3 C): a parting op that asks for its
         // part to move to a second spindle wants steel the machine
         // may not have. Stated spindles check, unstated check
@@ -260,7 +258,8 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
                 spans.push((op.setup.clone(), camcraft_post::machine::Extent::new()));
                 spans.len() - 1
             });
-            spans[at].1.add_path(&cache.path);
+            // #5903: the Z slide reaches the gauge line, tip plus this length.
+            spans[at].1.add_path(&cache.path, &op.tool, length);
         }
     }
     for (setup, extent) in &spans {

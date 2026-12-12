@@ -124,7 +124,7 @@ Since #658 the egui crates (`egui`, `egui-winit`, `egui-wgpu`, `eframe`,
 0.37.0 from SolidCraft's patched `vendor/egui` tree, and `winit` is 0.30.13
 from its patched `vendor/winit` tree. Cargo takes them as git dependencies
 from SolidCraft (https://github.com/tangency-labs/solidcraft), rev
-93b055fe32389f43c3dcffe5593ed1097a174eed (`[patch.crates-io]` in the root
+feb7a6ceaafe7c436fd439ac3932cfeb60b3b636 (`[patch.crates-io]` in the root
 Cargo.toml), unchanged: no CamCraft commit is on that rev. SolidCraft marks
 each of its changes in the source and lists it in that tree's
 `vendor/README.md`. No source is copied into this repository. Decision:
@@ -466,9 +466,9 @@ LICENSE (verbatim):
 
 `solidcraft-ui-kit`, `solidcraft-theme` and `solidcraft-look` come from
 SolidCraft (https://github.com/tangency-labs/solidcraft), rev
-93b055fe32389f43c3dcffe5593ed1097a174eed, unchanged, as a git dependency
+feb7a6ceaafe7c436fd439ac3932cfeb60b3b636, unchanged, as a git dependency
 (the same rev as the egui family above, #658). No source is copied into this
-repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
+repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
 
 Licence. At this rev the SolidCraft workspace `Cargo.toml` states
 `license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
@@ -491,8 +491,8 @@ each `Cargo.toml` states at the locked version:
 
 | Package(s) | Source | Licence |
 |---|---|---|
-| `solidcraft-ui-kit`, `solidcraft-theme`, `solidcraft-ui-registry`, `solidcraft-ui-text`, `solidcraft-color`, `solidcraft-icon-svg`, `solidcraft-panel-layout`, `solidcraft-space-mouse`, `solidcraft-window-gpu`, `solidcraft-viewport`, `solidcraft-viewport-egui`, `solidcraft-viewport-gpu` (0.53.0) | SolidCraft git, rev 93b055fe | MIT OR Apache-2.0 (workspace) |
-| `solidcore` 1.0.1, `solidcore-convert`, `solidcore-record`, `solidcore-tess` (0.1.0) | SolidCraft git, rev 93b055fe (vendored `solidcore/` workspace) | Apache-2.0 (workspace) |
+| `solidcraft-ui-kit`, `solidcraft-theme`, `solidcraft-ui-registry`, `solidcraft-ui-intent`, `solidcraft-ui-text`, `solidcraft-color`, `solidcraft-icon-svg`, `solidcraft-panel-layout`, `solidcraft-space-mouse`, `solidcraft-window-gpu`, `solidcraft-viewport`, `solidcraft-viewport-egui`, `solidcraft-viewport-gpu` (0.57.0) | SolidCraft git, rev feb7a6ce | MIT OR Apache-2.0 (workspace) |
+| `cad-mesh`, `cad-values` (0.1.0) | SolidCraft git, rev feb7a6ce (vendored `solidcore/` workspace) | Apache-2.0 (workspace) |
 | `accesskit_atspi_common` 0.21.1, `accesskit_ios` 0.2.2, `accesskit_macos` 0.27.2, `accesskit_unix` 0.24.1, `accesskit_windows` 0.35.2 | crates.io | MIT OR Apache-2.0 |
 | `accesskit_winit` 0.34.2 | crates.io | Apache-2.0 |
 | `atspi` 0.29.0, `atspi-common` 0.13.0, `atspi-proxies` 0.13.0, `muda` 0.21.2 | crates.io | Apache-2.0 OR MIT |
@@ -501,7 +501,7 @@ each `Cargo.toml` states at the locked version:
 | `schemars` / `schemars_derive` 1.2.3 | crates.io | MIT (copyright (c) 2019 Graham Esau) |
 | `zbus-lockstep` / `zbus-lockstep-macros` 0.5.2, `zbus_xml` 5.2.1 | crates.io | MIT |
 | `tiny-skia` / `tiny-skia-path` 0.12.0 | crates.io | BSD-3-Clause (text below) |
-| `solidcraft-look` 0.53.0 (the IBM Plex faces) | SolidCraft git, rev 93b055fe | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
+| `solidcraft-look` 0.57.0 (the IBM Plex faces) | SolidCraft git, rev feb7a6ce | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
 | `toml_writer` 1.1.3 (through `solidcraft-look`) | crates.io | MIT OR Apache-2.0 |
 
 The same rev supplies the patched egui 0.37.0 family, `egui_kittest` and

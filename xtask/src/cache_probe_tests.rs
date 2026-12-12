@@ -103,17 +103,55 @@ mod unix {
         }
     }
 
+    /// The probe of the fake wrapper `f`, started again while its start is refused as "text file busy"
+    /// (#5648). The kernel does not run a file that some process holds open for writing. A test thread
+    /// that forks while this one writes the script holds a copy of that open file from its fork to its
+    /// exec, so the start can be refused although the script is closed here. The refusal is the test
+    /// binary's own; it says nothing about the probe.
+    fn probe(f: &Fake, limit: Duration) -> Result<(), String> {
+        again_while_busy(|| cache_probe::probe(&f.path(), "rustc", limit))
+    }
+
+    /// `start()`, called again after 10 ms while it fails with os error 26 (ETXTBSY), for 2 s at most.
+    fn again_while_busy(mut start: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+        for _ in 0..200 {
+            match start() {
+                Err(e) if e.contains("(os error 26)") => std::thread::sleep(Duration::from_millis(10)),
+                answer => return answer,
+            }
+        }
+        start()
+    }
+
+    #[test]
+    fn a_start_refused_as_text_file_busy_is_tried_again() {
+        // #5648: two refusals, then the wrapper answers.
+        let mut starts = 0;
+        let answer = again_while_busy(|| {
+            starts += 1;
+            if starts < 3 { Err("`sccache rustc -vV` did not start: Text file busy (os error 26)".into()) } else { Ok(()) }
+        });
+        assert_eq!((answer, starts), (Ok(()), 3));
+        // Each other failure is the probe's answer at once.
+        let mut starts = 0;
+        let answer = again_while_busy(|| {
+            starts += 1;
+            Err("`sccache rustc -vV` ended with exit status: 2".into())
+        });
+        assert_eq!((answer.is_err(), starts), (true, 1));
+    }
+
     #[test]
     fn the_probe_passes_a_wrapper_that_answers() {
         let f = Fake::new("ok", "exit 0");
-        assert_eq!(cache_probe::probe(&f.path(), "rustc", Duration::from_secs(10)), Ok(()));
+        assert_eq!(probe(&f, Duration::from_secs(10)), Ok(()));
     }
 
     #[test]
     fn the_probe_fails_a_wrapper_that_exits_with_an_error() {
         // The second attempt of #1690: `sccache rustc -vV` exited 2.
         let f = Fake::new("err", "echo 'Failed to send data to or receive data from server' >&2; exit 2");
-        let err = cache_probe::probe(&f.path(), "rustc", Duration::from_secs(10)).unwrap_err();
+        let err = probe(&f, Duration::from_secs(10)).unwrap_err();
         assert!(err.contains("ended with"), "{err}");
     }
 
@@ -122,7 +160,7 @@ mod unix {
         // A hung server: the client never answers. The probe gives up at its limit and stops the client.
         let f = Fake::new("hang", "exec sleep 30");
         let t0 = Instant::now();
-        let err = cache_probe::probe(&f.path(), "rustc", Duration::from_millis(300)).unwrap_err();
+        let err = probe(&f, Duration::from_millis(300)).unwrap_err();
         assert!(err.contains("no answer"), "{err}");
         assert!(t0.elapsed() < Duration::from_secs(10), "the probe waited {:?}", t0.elapsed());
     }

@@ -85,9 +85,10 @@ pub struct TextInks {
 
 
 /// The unselected edge inks the selection must stand off from: the
-/// shaded-mode edge and the wireframe line (viewport `fs_edge`).
-const EDGE_DARK: [f32; 3] = [0.06, 0.07, 0.09];
-pub(super) const EDGE_WIRE: [f32; 3] = [0.62, 0.66, 0.72];
+/// shaded-mode edge and the wireframe line (viewport `fs_edge`). The
+/// values are rows of the line-ink table (#4209).
+const EDGE_DARK: [f32; 3] = super::theme::LineInks::DARK_GROUND.edge_dark;
+const EDGE_WIRE: [f32; 3] = super::theme::LineInks::DARK_GROUND.edge_wire;
 
 impl Semantic {
     /// The pairs whose difference IS the message (the boundary roles since

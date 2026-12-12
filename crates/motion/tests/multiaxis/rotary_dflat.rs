@@ -31,13 +31,13 @@ use camcraft_motion::machining3d::{Entry3D, Pocket3DParams};
 use camcraft_motion::multiaxis::{axis, rotary_offset_developed, rotary_offset_in, AxisControl};
 
 const TAU: f64 = std::f64::consts::TAU;
-const RAD: f64 = 6.0;
+pub(super) const RAD: f64 = 6.0;
 
 /// One cross-section ring of `n` points at station `z`: the circle of
 /// radius RAD, or (with `flat`) the D its flat leaves - every point
 /// past the flat's plane (distance `d` along the direction `phi`)
 /// pushed back onto it.
-fn ring(n: usize, z: f64, flat: Option<(f64, f64)>) -> Vec<Point3> {
+pub(super) fn ring(n: usize, z: f64, flat: Option<(f64, f64)>) -> Vec<Point3> {
     (0..n)
         .map(|j| {
             let th = TAU * j as f64 / n as f64;
@@ -68,7 +68,7 @@ fn tri(f: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3) {
 /// A closed prism through the rings in order (consecutive rings joined
 /// by quads - a zero-length rung collapses its quad to the triangle it
 /// is), capped by fans from the axis at both ends. Outward winding.
-fn prism(rings: &[Vec<Point3>]) -> Vec<Triangle> {
+pub(super) fn prism(rings: &[Vec<Point3>]) -> Vec<Triangle> {
     let mut f = Vec::new();
     for w in rings.windows(2) {
         let (a, b) = (&w[0], &w[1]);
@@ -109,7 +109,7 @@ fn dflat_bar(n: usize, z0: f64, z1: f64, phi: f64, d: f64, span: Option<(f64, f6
 }
 
 /// A coaxial round bar stock of radius `rho` over `z0..z1`.
-fn stock(rho: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+pub(super) fn stock(rho: f64, z0: f64, z1: f64) -> Vec<Triangle> {
     prism(&[ring(64, z0, None), ring(64, z1, None)])
         .into_iter()
         .map(|t| {
@@ -121,7 +121,7 @@ fn stock(rho: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 
 /// The wrap kind's pocket numbers; `top_z`/`bottom_z` window the
 /// stations (the axis stands on world Z).
-fn params(strategy: PocketStrategy, d: f64, window: f64) -> Pocket3DParams {
+pub(super) fn params(strategy: PocketStrategy, d: f64, window: f64) -> Pocket3DParams {
     Pocket3DParams {
         pass_start: Default::default(),
         links: camcraft_motion::links::Links::ROUGH3D,
@@ -143,7 +143,7 @@ fn params(strategy: PocketStrategy, d: f64, window: f64) -> Pocket3DParams {
     }
 }
 
-fn control() -> AxisControl {
+pub(super) fn control() -> AxisControl {
     AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None }
 }
 
@@ -155,12 +155,12 @@ const PHIS: [f64; 4] = [0.0, std::f64::consts::FRAC_PI_2, -std::f64::consts::FRA
 /// -y for this fixture's fitted axis): the placement refused before #226.
 const SEAM_PHI: f64 = -std::f64::consts::FRAC_PI_2;
 
-fn feeds(t: &camcraft_motion::cl::Toolpath) -> impl Iterator<Item = &camcraft_motion::cl::Move> {
+pub(super) fn feeds(t: &camcraft_motion::cl::Toolpath) -> impl Iterator<Item = &camcraft_motion::cl::Move> {
     t.moves.iter().filter(|m| m.kind == MoveKind::Feed)
 }
 
 /// The name the wrap refuses a feature across its seam by.
-const SEAM_REFUSAL: &str = "crosses the rotary wrap's seam";
+pub(super) const SEAM_REFUSAL: &str = "crosses the rotary wrap's seam";
 
 /// Is `q` inside the part by more than `margin`: inside the TRUE
 /// cross-section polygon of its station (the D over the flat's
@@ -283,7 +283,7 @@ fn a_feature_all_the_way_round_is_still_refused_by_name() {
 
 /// Is `q` inside the convex counter-clockwise polygon `ring` by more
 /// than `margin` (its distance to every edge's line)?
-fn deep_inside(ring: &[Point3], q: Point3, margin: f64) -> bool {
+pub(super) fn deep_inside(ring: &[Point3], q: Point3, margin: f64) -> bool {
     let n = ring.len();
     (0..n).all(|j| {
         let (a, b) = (ring[j], ring[(j + 1) % n]);
@@ -323,7 +323,7 @@ fn an_off_centre_flat_across_the_seam_never_puts_a_tip_in_the_part() {
 }
 
 /// [`ring`] turned `rot` radians about the axis.
-fn turned(ring: Vec<Point3>, rot: f64) -> Vec<Point3> {
+pub(super) fn turned(ring: Vec<Point3>, rot: f64) -> Vec<Point3> {
     let (c, s) = (rot.cos(), rot.sin());
     ring.into_iter().map(|q| Point3::new(q.x * c - q.y * s, q.x * s + q.y * c, q.z)).collect()
 }

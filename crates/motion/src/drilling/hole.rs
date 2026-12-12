@@ -181,6 +181,11 @@ pub const SPOT_DEPTH: f64 = 2.0;
 /// full diameter is clean through. Standard through-drilling allowance.
 pub const THROUGH_CLEAR: f64 = 1.0;
 
+/// Default approach clearance (mm) of a fresh Drill operation's R plane
+/// (`top_z`) above the model top (#5613): gives the rapid a clear stop above
+/// the face and gives a tap run-in before thread entry.
+pub const DEFAULT_R_CLEARANCE: f64 = 2.0;
+
 /// Conical point length `r / tan(tip_angle / 2)` of a twist drill (#2441).
 /// Flat/non-drill tools (`EndMill`, `Tap`, `SpotDrill`, `Reamer`, `BoringBar`,
 /// or a `180°` flat-bottom drill) add `0.0`. Refuses an invalid or

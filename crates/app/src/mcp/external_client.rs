@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::external_child::ServerProcess;
+#[path = "external_trust.rs"]
+mod external_trust;
+pub use external_trust::Reach;
 use super::external_tools::{self, ExternalTool};
 use super::METHOD_NOT_FOUND;
 use crate::prefs::ExternalMcpServer;
@@ -83,17 +86,31 @@ pub struct ExternalClient {
     limits: Limits,
     last_id: u64,
     tools: Vec<ExternalTool>,
+    /// The entry's switches, checked again before each request (#5179).
+    allow_cloud_data: bool,
+    allow_read_only_auto: bool,
 }
 
 impl ExternalClient {
-    /// Start an enabled server and shake hands. On an error the child is
-    /// stopped before this returns.
-    pub fn connect(server: &ExternalMcpServer, limits: Limits, cancel: &AtomicBool) -> Result<Self, ClientError> {
+    /// Start an enabled server and shake hands. It starts only when `reach`
+    /// permits it and its program is the file the person trusted. On an
+    /// error the child is stopped before this returns.
+    pub fn connect(
+        server: &ExternalMcpServer,
+        reach: &Reach,
+        limits: Limits,
+        cancel: &AtomicBool,
+    ) -> Result<Self, ClientError> {
         server.check().map_err(ClientError::Refused)?;
         if !server.enabled {
             return Err(ClientError::Disabled(server.id.clone()));
         }
-        let process = ServerProcess::spawn(&server.command, &server.args, &server.pass_env, limits.max_line, limits.shutdown)
+        external_trust::admit_turn(server.allow_cloud_data, reach).map_err(ClientError::Refused)?;
+        let program = external_trust::resolve_trusted(server).map_err(ClientError::Refused)?;
+        let program = program.to_str().ok_or_else(|| ClientError::Refused(format!(
+            "the program of '{}' has a path that is not UTF-8", server.id
+        )))?;
+        let process = ServerProcess::spawn(program, &server.args, &server.pass_env, limits.max_line, limits.shutdown)
             .map_err(ClientError::Closed)?;
         let mut client = Self {
             server_id: server.id.clone(),
@@ -102,6 +119,8 @@ impl ExternalClient {
             limits,
             last_id: 0,
             tools: Vec::new(),
+            allow_cloud_data: server.allow_cloud_data,
+            allow_read_only_auto: server.allow_read_only_auto,
         };
         let hello = client.request(
             "initialize",
@@ -128,8 +147,10 @@ impl ExternalClient {
         self.limits.call = limit;
     }
 
-    /// Every page of `tools/list`, under the namespaced names.
-    pub fn list_tools(&mut self, cancel: &AtomicBool) -> Result<Listing, ClientError> {
+    /// Every page of `tools/list`, under the namespaced names, when `reach`
+    /// permits this server.
+    pub fn list_tools(&mut self, reach: &Reach, cancel: &AtomicBool) -> Result<Listing, ClientError> {
+        external_trust::admit_turn(self.allow_cloud_data, reach).map_err(ClientError::Refused)?;
         let mut rows = Vec::new();
         let mut params = json!({});
         for _ in 0..MAX_PAGES {
@@ -154,12 +175,36 @@ impl ExternalClient {
         Err(ClientError::BadAnswer(format!("its tool list has more than {MAX_PAGES} pages")))
     }
 
-    /// Call a tool of the last [`Self::list_tools`] by its full name. The
-    /// answer is the MCP result as it came, with its `isError`.
-    pub fn call_tool(&mut self, full_name: &str, arguments: &Value, cancel: &AtomicBool) -> Result<Value, ClientError> {
+    /// Whether the person must say yes before `full_name` runs: always,
+    /// unless the entry lets read-only tools run and the server marks this
+    /// tool read-only. That mark is the server's own claim. An unknown name
+    /// asks.
+    #[must_use]
+    pub fn asks_first(&self, full_name: &str) -> bool {
+        let known = self.tools.iter().find(|t| t.full_name() == full_name);
+        !(self.allow_read_only_auto && known.is_some_and(ExternalTool::read_only))
+    }
+
+    /// Call a tool of the last [`Self::list_tools`] by its full name, when
+    /// `reach` permits this server and, where [`Self::asks_first`], the
+    /// person said yes (`asked`). The answer is the MCP result as it came,
+    /// with its `isError`: data for the caller, never a change of the project.
+    pub fn call_tool(
+        &mut self,
+        full_name: &str,
+        arguments: &Value,
+        reach: &Reach,
+        asked: bool,
+        cancel: &AtomicBool,
+    ) -> Result<Value, ClientError> {
+        external_trust::admit_turn(self.allow_cloud_data, reach).map_err(ClientError::Refused)?;
+        let needs_yes = self.asks_first(full_name);
         let Some(tool) = self.tools.iter().find(|t| t.full_name() == full_name) else {
             return Err(ClientError::Refused(format!("unknown external tool '{full_name}'")));
         };
+        if needs_yes && !asked {
+            return Err(ClientError::Refused(format!("{full_name} runs only after the person says yes")));
+        }
         if !arguments.is_object() {
             return Err(ClientError::Refused(format!("{full_name}.arguments must be an object")));
         }

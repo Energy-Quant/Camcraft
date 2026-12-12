@@ -51,6 +51,12 @@ pub enum ImportError {
     Obj(String),
     #[error("corrupt STEP: {0}")]
     Step(String),
+    /// #5792: the STEP file was read, and the mesher refused a body of it
+    /// (a bound of the mesher, a tolerance it cannot hold, a mesh that does
+    /// not close). The reason names the body and what to change. Not a
+    /// fault that the reader found in the file.
+    #[error("STEP model not meshed: {0}")]
+    StepNotMeshed(String),
     /// #1874: the STEP file states no length unit and the caller stated
     /// none. The model is never read in a guessed unit: the caller states
     /// millimetres or inches and imports it again.

@@ -116,11 +116,19 @@ fn hits_at_both_moves() -> Vec<Warning> {
     vec![Warning::ShankHit { at: 0, part: false }, Warning::ShankHit { at: 1, part: false }]
 }
 
+/// The feed's 2 mm step: the r 3 shank, no wider than the cutter,
+/// stands from 15 under the stock top up to it, over columns the plunge
+/// never cut - law (c4)'s word (#5448), stock only. The wide holder
+/// stands clear above the stock: no word of law (c).
+fn shank_in_stock_on_the_step() -> Vec<Warning> {
+    vec![Warning::ShankHit { at: 1, part: false }]
+}
+
 #[test]
 fn a_wide_holder_reads_the_same_upright_and_at_a_rounding_error_of_tilt() {
     let tool = wide_holder();
     let none = judge(&program(None), &tool);
-    assert!(none.is_empty(), "upright, the holder stands above the stock: {none:?}");
+    assert_eq!(none, shank_in_stock_on_the_step(), "upright, the holder stands above the stock: {none:?}");
     assert_eq!(judge(&program(Some([0.0, 0.0, 1.0])), &tool), none);
     assert_eq!(judge(&program(noise()), &tool), none, "1e-10 degrees is upright steel");
 }
@@ -136,8 +144,8 @@ fn a_wide_holder_reads_the_same_upright_and_at_a_rounding_error_of_tilt() {
 #[test]
 fn a_tilt_just_above_the_tolerance_reads_like_upright_and_a_real_dip_convicts() {
     let tool = wide_holder();
-    assert_eq!(judge(&program(just_tilted()), &tool), Vec::new(), "no cliff at the tolerance");
-    assert_eq!(judge(&program(Some(tilt(0.001f64.to_radians()))), &tool), Vec::new());
+    assert_eq!(judge(&program(just_tilted()), &tool), shank_in_stock_on_the_step(), "no cliff at the tolerance");
+    assert_eq!(judge(&program(Some(tilt(0.001f64.to_radians()))), &tool), shank_in_stock_on_the_step());
     assert_eq!(judge(&program(Some(tilt(20f64.to_radians()))), &tool), hits_at_both_moves());
 }
 

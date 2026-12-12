@@ -144,3 +144,17 @@ fn an_unsolved_entry_requires_all_stated_rotary_angles_to_be_zero() {
         assert!(why.contains("operation TILT") && why.contains("the machine pose there is not known"), "{abc:?}: {why}");
     }
 }
+
+#[test]
+fn an_unsolved_entry_from_a_setup_that_turns_the_part_is_not_known() {
+    // Turned about Z alone, the tool axis stays vertical and the stated
+    // angles zero, but the post stood the table at the setup's turn.
+    let top = [0.0, 0.0, 40.0];
+    let indexed = format!("PARAM PartTurn 0 -1 0 1 0 0 0 0 1\n{}", section("IDX", "3+2 indexed", &[("Rapid", top, [0.0; 3])]));
+    let tilt = section("TILT", SIM, &[("Rapid", top, [30.0, 0.0, 0.0]), ("Feed", [0.0, 0.0, 30.0], [30.0, 0.0, 0.0])]);
+    let why = match post(&[indexed, tilt]) {
+        Err(PostError::Refused(why)) => why,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    assert!(why.contains("operation TILT") && why.contains("turns the part"), "{why}");
+}

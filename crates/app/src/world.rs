@@ -16,6 +16,8 @@ pub fn new_world() -> World {
     init_flecs_os_api();
     // #321: a new document starts with no carried body cached.
     crate::rest::clear_carried_cache();
+    // #5933: a closed document's meshes leave the kept model bounds.
+    crate::setup_align::prune_bounds_memo();
     let world = World::new();
     schema::register_schema(&world);
     world

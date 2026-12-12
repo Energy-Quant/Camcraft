@@ -8,7 +8,7 @@
 //! consulted.
 
 use crate::geometry::Triangle;
-use crate::machining2d::GenError;
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 use crate::tools::ToolKind;
 
 use super::axis::Axis;
@@ -91,7 +91,56 @@ pub(super) fn validate_numbers(p: &RotaryFlowParams) -> Result<f64, GenError> {
             r / 2.0
         )));
     }
+    if !p.lateral_shift.is_finite() {
+        return Err(GenError::Invalid(format!(
+            "Rotary Flow needs a finite lateral shift, not {} mm",
+            p.lateral_shift
+        )));
+    }
     Ok(r)
+}
+
+/// The heights and the lateral shift against the work (#677, #6037),
+/// or the refusal that names them. Each height is the RADIAL COMPONENT
+/// of the ball centre along the tool axis (`rotary_flow_frame`): with
+/// a shift `d` the centre stands `hypot(h, d) >= h` off the axis, so a
+/// height that clears the work's radius plus the ball unshifted clears
+/// it shifted too - the law reads the smaller, safe number. A shift
+/// that reaches past the work's radius plus the ball touches nothing
+/// anywhere: refused by name, never a path in the air.
+pub(super) fn validate_reach(p: &RotaryFlowParams, rho_mesh: f64, r: f64) -> Result<(), GenError> {
+    let hop = p.retract.unwrap_or(p.clearance);
+    for (name, v) in [("clearance", p.clearance), ("retract", hop)] {
+        if !(v.is_finite() && v > rho_mesh + r + ARC_FIT_TOL) {
+            // #677's own words, a radius this time: no spot is named.
+            return Err(GenError::Invalid(format!(
+                "Rotary Flow reads its {name} height as a ball-center radius about the stated \
+                 axis: {v:.3} mm does not clear the work's {rho_mesh:.3} mm radius plus the \
+                 {r:.3} mm ball - raise it"
+            )));
+        }
+    }
+    let d = p.lateral_shift;
+    // A NaN on either side is not `Less`, so it is refused too.
+    if d != 0.0 && d.abs().partial_cmp(&(rho_mesh + r)) != Some(std::cmp::Ordering::Less) {
+        return Err(GenError::Invalid(format!(
+            "Rotary Flow: the {d:.3} mm lateral shift puts the ball beside the work - the work's \
+             {rho_mesh:.3} mm radius plus the {r:.3} mm ball does not reach it; the band is out of \
+             reach, lower the lateral shift"
+        )));
+    }
+    Ok(())
+}
+
+/// The status note of a shifted program (#6037): what the readout's
+/// heights mean once the ball stands beside the axis.
+pub(super) fn shift_note(d: f64) -> Option<String> {
+    (d != 0.0).then(|| {
+        format!(
+            "Rotary Flow: the ball stands {d:.3} mm beside the axis (lateral shift, along axis x \
+             radial); the heights read as the radial component along the tool axis"
+        )
+    })
 }
 
 /// The stated axis, or the refusal that names what is wrong with it.

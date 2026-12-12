@@ -96,11 +96,20 @@ mod path_mods;
 mod plan;
 mod process_bump;
 mod queue;
+mod reviewed_heads;
+mod reviewed_heads_graphql;
+#[cfg(test)]
+mod reviewed_heads_tests;
 #[cfg(test)]
 mod process_bump_tests;
 mod quick;
 mod release;
 mod release_bump;
+mod release_notes;
+mod release_notes_fmt;
+mod release_notes_range;
+#[cfg(test)]
+mod release_notes_tests;
 mod release_pack;
 #[cfg(test)]
 mod release_tests;
@@ -153,7 +162,7 @@ pub(crate) const USAGE: &str = "\
 usage:
   cargo xtask gate quick [--base main] [--heavy]   tests the diff touches (test fns where it can); the site tests when a site_step::INPUTS path changed
   cargo xtask gate batch                           per-crate debug prebuilds, then parallel lanes for each test target minus SLOW_BINARIES, ui, clippy, site tests (#1941, #2727, #4133)
-  cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): at review and merge time
+  cargo xtask gate light                           the light twins of the heavy tests, in release (#2569): a tool, no condition (#6194)
   cargo xtask gate heavy [--base main]             the release --ignored heavy lanes the diff reaches, also through crate dependencies (#2568)
       gate heavy: --covers <PR>:<head sha> [--covers ...]   a wave's trial tree: refuse a head that is not an ancestor of HEAD,
                                                    print the heads and HEAD^{tree}, write covers.txt to the logs (#3460)
@@ -171,10 +180,12 @@ usage:
                                                    them against their masters, or draw a 16 px contact sheet
   cargo xtask logo [--check]                       generate assets/logo/icons/ (PNG sizes, camcraft.ico) from the logotype (#1459)
   cargo xtask decisions --version X.Y.Z            gather docs/decisions/*.md into RECOMMENDED.md
+  cargo xtask release-notes --version X.Y.Z [--from <ref>] [--to <ref>] [--repo <owner/repo>] [--cut-list <N,M>] [--dry-run]
+                                                   write RELEASE_NOTES.md, CHANGELOG.md rows, and known issues via gh (#5346)
   cargo xtask contributors                        refresh the offline contributor manifest from public GitHub logins
   cargo xtask release --version X.Y.Z --no-tag [--title T] [--skip-gate] [--skip-build] [--installer] [--dry-run]
                                                    the release cut on release/vX.Y.Z (scripts/release.ps1's phases)
-  cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha>
+  cargo xtask merge-plan <PR>... | --label <name> [--json] [--check] | --delta <PR> --reviewed <sha> | --reviewed-heads [<PR>]
                                                    the merge order of open PRs (waves, refresh only at merge time)
                                                    or the delta class of a PR since a reviewed head (#1221)
   cargo xtask process-bump                         PROCESS_VERSION + 1, the one writer of that file (#1153)
@@ -231,6 +242,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             let a = package::parse(&args[1..]).map_err(|e| format!("{e}\n{USAGE}"))?;
             Ok(package::run(&root(), &a))
         }
+        Some("release-notes") => release_notes::run(&root(), &args[1..]),
         Some("release") => {
             let a = release::parse(&args[1..]).map_err(|e| format!("{e}\n{USAGE}"))?;
             Ok(release::release(&root(), a))

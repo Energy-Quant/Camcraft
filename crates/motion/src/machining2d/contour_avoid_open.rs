@@ -12,7 +12,9 @@ use crate::links::Link;
 use super::arcs::{Seg, fit_arcs_sided, lead_in, lead_out, push_segs, walk_tangent};
 use super::contour::{ContourParams, Side, air_side};
 use super::contour_avoid_clip::{Clip, clip_polyline, finalize_avoid, segs_clear_of, segs_cross_prior};
-use super::contour_chain::{contour_along_chain, plunge_open_chain};
+use super::contour_chain::{contour_along_sided_chain, plunge_open_chain};
+use super::contour_comp;
+use super::contour_comp_open;
 use super::contour_entry::{flatten, say};
 use super::contour_run_side::{SectionAt, contour_open_run, open_run_ride};
 use super::contour_run_stock::{contour_open_run_sided, sided_run_ride};
@@ -141,8 +143,29 @@ pub fn contour_along_chain_avoid(
     p: &ContourParams,
     avoid: &AvoidSpec,
 ) -> Result<Toolpath, GenError> {
+    contour_comp_open::refuse_centerline(p)?;
+    walk_open_chain_avoid(pts, None, p, avoid)
+}
+
+/// [`contour_along_sided_chain`] with "Do not touch" protection.
+pub fn contour_along_sided_chain_avoid(
+    ride: &[Point2],
+    wall: Option<&[Point2]>,
+    p: &ContourParams,
+    avoid: &AvoidSpec,
+) -> Result<Toolpath, GenError> {
+    contour_comp_open::door(p)?;
+    walk_open_chain_avoid(ride, wall, p, avoid)
+}
+
+fn walk_open_chain_avoid(
+    pts: &[Point2],
+    wall: Option<&[Point2]>,
+    p: &ContourParams,
+    avoid: &AvoidSpec,
+) -> Result<Toolpath, GenError> {
     if avoid.is_empty() {
-        return contour_along_chain(pts, p);
+        return contour_along_sided_chain(pts, wall, p);
     }
     p.validate()?;
     if pts.len() < 2 {
@@ -215,13 +238,26 @@ pub fn contour_along_chain_avoid(
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let drop_z = if first { p.clearance_z } else { lift_z };
         let ko_entry = avoid.keepout_region(z, drop_z.max(z), pad).map_err(GenError::Invalid)?;
+        let comp = contour_comp::wanted(p);
         let pieces = match clip_polyline(&poly, &ko_cut, false) {
             Clip::AllBlocked => {
+                if comp {
+                    return Err(contour_comp::refused_as(
+                        p,
+                        format!("cannot keep clear of protected 'Do not touch' {}: open contour is blocked", avoid.names_list()),
+                    ).with_ghost_moves(b.moves()));
+                }
                 blocked_levels += 1;
                 continue;
             }
             Clip::Unclipped => vec![poly.clone()],
             Clip::Pieces(ps) => {
+                if comp {
+                    return Err(contour_comp::refused_as(
+                        p,
+                        format!("cannot keep clear of protected 'Do not touch' {}: partial trim breaks open compensation contour", avoid.names_list()),
+                    ).with_ghost_moves(b.moves()));
+                }
                 clipped_any = true;
                 ps
             }
@@ -231,6 +267,12 @@ pub fn contour_along_chain_avoid(
             // Also trim ends out of ko_entry so vertical plunge points cannot hit overhead tools.
             let sub_pieces = match clip_polyline(&piece, &ko_entry, false) {
                 Clip::Unclipped => vec![piece],
+                Clip::AllBlocked | Clip::Pieces(_) if comp => {
+                    return Err(contour_comp::refused_as(
+                        p,
+                        format!("cannot keep clear of protected 'Do not touch' {}: entry keepout trims open compensation contour", avoid.names_list()),
+                    ).with_ghost_moves(b.moves()));
+                }
                 Clip::AllBlocked => {
                     clipped_any = true;
                     continue;
@@ -249,6 +291,12 @@ pub fn contour_along_chain_avoid(
                 };
                 let (entry, lead, lead_off) = open_piece_leads(&walk, &sub, p, &ko_cut, &ko_entry, &prior_at_z, &mut notes);
                 if ko_entry.contains(entry) || ko_cut.contains(entry) {
+                    if comp {
+                        return Err(contour_comp::refused_as(
+                            p,
+                            format!("cannot keep clear of protected 'Do not touch' {}: entry stands in keepout", avoid.names_list()),
+                        ).with_ghost_moves(b.moves()));
+                    }
                     clipped_any = true;
                     continue;
                 }
@@ -261,9 +309,17 @@ pub fn contour_along_chain_avoid(
                 let cur = b.at();
                 b.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, cur.z), None);
                 plunge_open_chain(&mut b, p, entry, z);
+                let lead_at = b.moves_len();
                 push_segs(&mut b, &lead, z, p.feed);
+                let walk_at = b.moves_len();
                 push_segs(&mut b, &walk, z, p.feed);
+                let out_at = b.moves_len();
                 push_segs(&mut b, &lead_off, z, p.feed);
+                let out_end = b.moves_len();
+                if comp {
+                    contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end)
+                        .map_err(|e| e.with_ghost_moves(b.moves()))?;
+                }
                 let end = sub[sub.len() - 1];
                 prior_at_z.push(flatten(entry, &lead));
                 prior_at_z.push(sub);
@@ -296,10 +352,10 @@ pub fn contour_open_run_avoid(
     if avoid.is_empty() {
         return contour_open_run(pts, p, section);
     }
-    let (ride, note) = open_run_ride(pts, p, section)?;
-    let mut path = contour_along_chain_avoid(&ride, p, avoid)?;
-    if !path.notes.contains(&note) {
-        path.notes.push(note);
+    let r = open_run_ride(pts, p, section)?;
+    let mut path = contour_along_sided_chain_avoid(&r.ride, r.wall.as_deref(), p, avoid)?;
+    if !path.notes.contains(&r.note) {
+        path.notes.push(r.note);
     }
     Ok(path)
 }
@@ -316,10 +372,10 @@ pub fn contour_open_run_sided_avoid(
     if avoid.is_empty() {
         return contour_open_run_sided(pts, p, side, stock, part);
     }
-    let (ride, note) = sided_run_ride(pts, p, side, stock, part)?;
-    let mut path = contour_along_chain_avoid(&ride, p, avoid)?;
-    if !path.notes.contains(&note) {
-        path.notes.push(note);
+    let r = sided_run_ride(pts, p, side, stock, part)?;
+    let mut path = contour_along_sided_chain_avoid(&r.ride, r.wall.as_deref(), p, avoid)?;
+    if !path.notes.contains(&r.note) {
+        path.notes.push(r.note);
     }
     Ok(path)
 }

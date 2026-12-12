@@ -115,8 +115,11 @@ runner, time, result and record path, then the red steps by name.
 - The failure of a red step is in the log of that step, in the artifact of
   its lane. No second run is necessary to read it.
 
-`post-merge.yml` does not use the lanes yet. That workflow change is a
-different PR (#2908).
+`post-merge.yml` runs the batch tier as a matrix of lanes (#6065): each lane
+runs `cargo xtask gate batch --lane k/N` on its own `camcraft-post-merge`
+runner, and its `verdict` job runs `cargo xtask gate-verdict` and
+`.github/scripts/post-merge-lanes.sh`. To see the share of one lane without a
+run: `cargo xtask gate batch --lane 2/2 --dry-run`.
 
 ## What quick selects
 

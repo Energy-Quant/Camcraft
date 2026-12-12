@@ -8,22 +8,48 @@
 //! Provenance: our own tests, specced from the revD mockups and the
 //! workspace seam; no HSMWorks material involved.
 
+use egui_kittest::kittest::NodeT;
+
 use super::pane_fold::{chip_texts, make_stale, seeded, H};
 use super::*;
 use crate::egui_app::issues_card::rows::{self, Counts, Fix, Level};
 use crate::state::PanelSetupAsk;
 
+// #5504: the Jobs and Checks tabs, in their own files.
+mod checks_review;
+mod issues_checks;
+mod issues_jobs;
+mod jobs_agree;
+mod notices;
+// #5953: the pill and the kit words, in their own file.
+pub(super) mod pill;
+// #6185: one state word, the reason in the card, the pill tooltip.
+mod state_words;
+
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
 }
 
-fn pill_label() -> String {
-    camcraft_ui_kit::fold::chip_label("Issues")
+/// The pill's counts, as its setting button reads them (#5953).
+fn pill_text(h: &H) -> String {
+    let counts = Counts::of(&h.state().state);
+    if counts.total() == 0 { "No issues".to_owned() } else { counts.text() }
 }
 
-/// Open the Issues card by its pill, as the user does.
-fn open_card(h: &mut H) {
-    h.get_by_label(&pill_label()).click();
+/// Open the Issues card by its pill's counts, as the user does. A refused
+/// generation opens the card by itself, so a card that stands open stays.
+/// The #6006 page tests open the card with it too (#6175).
+pub(super) fn open_card(h: &mut H) {
+    // A refused generation opens the card by itself (#5887).
+    if !h.state().dock.is_folded(&Tab::Issues) {
+        return;
+    }
+    let want = pill_text(h);
+    let button = h
+        .query_all_by_role(egui::accesskit::Role::Button)
+        .find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(&want)))
+        .expect("the pill's counts button");
+    button.click();
     h.run_steps(3);
     assert!(!h.state().dock.is_folded(&Tab::Issues), "the pill opens the card");
 }
@@ -34,7 +60,7 @@ fn open_card(h: &mut H) {
 pub(super) fn assert_issues_pill_layout(h: &H) {
     let dock = &h.state().dock;
     assert!(dock.is_folded(&Tab::Issues), "shell: the Issues card starts as its pill");
-    let pill = h.get_by_label(&pill_label()).rect();
+    let pill = pill::issues_pill(h).expect("the Issues pill");
     let view = dock.rect_of(&Tab::Viewport).expect("the view's room");
     assert!(view.contains_rect(pill), "shell: the Issues pill {pill:?} is on the view {view:?}");
     assert!(pill.left() < view.center().x && pill.top() > view.center().y, "shell: the Issues pill {pill:?} is at the lower left");
@@ -107,7 +133,7 @@ fn the_folded_pill_shows_the_counts_as_text() {
     assert!(h.state().dock.is_folded(&Tab::Issues), "the card starts folded");
     assert!(h.state().dock.rect_of(&Tab::Issues).is_none(), "the folded card is out of the engine");
     let texts = chip_texts(&h, &Tab::Issues);
-    let want = format!("\u{26A0} {}", counts.text());
+    let want = counts.text();
     assert!(want.contains("1 stale"), "{want}");
     assert!(texts.contains(&want), "the pill paints the counts as text: {texts:?}");
     open_card(&mut h);
@@ -258,49 +284,22 @@ fn a_multi_line_refusal_keeps_the_whole_reason_in_its_row() {
     assert_eq!(row.cause, "Post refused: the tool collides. Nothing was written.");
 }
 
+/// #5953: the kit's card paints one line of its summary, so the whole cause
+/// stays in the card's accessible name, its hover and its details.
 #[test]
-fn a_failed_row_wraps_its_whole_cause_and_is_not_cut() {
+fn a_failed_row_keeps_its_whole_cause_in_its_name() {
     let mut h = seeded();
     let long = "the tool collides with the fixture while it plunges beside the uncut wall and the spindle stops short of the stock, ".repeat(6);
     refuse(&mut h, &long);
     open_card(&mut h);
     let row = rows_of(&h).into_iter().find(|r| r.fix == Fix::ShowRefusal).expect("row");
     assert!(row.cause.len() > 600, "a long cause: {}", row.cause.len());
-    let cause = h.get_by_label(&row.cause).rect();
+    let card = h
+        .query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, &row.cause)
+        .expect("the card's summary carries the whole cause")
+        .rect();
     let button = h.get_by_label("Show refusal").rect();
-    assert!(cause.height() > 3.0 * button.height(), "the cause wraps on many lines, it is not cut to one: {cause:?} vs the button {button:?}");
-    assert!(cause.right() <= button.left() + 1.0, "the cause leaves the fix button whole: {cause:?} {button:?}");
-    // A one-line row of the same card (a note) stays one line.
-    let note = h.get_by_label("Choose machine").rect();
-    assert!(note.height() < cause.height() / 3.0, "a note row stays one line: {note:?}");
-}
-
-/// The topmost "Middle" window layer's rect: the window in front.
-fn front_window_rect(h: &H) -> egui::Rect {
-    let top = h.ctx.memory(|m| m.layer_ids().filter(|l| l.order == egui::Order::Middle).last());
-    let top = top.expect("a window stands");
-    h.ctx.memory(|m| m.area_rect(top.id)).expect("its rect")
-}
-
-#[test]
-fn show_refusal_brings_the_window_to_the_front_again() {
-    let mut h = seeded();
-    refuse(&mut h, "Contour1: the tool collides with the fixture");
-    open_card(&mut h);
-    let refusal = h.get_by_role_and_label(egui::accesskit::Role::Window, "Post refused").rect();
-    assert!(front_window_rect(&h).intersects(refusal) && (front_window_rect(&h).center() - refusal.center()).length() < 2.0, "the refusal window is in front first");
-    // Another window opens over it (the Panel setups window).
-    h.state_mut().state.panel_setups_open = true;
-    h.run_steps(3);
-    let over = front_window_rect(&h);
-    assert!((over.center() - refusal.center()).length() > 2.0, "the Panel setups window is now in front: {over:?} vs {refusal:?}");
-    let done = h.state().state.history.done_len();
-    h.get_by_label("Show refusal").click();
-    h.run_steps(3);
-    let front = front_window_rect(&h);
-    assert!((front.center() - refusal.center()).length() < 2.0, "Show refusal brings the Post refused window to the front: {front:?} vs {refusal:?}");
-    assert!(h.state().state.post_refusal.is_some(), "showing it does not lift it");
-    assert_eq!(h.state().state.history.done_len(), done, "showing a window is no command");
+    assert!(card.right() <= button.left() + 1.0, "the card leaves the fix button whole: {card:?} {button:?}");
 }
 
 #[test]

@@ -312,19 +312,19 @@ fn layout_model_align_controls_stay_inside_a_narrow_properties_pane() {
         assert!(r.top() > last, "{label:?} stacks under the control before it");
         last = r.top();
     }
+    // #6191: the "same row within 1 px" and "same right edge within 1 px"
+    // pins left; the choices stand right of their caption, and the actions
+    // stay reachable at 1280 x 720.
     let caption = h.get_by_label("Face direction").rect();
     for label in ["Down", "Up"] {
         let r = h.get_by_label(label).rect();
-        assert!((r.center().y - caption.center().y).abs() < 1.0, "{label} shares the direction property row");
         assert!(r.left() >= caption.right(), "{label} is in the property control column");
     }
-    let place = h.get_by_label("Place face at Z = 0").rect();
-    let down = h.get_by_label("Down").rect();
-    assert!((place.right() - down.right()).abs() < 1.0, "the checkbox shares the property control column");
     for label in ["Down", "Up", "Cancel"] {
         let r = h.get_by_label(label).rect();
         assert!(r.left() >= leaf.left() - 1.0 && r.right() <= leaf.right() + 1.0, "{label:?} {r:?} leaves the pane {leaf:?} across");
     }
+    super::fit_rule::reachable_at_min_window(&mut h, "Model align", super::fit_rule::Room::Leaf(Tab::Properties), &["Apply alignment", "Cancel"]);
 }
 
 /// The frame-cost rule (#2238): a still frame solves nothing again, and a

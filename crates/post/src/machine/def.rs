@@ -257,6 +257,10 @@ pub struct Machine {
     /// Arc endpoint tolerance in millimeters (#4086), e.g. MP 7431 on Heidenhain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc_tolerance: Option<f64>,
+    /// `controller.path_tolerance` (#5763): the largest corner blending the work allows, mm.
+    /// Read by the post read-back only; not mirrored to a script, so posted output cannot change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_tolerance: Option<f64>,
     /// `general.operator_side` (#2632): the stated side; `None` takes the kind's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_side: Option<super::operator_side::OperatorSide>,

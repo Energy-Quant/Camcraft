@@ -8,6 +8,7 @@
 
 mod chain;
 mod chain_solve;
+mod emit;
 mod math;
 mod orient;
 mod position;
@@ -28,7 +29,7 @@ pub use orient::{orient_candidates, subproblem1, subproblem2, tool_axis_in_part,
 pub use segment::{MoveInput, MoveLimits, MoveSolution};
 pub use position::{head_tip_offset, machine_xyz, part_point, table_point, tip_from_xyz};
 pub use math::{forward_machine, forward_part, validate_trunnion};
-pub use path::{solve_path, solve_path_from, solve_toolpath};
+pub use path::{solve_path, solve_path_from, solve_path_platter, solve_path_wound, solve_toolpath};
 pub use solve::{analytical_branches, AcSolver};
 pub use types::{
     AcCandidate, AcTrunnionConfig, KinematicsError, MachinePose, PartPose, PathMove, PathOptions,

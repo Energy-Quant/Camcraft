@@ -15,6 +15,7 @@ use super::contour_finish::{BandKind, ContourFinish, append_band, finish_feed_re
 use super::contour_params::{ContourParams, Side};
 use super::contour_whole::plan_whole;
 use super::contour_whole_fence::room;
+use super::contour_whole_gap::say_gap;
 use super::face::GenError;
 
 /// The whole-model contour of `contour_whole_bodies_with`, cut once for
@@ -71,6 +72,10 @@ pub fn contour_finish_whole(
     for plan in &mut plans {
         sizes.push(plan.planned.len());
         all.append(&mut plan.planned);
+    }
+    // The stock that stays is outside the sweeps of every radial band (#2672).
+    if let Some(first) = plans.first_mut() {
+        say_gap(&mut first.lead_notes, &first.walked, &all, p)?;
     }
     let rooms = (0..all.len()).map(|i| room(&all, i, false)).collect::<Result<Vec<_>, _>>()?;
     let mut fenced = all.into_iter().zip(rooms);

@@ -19,7 +19,7 @@ pub(in crate::egui_app) const MODE_NAME: &str = "Machine mode";
 /// The accent of a workflow tab: the theme's main accent, and the
 /// success ramp for Simulate (revD-7), from the kit tokens only. The ink
 /// falls back to the text ink where it would not read on the tint.
-fn accent_of(tab: WorkTab, t: &KitTokens) -> TabAccent {
+pub(in crate::egui_app) fn accent_of(tab: WorkTab, t: &KitTokens) -> TabAccent {
     if tab != WorkTab::Simulate {
         return TabAccent::for_ramp(t, AccentRamp::Main);
     }

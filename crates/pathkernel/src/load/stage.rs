@@ -153,13 +153,32 @@ fn rebuild(s: &OrderedSet, curves: Vec<Curve>, marks: Vec<Mark>) -> Result<Order
 /// second record: it is the same cut place (a curve that ends where the
 /// next starts), and the one record names both.
 pub(crate) fn finish(s: &OrderedSet, out: Outcome, limit: f64, mode: &str, why: impl Fn(&Read) -> &'static str) -> Result<Verdict<Controlled>, Refusal> {
-    let cap = limit * (1.0 + PLAN_TOL);
     let set = match out.curves {
         None => s.clone(),
         Some(c) => rebuild(s, c, out.marks)?,
     };
+    let (readings, over, notes) = name_over(&out.reads, limit, mode, "cut", why)?;
+    let ctl = Controlled::new(set, readings, over, limit)?;
+    Ok(Verdict::Done { out: ctl, fallbacks: Vec::new(), notes })
+}
+
+/// What [`name_over`] gives: the readings, the records of the reads above
+/// the limit, and the status line notes.
+pub(crate) type Named = (Vec<Reading>, Vec<OverLimit>, Vec<Note>);
+
+/// The readings of `reads`, each read above `limit x (1 + PLAN_TOL)` named
+/// with `why`, and one status line note for each reason; `what` is the
+/// thing that is read (a cut, a link). See [`finish`].
+pub(crate) fn name_over(
+    reads: &[Read],
+    limit: f64,
+    mode: &str,
+    what: &str,
+    why: impl Fn(&Read) -> &'static str,
+) -> Result<Named, Refusal> {
+    let cap = limit * (1.0 + PLAN_TOL);
     let (mut readings, mut over, mut hot): (Vec<Reading>, Vec<OverLimit>, Vec<Read>) = (Vec::new(), Vec::new(), Vec::new());
-    for rd in &out.reads {
+    for rd in reads {
         readings.push(Reading::new(rd.at, rd.load)?);
         if rd.load > cap && !hot.iter().any(|h| near(h.at, rd.at) && (h.load - rd.load).abs() <= KERNEL_TOL) {
             hot.push(*rd);
@@ -175,7 +194,7 @@ pub(crate) fn finish(s: &OrderedSet, out: Outcome, limit: f64, mode: &str, why: 
         if let Some(w) = mine.iter().max_by(|a, b| a.load().total_cmp(&b.load())) {
             let (n, at) = (mine.len(), w.at());
             let text = format!(
-                "{mode}: {n} cut place(s) above the load limit ae/D {limit:.3}, the worst {:.3} at ({:.3}, {:.3}): {reason}",
+                "{mode}: {n} {what} place(s) above the load limit ae/D {limit:.3}, the worst {:.3} at ({:.3}, {:.3}): {reason}",
                 w.load(),
                 at.x,
                 at.y
@@ -183,8 +202,7 @@ pub(crate) fn finish(s: &OrderedSet, out: Outcome, limit: f64, mode: &str, why: 
             notes.push(Note::new(Stage::Load, text)?);
         }
     }
-    let ctl = Controlled::new(set, readings, over, limit)?;
-    Ok(Verdict::Done { out: ctl, fallbacks: Vec::new(), notes })
+    Ok((readings, over, notes))
 }
 
 /// True when an earlier curve than `i` (in `curves`) lies within `reach` of `p`.

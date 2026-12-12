@@ -1,7 +1,7 @@
 //! #3812: the stdio client against our own `camcraft-cli mcp` and against a
 //! stand-in server that misbehaves. Offline; no test reads a clock.
 
-use camcraft_app::mcp::external_client::{ClientError, ExternalClient, Limits};
+use camcraft_app::mcp::external_client::{ClientError, ExternalClient, Limits, Reach};
 use camcraft_app::prefs::ExternalMcpServer;
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
@@ -9,17 +9,28 @@ use std::time::Duration;
 
 static GO: AtomicBool = AtomicBool::new(false);
 
+/// A local model, a chat that may write and reach the network: the turn
+/// in which an external server may run (#5179).
+const LOCAL: Reach = Reach { cloud_model: false, offline_only: false, read_only: false };
+
 /// Long limits: what must be answered is, on a slow machine too.
 fn patient() -> Limits {
     Limits { handshake: Duration::from_secs(60), call: Duration::from_secs(60), ..Limits::default() }
 }
 
+/// The SHA-256 of a program file, as the person would trust it.
+fn trusted(program: &str) -> Option<String> {
+    std::fs::read(program).ok().map(|data| camcraft_geometry::solidcraft::sha256_hex(&data))
+}
+
+/// An enabled entry whose program the person trusted (#5179).
 fn server(command: &str, args: &[&str]) -> ExternalMcpServer {
     ExternalMcpServer {
         id: "solidcraft".into(),
         command: command.into(),
         args: args.iter().map(|a| (*a).to_owned()).collect(),
         enabled: true,
+        trusted_hash: trusted(command),
         ..ExternalMcpServer::default()
     }
 }
@@ -28,25 +39,33 @@ fn server(command: &str, args: &[&str]) -> ExternalMcpServer {
 #[test]
 fn a_real_stdio_server_answers_handshake_list_and_call() {
     let real = server(env!("CARGO_BIN_EXE_camcraft-cli"), &["mcp"]);
-    let mut client = ExternalClient::connect(&real, patient(), &GO).expect("handshake");
-    let listing = client.list_tools(&GO).expect("tools/list");
+    let mut client = ExternalClient::connect(&real, &LOCAL, patient(), &GO).expect("handshake");
+    let listing = client.list_tools(&LOCAL, &GO).expect("tools/list");
     assert!(listing.refused.is_empty(), "{:?}", listing.refused);
     assert_eq!(listing.tools.len(), super::live_tools().len());
-    let job = client.call_tool("solidcraft__get_job", &json!({}), &GO).expect("tools/call");
+    let job = client.call_tool("solidcraft__get_job", &json!({}), &LOCAL, true, &GO).expect("tools/call");
     assert_eq!(job["isError"], false, "{job}");
     // A refusal of the tool is an answer, not an error of the session.
-    let refused = client.call_tool("solidcraft__generate", &json!({"name":"no such"}), &GO).expect("an answer");
+    let refused = client.call_tool("solidcraft__generate", &json!({"name":"no such"}), &LOCAL, true, &GO).expect("an answer");
     assert_eq!(refused["isError"], true, "{refused}");
     for (name, args) in [("get_job", json!({})), ("solidcraft__none", json!({})), ("solidcraft__get_job", json!([]))] {
-        assert!(matches!(client.call_tool(name, &args, &GO), Err(ClientError::Refused(_))), "{name}");
+        assert!(matches!(client.call_tool(name, &args, &LOCAL, true, &GO), Err(ClientError::Refused(_))), "{name}");
     }
 }
 
 #[test]
 fn a_program_that_is_missing_is_an_error() {
-    let missing = server("camcraft-no-such-program", &[]);
-    assert!(matches!(ExternalClient::connect(&missing, patient(), &GO), Err(ClientError::Closed(_))));
+    let mut missing = server("camcraft-no-such-program", &[]);
+    missing.trusted_hash = Some("0".repeat(64));
+    // #5179: a program that is not there has no hash to match, so it is
+    // refused before anything starts.
+    assert!(matches!(ExternalClient::connect(&missing, &LOCAL, patient(), &GO), Err(ClientError::Refused(_))));
 }
+
+// #5179: the switches of an entry and the reach of each chat turn.
+#[cfg(unix)]
+#[path = "external_safety.rs"]
+mod external_safety;
 
 #[cfg(unix)]
 mod stub {
@@ -57,28 +76,33 @@ mod stub {
     use std::sync::atomic::Ordering;
 
     /// A folder for one test's stand-in, removed at the end.
-    struct Bench(PathBuf);
+    pub(super) struct Bench(PathBuf);
 
     impl Bench {
-        fn new(tag: &str) -> Self {
+        pub(super) fn new(tag: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("camcraft_mcp_client_{tag}_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).expect("folder");
             Self(dir)
         }
 
-        fn server(&self, mode: &str) -> ExternalMcpServer {
+        pub(super) fn server(&self, mode: &str) -> ExternalMcpServer {
             let stub = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/stubs/mcp_stub.sh");
-            server("sh", &[&stub.to_string_lossy(), mode, &self.0.to_string_lossy()])
+            server("/bin/sh", &[&stub.to_string_lossy(), mode, &self.0.to_string_lossy()])
         }
 
-        fn listed(&self, mode: &str, limits: Limits) -> ExternalClient {
-            let mut client = ExternalClient::connect(&self.server(mode), limits, &GO).expect("handshake");
-            client.list_tools(&GO).expect("tools/list");
+        pub(super) fn listed(&self, mode: &str, limits: Limits) -> ExternalClient {
+            let mut client = ExternalClient::connect(&self.server(mode), &LOCAL, limits, &GO).expect("handshake");
+            client.list_tools(&LOCAL, &GO).expect("tools/list");
             client
         }
 
-        fn read(&self, name: &str) -> String {
+        /// The stand-in started: it wrote its process id.
+        pub(super) fn started(&self) -> bool {
+            self.0.join("pid").exists()
+        }
+
+        pub(super) fn read(&self, name: &str) -> String {
             std::fs::read_to_string(self.0.join(name)).unwrap_or_default()
         }
 
@@ -97,7 +121,7 @@ mod stub {
     }
 
     fn echo(client: &mut ExternalClient, cancel: &AtomicBool) -> Result<String, ClientError> {
-        let answer = client.call_tool("solidcraft__echo", &json!({}), cancel)?;
+        let answer = client.call_tool("solidcraft__echo", &json!({}), &LOCAL, true, cancel)?;
         Ok(answer["content"][0]["text"].as_str().unwrap_or_default().to_owned())
     }
 
@@ -116,10 +140,10 @@ mod stub {
     fn a_disabled_server_is_never_started() {
         let bench = Bench::new("disabled");
         let off = ExternalMcpServer { enabled: false, ..bench.server("ok") };
-        assert!(matches!(ExternalClient::connect(&off, patient(), &GO), Err(ClientError::Disabled(_))));
+        assert!(matches!(ExternalClient::connect(&off, &LOCAL, patient(), &GO), Err(ClientError::Disabled(_))));
         let mut secret = bench.server("ok");
         secret.args.push("--token=HUSH".into());
-        let Err(ClientError::Refused(why)) = ExternalClient::connect(&secret, patient(), &GO) else {
+        let Err(ClientError::Refused(why)) = ExternalClient::connect(&secret, &LOCAL, patient(), &GO) else {
             panic!("a command line with a secret is refused");
         };
         assert!(!why.contains("HUSH"), "{why}");
@@ -129,8 +153,8 @@ mod stub {
     #[test]
     fn handshake_list_pages_and_call() {
         let bench = Bench::new("ok");
-        let mut client = ExternalClient::connect(&bench.server("ok"), patient(), &GO).expect("handshake");
-        let listing = client.list_tools(&GO).expect("tools/list");
+        let mut client = ExternalClient::connect(&bench.server("ok"), &LOCAL, patient(), &GO).expect("handshake");
+        let listing = client.list_tools(&LOCAL, &GO).expect("tools/list");
         let names: Vec<_> = listing.tools.iter().map(|t| t.full_name()).collect();
         assert_eq!(names, ["solidcraft__echo", "solidcraft__undo"], "two pages, under the prefix");
         assert_eq!(listing.refused.len(), 1, "{:?}", listing.refused);
@@ -152,7 +176,7 @@ mod stub {
     #[test]
     fn a_wrong_protocol_version_is_refused() {
         let bench = Bench::new("version");
-        let Err(ClientError::Closed(why)) = ExternalClient::connect(&bench.server("oldversion"), patient(), &GO) else {
+        let Err(ClientError::Closed(why)) = ExternalClient::connect(&bench.server("oldversion"), &LOCAL, patient(), &GO) else {
             panic!("an older revision is refused");
         };
         assert!(why.contains("2025-06-18"), "{why}");
@@ -165,7 +189,7 @@ mod stub {
         let cancel = AtomicBool::new(false);
         let end = std::thread::scope(|scope| {
             scope.spawn(|| cancel_after(&bench, "initialize", &cancel));
-            ExternalClient::connect(&bench.server("mute"), patient(), &cancel).err()
+            ExternalClient::connect(&bench.server("mute"), &LOCAL, patient(), &cancel).err()
         });
         assert_eq!(end, Some(ClientError::Cancelled("initialize")));
         assert!(bench.gone());
@@ -278,8 +302,8 @@ mod stub {
         let mut entry = serde_json::to_value(bench.server("ok")).expect("entry");
         entry["passEnv"] = json!([MARK]);
         let named: ExternalMcpServer = serde_json::from_value(entry).expect("entry");
-        let mut client = ExternalClient::connect(&named, patient(), &GO).expect("handshake");
-        client.list_tools(&GO).expect("tools/list");
+        let mut client = ExternalClient::connect(&named, &LOCAL, patient(), &GO).expect("handshake");
+        client.list_tools(&LOCAL, &GO).expect("tools/list");
         drop(client);
         let env = bench.read("env");
         assert!(env.contains(&format!("{MARK}=kept")), "a variable that the entry names is passed on");

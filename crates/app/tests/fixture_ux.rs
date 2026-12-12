@@ -71,8 +71,8 @@ fn a_closed_jaw_is_judged_by_mesh_and_an_open_or_nan_one_by_box() {
     assert_eq!(state_of(&world, "NaN"), Some(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite))));
     // The row and page wording.
     assert_eq!(MeshState::Mesh.label(), "mesh");
-    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).label(), "box only: open mesh");
-    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)).label(), "box only: non-finite");
+    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).label(), "box only");
+    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)).label(), "box only");
     assert!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).detail().contains("not closed"));
     // A plain model is no fixture: no row.
     let e = model::spawn(&world, "Part");
@@ -87,7 +87,7 @@ fn two_fixtures_on_one_box_are_both_box_only() {
     plant(&world, &mut history, "A", cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)));
     plant(&world, &mut history, "B", cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)));
     assert_eq!(state_of(&world, "A"), Some(MeshState::BoxOnly(BoxReason::SharedBox)));
-    assert_eq!(state_of(&world, "B").map(|s| s.label()), Some("box only: shared box".to_owned()));
+    assert_eq!(state_of(&world, "B").map(|s| s.label()), Some("box only".to_owned()));
 }
 
 #[test]

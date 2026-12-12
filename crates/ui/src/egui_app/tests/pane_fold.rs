@@ -54,6 +54,7 @@ fn click_fold_arrow(h: &mut H, tab: &Tab) {
 }
 
 fn chip(h: &H, title: &str) -> Option<egui::Rect> {
+    if title == "Issues" { return super::issues_card::pill::issues_pill(h) }
     let label = camcraft_ui_kit::fold::chip_label(title);
     h.query_by_role_and_label(egui::accesskit::Role::Button, &label).map(|n| n.rect())
 }

@@ -32,5 +32,6 @@ Feed 2000 0 -4000 F800000
 Arc -2000 0 -4000 F800000 I0 J0 S1
 Arc 2000 0 -4000 F800000 I0 J0 S1
 Rapid 2000 0 10000
+; note: entry: the selected entry did not fit at one or more levels; each axial dive into the stock that stands in for it is named
 ; note: entry: the arc's lead room is blocked - axial dive on the floor instead at (10.388, 0.485)
 ; note: entry: the arc's lead room is blocked - axial dive on the floor instead at (10.388, 0.485)

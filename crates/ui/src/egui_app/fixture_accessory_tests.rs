@@ -79,7 +79,8 @@ fn the_dialog_places_a_strap_clamp_in_one_undoable_step() {
     let mut h = dialog(state);
     h.run();
     for label in ["Add accessory", "Parallels", "1-2-3 block", "Step block", "Strap clamp", "Soft jaw", "Height", "Place"] {
-        assert!(h.query_by_label(label).is_some(), "the dialog shows {label}");
+        // The kit window's title is both a window and a label node (#5958).
+        assert!(h.query_all_by_label(label).next().is_some(), "the dialog shows {label}");
     }
     h.get_by_label("Strap clamp").click();
     h.run();

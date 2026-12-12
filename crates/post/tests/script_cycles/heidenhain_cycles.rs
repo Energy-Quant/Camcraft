@@ -14,6 +14,9 @@ use camcraft_post::post::{cnc::{self, CycleRec, MoveRec, Record}, engine, probe_
 use serde_json::{json, Value};
 use std::path::Path;
 
+// #4225: no F0, a warning for G207 Q200=0, no tilde in a note.
+#[path = "heidenhain_cycles/polish.rs"]
+mod polish;
 // #4094: the G200 parameter set of the stated control.
 #[path = "heidenhain_cycles/levels.rs"]
 mod levels;

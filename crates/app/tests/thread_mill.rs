@@ -11,7 +11,7 @@
 //! minor Ø6.917) and public handbook thread milling; our own fixtures.
 //!
 //! Gate map (M4.4): covers app::operation (thread_op, tool_law, tool_gate),
-//! app::commands (operation gates), camcraft_motion::machining2d (thread_mill),
+//! app::commands (operation gates), camcraft_motion::machining2d (thread_mill, thread_step),
 //! app::stock_sim (plan_program), app::posting, app::project (tool and
 //! params DTOs), camcraft_tools::tools.
 //! Lane shape (M4.4): all tests here run in seconds.
@@ -219,4 +219,59 @@ fn thread_mills_round_trip_through_the_tool_json_and_the_project_file() {
     assert_eq!(tool, catalog_tool(SINGLE));
     let e = model::find_by_name(&loaded, "Thread1").expect("op");
     assert_eq!(model::operation_of(&loaded, &e).expect("operation").params, params);
+}
+
+#[test]
+fn a_thread_below_a_counterbore_starts_at_its_floor_and_verifies_clean() {
+    // #6125: a Ø13 x 5 counterbore over the M8 minor bore. Recognition
+    // folds the two into one stepped record (entry z 20); the thread
+    // mill was refused ("counterbore fold"). The narrow bore starts at
+    // the step floor, z 15, and the thread lies wholly below it.
+    let profile = [(6.5, TOP), (6.5, 15.0), (R_M8, 15.0), (R_M8, DRILL_FLOOR)];
+    let (world, made) = stepped_thread(&profile);
+    let path = made.expect("a thread below the step is threaded");
+    assert_clean(&world);
+    let turns = helix(&path);
+    assert!(!turns.is_empty(), "the thread is milled");
+    assert!(turns.iter().all(|m| m.to.z <= 15.0 + 1e-6), "the helix stays in the narrow bore");
+    assert!(path.moves.iter().all(|m| m.to.z >= FLOOR - 1e-9), "the tip keeps the blind floor");
+}
+
+#[test]
+fn a_thread_under_a_90_degree_countersink_verifies_clean() {
+    // #6125: a 90-degree countersink to Ø10 over the minor bore.
+    // Recognition sees the cone as a cap, so the hole starts at the cone's
+    // foot, and the thread mill threads it clean.
+    let profile = [(5.0, TOP), (R_M8, TOP - (5.0 - R_M8)), (R_M8, DRILL_FLOOR)];
+    let (world, made) = stepped_thread(&profile);
+    made.expect("a thread under a countersink is threaded");
+    assert_clean(&world);
+}
+
+#[test]
+fn a_thread_that_reaches_into_its_step_is_refused_by_name() {
+    // #6125: the counterbore floor at z 9 leaves 1 mm of narrow bore over
+    // the thread's floor at z 8 - less than one 1.25 mm pitch.
+    let profile = [(6.5, TOP), (6.5, 9.0), (R_M8, 9.0), (R_M8, DRILL_FLOOR)];
+    let msg = stepped_thread(&profile).1.expect_err("refused");
+    assert!(msg.contains("the thread at (0.000, 0.000) reaches into the step") && msg.contains("ends at z 9.000"), "{msg}");
+}
+
+#[test]
+fn a_step_inside_the_threads_major_circle_is_refused_by_name() {
+    // #6125: a Ø7.6 "counterbore" over the M8 bore: inside the Ø8.0 major,
+    // so the mill's teeth would cut its wall.
+    let profile = [(3.8, TOP), (3.8, 15.0), (R_M8, 15.0), (R_M8, DRILL_FLOOR)];
+    let msg = stepped_thread(&profile).1.expect_err("refused");
+    assert!(msg.contains("stands inside the thread's 8.000 mm major diameter"), "{msg}");
+}
+
+#[test]
+fn a_bore_widening_under_its_mouth_is_still_refused() {
+    // #6125: the narrow bore is the hole's MOUTH (z 12..20) and the wider
+    // ring lies below, around the thread's floor at z 8: the thread
+    // mill cannot see that ring, so the hole stays refused.
+    let profile = [(R_M8, TOP), (R_M8, 12.0), (5.0, 12.0), (5.0, DRILL_FLOOR)];
+    let msg = stepped_thread(&profile).1.expect_err("refused");
+    assert!(msg.contains("does not run unbroken down to the thread's floor at z 8.000"), "{msg}");
 }

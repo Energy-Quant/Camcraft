@@ -144,7 +144,7 @@ impl State {
                 let name = command.name().to_owned();
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = format!("placed built-in vise {name}");
+                *self.status = format!("placed built-in vise {name}");
                 self.fixture_lib = None;
             }
             Err(err) => {
@@ -172,7 +172,7 @@ impl State {
                 self.doc_version += 1;
                 self.vise_opening.remove(name);
                 let u = self.units();
-                self.status = format!("{name}: jaws open {}", camcraft_app::units::len(opening, u, 3));
+                *self.status = format!("{name}: jaws open {}", camcraft_app::units::len(opening, u, 3));
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("vise not changed: {err}")),
         }

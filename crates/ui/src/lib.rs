@@ -16,6 +16,7 @@
 // First, so every module below sees its macros (`diag_warn!`, `diag_info!`).
 #[macro_use]
 pub mod diag;
+pub mod status_text;
 pub mod display_mode;
 pub mod display_quality;
 pub mod draw_list;
@@ -30,6 +31,7 @@ pub mod cli_options;
 #[cfg(test)]
 mod cli_options_tests;
 pub mod launch_file;
+pub(crate) mod model_files;
 pub mod model_link_watch;
 #[cfg(test)]
 mod model_link_tests;
@@ -47,12 +49,15 @@ mod axis_note;
 mod build_info;
 pub mod boundary_draft;
 pub mod box_pick;
+mod state_geometry_pick;
+mod pick_overlap;
 pub mod browser_files;
 pub mod boundary_viz;
 pub mod slot_manual_viz;
 pub mod plate_viz;
 pub mod boundary_summary;
 pub mod edge_pick;
+pub(crate) mod body_extent;
 pub(crate) mod frame_cache;
 pub(crate) mod pick_highlight;
 pub(crate) mod pick_highlight_mesh;
@@ -88,6 +93,7 @@ pub mod machined;
 // and the one shared transform.
 pub(crate) mod work_turn;
 mod setup_display;
+mod off_stock_memo;
 mod sketch_chip_memo;
 mod sketch_memo;
 mod floor;
@@ -96,6 +102,7 @@ mod operator_side;
 pub mod view_frame;
 pub mod mcp_host;
 pub mod operations;
+mod warning_fold;
 pub mod update_check;
 pub mod path_lines;
 // #2261: the filled direction arrows of a cached path.
@@ -110,8 +117,12 @@ pub mod pick_words;
 pub mod axis_pick;
 pub mod cylinder_pick;
 pub mod origin_pick;
+// #5176: the viewport Measure tool's picks and readings.
+pub mod measure_pick;
 pub mod points_pick;
 pub mod start_exit_pick;
+// #6098: the Geometry tab's hole pick (one hole in or out of the list).
+pub mod hole_pick;
 pub mod wire_sync_pick;
 pub mod wcs_pick;
 pub mod shortcut_keys;

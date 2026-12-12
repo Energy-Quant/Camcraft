@@ -14,6 +14,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::{fit_arcs, Seg};
 
+use super::corner_room::{run_clear, MAX_SAMPLES};
 use super::laws::FIT_TOL;
 use super::ring::dist;
 
@@ -59,14 +60,19 @@ pub fn cross(a: Point2, b: Point2) -> f64 {
     a.x * b.y - a.y * b.x
 }
 
-/// Does every point of the stretch keep the kerf off the part?
+/// Does the polyline `pts` keep the kerf off the part? Each chord is
+/// tested exactly, so a thin neighbour between two samples is never
+/// missed (#5450); a non-finite point is never clear.
 #[must_use]
 pub fn clear(forbidden: Option<&Region>, pts: &[Point2]) -> bool {
-    forbidden.is_none_or(|f| pts.iter().all(|p| !f.contains(*p)))
+    pts.iter().all(|q| q.x.is_finite() && q.y.is_finite()) && run_clear(forbidden, pts)
 }
 
-/// Points along a quarter-arc lead (for the room test).
-fn arc_samples(c: Point2, a: Point2, b: Point2, ccw: bool) -> Vec<Point2> {
+/// Points along a quarter-arc lead (for the room test), close enough that
+/// the arc stands no more than FIT_TOL off the chords, as the kerf law
+/// reads it. `None` when that takes more than MAX_SAMPLES chords: such a
+/// lead is not tested more sparsely, it is not clear.
+fn arc_samples(c: Point2, a: Point2, b: Point2, ccw: bool) -> Option<Vec<Point2>> {
     let (a0, a1) = ((a.y - c.y).atan2(a.x - c.x), (b.y - c.y).atan2(b.x - c.x));
     let mut sweep = a1 - a0;
     if ccw && sweep < 0.0 {
@@ -75,12 +81,19 @@ fn arc_samples(c: Point2, a: Point2, b: Point2, ccw: bool) -> Vec<Point2> {
         sweep -= std::f64::consts::TAU;
     }
     let r = dist(c, a);
-    (0..=16)
-        .map(|k| {
-            let t = a0 + sweep * f64::from(k) / 16.0;
-            Point2::new(c.x + r * t.cos(), c.y + r * t.sin())
-        })
-        .collect()
+    let need = if r > FIT_TOL { (sweep.abs() / (2.0 * (1.0 - FIT_TOL / r).acos())).ceil() } else { 0.0 };
+    if !(r.is_finite() && need <= MAX_SAMPLES) {
+        return None;
+    }
+    let n = need.max(16.0) as u32;
+    Some(
+        (0..=n)
+            .map(|k| {
+                let t = a0 + sweep * f64::from(k) / f64::from(n);
+                Point2::new(c.x + r * t.cos(), c.y + r * t.sin())
+            })
+            .collect(),
+    )
 }
 
 /// The shape of a lead (#4586). A quarter arc is tangent to the cut. The
@@ -159,13 +172,7 @@ pub fn lead(ask: LeadAsk, forbidden: Option<&Region>, tries: u32, notes: &mut Ve
     for k in 0..tries.max(1) {
         let (far, piece, samples) = if let Some(d) = style.dir(t, n, entry) {
             let far = Point2::new(s.x + d.x * l, s.y + d.y * l);
-            let samples: Vec<Point2> = (0..=8)
-                .map(|i| {
-                    let f = f64::from(i) / 8.0;
-                    Point2::new(s.x + (far.x - s.x) * f, s.y + (far.y - s.y) * f)
-                })
-                .collect();
-            (far, if entry { Piece::Line(s) } else { Piece::Line(far) }, samples)
+            (far, if entry { Piece::Line(s) } else { Piece::Line(far) }, Some(vec![s, far]))
         } else {
             let r = 2.0 * l / std::f64::consts::PI;
             let c = Point2::new(s.x + n.x * r, s.y + n.y * r);
@@ -175,7 +182,7 @@ pub fn lead(ask: LeadAsk, forbidden: Option<&Region>, tries: u32, notes: &mut Ve
             let (a, b) = if entry { (far, s) } else { (s, far) };
             (far, Piece::Arc { to: b, center: c, ccw }, arc_samples(c, a, b, ccw))
         };
-        if clear(forbidden, &samples) {
+        if samples.is_some_and(|run| clear(forbidden, &run)) {
             if k > 0 {
                 notes.push(format!(
                     "{note}: {label} lead-{} shortened to {l:.3} mm - the stated {len:.3} mm found no room beside the part",

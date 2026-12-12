@@ -2,6 +2,8 @@
 //! position is inside the file's `-500..500` band, but that spans more than
 //! the slide, is refused by name at the document check and blocks the post;
 //! a face that fits still posts and the check names the check that remains.
+//! #5903: the Z span counts each tool's length, so two tool lengths in one
+//! set-up that move the Z slide past its 147 mm are refused too.
 //!
 //! Gate map: covers app::machine (check_ops), post::machine (span).
 //! Provenance: our own reading of slide geometry; the Picomax manual strokes
@@ -90,6 +92,40 @@ fn a_face_that_fits_the_slide_passes_and_names_the_check_that_remains() {
     let c = checked(&world);
     assert!(c.problems.is_empty(), "{:?}", c.problems);
     assert!(c.notes.iter().any(|n| n.contains(" X spans ") && n.contains("500.000 mm slide") && n.contains("preset")), "{:?}", c.notes);
+}
+
+#[test]
+fn two_tool_lengths_in_one_setup_past_the_z_slide_are_refused_and_never_post() {
+    // #5903: a second face in the same set-up with the same cutter in a
+    // holder 150 mm longer. The tip spans about 7 mm in Z, but the Z slide
+    // carries the spindle: its gauge line moves by 150 mm more, past 147 mm.
+    let world = face_on_the_picomax(400.0);
+    let mut h = History::default();
+    let mut long = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    long.rpm = 8000.0;
+    long.holder_len += 150.0;
+    h.execute(&world, AddTool::new(&world, "EM-0400-LONG", long).expect("long tool"));
+    let op = OpParams::Face {
+        holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
+        top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,
+        picks: Default::default(),
+    };
+    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-LONG", SrcRef::Stock, op).expect("create face"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate face"));
+    let c = checked(&world);
+    assert!(
+        c.problems.iter().any(|p| p.contains("the program spans") && p.contains(" in Z") && p.contains("the slide is 147.000 mm long")),
+        "{:?} {:?}",
+        c.problems,
+        c.notes
+    );
+    let report = posting::verification_report(&world);
+    assert!(report.problems.iter().any(|p| p.contains("in Z") && p.contains("the slide is")), "the Z span blocks the post: {:?}", report.problems);
+    let path = std::env::temp_dir().join(format!("camcraft_picomax_zspan_{}.nc", std::process::id()));
+    let posted = posting::post_setup(&world, &path);
+    let _ = std::fs::remove_file(&path);
+    assert!(posted.is_err(), "a Z span past the slide never posts");
 }
 
 #[test]

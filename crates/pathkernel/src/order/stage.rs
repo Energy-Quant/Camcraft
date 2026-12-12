@@ -104,7 +104,8 @@ fn closed_from(c: &Curve, cycle: &[PlanePoint], j: usize) -> Result<Curve, Refus
     Err(Refusal::new(Stage::Order, NOT_REVERSIBLE).after(&tried))
 }
 
-/// `c` in the other direction (a closed curve keeps its start).
+/// `c` in the other direction (a closed curve keeps its start, or a vertex
+/// within the tolerance before it: `closed_from`).
 fn reversed(c: &Curve) -> Result<Curve, Refusal> {
     let mut pts = c.pts().to_vec();
     if c.closed() {
@@ -363,5 +364,39 @@ impl OrderPlanner for OrderStage {
         let seq = walk(p, &runs, &heavy, &deep)?;
         let start = seq.first().map_or(Point2::new(0.0, 0.0), first_of);
         Ok(Verdict::Done { out: OrderedSet::new(&g, seq, start, resolved)?, fallbacks: Vec::new(), notes })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! #4324: the start of a closed curve moves back only within the kernel
+    //! tolerance of the asked start.
+    use super::*;
+    use crate::KERNEL_TOL;
+
+    fn flat(x: f64, y: f64) -> PlanePoint {
+        PlanePoint::flat(Point2::new(x, y)).unwrap()
+    }
+
+    #[test]
+    fn closed_from_moves_the_start_back_only_within_the_tolerance() {
+        // Three vertices on a chain, each pair 0.6 tolerance apart: the first
+        // and the third are 1.2 tolerance apart. A start at the third puts
+        // the second at the closure, and a start at the second puts the
+        // first there (both repeated starts). The first vertex is beyond the
+        // tolerance of the asked start, so the start must not move to it.
+        let step = 0.6 * KERNEL_TOL;
+        let pts = vec![flat(0.0, 0.0), flat(step, 0.0), flat(2.0 * step, 0.0), flat(10.0, 0.0), flat(10.0, 10.0), flat(0.0, 10.0)];
+        let (a, b, d) = (pts[0], pts[1], pts[2]);
+        assert!(a.near(&b) && b.near(&d) && !a.near(&d), "the pairs are within the tolerance, the first and the third are not");
+        let c = Curve::new(pts.clone(), None, true, 0, Family::Ring).unwrap();
+        match closed_from(&c, &pts, 2) {
+            Ok(r) => panic!("the start moved beyond the tolerance, to {:?}", r.pts().first().map(PlanePoint::at)),
+            Err(e) => {
+                assert_eq!(e.stage(), Stage::Order);
+                assert_eq!(e.reason(), NOT_REVERSIBLE);
+                assert_eq!(e.tried(), &[crate::guide::REPEATED_START]);
+            }
+        }
     }
 }

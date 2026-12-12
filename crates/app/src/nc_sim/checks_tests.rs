@@ -69,3 +69,45 @@ fn nc_verify_reports_a_rapid_into_steel_under_the_long_side_of_an_electrode() {
     let found = move_against(MoveKind::Rapid, [-2.0, 9.0], [2.0, 13.0]);
     assert!(found.iter().any(|f| f.kind == NcFindingKind::Fixture && f.line == 3), "{found:?}");
 }
+
+/// #5883: a Ø6.35 end mill (the `EM-1000-4FL` row resized) held by a
+/// Ø35 collar from 38.1 up - SYNTHETIC numbers, the body above the flutes.
+fn collared() -> NcTool {
+    use camcraft_tools::spun::{SpunPoint, SpunProfile};
+    let base = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t);
+    let base = base.expect("the catalog row");
+    let tool = crate::tools::Tool {
+        diameter: 6.35,
+        flute_len: 14.478,
+        shank_d: 6.35,
+        shank_len: 50.8,
+        holder_d: 35.0,
+        holder_len: 29.722,
+        ..base
+    };
+    let pts = [(38.1, 0.0), (38.1, 17.5), (95.0, 17.5), (95.0, 0.0)].map(|(z, r)| SpunPoint::line(z, r));
+    let body = SpunProfile::new(pts.to_vec()).expect("a valid spun body").holder_profile();
+    let judged = body.enclose(&tool).expect("the body sits above the flutes");
+    let installed = super::Installed { judged, body: Some(body), neck: Vec::new() };
+    NcTool { number: 1, name: "EM-6.35".into(), installed, tool, source: NcToolSource::Explicit }
+}
+
+#[test]
+fn the_rapid_check_and_the_solid_law_judge_the_installed_body() {
+    // One cutter source (#5883): the rapid-in-stock check's cutter is the
+    // CAM's (`operation::generate`) - the installed tip with the installed
+    // stack, where the collar rides as drawn bands - never the stored tool.
+    use crate::verify::Cutter;
+    let nc = collared();
+    let installed = &nc.installed;
+    let geom = installed.judged.geom();
+    let cam = Cutter::of(&installed.judged).with_body(&geom, &installed.stack(&nc.tool));
+    let stored = Cutter::judged(&nc.tool.geom(), Some(Cutter::of(&nc.tool)));
+    let judged = super::checks::judged_cutter(&nc);
+    assert_eq!(judged, Cutter::judged(&geom, Some(cam)), "the CAM's cutter");
+    assert!(judged.neck.is_some(), "the collar rides along: {judged:?}");
+    assert_ne!(judged, stored, "never the stored cylinder");
+    // The dexel rapid law reads only the radius and the tip atom: no verdict moves.
+    assert_eq!(judged.radius, stored.radius);
+    assert_eq!(judged.lift_at(1.0), stored.lift_at(1.0));
+}

@@ -88,7 +88,7 @@ pub(super) fn judge(
             )));
         };
         let read = PriorRead { dex, revolved };
-        let Some(ahead) = read.surface(hole.xy, (minor * 0.5 - dex.cell.abs()).max(0.0)) else {
+        let Some(ahead) = read.material_top(hole.xy, (minor * 0.5 - dex.cell.abs()).max(0.0), Z_SLACK) else {
             return Err(GenError::Invalid(format!(
                 "the hole at ({x:.3}, {y:.3}) cannot be judged: the stock the program ahead leaves is unreadable there - {advice}"
             )));

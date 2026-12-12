@@ -20,9 +20,6 @@ use super::ring::{dist, nearest, unit};
 /// vertex is a facet of a curve, and a pierce there hides nothing.
 pub const CORNER_MIN_TURN: f64 = 30.0;
 
-/// How far apart (mm) an edge-start lead is sampled for its room.
-const EDGE_STEP: f64 = 0.25;
-
 /// How much nearer than the kerf radius (mm) an edge-start pierce may
 /// stand to the plate edge: the offset's rounding, far under a kerf.
 const EDGE_TOL: f64 = 0.01;
@@ -93,13 +90,7 @@ pub fn edge_lead(s: Point2, plate: &Region, forbidden: Option<&Region>, r: f64) 
     if !off(pierce) {
         return None;
     }
-    let len = dist(pierce, s);
-    let steps = (len / EDGE_STEP).ceil().clamp(1.0, 65536.0) as u32;
-    let line: Vec<Point2> = (0..=steps)
-        .map(|i| f64::from(i) / f64::from(steps))
-        .map(|f| Point2::new(pierce.x + (s.x - pierce.x) * f, pierce.y + (s.y - pierce.y) * f))
-        .collect();
-    clear(forbidden, &line).then_some(pierce)
+    clear(forbidden, &[pierce, s]).then_some(pierce)
 }
 
 /// The edge start of a whole ring: the vertex or edge middle of `ring`

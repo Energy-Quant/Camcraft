@@ -166,7 +166,7 @@ pub(in crate::egui_app) fn hits(state: &State, query: &str) -> Vec<Hit> {
 /// whether the command ran.
 pub(in crate::egui_app) fn run(state: &mut State, hit: &Hit) -> bool {
     if let Some(why) = why_of(hit.cmd, state) {
-        state.status = format!("{}: {why}", hit.name);
+        *state.status = format!("{}: {why}", hit.name);
         return false;
     }
     run_direct(hit.cmd, state);

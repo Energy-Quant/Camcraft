@@ -7,7 +7,8 @@
 //! (B-63874EN), blank-figure addresses as recorded on issue #2769;
 //! our own fixtures. No other CAM's post or output consulted.
 //!
-//! Gate map: covers assets/posts/fanuc.cps, camcraft_post::post::engine.
+//! Gate map: covers assets/posts/fanuc.cps, camcraft_post::post::engine,
+//! camcraft_post::post::upright_after_tilt (first_section_tilted).
 
 use camcraft_post::post::engine;
 use serde_json::{json, Value};
@@ -183,6 +184,40 @@ fn a_stock_no_block_describes_posts_a_comment_not_a_block() {
         let at = line_of(&p, &want).unwrap_or_else(|| panic!("{why}: the comment: {p}"));
         assert!(Some(at) < line_of(&p, "G90"), "{why}: before the first G90: {p}");
     }
+}
+
+/// Post `s` with the blank on, for a machine whose head tilts under RTCP.
+fn post_tilting(s: &str) -> (String, Vec<String>) {
+    let mch = camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead");
+    let opts: Value = serde_json::from_str(ON).expect("options json");
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &camcraft_post::post::machine::mirror(&mch), s, &opts)
+        .expect("posts");
+    (out.program, out.warnings)
+}
+
+/// One section: a rapid that states the rotaries at zero (as `post::dump`
+/// opens a stream that leans), then a feed at `b` millidegrees about B.
+fn turned(b: i32) -> String {
+    stream(BOX)
+        .replacen("Rapid 0 0 10000\n", "Rapid 0 0 10000 A 0 B 0 C 0\n", 1)
+        .replace("F300000\n", &format!("A 0 B {b} C 0 F300000\n"))
+}
+
+/// #3364: the blank block states no work plane, so a first operation that
+/// turns a rotary gets the comment, not the block.
+#[test]
+fn a_tilted_first_operation_posts_a_comment_not_a_block() {
+    let (p, w) = post_tilting(&turned(20000));
+    assert!(w.is_empty(), "{w:?}");
+    assert!(p.contains("G43.4"), "the move is posted tilted: {p}");
+    assert!(!p.contains("G190"), "no blank block: {p}");
+    let at = line_of(&p, "(NO BLANK BLOCK - FIRST OPERATION TURNS A ROTARY AXIS)")
+        .unwrap_or_else(|| panic!("a refusal comment: {p}"));
+    assert!(Some(at) < line_of(&p, "G90"), "{p}");
+    // The same machine with the rotaries stated at zero keeps the block.
+    let (p, w) = post_tilting(&turned(0));
+    assert!(w.is_empty(), "{w:?}");
+    assert!(p.contains("G1902"), "{p}");
 }
 
 #[test]

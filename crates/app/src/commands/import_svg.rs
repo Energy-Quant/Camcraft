@@ -87,7 +87,7 @@ impl ImportSvg {
             other => CommandError::Svg(other.to_string()),
         })?;
         let name = profile_name(world, path, options.name.as_deref())?;
-        Ok(ImportSvg(ImportDxf::placed(name, Sketch { setup, data: Arc::new(data), recipe: None })))
+        Ok(ImportSvg(ImportDxf::placed(world, name, Sketch { setup, data: Arc::new(data), recipe: None })))
     }
 
     /// The name the profile lands under.
@@ -106,6 +106,12 @@ impl ImportSvg {
     #[must_use]
     pub fn data(&self) -> &SketchData {
         self.0.data()
+    }
+
+    /// Warning when the imported profile extends off the top face of its stock.
+    #[must_use]
+    pub fn warning(&self) -> Option<&str> {
+        self.0.warning()
     }
 }
 

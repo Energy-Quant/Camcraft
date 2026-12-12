@@ -37,6 +37,8 @@ hardware check. See
 [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md) and
 [What the post refuses](#what-the-post-refuses) below.
 
+The walkthrough puts the chuck on the left side of the table. For a rotary on the right side, see [A rotary on the right side of the table](@/guide/multi-axis/continuous-4-axis.md#a-rotary-on-the-right-side-of-the-table).
+
 ## The part and how it is held
 
 The stock is a 3/4 in round bar of 6061 aluminium, a minimum of 2.5 in

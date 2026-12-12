@@ -310,7 +310,7 @@ impl State {
                 let (copy, number) = (command.name().to_owned(), command.number());
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = format!("tool {copy} added (T{number}) - a copy of {name}");
+                *self.status = format!("tool {copy} added (T{number}) - a copy of {name}");
                 self.open_tool_in_library(&copy);
             }
             Err(err) => self.refuse(super::ErrorScope::Tool, format!("tool not duplicated: {err}")),

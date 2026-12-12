@@ -229,6 +229,62 @@ fn nc_legacy_stock_with_a_missing_source_refuses_simulation_and_playback() {
     assert_fidelity_refusal(&world, &opts, "stock");
 }
 
+#[test]
+fn nc_rapid_through_uncut_stock_beside_target_is_named_on_its_line() {
+    let world = world();
+    let target = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 18.0));
+    let opts = NcSimOptions { target: Some(target.facets.to_vec()), fixtures: Some(Vec::new()), ..known_opts() };
+
+    let text = "G21 G90 G54\nT1 M6\nG0 X20 Y-34 Z10\nG0 Y34\nG0 Z40\nM30";
+    let parsed = parsed_from(text, Point3::new(-34.0, -34.0, 40.0));
+    let report = simulate_nc(&world, &parsed, &opts).expect("simulates");
+    assert!(
+        report.findings.iter().any(|f| f.line == 4 && f.kind == NcFindingKind::RapidInStock && f.message.contains("stock")),
+        "line 4 rapid through uncut stock must be reported: {:?}",
+        report.findings
+    );
+    assert!(!report.is_clean());
+
+    let cut_after = "G21 G90 G54\nT1 M6\nG0 X20 Y-34 Z10\nG0 Y34\nG0 Z25\nG0 X20 Y-34\nG1 Z8 F300\nG1 Y34 F600\nG0 Z40\nM30";
+    let parsed_after = parsed_from(cut_after, Point3::new(-34.0, -34.0, 40.0));
+    let report_after = simulate_nc(&world, &parsed_after, &opts).expect("simulates");
+    assert!(
+        report_after.findings.iter().any(|f| f.line == 4 && f.kind == NcFindingKind::RapidInStock && f.message.contains("stock")),
+        "a later cut on line 8 must not acquit the line 4 rapid: {:?}",
+        report_after.findings
+    );
+    assert!(!report_after.is_clean());
+}
+
+#[test]
+fn nc_rapid_through_previously_cleared_stock_passage_stays_clean() {
+    let world = world();
+    let target = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 18.0));
+    let opts = NcSimOptions { target: Some(target.facets.to_vec()), fixtures: Some(Vec::new()), ..known_opts() };
+
+    let same_section = "G21 G90 G54\nT1 M6\nG0 X20 Y-34 Z25\nG1 Z8 F300\nG1 Y34 F600\nG0 Z10\nG0 Y-34\nG0 Z40\nM30";
+    let parsed = parsed_from(same_section, Point3::new(-34.0, -34.0, 40.0));
+    let report = simulate_nc(&world, &parsed, &opts).expect("simulates");
+    assert!(report.findings.is_empty(), "cleared passage in same section must stay clean: {:?}", report.findings);
+    assert!(report.is_clean());
+
+    let two_sections = "G21 G90 G54\nT1 M6\nG0 X20 Y-34 Z25\nG1 Z8 F300\nG1 Y34 F600\nG0 Z40\nT1 M6\nG0 X20 Y-34 Z10\nG0 Y34\nG0 Z40\nM30";
+    let parsed_two = parsed_from(two_sections, Point3::new(-34.0, -34.0, 40.0));
+    let report_two = simulate_nc(&world, &parsed_two, &opts).expect("simulates");
+    assert!(report_two.findings.is_empty(), "cleared passage from earlier section must stay clean: {:?}", report_two.findings);
+    assert!(report_two.is_clean());
+
+    let vertical_down = "G21 G90 G54\nT1 M6\nG0 X20 Y0 Z25\nG0 Z10\nG0 Z40\nM30";
+    let parsed_down = parsed_from(vertical_down, Point3::new(-34.0, -34.0, 40.0));
+    let report_down = simulate_nc(&world, &parsed_down, &opts).expect("simulates");
+    assert!(
+        report_down.findings.iter().any(|f| f.line == 4 && f.kind == NcFindingKind::RapidInStock),
+        "vertical rapid down into uncut stock on line 4 must be reported: {:?}",
+        report_down.findings
+    );
+    assert!(!report_down.is_clean());
+}
+
 /// #5775: a mill stating its spindle housing `d` across and 200 mm long,
 /// or no housing at all.
 fn housing_mill(d: Option<f64>) -> Machine {
@@ -266,4 +322,26 @@ fn nc_supplied_spindle_housing_still_strikes_the_clamp() {
     assert!(r.findings.iter().any(|f| f.kind == NcFindingKind::Fixture), "the housing strike stands: {:?}", r.findings);
     assert!(!r.notes.iter().any(|n| n.contains("spindle housing")), "{:?}", r.notes);
     assert!(!r.is_clean());
+}
+
+#[test]
+fn nc_ball_nose_rapid_through_own_cleared_slot_stays_clean() {
+    let world = world();
+    let ball = camcraft_app::tools::Tool {
+        kind: camcraft_app::tools::ToolKind::BallNose,
+        diameter: 8.0,
+        corner_r: 4.0,
+        ..tool("EM-0400-2FL")
+    };
+    let mut opts = known_opts();
+    opts.target = Some(Vec::new());
+    opts.fixtures = Some(Vec::new());
+    opts.tool_map.push((2, "BN-0800".into()));
+    opts.library.push(LibraryTool::bare("BN-0800", ball));
+
+    let text = "G21 G90 G54\nT2 M6\nG0 X0 Y-34 Z25\nG1 Z10 F300\nG1 Y34 F600\nG0 Z10.1\nG0 Y-34\nG0 Z40\nM30";
+    let parsed = parsed_from(text, Point3::new(-34.0, -34.0, 40.0));
+    let report = simulate_nc(&world, &parsed, &opts).expect("ball slot simulates");
+    assert!(report.findings.is_empty(), "self-cleared ball slot rapid must stay clean: {:?}", report.findings);
+    assert!(report.is_clean());
 }

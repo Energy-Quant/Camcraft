@@ -100,7 +100,10 @@ fn necked() -> ToolGeom {
 }
 
 /// A tool whose WIDE shank band Z [cut + 4, cut + 8] stays under the
-/// ledge's underside at a floor cut; its neck-thin holder is not a band.
+/// ledge's underside at a floor cut. No holder: one no wider than the
+/// cutter would stand in the raw stock above the flutes on these 20 mm
+/// floor cuts - law (c4)'s question (#5448) - and these tests read the
+/// wide band alone.
 fn wide_shank() -> ToolGeom {
     ToolGeom {
         radius: 3.0,
@@ -109,8 +112,18 @@ fn wide_shank() -> ToolGeom {
         shank_radius: 6.0,
         shank_len: 4.0,
         holder_radius: 1.5,
-        holder_len: 1.0,
+        holder_len: 0.0,
     }
+}
+
+/// The warnings less law (c4)'s (#5448). The floor cuts here run 20 mm
+/// deep in raw stock on the necked tool's 4 mm flutes, so its neck and
+/// holder stand in stock above the flutes, and (c4) names each such cut.
+/// These tests read the rapid law: with the necked tool, whose bands are
+/// all no wider than its cutter, law (c) names no band, so every
+/// `ShankHit` here is (c4)'s.
+fn but_c4(w: Vec<Warning>) -> Vec<Warning> {
+    w.into_iter().filter(|w| !matches!(w, Warning::ShankHit { .. })).collect()
 }
 
 /// Floor cuts at X 17 on both sides of the ledge (the far side first,
@@ -176,13 +189,13 @@ fn shank_under(z: f64, x: f64) -> Toolpath {
 
 #[test]
 fn a_rapid_under_the_ledge_through_hidden_stock_is_a_rapid_in_stock() {
-    let w = judge(&rapid_under(5.0), &part(true), &necked());
+    let w = but_c4(judge(&rapid_under(5.0), &part(true), &necked()));
     assert_eq!(w, vec![Warning::RapidInStock { at: RAPID }], "{w:?}");
 }
 
 #[test]
 fn the_same_rapid_above_the_ledge_is_clean() {
-    let w = judge(&rapid_under(12.5), &part(true), &necked());
+    let w = but_c4(judge(&rapid_under(12.5), &part(true), &necked()));
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -192,7 +205,7 @@ fn the_same_rapid_beside_a_post_without_a_ledge_is_clean() {
     // that bridges the gap along X 17 has cleared it, and the rapid is
     // clean. (`rapid_under` beside the bare post still convicts - the
     // strip is uncut stock there too, open from above, never cut.)
-    let w = judge(&rapid_cleared(5.0), &part(false), &necked());
+    let w = but_c4(judge(&rapid_cleared(5.0), &part(false), &necked()));
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -241,7 +254,7 @@ fn a_2d_path_without_a_model_is_unchanged() {
         spindle: None,
         ..Default::default()
     };
-    let w = verify(&rapid_cleared(5.0), &cx);
+    let w = but_c4(verify(&rapid_cleared(5.0), &cx));
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -279,7 +292,7 @@ fn a_rapid_through_stock_a_later_feed_removes_is_a_rapid_in_stock() {
         mv(MoveKind::Rapid, Point3::new(0.0, 0.0, 5.0), Point3::new(20.0, 0.0, 5.0)),
         mv(MoveKind::Feed, Point3::new(20.0, 0.0, 5.0), Point3::new(0.0, 0.0, 5.0)),
     ]);
-    let w = judge_2d(&p, &necked());
+    let w = but_c4(judge_2d(&p, &necked()));
     assert_eq!(w, vec![Warning::RapidInStock { at: 0 }], "{w:?}");
 }
 
@@ -289,7 +302,7 @@ fn the_same_rapid_after_the_feed_is_clean() {
         mv(MoveKind::Feed, Point3::new(0.0, 0.0, 5.0), Point3::new(20.0, 0.0, 5.0)),
         mv(MoveKind::Rapid, Point3::new(20.0, 0.0, 5.0), Point3::new(0.0, 0.0, 5.0)),
     ]);
-    let w = judge_2d(&p, &necked());
+    let w = but_c4(judge_2d(&p, &necked()));
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -305,7 +318,7 @@ fn a_rapid_under_the_ledge_before_the_clearing_pass_is_a_rapid_in_stock() {
     // the rapid slides through it - the backstop's own cut-order clause.
     let mut moves = rapid_under_moves(5.0);
     moves.push(clearing_pass(45.0, -25.0));
-    let w = judge(&path(moves), &part(true), &necked());
+    let w = but_c4(judge(&path(moves), &part(true), &necked()));
     assert_eq!(w, vec![Warning::RapidInStock { at: RAPID }], "{w:?}");
 }
 
@@ -313,7 +326,7 @@ fn a_rapid_under_the_ledge_before_the_clearing_pass_is_a_rapid_in_stock() {
 fn the_same_rapid_after_the_clearing_pass_is_clean() {
     let mut moves = vec![clearing_pass(-25.0, 45.0)];
     moves.extend(rapid_under_moves(5.0));
-    let w = judge(&path(moves), &part(true), &necked());
+    let w = but_c4(judge(&path(moves), &part(true), &necked()));
     assert!(w.is_empty(), "{w:?}");
 }
 

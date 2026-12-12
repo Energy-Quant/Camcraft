@@ -121,3 +121,15 @@ impl OperationState {
             .then(|| format!("{} of {} warnings stop the post", self.refusing, self.warnings))
     }
 }
+
+/// #6108: the operation's estimated time, "est 0:48", by the tool list's
+/// law (`camcraft_app::op_time`). Only a current word (up to date, review,
+/// post refused) shows one; a stale, failed, blocked or never-generated
+/// operation shows no time, not 0.
+#[must_use]
+pub fn estimate_text(w: &World, e: &Entity, word: Word) -> Option<String> {
+    if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
+        return None;
+    }
+    camcraft_app::op_time::estimate(w, e).map(|t| format!("est {}", camcraft_app::op_time::clock(t.secs())))
+}

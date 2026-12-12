@@ -45,6 +45,9 @@ const UP: Point3 = Point3 {
 pub(super) struct Basis {
     pub e1: Point3,
     pub e2: Point3,
+    /// The lateral tool shift (#6037), mm along `n = dir x u` at each
+    /// station (`rotary_flow_frame`). 0 is the unshifted frame.
+    pub shift: f64,
 }
 
 /// The basis about `ax`; refused by name when the axis direction is
@@ -62,7 +65,7 @@ pub(super) fn basis(ax: &Axis) -> Result<Basis, GenError> {
             "the stated axis is not a direction - no frame can be unwrapped about it".into(),
         ));
     };
-    Ok(Basis { e1, e2: u.cross(e1) })
+    Ok(Basis { e1, e2: u.cross(e1), shift: 0.0 })
 }
 
 /// `c` moved by whole turns to the value nearest `prev` - the radian

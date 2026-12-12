@@ -108,9 +108,9 @@ fn top_face(state: &State) -> GeoSel {
     GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }
 }
 
-const PLAIN: Mods = Mods { command: false, shift: false, alt: false };
-const CMD: Mods = Mods { command: true, shift: false, alt: false };
-const SHIFT: Mods = Mods { command: false, shift: true, alt: false };
+const PLAIN: Mods = Mods { command: false, shift: false, alt: false, double: false };
+const CMD: Mods = Mods { command: true, shift: false, alt: false, double: false };
+const SHIFT: Mods = Mods { command: false, shift: true, alt: false, double: false };
 
 fn live_area(state: &State) -> AreaControls {
     let e = model::find_by_name(&state.world, "Face1").expect("op");

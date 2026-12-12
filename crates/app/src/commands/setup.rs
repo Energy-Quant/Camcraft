@@ -63,6 +63,7 @@ pub(super) struct StockSnap {
     /// copy is as coarse as the copy, and an undone delete restores it.
     pub(super) coarse_mm: Option<f64>,
     pub(super) file_tolerance: bool,
+    pub(super) coarse_cause: crate::schema::CoarseCause,
     /// #1700: the copy's hole when its model was imported incomplete,
     /// carried with the flag.
     pub(super) hole: Option<String>,
@@ -149,6 +150,7 @@ impl CreateSetup {
                 part_in_spindle: None,
                 trunnion_pivot: None,
                 work_datum: None,
+                wcs_from_pivot: None,
                 // #3447: the program order is the creation order.
                 order: Some(order),
             }
@@ -191,6 +193,8 @@ impl CreateSetup {
                 // datum transfer (the same clamping system, the same G54).
                 trunnion_pivot: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.trunnion_pivot),
                 work_datum: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.work_datum),
+                // #5455: a new clamping states its own WCS-from-pivot figure.
+                wcs_from_pivot: None,
                 // #3447: a setup added later posts later, whatever its name.
                 order: Some(order),
             }
@@ -216,6 +220,7 @@ impl CreateSetup {
                     facets: model::facets_of(world, &entity).unwrap_or_default(),
                     coarse_mm: crate::model_fidelity::chord_of(world, &entity),
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
+                    coarse_cause: crate::model_fidelity::cause_of(world, &entity),
                     hole: crate::mesh_open::hole_of(world, &entity),
                     material: crate::stock_material::of_entity(world, &entity),
                 });
@@ -254,7 +259,7 @@ impl Command for CreateSetup {
             };
             model::set_transform(world, &e, s.location);
             model::set_facets(world, &e, s.facets.clone());
-            crate::model_fidelity::set_with_cause(world, &e, s.coarse_mm, s.file_tolerance);
+            crate::model_fidelity::set_with_reason(world, &e, s.coarse_mm, s.file_tolerance, s.coarse_cause);
             crate::mesh_open::set(world, &e, s.hole.as_deref());
             e.entity_view(world).set(StockDef {
                 shape: s.shape.clone(),

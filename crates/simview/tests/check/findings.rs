@@ -6,7 +6,8 @@
 //!
 //! Gate map: covers camcraft-simview src/check.
 //!
-//! Provenance: our own fixtures; `vmc-tree.mch` is our own machine file.
+//! Provenance: our own fixtures; `vmc-tree.mch` and `vmc-stroke.mch` are
+//! our own machine files.
 
 use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 
@@ -28,6 +29,29 @@ fn check_names_the_line_of_a_travel_past_the_stroke() {
     );
     assert_eq!(out.lines().filter(|l| l.starts_with("FAIL ")).count(), 1, "only the travel fails:\n{out}");
     assert!(out.ends_with("result: FAILED\n"), "{out}");
+}
+
+#[test]
+fn check_fails_a_program_that_spans_more_than_the_slide() {
+    // #5817: `vmc-stroke.mch` is `vmc-tree.mch` with a 100 mm X slide. The
+    // cut reaches X-30 and line 13 rapids to X80: each move is inside the
+    // -300..300 travel, together they span 110 mm.
+    let mch = at("crates/simview/tests/fixtures/vmc-stroke.mch");
+    let run = |name: &str, extra: &str| {
+        let nc = tmp(name, &program(extra));
+        let post = at("assets/posts/fanuc.cps");
+        let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50"]);
+        (o.status.code(), text(&o))
+    };
+    let (code, out) = run("span-long.nc", "G0 Z10.\nG0 X80.\n");
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("FAIL        machine limits: line "), "{out}");
+    assert!(out.contains(": the program spans 110.000 mm in X, the slide is 100.000 mm long"), "{out}");
+    assert!(!out.contains("the move reaches"), "no move leaves the travel:\n{out}");
+    // To X60 the program spans 90 mm: it fits the slide.
+    let (_, out) = run("span-fits.nc", "G0 Z10.\nG0 X60.\n");
+    assert!(!out.contains("FAIL        machine limits"), "{out}");
+    assert!(out.contains("PASS        machine limits: "), "{out}");
 }
 
 #[test]

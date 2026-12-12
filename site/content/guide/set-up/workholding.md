@@ -83,6 +83,17 @@ vendor model (units check, orientation, placement) are in the
 a same-named entry) and **Insert from library…** places a saved one in
 another setup or document. MCP: `add_fixture`.
 
+The library windows show the library file at the top and keep their
+buttons in a fixed footer. **Save fixture to library** has a check box for
+each fixture of the setup, a **Placed by** choice (**Model origin** or
+**Bottom centre**) and an optional **Note**. **Insert from library** lists
+the saved fixtures with their facet count and note, and takes the datum
+(X, Y, Z and three turns) where the fixture goes in the setup. The
+**Replace in the library** and **Delete from the library** questions open
+over the window: a delete edits the library file and cannot be undone.
+Enter answers neither question; click **Replace** or **Delete**, and
+Cancel or Escape keeps the window and drops only the question.
+
 Place a fixture on its row with **Place…** (X, Y, Z and yaw) or
 **Locate part…**, which mates a part face or vertex to a fixture face or
 vertex (one to three mates, such as a floor, a jaw and a stop). A

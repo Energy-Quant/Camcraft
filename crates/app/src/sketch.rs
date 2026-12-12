@@ -29,6 +29,10 @@ use crate::schema::{Location, Sketch};
 use crate::setup_align::compose;
 use crate::stock::StockShape;
 
+pub use crate::sketch_bounds::{
+    format_mm, off_stock_mm, off_stock_warning, off_stock_warning_text, profile_off_stock_mm,
+};
+
 /// The largest X or Y a profile can be moved to on its face, mm.
 pub const MAX_OFFSET: f64 = 1.0e6;
 

@@ -37,15 +37,17 @@ impl TextInks {
 
 impl Semantic {
     /// The house palette, exactly what the shell drew before M13.4
-    /// (the overlay's own consts and the shaders' literals).
+    /// (the overlay's own consts and the shaders' literals). The move
+    /// kinds were `interact`'s `FEED_RGB`, `RAPID_RGB` and `PLUNGE_RGB`
+    /// (#4209).
     pub const OFF: Semantic = Semantic {
         clean: [0.42, 0.50, 0.62],
         rest: [0.98, 0.72, 0.20],
         gouge: [0.90, 0.18, 0.14],
         unjudged: [0.45, 0.46, 0.48],
-        feed: crate::interact::FEED_RGB,
-        rapid: crate::interact::RAPID_RGB,
-        plunge: crate::interact::PLUNGE_RGB,
+        feed: [0.20, 0.85, 0.35],
+        rapid: [0.30, 0.50, 0.95],
+        plunge: [0.92, 0.30, 0.25],
         arrow: [0.10, 0.78, 0.82],
         select_hot: [0.98, 0.72, 0.20],
         select_warm: [0.55, 0.35, 0.05],
@@ -98,9 +100,9 @@ impl Semantic {
         rest: [1.00, 0.45, 0.70],
         gouge: [0.80, 0.05, 0.05],
         unjudged: [0.80, 0.80, 0.80],
-        feed: crate::interact::FEED_RGB,
+        feed: Semantic::OFF.feed,
         rapid: [0.20, 0.40, 0.60],
-        plunge: crate::interact::PLUNGE_RGB,
+        plunge: Semantic::OFF.plunge,
         arrow: [0.95, 0.95, 0.95],
         select_hot: [1.00, 0.45, 0.70],
         select_warm: [0.56, 0.25, 0.40],

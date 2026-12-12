@@ -15,7 +15,7 @@
 use crate::geo2d::{Loop, Point2, Region};
 
 use super::face::GenError;
-use super::level_order::{Piece, WALL, on_wall};
+use super::level_order::{Piece, WALL, on_wall_loop};
 use super::pass_start::{PassStart, StartSide};
 use super::ring_fill::RING;
 use super::ring::dist;
@@ -45,30 +45,64 @@ pub(super) fn mirror(pieces: &mut [Piece]) {
 /// area round a part (#3744): Outside when the stock footprint is known
 /// and the outer edge of the cutter-centre area stands in open air all
 /// round (an Outside start there owes no wall-first cut), else Inside.
-/// Every other case (a pocket, a row strategy, a side already chosen)
-/// is returned as it is.
+/// A pocket (not round a part) is [`resolve_pocket`]. Every other case
+/// (a row strategy, a side already chosen) is returned as it is.
 pub(super) fn resolve(center: &Region, strategy: PocketStrategy, tool_r: f64, side: &StartSide) -> Result<StartSide, GenError> {
+    if side.start == PassStart::Auto && !side.around_part && side.stock.is_some() {
+        return resolve_pocket(center, strategy, tool_r, side);
+    }
     if !resolves(strategy, side) {
         return Ok(side.clone());
     }
-    if !(tool_r.is_finite() && tool_r > 0.0) {
-        return Err(GenError::Invalid("the tool radius must be positive and finite".into()));
-    }
+    check_radius(tool_r)?;
     let open = match side.stock.as_ref() {
-        Some(stock) => {
-            let mut open = true;
-            for l in outer_loops(center)? {
-                if on_wall(l.points(), Some(stock), tool_r, 0.25 * tool_r) {
-                    open = false;
-                    break;
-                }
-            }
-            open
-        }
+        Some(stock) => in_air(center, stock, tool_r)?,
         None => false,
     };
     let start = if open { PassStart::Outside } else { PassStart::Inside };
     Ok(StartSide { start, ..side.clone() })
+}
+
+/// #5608: Auto on a pocket whose stock footprint is known. When the
+/// cutter-centre area has an island and its outer edge stands in open air
+/// all round (the outer loop lies outside the stock), the core-first ring
+/// order cuts the rings next to the island through first and frees the
+/// skin between them and the stock edge. There Auto is Outside, with the
+/// footprint kept (its start rings read as open air, not as a wall).
+/// Every other pocket keeps the core-first Auto, byte for byte (the
+/// footprint dropped, as before).
+fn resolve_pocket(center: &Region, strategy: PocketStrategy, tool_r: f64, side: &StartSide) -> Result<StartSide, GenError> {
+    let rings = matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings);
+    let island = center.loops().iter().any(|l| !l.is_ccw());
+    if let Some(stock) = side.stock.as_ref()
+        && rings
+        && island
+    {
+        check_radius(tool_r)?;
+        if in_air(center, stock, tool_r)? {
+            return Ok(StartSide { start: PassStart::Outside, stock: Some(stock.clone()), around_part: false });
+        }
+    }
+    Ok(StartSide::from(PassStart::Auto))
+}
+
+fn check_radius(tool_r: f64) -> Result<(), GenError> {
+    if tool_r.is_finite() && tool_r > 0.0 {
+        Ok(())
+    } else {
+        Err(GenError::Invalid("the tool radius must be positive and finite".into()))
+    }
+}
+
+/// Does each outer edge of `center` stand off the stock wall all round
+/// (no start disc on it wholly in the stock)?
+fn in_air(center: &Region, stock: &Region, tool_r: f64) -> Result<bool, GenError> {
+    for l in outer_loops(center)? {
+        if on_wall_loop(l, Some(stock), tool_r, 0.25 * tool_r) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Does [`resolve`] choose a side for `side` (Auto round a part, a ring

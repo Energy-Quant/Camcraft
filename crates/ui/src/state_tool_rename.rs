@@ -78,7 +78,7 @@ impl State {
                 let (to, ops) = (command.to().to_owned(), command.operations().len());
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = format!("tool {from} renamed to {to} ({ops} operation(s) follow)");
+                *self.status = format!("tool {from} renamed to {to} ({ops} operation(s) follow)");
             }
             Err(err) => self.refuse(ErrorScope::Tool, format!("tool not renamed: {err}")),
         }

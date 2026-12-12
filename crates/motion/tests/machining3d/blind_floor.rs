@@ -223,6 +223,36 @@ fn a_shallow_floor_keeps_stock_allowance_and_the_top_stock_level() {
 }
 
 #[test]
+fn a_bottom_z_a_hair_under_a_flat_floor_clears_that_floor() {
+    // #5795: Bottom Z typed 16 nm under a flat floor that lies between
+    // ladder levels. The bottom level's probe stays under the floor, so
+    // it cut nothing and the last stepdown stood. The floor must get its
+    // own level, also when a setup rotation left its corner Zs a few ULP
+    // apart (`tilt`), and no move goes under the floor.
+    let d = 3.5;
+    for tilt in [0.0, 1e-12, 1e-9] {
+        let mut f = block(d);
+        for t in f.iter_mut().filter(|t| t.a.z == -d && t.b.z == -d && t.c.z == -d && t.normal().z > 0.0) {
+            t.b.z -= tilt;
+            t.c.z += tilt;
+        }
+        let region = camcraft_motion::geometry::slice::project(&f, 64).expect("silhouette");
+        for ladder in [pocket3d, pocket3d_offset] {
+            let p = params(Entry3D::Plunge, PocketStrategy::Waterline, 1.0, -d - 1.6e-5);
+            let t = ladder(&f, &region, &p).expect("the hole is there to cut");
+            let in_hole = |q: Point3| q.x.abs() < A && q.y.abs() < A;
+            let deepest = t.moves.iter()
+                .filter(|m| m.from.z == m.to.z && in_hole(m.to))
+                .map(|m| m.to.z)
+                .fold(f64::INFINITY, f64::min);
+            assert!((deepest + d).abs() <= 1e-6, "tilt {tilt}: deepest level in the hole {deepest}, floor {}", -d);
+            assert_eq!(first_gouge(&t, d), None, "tilt {tilt}");
+            assert_eq!(silent(&f, &region, &t), Vec::<Warning>::new(), "tilt {tilt}");
+        }
+    }
+}
+
+#[test]
 fn the_rotary_air_split_ladder_keeps_the_plain_level_law() {
     // #2088 floor discovery is the 3D Pocket's only. The air-split ladder
     // (the rotary wrap) keeps the plain law: the shallow hole that

@@ -202,6 +202,15 @@ The import is one undo step. Undo keeps the old model until the file
 changes again. A missing or unreadable file keeps the model and reports
 the problem on the status line.
 
+A model from a SolidCraft `.sc` file keeps its picks across such a
+re-import where it can. A face or patch pick follows the face with the
+same SolidCraft name, and an edge chain pick follows the chain that runs
+between the same named faces on each side. A pick follows only when the
+names leave no doubt. A pick that cannot follow stays as it was, the
+re-import report names it (an edge as, for example, `edge 'F2:bottom |
+F2:side:a'`), the operation reads as needing review, and generation still
+refuses the lost pick by name.
+
 **Save As** into another folder keeps each relative link on the same file.
 Before the save, CamCraft writes each relative link again relative to the
 new folder (`parts/x.stl` saved from `old/` into `new/` becomes
@@ -344,20 +353,34 @@ by name when the walk cannot carry its stock across setups.
 
 Outside that scope the full gouge check stays in force.
 
-## The New setup guide
+## Guided setup: New setup
 
-**New setup** opens a guide window of fixed size: the body of each page
-and the line for an error or a "not yet" reason keep their height, so
-**Back**, **Next**, **Finish** and **Cancel** stay in one row. The reason
-why you cannot go on shows as a plain hint, not as an error, and **Next**
-and **Finish** are the primary buttons. The machine page has a **Post
-processor** list of the posts that serve the machine; it starts with the post
-the machine file names (when that is a built-in post that serves the
-machine and is not the document's post), and the pick becomes the new
-setup's own post, shown on the Review page. **Set stock and WCS now**
-(on by default) can be cleared to skip the Stock and Work origin pages: the
-setup then uses the defaults, and a block or origin typed earlier is not
-applied. The guide of the MCP tool leaves the post unset.
+On the **Setups** page (**Setup > Setups**), click **Guided setup…** to open
+the **Guided setup: New setup** window. It walks through four steps (or two
+when **Set stock and WCS now** is off) and creates and activates the new
+setup in one undo step:
+
+1. **Machine**: choose the **Machine** and **Post processor** for this setup
+   without changing the document's machine or any other setup. The **Post
+   processor** list holds the posts that serve the chosen machine and starts
+   with the machine file's own post (when that is a built-in post that serves
+   the machine and differs from the document's post). Clear **Set stock and
+   WCS now** (on by default) to skip the Stock and Work origin pages: the setup
+   then uses the defaults, and a block or origin typed earlier is not applied.
+2. **Stock**: tick **Replace stock with a block** (first setup) or **Define a
+   block** (later setup) to place an axis-aligned block by **X size**, **Y
+   size**, **Z size**, **Centre X**, **Centre Y** and **Bottom Z**.
+3. **Work origin**: tick **Place the origin at XYZ** to set **Origin X**,
+   **Origin Y** and **Origin Z** while keeping the existing orientation (use
+   the regular editor for viewport picks or orientation changes).
+4. **Review**: checks the setup summary before **Finish**. When creating the
+   first setup with unassigned operations present, tick **I understand these
+   changes affect unassigned operations** to continue.
+
+The guide window keeps a fixed body height and status area so **Back**,
+**Next**, **Finish** and **Cancel** stay in one row. Any reason you cannot
+continue appears as a plain hint, not as an error, and **Next** and **Finish**
+are the primary buttons. The guide of the MCP tool leaves the post unset.
 
 ## Machines
 
@@ -378,9 +401,9 @@ without changing the setup; when it differs from the mounted machine, the
 pane shows `Selected: <name> - not yet this setup's machine`. Click
 **Use for this setup** or double-click a valid, unmounted row in the list
 to assign that machine in one undo step (Ctrl+Z or Cmd+Z restores the
-previous machine). If a machine is already mounted or fails validation,
-the pane disables the button, shows `Cannot assign:` with the reason, and
-ignores a double-click on that row.
+previous machine). If a machine is already mounted, the button is off and
+`Cannot assign:` says so. A machine that fails validation shows `Cannot assign
+- see Issues`; its refusals are Issues rows. A double-click on either row does nothing.
 
 The machine list, the holder list of the tool library window, the material
 lists of the cutting rows and the source tool and holder lists of the tool
@@ -405,6 +428,18 @@ checked against its own machine.
 The Setups page lists each setup's tools in change order, with cut and
 rapid lengths and the estimated time. **Export setup sheets…** writes one
 text page per setup. Posting does not write them.
+
+Each generated operation also shows its own estimated time: on its
+Browser row ("est 2:06"), on the status band of its Properties page, and
+on its line under its tool in the Tool list, with the cut and rapid time
+apart (cut time includes the dwells of cycles). A stale, failed, blocked
+or never-generated operation shows no time ("stale" or "-"), never 0.
+Each tool row of the Tool list is the sum of its operations plus 20 s for
+each load of the tool, shown as its own "tool change" line. While an
+operation is stale its old path still counts in the tool row, so the
+operation lines do not add up to the row until you generate it again.
+Over MCP, `get_job` gives each current operation `est_s`, `est_cut_s` and
+`est_rapid_s` in seconds.
 
 Under the row of an operation with **Entry positions (pre-drilled)** on,
 the sheet tells the operator to drill the entry holes first. With a

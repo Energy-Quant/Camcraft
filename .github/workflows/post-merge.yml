@@ -14,13 +14,23 @@
 # one runner with camcraft-cut runs the cut gate.
 # A push whose commit changes only docs or process paths (site/, docs/, *.md,
 # .claude/) skips (#4054, .github/scripts/post-merge-skip.sh): no code
-# changed, the previous run covers it. A dispatch always runs.
+# changed. Such a run ends `success` with `verdict` skipped: it tested nothing
+# and the Post-merge hold passes over it (#6117, post-merge-hold.sh). A
+# dispatch always runs.
 # Reporting: one rolling issue "main is red (post-merge gate)", opened or
 # commented on when red, closed when green (.github/scripts/post-merge-report.sh).
 # A runner stall (#3303: a STALL row, or the step timeout, and no FAIL row)
 # opens no issue: the report writes one warning with the step and the runner.
 # Only the report job holds issues: write; the gate job's token is read-only
 # and is never left on disk while the tests run (persist-credentials: false).
+# Lanes (#6065): the gate job is a matrix of lanes, each on its own
+# camcraft-post-merge runner, each running `cargo xtask gate batch --lane k/N`
+# on the same commit. The lane split (xtask lane_split.rs, #2908) puts each
+# step of the batch plan in exactly one lane. The verdict job joins the lanes
+# (`cargo xtask gate-verdict`, .github/scripts/post-merge-lanes.sh): the run is
+# green only when each lane is green, complete and on the same head. A red
+# lane is named with its step in the red-main issue. To change N, add or
+# remove a lane number in the matrix: the lane count is the matrix size.
 # Provenance: our own AGENTS.md; GitHub's public Actions documentation.
 name: Post-merge gate
 run-name: post-merge gate ${{ inputs.ref || github.sha }}
@@ -49,14 +59,20 @@ concurrency:
 
 jobs:
   gate:
+    name: gate lane ${{ matrix.lane }}
     runs-on: [self-hosted, camcraft-post-merge]
     timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      # A red lane does not stop the others: the verdict names every red step.
+      fail-fast: false
+      matrix:
+        lane: [1, 2]
     outputs:
+      # The same in each lane: each lane checks out the same commit.
       skipped: ${{ steps.yield.outputs.skip }}
-      # The machine of this run: the report names it in a runner stall (#3303).
-      runner: ${{ runner.name }}
+      lanes: ${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,8 +114,13 @@ jobs:
           if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
             wrap=(xvfb-run -a)
           fi
-          echo "${wrap[*]} cargo xtask gate batch"
-          "${wrap[@]}" cargo xtask gate batch 2>&1 | tee gate-output.txt
+          # The lane's machine and commit: the verdict names the runner in a
+          # red or stalled lane (#3303) and refuses lanes on different heads.
+          printf '%s\n' "${RUNNER_NAME:-unknown runner}" > lane-runner.txt
+          git rev-parse HEAD > lane-head.txt
+          lane="${{ matrix.lane }}/${{ strategy.job-total }}"
+          echo "${wrap[*]} cargo xtask gate batch --lane $lane"
+          "${wrap[@]}" cargo xtask gate batch --lane "$lane" 2>&1 | tee gate-output.txt
       - name: Gate summary
         if: ${{ always() && steps.yield.outputs.skip != 'true' }}
         shell: bash
@@ -123,7 +144,7 @@ jobs:
             fi
           fi
           {
-            echo "### Post-merge batch gate at $(git rev-parse HEAD)"
+            echo "### Post-merge batch gate, lane ${{ matrix.lane }}/${{ strategy.job-total }}, at $(git rev-parse HEAD)"
             echo '```'
             sed -n '/^== gate summary/,$p' gate-output.txt 2>/dev/null || echo "no gate output"
             echo '```'
@@ -132,18 +153,75 @@ jobs:
         if: ${{ always() && steps.yield.outputs.skip != 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: gate-logs-post-merge-${{ github.run_id }}-${{ github.run_attempt }}
+          # No attempt number: a re-run of a failed lane replaces its own
+          # logs, and the verdict reads the newest result of each lane.
+          name: gate-logs-post-merge-${{ github.run_id }}-lane-${{ matrix.lane }}
+          overwrite: true
           path: |
             gate-logs/
             gate-output.txt
+            lane-runner.txt
+            lane-head.txt
+          if-no-files-found: warn
+
+  verdict:
+    # One verdict from all lanes (#6065). Red when a lane is red, has no
+    # record, ran fewer steps than it planned, or ran a different head.
+    # Same filter as the report: a cancelled or skipped gate says nothing.
+    needs: gate
+    if: ${{ always() && (needs.gate.result == 'success' || needs.gate.result == 'failure') && needs.gate.outputs.skipped != 'true' }}
+    runs-on: [self-hosted, camcraft-post-merge]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      # The machine of each lane: the report names it in a runner stall (#3303).
+      runners: ${{ steps.join.outputs.runners }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: gate-logs-post-merge-${{ github.run_id }}-lane-*
+          path: lanes
+      - name: Lane verdict
+        id: join
+        shell: bash
+        env:
+          LANES: ${{ needs.gate.outputs.lanes }}
+        run: |
+          mkdir -p lanes
+          set +e
+          cargo xtask gate-verdict lanes > verdict.md
+          v=$?
+          LANE_DIR=lanes OUT=gate-output.txt VERDICT=verdict.md bash .github/scripts/post-merge-lanes.sh
+          j=$?
+          set -e
+          [ -s verdict.md ] || echo "gate-verdict printed nothing (exit $v): the lanes count as red" | tee -a gate-output.txt
+          cat verdict.md >> "$GITHUB_STEP_SUMMARY"
+          cat gate-output.txt
+          [ "$v" -eq 0 ] && [ "$j" -eq 0 ]
+      - name: Joined gate logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          # The name of the one-job gate: the report reads the joined output here.
+          name: gate-logs-post-merge-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            gate-output.txt
+            verdict.md
           if-no-files-found: warn
 
   report:
     # Red or green only: a cancelled run or a skipped one says nothing.
     # always() first (#1611): without a status function GitHub adds an implicit
     # success(), which skips this job when the gate fails - a red main reported nothing.
-    needs: gate
-    if: ${{ always() && (needs.gate.result == 'success' || needs.gate.result == 'failure') && needs.gate.outputs.skipped != 'true' && (github.event_name == 'push' || inputs.ref == '' || inputs.ref == 'main') }}
+    # Green only when each lane and the verdict are green (#6065).
+    needs: [gate, verdict]
+    if: ${{ always() && (needs.gate.result == 'success' || needs.gate.result == 'failure') && (needs.verdict.result == 'success' || needs.verdict.result == 'failure') && needs.gate.outputs.skipped != 'true' && (github.event_name == 'push' || inputs.ref == '' || inputs.ref == 'main') }}
     runs-on: [self-hosted, camcraft-post-merge]
     timeout-minutes: 10
     # Runs finish out of order (#3184): one report at a time, so two reports
@@ -172,8 +250,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          STATUS: ${{ needs.gate.result }}
-          RUNNER: ${{ needs.gate.outputs.runner }}
+          STATUS: ${{ needs.gate.result == 'success' && needs.verdict.result == 'success' && 'success' || 'failure' }}
+          RUNNER: ${{ needs.verdict.outputs.runners }}
           SHA: ${{ inputs.ref && inputs.ref != 'main' && inputs.ref || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OUTPUT: gate-report/gate-output.txt

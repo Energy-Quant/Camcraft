@@ -50,10 +50,12 @@ mod g1_seam;
 mod contact;
 mod trail;
 mod runs;
-pub use runs::{RUN_LENGTH_RATIO, edge_runs, resolve_chain, run_containing, run_of_edges};
+pub use runs::{RUN_LENGTH_RATIO, edge_runs, lone_edge_runs, resolve_chain, run_containing, run_of_edges};
 mod vertex;
 pub use vertex::{VertexId, corner_verts, resolve_vertex, vertex_id, vertex_ids};
 mod names;
+mod flat;
+pub use flat::{FLAT_WIDTH_RATIO, weld_keys};
 mod patch_shape;
 // #2440: a face's outer ring and holes, also across a tangent knot.
 mod rings;
@@ -1012,14 +1014,41 @@ pub struct PatchRing {
     pub closed: bool,
 }
 
-/// The multi-strip smooth regions of a mesh: every `facet_patch` root
-/// shared by more than one planar face welds into a patch. Sorted by id,
-/// so facet and group order cannot move anything.
+/// Every smooth region a pick can name, sorted by id: the tangent bands
+/// ([`tangent_patches`]) and the single curved faces inside them
+/// ([`face_patches`]). A pure cylinder wall is both, with one id.
 #[must_use]
 pub fn patches(features: &Features) -> Vec<Patch> {
+    let mut out = tangent_patches(features);
+    for p in face_patches(features) {
+        if out.iter().all(|q| q.id != p.id) {
+            out.push(p);
+        }
+    }
+    out.sort_unstable_by_key(|p| p.id);
+    out
+}
+
+/// The tangent bands: every `facet_patch` root shared by more than one
+/// planar face (a flat, its fillets and its walls included) - what a
+/// double-click picks (#5890).
+#[must_use]
+pub fn tangent_patches(features: &Features) -> Vec<Patch> {
+    patches_of(features, band_groups(features))
+}
+
+/// The single curved faces: the strips of one band that stay connected once
+/// the flats that stand alone ([`weld_keys`]) are taken out - what a plain
+/// click on a fillet or a cylinder wall picks (#5890).
+#[must_use]
+pub fn face_patches(features: &Features) -> Vec<Patch> {
+    patches_of(features, component_groups(features))
+}
+
+fn patches_of(features: &Features, groups: Vec<Vec<&Face>>) -> Vec<Patch> {
     let (lattice, flat) = patch_lattice(features);
     let mut out: Vec<Patch> = Vec::new();
-    for g in patch_groups(features) {
+    for g in groups {
         let (id, _) = patch_identity_with_lattice(features, &g, &lattice, &flat);
         let mut faces: Vec<FaceId> = g.iter().map(|f| f.id).collect();
         faces.sort_unstable();
@@ -1035,7 +1064,7 @@ pub fn patches(features: &Features) -> Vec<Patch> {
 #[must_use]
 pub fn patch_rings(features: &Features, id: PatchId) -> Option<Vec<PatchRing>> {
     let (lattice, flat) = patch_lattice(features);
-    for g in patch_groups(features) {
+    for g in band_groups(features).into_iter().chain(component_groups(features)) {
         let (pid, rings) = patch_identity_with_lattice(features, &g, &lattice, &flat);
         if pid == id {
             return Some(rings);
@@ -1055,7 +1084,7 @@ fn patch_lattice(features: &Features) -> (Vec<Option<Pos>>, Vec<Pos>) {
 /// root (clustering's `(root, plane)` grouping ensures it), and invalid
 /// facets are their own root - so those groups are singletons and never
 /// reach the `len > 1` filter.
-fn patch_groups(features: &Features) -> Vec<Vec<&Face>> {
+fn band_groups(features: &Features) -> Vec<Vec<&Face>> {
     let mut groups: HashMap<u32, Vec<&Face>> = HashMap::new();
     for f in &features.faces {
         let Some(&t) = f.facets.first() else {
@@ -1065,6 +1094,16 @@ fn patch_groups(features: &Features) -> Vec<Vec<&Face>> {
             continue;
         };
         groups.entry(root).or_default().push(f);
+    }
+    groups.into_values().filter(|g| g.len() > 1).collect()
+}
+
+/// The connected curved strips of each band, flats that stand alone left out.
+fn component_groups(features: &Features) -> Vec<Vec<&Face>> {
+    let keys = weld_keys(features);
+    let mut groups: HashMap<u32, Vec<&Face>> = HashMap::new();
+    for (f, &k) in features.faces.iter().zip(&keys) {
+        groups.entry(k).or_default().push(f);
     }
     groups.into_values().filter(|g| g.len() > 1).collect()
 }

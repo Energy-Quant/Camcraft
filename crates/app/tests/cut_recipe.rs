@@ -12,6 +12,8 @@ mod common;
 mod picks;
 #[path = "cut_recipe/relief.rs"]
 mod relief;
+#[path = "cut_recipe/rename_delete.rs"]
+mod rename_delete;
 #[path = "cut_recipe/safety.rs"]
 mod safety;
 #[path = "cut_recipe/typed_hole.rs"]

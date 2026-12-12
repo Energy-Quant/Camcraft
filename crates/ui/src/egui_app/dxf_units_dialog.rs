@@ -2,13 +2,14 @@
 //! that states no unit waits on `state.dxf_units_prompt`. It shows the
 //! drawing's size read each way, in millimeters and in inches, and asks
 //! the user to choose. Millimeters and Inches answer through the command
-//! queue; Cancel, Escape or a click on the backdrop places nothing. The
-//! unit is never guessed.
+//! queue; Cancel, Escape or the close button places nothing. Enter
+//! answers nothing and the unit is never guessed.
 //!
-//! Provenance: our own layout over egui's `Modal`, after the unsaved
+//! Provenance: our own layout over the kit's `Confirm` (`kit_prompt`, #5958), after the unsaved
 //! prompt (#107); no vendor material consulted.
 
 use egui::Id;
+use solidcraft_ui_kit::{Action, Tone};
 
 use camcraft_app::units::Unit;
 
@@ -50,31 +51,19 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     let file = prompt.source.label();
     let [mm, inch] = readings(prompt.width, prompt.height);
-    let mut answer: Option<Option<Unit>> = None;
-    let response = super::window_chrome::modal(ctx, Id::unique("dxf-units-prompt")).show(ctx, |ui| {
-        ui.set_max_width(420.0);
-        ui.heading("DXF units");
-        ui.label(format!("{file} does not state its units. Choose the unit of its coordinates."));
+    let labels = super::kit_prompt::Labels { ok: "Millimeters", left: "Inches", cancel: "Cancel" };
+    let answer = super::kit_prompt::ask(ctx, Id::unique("dxf-units-prompt"), ("help", "DXF units", Tone::Info), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::DxfUnits), |ui| {
+        super::kit_prompt::message(ui, format!("{file} does not state its units. Choose the unit of its coordinates."));
         ui.add_space(4.0);
-        ui.label(mm);
-        ui.label(inch);
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.button("Millimeters").clicked() {
-                answer = Some(Some(Unit::Millimeters));
-            }
-            if ui.button("Inches").clicked() {
-                answer = Some(Some(Unit::Inches));
-            }
-            if ui.button("Cancel").clicked() {
-                answer = Some(None);
-            }
-        });
+        super::kit_prompt::message(ui, mm);
+        super::kit_prompt::message(ui, inch);
     });
-    if answer.is_none() && response.should_close() {
-        answer = Some(None);
-    }
-    if let Some(units) = answer {
+    if let Some(action) = answer {
+        let units = match action {
+            Action::Ok => Some(Unit::Millimeters),
+            Action::Apply => Some(Unit::Inches),
+            _ => None,
+        };
         state.pending.push_back(CommandKind::ResolveDxfUnits(units));
     }
 }

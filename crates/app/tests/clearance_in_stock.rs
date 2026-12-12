@@ -236,6 +236,25 @@ fn the_same_plane_over_stock_an_earlier_face_cut_down_holds_only_for_the_first_t
 }
 
 #[test]
+fn the_traverse_law_reads_a_sure_grid_that_never_stands_under_the_centre_grid() {
+    // #6224: the sure grid of the program ahead keeps every column at or
+    // over the centre grid (it may keep stock, never remove more), and the
+    // face it reads still cut its whole cells to the part's top.
+    let (world, mut history) = after_face(PART_TOP);
+    add(&world, &mut history, "Op2Contour", SrcRef::Entity("part".into()), contour(LOW, LOW));
+    let plan = camcraft_app::rest::prior_plan(&world, "Op2Contour", None, 3.0).expect("plan").expect("the face is ahead");
+    let (centre, sure) = (plan.simulate().expect("centre grid"), plan.simulate_sure().expect("sure grid"));
+    assert_eq!((centre.nx, centre.ny, centre.cell), (sure.nx, sure.ny, sure.cell));
+    let mut faced = 0;
+    for k in 0..centre.nx * centre.ny {
+        let (c, s) = (centre.top_at(k), sure.top_at(k));
+        assert!(s >= c - 1e-9, "column {k}: sure {s} under centre {c}");
+        faced += usize::from(s <= PART_TOP + 1e-6);
+    }
+    assert!(faced * 2 > centre.nx * centre.ny, "the face cut most whole cells: {faced}");
+}
+
+#[test]
 fn a_face_that_stops_above_the_plane_does_not_excuse_it() {
     // Faced to Z 9 only: the plane Z 8 is still 1 mm inside the stock.
     let (world, mut history) = after_face(9.0);

@@ -14,7 +14,6 @@
 use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_app::schema::Operation;
 use camcraft_app::verify::Warning;
 use crate::operation_state::{OperationState, Word};
@@ -38,7 +37,7 @@ pub(crate) use groups::GROUPS;
 #[cfg(test)]
 pub(crate) use menu::MENU_NAME;
 #[cfg(test)]
-pub(crate) use plan_b::GONE;
+pub(crate) use plan_b::{GONE, feeds_warn};
 #[cfg(test)]
 pub(crate) use summary::summary as group_summary;
 use super::layout::{button, group, list_row, small_button, status_banner_located};
@@ -180,6 +179,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             super::start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
             // #3325: the closed-loop kinds type the loop cut first and last.
             super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+            super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
             super::start_exit_rows::not_taken_groups(ui, kind);
             // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
             super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);
@@ -237,15 +237,14 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
     // #339 slice 4: who the fixture warnings strike, or that no single
     // fixture reproduces them - said, never guessed.
     details.extend(state.struck_lines(target));
-    // Last, so that the lines before it stay aligned with `warning_focus`.
-    details.extend(os.as_ref().and_then(OperationState::refusal_line));
     let tail = os
         .as_ref()
         .map(OperationState::warning_count_text)
         .filter(|t| !t.is_empty())
         .map_or_else(String::new, |t| format!(" \u{b7} {t}"));
     let (line, tone) = match os.as_ref().map(|o| (o.word, o.blocked.clone())) {
-        Some((Word::Blocked, why)) => (format!("Blocked \u{b7} {} \u{b7} {moves} moves cached", why.unwrap_or_default()), Tone::Error),
+        // #6006: the reason is in the Issues card, once.
+        Some((Word::Blocked, _)) => (format!("Blocked \u{b7} see Issues \u{b7} {moves} moves cached"), Tone::Error),
         None | Some((Word::Never, _)) => ("Status: never generated".to_owned(), Tone::Quiet),
         // #4480: the reason, and that an old path is kept but not current.
         Some((Word::Failed, _)) => {
@@ -257,12 +256,8 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
         Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
         Some((Word::Stale, _)) => {
-            // M3.1 C: say which input moved, not just that one did.
-            let reason = ent
-                .as_ref()
-                .and_then(|e| operation::stale_reason(&state.world, e))
-                .unwrap_or_else(|| "inputs moved since generation".to_owned());
-            (format!("Stale \u{b7} {reason} \u{b7} {moves} moves cached{tail}"), Tone::Warn)
+            // #6185: the facts and the reason are in the Issues card, once.
+            ("Stale".to_owned(), Tone::Warn)
         }
     };
     // #4444: a generation in work says so first; the cached state follows.

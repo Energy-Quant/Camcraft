@@ -35,7 +35,7 @@ pub(super) fn apply_overlay(
         font_op_tab, tree_glyph_px, tree_inset_x, tree_indent,
         tree_eye_reserve, tree_pad_x, tree_pad_y, tree_suffix_gap,
         tree_header_boost, highlight_stroke_px,
-        menu_width, recent_width, menu_gap, menu_pad_x,
+        menu_width, menu_gap, menu_pad_x,
         overlay_panel, overlay_edge, overlay_text, overlay_track, drop_veil, empty_hint, pick_halo, plate_hole, plate_dowel, gcode_line,
         tool_ground, tool_axis, tool_grid, tool_flute, tool_shank, tool_body, tool_edge, tool_holder, tool_note, tool_dim, thumb_flute, tool_model_flute, tool_model_shank, tool_model_holder, bad_ink, warn_ink, mount_axis, mount_radial, mount_tip, mount_origin, mount_hint,
         close_hover, close_ink,
@@ -174,7 +174,6 @@ pub(super) fn apply_overlay(
         tree_header_boost: f(names::TREE_HEADER_BOOST, tree_header_boost, clamp::HEADER_BOOST),
         highlight_stroke_px: f(names::HIGHLIGHT_STROKE_PX, highlight_stroke_px, clamp::STROKE),
         menu_width: f(names::MENU_WIDTH, menu_width, clamp::MENU_W),
-        recent_width: f(names::RECENT_WIDTH, recent_width, clamp::RECENT_W),
         menu_gap: f(names::MENU_GAP, menu_gap, clamp::MENU_GAP),
         menu_pad_x: f(names::MENU_PAD_X, menu_pad_x, clamp::MENU_PAD_X),
     }

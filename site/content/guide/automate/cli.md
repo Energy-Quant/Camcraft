@@ -32,7 +32,7 @@ normal import command; a project goes through the normal open command.
 An option's value is not treated as a file path.
 
 More than one file, an unknown extension or a path that is not a file is
-refused by name on the status line (`open refused: ...`). The window
+refused by name in a message (`open refused: ...`). The window
 still starts with an empty project. This does not forward files to an
 already running window. On macOS, passing the path to the binary works;
 `open -a` file events are not supported by this startup argument path.
@@ -309,6 +309,24 @@ finding names its NC line) and 3 when a check was not judged.
 camcraft-sim check part.nc --stock -50,-50,-20,50,50,0 --tools T1=6 \
     --dialect linuxcnc --start 0,0,25
 ```
+
+`--stock` and each `--fixture` take a box `x0,y0,z0,x1,y1,z1` in mm, in the
+frame of the program's first work offset. `--tools` maps each tool number
+to its diameter in mm, with optional words: `ball`, `flute=<length>`,
+`shank=<diameter>x<length>` and `holder=<diameter>x<length>`, for example
+`T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30`. `--wcs G54=x,y,z`
+gives the machine position of a work offset, one for each offset from G54
+to G59. A check that needs the machine position of an offset that no
+`--wcs` gives is named as not judged. `--cell <mm>` sets the cell of the
+stock grid; without it the cell comes from the smallest tool.
+`--passive-m 10,11` (or `M10,M11`) names machine M codes that move no
+axis, such as a clamp or a door: each one is kept and moves nothing. A
+code that the reader already knows (M0 to M9, M30, M88, M89) and M98 or
+M99 are refused.
+
+The older headless stock simulation of a CLFile is now `camcraft-sim cl`.
+`camcraft-sim cl --help` and `camcraft-sim check --help` print the options
+of each.
 
 **Dialects.** `--dialect` is one of `rs274`, `linuxcnc`, `fanuc`, `haas`,
 `tormach`, `grblhal`, `tinyg` or `carvera`, or `--post` takes it from a

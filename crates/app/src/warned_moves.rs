@@ -28,6 +28,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::ShankHit { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
+        | Warning::RapidNotJudged { at }
+        | Warning::CenterCutPlunge { at }
         | Warning::RapidInPart { at }
         | Warning::UndercutLift { at }
         | Warning::FirstTraverseLow { at, .. }
@@ -57,8 +59,11 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #4879: the whole path is experimental, not one move.
         Warning::KernelExperimental { .. } => [None, None],
         // #3035: the fallback names areas in the notes, not one move;
-        // #3884: so do the stand-in entries.
-        Warning::RestUnjudged { .. } | Warning::StrategyFallback { .. } | Warning::EntryStandIn { .. } => [None, None],
+        // #3884: so do the stand-in entries; #5730: and the stand-in dives.
+        Warning::RestUnjudged { .. }
+        | Warning::StrategyFallback { .. }
+        | Warning::EntryStandIn { .. }
+        | Warning::StandInDive { .. } => [None, None],
     }
 }
 

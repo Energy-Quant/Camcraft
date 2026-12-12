@@ -1,29 +1,34 @@
 //! #265: a refused post keeps its reason on screen.
 //!
-//! The status line is one shared line: the next viewport click
-//! (`interact::pick_model`) or any other status writes over it, so a
-//! refusal that lived only there was gone before the user could act on
-//! it. The refusal is kept in [`State::post_refusal`] and shown in its own
-//! window until the user closes it, a later post succeeds, or the
-//! document is switched (New, Open). An edit does not close it: the
-//! window says the document has changed since, so the reason is never
-//! presented as current when it may not be.
-//! Provenance: our own UI law (AGENTS.md: refusals are visible).
+//! The refusal is kept in [`State::post_refusal`] until a later post
+//! succeeds or the document is switched (New, Open). An edit does not lift
+//! it: the words say the document has changed since, so the reason is
+//! never presented as current when it may not be. #5955: it shows as a kit
+//! toast over the view with no lifetime and no close (it never times out
+//! and never hides), its whole text stays in the Issues card, and its
+//! Details are the kit's `Confirm` notice with OK.
+//! Provenance: our own UI law (AGENTS.md: refusals are visible) over the
+//! SolidCraft kit's public toast and `Confirm`.
 
 use std::path::PathBuf;
 
-use egui::{Align2, Id, LayerId, Order, Rect, RichText, ScrollArea, pos2};
+use egui::{Id, RichText, ScrollArea};
+use solidcraft_ui_kit::{Action, Confirm, Tone};
 
 use crate::state::State;
 
 mod summary;
 
-/// How tall the reason grows before it scrolls, so a refusal that names
-/// many blocked moves stays a window that fits beside the viewport.
+/// The notice's title, the words the toast starts with.
+pub(crate) const TITLE: &str = "Post refused";
+/// The note once the document has changed after the refusal.
+pub(crate) const CHANGED_NOTE: &str = "The document has changed since this post was refused - post again to check it.";
+/// How tall the findings grow before they scroll, so a refusal that names
+/// many blocked moves stays a notice that fits the window.
 const REASON_MAX_HEIGHT: f32 = 240.0;
-/// The window's opening width: a typical one-sentence refusal on two or
-/// three lines.
-const WINDOW_WIDTH: f32 = 460.0;
+/// The longest cause the toast shows; the whole text is in Details and in
+/// the Issues card.
+pub(crate) const TOAST_CAUSE_CHARS: usize = 160;
 
 /// One refused post: the reason the gate gave, and what it judged.
 #[derive(Clone, Debug)]
@@ -31,98 +36,92 @@ pub struct PostRefusal {
     /// The file the post would have written. The gate writes nothing on
     /// refusal, so a program already at this path is unchanged.
     pub path: PathBuf,
-    /// The gate's reason, the same text the status line shows after
+    /// The gate's reason, the same text the status gives after
     /// "post refused: ".
     pub reason: String,
     /// [`State::doc_version`] when the post was refused. Once the
     /// document moves on, the reason may no longer hold.
     pub doc_version: u64,
     summary: Option<summary::Summary>,
-    center_on_open: bool,
+    /// The Details notice stands (the toast's Details, the Issues card's
+    /// "Show refusal").
+    pub(crate) details_open: bool,
 }
 
 impl PostRefusal {
     pub(crate) fn new(state: &State, path: PathBuf, reason: String) -> Self {
         let summary = summary::from_reason(&state.world, &reason);
-        Self {
-            path,
-            reason,
-            doc_version: state.doc_version,
-            summary,
-            center_on_open: true,
-        }
+        Self { path, reason, doc_version: state.doc_version, summary, details_open: false }
     }
 
-    /// Bring the window back to the front, centred on the view, as when it
-    /// opened (the Issues card's "Show", #5503).
+    /// Open the Details notice (the Issues card's "Show refusal", #5503).
     pub(crate) fn recall(&mut self) {
-        self.center_on_open = true;
+        self.details_open = true;
+    }
+
+    fn file(&self) -> String {
+        self.path.file_name().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+
+    /// The toast's words: the cause (the summary's, else the reason's
+    /// first line, cut), where nothing was written, and the changed note.
+    pub(crate) fn toast_text(&self, doc_version: u64) -> String {
+        let cause = self
+            .summary
+            .as_ref()
+            .and_then(|s| s.cause.clone())
+            .unwrap_or_else(|| self.reason.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_owned());
+        let cause = if cause.chars().count() > TOAST_CAUSE_CHARS {
+            format!("{}\u{2026}", cause.chars().take(TOAST_CAUSE_CHARS).collect::<String>())
+        } else {
+            cause
+        };
+        let cause = cause.trim_end_matches('.');
+        let since = if self.doc_version == doc_version { "" } else { " The document has changed since." };
+        format!("{TITLE}: {cause}. Nothing was written to {}.{since}", self.file())
     }
 }
 
-/// The "Post refused" window: an in-app `egui::Window` over the dock,
-/// closed by its ✖ like the G-code viewer. Draws nothing while no
-/// refusal stands, so the shell snapshots never see it.
-pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    let Some(refusal) = state.post_refusal.as_mut() else {
+/// The Details notice: the kit's `Confirm` with the cause, its fix, the
+/// grouped findings and the whole gate report, and OK. OK and its close
+/// end the notice, never the refusal.
+pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
+    let doc_version = state.doc_version;
+    let error_ink = super::colorvision::palette_of(&state.world).text_on(super::theme::current().ink).error;
+    let Some(refusal) = state.post_refusal.as_mut().filter(|r| r.details_open) else {
         return;
     };
-    let error_ink = super::colorvision::palette_of(&state.world)
-        .text_on(super::theme::current().ink)
-        .error;
-    let file = refusal.path.file_name().map_or_else(
-        || refusal.path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    );
-    let changed_since = refusal.doc_version != state.doc_version;
-    let mut open = true;
-    let id = Id::unique("post-refusal");
-    let mut window = super::window_chrome::window(ctx, "Post refused")
-        .id(id)
-        .open(&mut open)
-        .collapsible(false)
-        .default_width(WINDOW_WIDTH)
-        .pivot(Align2::CENTER_CENTER);
-    if std::mem::take(&mut refusal.center_on_open) {
-        let ([left, top], [right, bottom]) = state.viewport_rect;
-        let screen = ctx.content_rect();
-        let view = Rect::from_min_max(pos2(left, top), pos2(right, bottom));
-        let visible = view.intersect(screen);
-        let center = if view.is_finite() && visible.is_positive() {
-            visible.center()
-        } else {
-            screen.center()
-        };
-        window = window.current_pos(center);
-        ctx.move_to_top(LayerId::new(Order::Middle, id));
-    }
-    window.show(ctx, |ui| {
-        if let Some(cause) = refusal.summary.as_ref().and_then(|summary| summary.cause.as_deref()) {
-            ui.label(cause);
-            ui.label(RichText::new(summary::FLUTE_FIX).strong());
-            ui.separator();
-        }
-        ScrollArea::vertical().max_height(REASON_MAX_HEIGHT).show(ui, |ui| {
-            if let Some(summary) = &refusal.summary {
-                for finding in &summary.findings {
-                    ui.label(RichText::new(finding).color(error_ink));
-                }
-                ui.collapsing("Details", |ui| {
+    super::icons::ensure_kit_icons();
+    let file = refusal.file();
+    let changed_since = refusal.doc_version != doc_version;
+    let (closed, action) = Confirm::new(Id::unique("post-refusal"), "status_warning", TITLE)
+        .tone(Tone::Danger)
+        .actions("OK", "", None)
+        .show(ctx, true, |ui| {
+            if let Some(cause) = refusal.summary.as_ref().and_then(|summary| summary.cause.as_deref()) {
+                // The kit's window cuts a plain label: every line wraps.
+                ui.add(egui::Label::new(cause).wrap());
+                ui.add(egui::Label::new(RichText::new(summary::FLUTE_FIX).strong()).wrap());
+                ui.separator();
+            }
+            ScrollArea::vertical().max_height(REASON_MAX_HEIGHT).show(ui, |ui| {
+                if let Some(summary) = &refusal.summary {
+                    for finding in &summary.findings {
+                        ui.add(egui::Label::new(RichText::new(finding).color(error_ink)).wrap());
+                    }
+                    ui.collapsing("Gate report", |ui| {
+                        super::error_text::error_text(ui, error_ink, &refusal.reason);
+                    });
+                } else {
                     super::error_text::error_text(ui, error_ink, &refusal.reason);
-                });
-            } else {
-                super::error_text::error_text(ui, error_ink, &refusal.reason);
+                }
+            });
+            ui.add(egui::Label::new(format!("Nothing was written to {file}; a program already there is unchanged.")).wrap());
+            if changed_since {
+                ui.add(egui::Label::new(RichText::new(CHANGED_NOTE).weak()).wrap());
             }
         });
-        ui.label(format!("Nothing was written to {file}; a program already there is unchanged."));
-        if changed_since {
-            ui.label(
-                RichText::new("The document has changed since this post was refused - post again to check it.")
-                    .weak(),
-            );
-        }
-    });
-    if !open {
-        state.post_refusal = None;
+    if closed || action != Action::None {
+        refusal.details_open = false;
     }
 }

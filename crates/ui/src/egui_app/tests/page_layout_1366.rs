@@ -73,20 +73,20 @@ fn layout_shell_ribbon_captions_at_1366() {
     // #5500: the 2D tab's groups, their names whole under the buttons.
     panes::select_tab(&mut h.state_mut().state, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D));
     h.run_steps(2);
-    for caption in ["CREATE", "TOOLPATH", "INSPECT", "OUTPUT"] {
+    for caption in ["Create", "Toolpath", "Inspect", "Output"] {
         assert_whole(&h, caption, "ribbon at 1366x768");
     }
-    // The caption names its group: CREATE stands under the kinds.
+    // The group label names its group: Create stands under the kinds.
     let face = h.get_by_role_and_label(Role::Button, "Face").rect();
     let pocket = h.get_by_role_and_label(Role::Button, "Pocket").rect();
     let all = texts(&h);
     let (_, cap, ..) = all
         .iter()
-        .find(|(t, ..)| t == "CREATE")
-        .expect("CREATE painted");
+        .find(|(t, ..)| t == "Create")
+        .expect("Create painted");
     assert!(
         cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left() && cap.center().x > pocket.left(),
-        "CREATE {cap:?} stands under the kinds from {face:?}"
+        "Create {cap:?} stands under the kinds from {face:?}"
     );
 }
 
@@ -99,8 +99,9 @@ fn layout_page_operation_pocket_at_1366() {
     let mut h = laptop();
     h.get_by_role_and_label(Role::Button, "Operations menu").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Milling 2D").hover();
-    h.run_steps(2);
+    // #5959: a click opens the kit flyout; it measures for a frame first.
+    h.get_by_role_and_label(Role::Button, "Milling 2D").click();
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::Button, "Pocket").is_some()), "the flyout shows");
     h.get_by_role_and_label(Role::Button, "Pocket").click();
     h.run_steps(4);
     let all = texts(&h);

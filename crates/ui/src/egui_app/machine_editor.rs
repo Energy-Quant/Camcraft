@@ -18,6 +18,7 @@
 use egui::{ComboBox, TextEdit, Ui};
 use camcraft_app::machine::{self, AxisDirection, Coolant, Kind, Machine};
 use camcraft_app::units::Unit;
+use solidcraft_ui_kit::Action;
 
 use super::{fields, pages};
 use crate::state::{CommandKind, State};
@@ -49,63 +50,54 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // span both. Re-attached at the end unless Apply or ✖ retires it.
     let Some(mut ed) = state.machine_editor.take() else { return };
     let u = state.units();
-    let mut apply = false;
-    let mut revert = false;
-    let mut open = true;
     let title = if ed.machine.model.trim().is_empty() {
         String::from("Machine")
     } else {
         format!("Machine: {}", ed.machine.model)
     };
-    super::window_chrome::window(ctx, title)
-        .id(egui::Id::unique("machine-editor"))
-        .open(&mut open)
-        .default_size([480.0, 560.0])
-        .show(ctx, |ui| {
+    // The kit window (#5958): the fields scroll in its bounded body; Apply
+    // and Revert stand in its footer. Enter and Escape never touch the
+    // draft; the title row's close drops it.
+    let (closed, answer) = super::kit_window::editor(
+        ctx,
+        egui::Id::unique("machine-editor"),
+        ("settings", &title),
+        940.0,
+        ("Apply", Some("Revert to mounted")),
+        |ui| {
             ui.horizontal_wrapped(|ui| {
                 list_row(ui, "Model");
                 fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.model).desired_width(150.0)), "Machine model");
                 list_row(ui, "Vendor");
                 fields::named(text_field(ui, TextEdit::singleline(&mut ed.machine.vendor).desired_width(110.0)), "Machine vendor");
             });
-            // The fields scroll; Apply and Revert stay in reach (#535: the
-            // wire section makes the window taller than a short screen).
-            let max_h = (ctx.content_rect().height() * 0.7).max(200.0);
-            egui::ScrollArea::vertical().max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
-                draw_kind(ui, &mut ed.machine);
-                // #535: a wire EDM has no spindle, tool changer or coolant -
-                // its own section (the wire keys, codes and conditions) stands
-                // in their place.
-                // #548: a sinker EDM likewise (`Machine::edm_sane`: no
-                // spindle or coolant) - its keys, orbits, conditions and codes.
-                match machine::kind(Some(&ed.machine)) {
-                    Kind::WireEdm => {
-                        super::machine_edm::section(ui, u, &mut ed.machine);
-                        draw_axes(ui, u, &mut ed.machine);
-                    }
-                    Kind::SinkerEdm => {
-                        super::machine_edm_editor::draw(ui, u, &mut ed.machine);
-                        draw_axes(ui, u, &mut ed.machine);
-                    }
-                    _ => {
-                        draw_spindle(ui, u, &mut ed.machine);
-                        draw_axes(ui, u, &mut ed.machine);
-                        draw_tooling(ui, u, &mut ed.machine);
-                        draw_coolants(ui, &mut ed.machine);
-                    }
+            draw_kind(ui, &mut ed.machine);
+            // #535: a wire EDM has no spindle, tool changer or coolant -
+            // its own section (the wire keys, codes and conditions) stands
+            // in their place.
+            // #548: a sinker EDM likewise (`Machine::edm_sane`: no
+            // spindle or coolant) - its keys, orbits, conditions and codes.
+            match machine::kind(Some(&ed.machine)) {
+                Kind::WireEdm => {
+                    super::machine_edm::section(ui, u, &mut ed.machine);
+                    draw_axes(ui, u, &mut ed.machine);
                 }
-                ui.separator();
-                super::machine_grid::machine_grid(ui, "machine_editor_overview", &ed.machine, u, &[], super::machine_grid::ROW_GAP);
-            });
-            ui.horizontal(|ui| {
-                if button(ui, "Apply").clicked() {
-                    apply = true;
+                Kind::SinkerEdm => {
+                    super::machine_edm_editor::draw(ui, u, &mut ed.machine);
+                    draw_axes(ui, u, &mut ed.machine);
                 }
-                if button(ui, "Revert to mounted").clicked() {
-                    revert = true;
+                _ => {
+                    draw_spindle(ui, u, &mut ed.machine);
+                    draw_axes(ui, u, &mut ed.machine);
+                    draw_tooling(ui, u, &mut ed.machine);
+                    draw_coolants(ui, &mut ed.machine);
                 }
-            });
-        });
+            }
+            ui.separator();
+            super::machine_table::machine_table(ui, "machine_editor_overview", &ed.machine, u);
+        },
+    );
+    let (apply, revert, open) = (answer == Action::Ok, answer == Action::Apply, !closed);
     if apply {
         state.pending.push_back(CommandKind::EditMachineApply {
             path: ed.path.clone(),
@@ -365,5 +357,19 @@ fn opt(ui: &mut Ui, name: &str, show: impl FnOnce(&mut Ui, &mut f64, &str), v: &
         None => {
             list_row(ui, "unstated");
         }
+    }
+}
+
+/// A harness frame that draws only this window: it installs the theme
+/// (the kit window needs its fonts) on the first frame, then draws.
+#[cfg(test)]
+pub(crate) fn test_frame() -> impl FnMut(&mut Ui, &mut State) {
+    let mut themed = false;
+    move |ui, st| {
+        if !themed {
+            super::theme::apply(ui.ctx());
+            themed = true;
+        }
+        window(ui.ctx(), st);
     }
 }

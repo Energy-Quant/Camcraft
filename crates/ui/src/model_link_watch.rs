@@ -99,7 +99,7 @@ pub(crate) fn check(state: &mut State, now: Instant) {
                         .acted
                         .insert(linked_name, digest.clone());
                 }
-                state.status = format!("{name}: its file changed - importing it again");
+                *state.status = format!("{name}: its file changed - importing it again");
                 state.pending.push_back(CommandKind::ImportFile(path));
                 return;
             }

@@ -560,6 +560,8 @@ fn live_permission_gate_blocks_unapproved_post_file_writes_paths_and_machine_lim
         ("set_setup_post", json!({ "setup": "Setup1", "post": "Haas" })),
         ("set_workholding_max_rpm", json!({ "setup": "Setup1", "max_rpm": 1500.0 })),
         ("set_setup_nose_to_axis", json!({ "setup": "Setup1", "nose_to_axis": 250.0 })),
+        // #5455: the pivot offset moves what the index-swing check reads.
+        ("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": [0.0, 0.0, 21.0] })),
         // #3592: the trunnion mount moves every posted coordinate.
         ("set_setup_trunnion", json!({ "setup": "Setup1", "pivot": [310.0, 75.0, -162.5], "work_datum": "a_pivot" })),
     ];

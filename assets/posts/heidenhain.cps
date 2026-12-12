@@ -137,6 +137,19 @@ function spindleStopped(what) {  // true: refused, nothing is posted
   }
   return true;
 }
+// #4225: this post writes F in whole mm/min, so a feed under 0.5 mm/min
+// would post as F0. Such a feed is refused by name and its move is not
+// posted. Once per program.
+var feedRefused = false;
+function feedWritesZero(v, what) {  // true: refused, nothing is posted
+  if (!has(v) || ff(v) !== "0") return false;
+  if (!feedRefused) {
+    feedRefused = true;
+    msg(coolantWho() + what + " feed " + v + " mm/min writes F0 - this post writes F in whole mm/min," +
+      " so use 0.5 mm/min or more - refused, not posted");
+  }
+  return true;
+}
 var tiltRefused = false;  // stage D: one named refusal per program, not per line
 function tiltOk(p) {  // RTCP words are Fanuc-family; this dialect refuses them
   if (!has(p.A)) return true;
@@ -197,7 +210,8 @@ function coolantFor(ask) {
 // ToolDiameter / ToolKind / ToolCornerRadius and the TOOL record's name
 // feed it; a stream without them (a legacy .cl) writes none. User text
 // is cleaned for this dialect: the block ends at * and the comment
-// opens at ;, so neither (nor %, parentheses) survives in the text; a
+// opens at ;, so neither (nor %, parentheses, or the block continuation
+// mark ~, #4225) survives in the text; a
 // comment is a numbered block of its own, `N.. ; text*`, as the TNC
 // numbers every block; the work offset is left out, since this dialect
 // posts the active preset, not a G54 word; printable ASCII only, capped
@@ -206,7 +220,7 @@ var setupName = "", setupSaid = "", opName = "", opKind = "";
 var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
-  t = t.replace(/[()%;*]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
+  t = t.replace(/[()%;*~]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
   return t.length > 40 ? t.substring(0, 40).trim() : t;
 }
 function joinDash(parts) {  // the non-empty parts, " - " between
@@ -675,6 +689,7 @@ function onLinear() {
     return;
   }
   if (spindleStopped("feed move G01")) return;
+  if (feedWritesZero(properties.FeedRate, "feed move G01")) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   motion("G01", xyz(properties).concat([fw(properties.FeedRate)]));
   dwellAtBottom(properties.Z);
@@ -741,7 +756,9 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord);
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
-  if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03"))) return;
+  var arcWhat = "arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03");
+  if (spindleStopped(arcWhat)) return;
+  if (feedWritesZero(properties.FeedRate, arcWhat)) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
   if (p.CircularPlane === "XZ" || p.CircularPlane === "YZ") {
@@ -981,7 +998,16 @@ function onCycle() {
   // still speak; inCycle stays set, so the hole's chain is swallowed too.
   if (spindleStopped("drilling cycle " + g)) return;
   var sig = words.join("|");
-  if (sig !== cycleSig) { block(words); cycleSig = sig; }
+  if (sig !== cycleSig) {
+    // #4225: Q200 = 0 leaves a rigid tap no distance to accelerate. The R
+    // plane is the user's choice, so the program says it and posts: a
+    // message() would block the whole program.
+    if (g === "G207" && qword(200, clearance) === qword(200, 0)) {
+      note("WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO ACCELERATE BEFORE THE THREAD");
+    }
+    block(words);
+    cycleSig = sig;
+  }
   // G40/G90 accompanies explicit hole positioning, never a cycle definition.
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   motion("G00", [wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.R, orgZ), "M99"]);

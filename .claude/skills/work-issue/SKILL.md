@@ -30,7 +30,8 @@ order of the steps. Load the `gh-issues` skill for the `gh` mechanics.
 - **Own blocked PRs first** (AGENTS.md): run
   `gh pr list --state open --author @me --label conflicts` and
   `gh pr list --state open --author @me --label needs-rework`. Skip a PR
-  whose issue has `claimed` (in work) and the PR that your brief names.
+  whose issue has `claimed` (in work), the PR that your brief names, and
+  a PR that **Waits on a different agent** (`docs/process/issues.md`).
   If one is left, do not claim N: report the PR numbers to the caller and
   stop, so that it sends a worker to fix them first.
 
@@ -120,7 +121,7 @@ reads. This keeps the worker's context for the change.
 - Review tests (AGENTS.md "Heavy lanes at review"): the PR needs its
   pinning tests, the quick plan, the example catalog suites by name
   (`example_catalog*` of `camcraft-app`) where a post or a toolpath
-  changed, and under the safety floor `cargo xtask gate light`. Name each
+  changed. Name each
   one and its result in the PR body, with the full head sha: the reviewer
   reads this record and does not run the quick plan again (AGENTS.md **A
   review runs each test one time**). Do not run the full heavy lanes: they run at the cut, in
@@ -161,7 +162,7 @@ something under the safety floor that your label didn't account for):
   `Refs #N`, and the quick gate diffs against `origin/side/<name>`.
 - Swap `claimed` for `in-review`; comment
   `fix on issue/N-<slug> · PR #M · pinned by <tests> · merges when reviewed`
-  (a breaking PR: `merges at the next cut`).
+  (a breaking PR too: it does not wait for a cut).
 - Link the writer record from the PR. Record the published exact head and
   release writer ownership before review. This does not withdraw the issue
   claim. A coordinator never pushes in place of a worker that still owns it.

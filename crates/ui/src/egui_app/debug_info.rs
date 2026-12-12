@@ -105,7 +105,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
     let text = report(state);
     if ui.button("Copy").clicked() {
         ui.ctx().copy_text(text.clone());
-        state.status = "debug info copied to the clipboard".into();
+        *state.status = "debug info copied to the clipboard".into();
     }
     ui.separator();
     egui::ScrollArea::both().show(ui, |ui| {

@@ -19,6 +19,11 @@ use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::ruling;
 use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl};
 
+// #6232: the swept flank guard refuses the open tube by name (its link
+// plunges at the rims cross the wall); the stamp's laws are read on the
+// path it refused.
+use super::swarf_refused::posted_or_refused;
+
 const TAU: f64 = std::f64::consts::TAU;
 const R: f64 = 3.0;
 
@@ -205,7 +210,7 @@ fn swarf5d_balls_are_the_plain_swarf_balls() {
     let p = finish(11.0, -11.0);
     let f = ruling::analyze(&blade).unwrap();
     let base = finishing3d::swarf(&blade, &p, f.ux, f.uy).unwrap();
-    let got = swarf5d(&blade, &p, &control(15.0, 0.0, None)).unwrap();
+    let got = posted_or_refused(swarf5d(&blade, &p, &control(15.0, 0.0, None)));
     // The pivot law: the BALLS are the plain swarf's - each posted
     // tip lifted R along the pose the machine holds (modal) lies on
     // the upright ladder lifted R up Z; the tip follows the lean, and
@@ -260,7 +265,7 @@ fn the_swarf_axis_lies_with_the_blade() {
     // swarf.rs's unit test on one clean facet.)
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
-    let got = swarf5d(&blade, &p, &control(15.0, 10.0, Some(45.0))).unwrap();
+    let got = posted_or_refused(swarf5d(&blade, &p, &control(15.0, 10.0, Some(45.0))));
     let (mut n_posed, mut n_body) = (0, 0);
     for m in got.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let Some(a) = m.axis else { continue };
@@ -286,8 +291,8 @@ fn the_swarf_axis_lies_with_the_blade() {
 fn advanced_swarf_runs_the_coarse_first_ladder() {
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
-    let one = swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), 1).unwrap();
-    let two = swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), 2).unwrap();
+    let one = posted_or_refused(swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), 1));
+    let two = posted_or_refused(swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), 2));
     // The coarse-first pass adds its own (wider-spaced) lines and
     // rings ahead of the nominal ladder; the count is the honest
     // measure - the bit-level ladder law is finishing3d's own.

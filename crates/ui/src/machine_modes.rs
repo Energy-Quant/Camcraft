@@ -40,7 +40,7 @@ pub(crate) fn set_machine_mode(state: &mut State, kind: MachineKind) {
         state.pending.push_back(CommandKind::LoadBuiltinMachine(
             (*name).to_owned(),
         ));
-        state.status = format!("machine mode: {caption}");
+        *state.status = format!("machine mode: {caption}");
     }
 }
 

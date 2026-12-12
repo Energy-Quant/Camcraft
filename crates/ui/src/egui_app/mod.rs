@@ -15,8 +15,8 @@
 //! live once. At M-g imgui retired and this is the shell
 //! (docs/spike-egui-go-no-go.md, migration law); the generators, commands
 //! and persistence underneath were shared and untouched throughout. Since
-//! M1.5 the viewport wears its corner furniture - `viewcube` owns the
-//! cube's drawing, its face/edge/corner pick law and the nav bar, and
+//! M1.5 the viewport wears its corner furniture - `viewport_hud` hosts the
+//! kit's view compass (#5963), the hud layout and the nav bar, and
 //! keeps the gesture-eating rule (a press on the furniture arms nothing)
 //! in one place.
 //! Provenance: our own code, from our own spike.
@@ -47,7 +47,6 @@ mod report;
 // #2744: the shared report names each path by its last component only.
 mod report_scrub;
 mod status_alert;
-
 mod stock_info;
 mod browser_open;
 mod donate;
@@ -59,6 +58,9 @@ mod settings_about;
 mod settings_drop;
 pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
+// #5957: a Settings row as the kit's settings search sees it.
+mod settings_rows;
+pub(crate) mod settings_toolbar;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
 pub(crate) mod ui_scale;
@@ -96,15 +98,18 @@ mod load_field;
 mod pass_start_row;
 // #2339: the Panel setups window (save, load and delete dock arrangements).
 mod panel_setups;
-// pub(crate) past egui_app: `State::machine_editor` names its draft
-// type (M3.3 stage C), so state.rs has to see through the door.
+// pub(crate): `State::machine_editor` names its draft type (M3.3 C).
 pub(crate) mod machine_editor;
 mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
+mod kit_rows;
+mod kit_table;
 mod machine_grid;
+mod machine_table;
 // pub(crate) for the same reason: `State::post_refusal` names its type.
 pub(crate) mod post_refusal;
+pub(crate) mod import_failure;
 // #5503: the Issues card (revD slice 10); pub(crate) for the workspace's pill.
 pub(crate) mod issues_card;
 // #867: the one copyable error widget.
@@ -120,16 +125,18 @@ mod feeds_page;
 mod spindle_row;
 pub(crate) mod approach_page;
 mod lead_page;
+mod offset_pick_rows;
 mod start_exit_rows;
+// #6098: the Geometry tab's Pick holes row.
+mod hole_pick_row;
 mod turning_start_exit_rows;
 mod predrilled_page;
 pub(crate) mod op_tabs;
 mod painted;
 mod sim_steps;
-mod ribbon_cell;
-mod tree_badges;
+// #5506: the Simulate playback card at the bottom of the view.
+mod playback_card;
 pub(crate) mod tree_state;
-mod tree_glyphs;
 mod pages;
 // #739: the WCS page, split out of pages.rs.
 mod wcs_page;
@@ -272,30 +279,34 @@ mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
+mod kit_prompt;
+// #5958: closable windows on the kit's `Window` frame.
+mod kit_window;
 mod unsaved_prompt;
 // #1874: the length unit of a STEP file that states none.
 pub(crate) mod step_units_prompt;
 // #3608: Save As / Cancel / Overwrite when the project file changed.
 mod overwrite_prompt;
 mod panes;
-// #441: the ribbon's Theme door and its dropdown.
-mod theme_drop;
 mod recent_drop;
 mod file_drop;
 // #2950: dropped .mch and .cps files go to the machine and post lists.
 mod setup_file_drop;
-mod gen_overlay;
+mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
+pub(crate) mod browser_kit;
+mod browser_kit_fonts;
+pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.
 mod browser_models;
 mod tree_entry;
 mod browser_pane;
 mod tree_menu;
+mod browser_menu;
 pub(crate) mod fixture_menu;
 mod model_group_menu;
 mod model_group_page;
-mod tree_disclosure;
 // #339 slice 6: the fixture library's Save / Insert dialogs.
 pub(crate) mod fixture_library_dialog;
 pub(crate) mod fixture_vise_dialog;
@@ -315,6 +326,7 @@ pub(crate) mod shell_window;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod shell_web;
 // #31: the 3D pass and repaint law both shells share.
+pub(crate) mod scene_gate;
 pub(crate) mod view_pass;
 // #5354: the view under the cards - the visible view's lens in the ground.
 pub(crate) mod view_lens;
@@ -329,15 +341,19 @@ pub mod theme_files;
 // pub(crate) past egui_app: the crate-level law tests read the scene
 // digest straight (the imgui panels' fold checks moved there at M-g), and
 // the view cube's pick law straight.
-pub(crate) mod viewcube;
+pub(crate) mod viewport_hud;
 pub(crate) mod viewport_bar;
 pub(crate) mod display_menu;
 pub(crate) mod move_handles;
 pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
+pub(crate) mod viewport_touch;
+pub(crate) mod viewport_trackpad;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.
 pub(crate) mod viewport_hint;
+pub(crate) mod viewport_toolbar;
+pub(crate) mod viewport_toolbar_glyphs;
 pub(crate) mod heights_key;
 // #5505 (revD slice 11): the move-type key card, same place as the heights key.
 pub(crate) mod move_key;
@@ -402,6 +418,8 @@ mod after_op_tests;
 mod program_info_tests;
 #[cfg(test)]
 mod post_dialog_tests;
+#[cfg(test)]
+mod post_dialog_keys_tests;
 #[cfg(test)]
 mod post_dialog_overflow_tests;
 #[cfg(test)]

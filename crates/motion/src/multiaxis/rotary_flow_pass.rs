@@ -28,7 +28,7 @@ use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::rotary_flow_guard::seg_clearance;
-use super::rotary_flow_unwrap::{lerp_at, Basis, Unwrapped};
+use super::rotary_flow_unwrap::{Basis, Unwrapped, lerp_at};
 
 /// The oracle's float allowance - the finishing kinds' own TOUCH_EPS.
 pub(super) const TOUCH: f64 = 1e-7;
@@ -49,34 +49,9 @@ pub(super) struct PassOut {
     pub depth_capped: bool,
 }
 
-/// The world point of a cylindrical station about the axis.
-pub(super) fn station(ax: &Axis, b: &Basis, th: f64, v: f64, rho: f64) -> Point3 {
-    let (s, c) = th.sin_cos();
-    let rad = Point3::new(
-        b.e1.x * c + b.e2.x * s,
-        b.e1.y * c + b.e2.y * s,
-        b.e1.z * c + b.e2.z * s,
-    );
-    Point3::new(
-        ax.origin.x + rad.x * rho + ax.dir.x * v,
-        ax.origin.y + rad.y * rho + ax.dir.y * v,
-        ax.origin.z + rad.z * rho + ax.dir.z * v,
-    )
-}
-
-/// The (station, azimuth, radius) of a world point about the axis;
-/// the radius is `None` on the axis line itself.
-pub(super) fn cyl_of(ax: &Axis, b: &Basis, q: Point3) -> (f64, f64, Option<f64>) {
-    let d = q - ax.origin;
-    let v = d.dot(ax.dir);
-    let w = d - Point3::new(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v);
-    let rho = w.dot(w).sqrt();
-    (
-        v,
-        w.dot(b.e2).atan2(w.dot(b.e1)),
-        (rho > 1e-12).then_some(rho),
-    )
-}
+// The station law lives in the frame module (#6037, the lateral
+// shift); the pass and the ramp read it from here as before.
+pub(super) use super::rotary_flow_frame::station;
 
 /// Each facet's axis-aligned box: the cheap reach screen of the
 /// drive-curve walk (curve.rs's own law), spelled for the push-out's
@@ -106,7 +81,9 @@ fn near(boxes: &[[f64; 6]], lo: Point3, hi: Point3, reach: f64) -> Vec<usize> {
     boxes
         .iter()
         .enumerate()
-        .filter(|(_, b)| x1 >= b[0] && x0 <= b[3] && y1 >= b[1] && y0 <= b[4] && z1 >= b[2] && z0 <= b[5])
+        .filter(|(_, b)| {
+            x1 >= b[0] && x0 <= b[3] && y1 >= b[1] && y0 <= b[4] && z1 >= b[2] && z0 <= b[5]
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -131,6 +108,21 @@ pub(super) enum PushFail {
     /// The radius cannot advance: the coordinates are so large that a
     /// march step is lost in the float spacing.
     Precision,
+    /// The lateral shift (#6037) reaches past the band: `|d| >= rho +
+    /// r` at this station, so no ball on the shifted line touches it.
+    OutOfReach,
+}
+
+impl PushFail {
+    /// The out-of-reach refusal's own words (#6037), shared by the
+    /// pass and the seam ramp: `at` names the station.
+    pub(super) fn reach_words(at: &str, shift: f64, rho: f64, r: f64) -> String {
+        format!(
+            "Rotary Flow: the {shift:.3} mm lateral shift puts the ball beside the band at {at} - \
+             the band's {rho:.3} mm radius plus the {r:.3} mm ball does not reach it; lower the \
+             lateral shift"
+        )
+    }
 }
 
 /// The ball center at station `(th, v, rho)` pushed out along its
@@ -162,6 +154,13 @@ pub(super) fn ball_center(
     contact: Option<f64>,
 ) -> Result<Point3, PushFail> {
     let need = r + margin;
+    // The lateral shift (#6037): a ball whose shifted line passes
+    // the band's own radius plus its radius touches nothing there -
+    // refused, never a made-up centre in the air beside the band.
+    // A NaN on either side is not `Less`, so it is refused too.
+    if b.shift != 0.0 && b.shift.abs().partial_cmp(&(rho + r)) != Some(std::cmp::Ordering::Less) {
+        return Err(PushFail::OutOfReach);
+    }
     // The seed: the chains' carried radius, descended to the radial
     // drop's own touch when that touch stands below it by more than
     // the push-out's boundary (`contact + margin < rho` - the ball at
@@ -284,6 +283,9 @@ pub(super) fn flow_pass(
                      and the axis near the origin",
                     0.25 * r
                 ),
+                PushFail::OutOfReach => {
+                    PushFail::reach_words(&format!("the flow station at cross {t:.2}"), basis.shift, rho, r)
+                }
             };
             GenError::invalid_at(msg, station(ax, basis, th, v, rho))
         })
@@ -307,13 +309,21 @@ pub(super) fn flow_pass(
         boxes,
         r,
         tol,
+        what: "Rotary Flow: a flow pass",
     };
     let mut out = PassOut {
         centers: vec![p0],
         depth_capped: false,
     };
     for span in 0..knots.len() - 1 {
-        walk.flatten(knots[span], first[span], knots[span + 1], first[span + 1], 0, &mut out)?;
+        walk.flatten(
+            knots[span],
+            first[span],
+            knots[span + 1],
+            first[span + 1],
+            0,
+            &mut out,
+        )?;
     }
     Ok(out)
 }
@@ -325,6 +335,9 @@ pub(super) struct Walk<'a> {
     pub(super) boxes: &'a [[f64; 6]],
     pub(super) r: f64,
     pub(super) tol: f64,
+    /// The walker's own name for the chord-cap refusal: a flow pass,
+    /// the spiral, or one of its seam crossings.
+    pub(super) what: &'a str,
 }
 
 impl Walk<'_> {
@@ -350,8 +363,9 @@ impl Walk<'_> {
     ) -> Result<(), GenError> {
         if out.centers.len() >= CHORD_CAP {
             return Err(GenError::Invalid(format!(
-                "Rotary Flow: a flow pass needs more than {CHORD_CAP} chord stations - the picks \
-                 or the tolerance are wrong for this band"
+                "{} needs more than {CHORD_CAP} chord stations - the picks or the tolerance are \
+                 wrong for this band",
+                self.what
             )));
         }
         if depth >= CHORD_DEPTH {

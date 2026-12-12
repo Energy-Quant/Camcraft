@@ -15,11 +15,11 @@
 
 use egui::{Align2, Color32, FontId, Pos2, Sense, Shape, Stroke, Ui, Vec2};
 
-use camcraft_app::spun::{SpunPoint, SpunProfile};
+use camcraft_app::spun::SpunProfile;
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 
-use crate::state::{State, ToolColumn, is_spun_kind};
+use crate::state::{ErrorScope, State, ToolColumn, is_spun_kind};
 
 /// The side view's size, logical px.
 const VIEW: Vec2 = Vec2::new(260.0, 230.0);
@@ -32,9 +32,9 @@ fn holder_ink() -> Color32 {
 pub(super) fn bad_ink() -> Color32 {
     crate::egui_app::theme::current().bad_ink
 }
-/// #2007: the points table's height. It is also its least height, so a
-/// table low on a scrolled page does not shrink to a few rows.
-const TABLE_H: f32 = 150.0;
+/// #5960: the points rows on the kit `Grid`, shared with the cutter.
+#[path = "tool_points_grid.rs"]
+pub(super) mod points;
 
 /// #2397: the tool shape editor's body - the Body / Profile tabs for a
 /// milling tool, the Body section alone for a turning tool. #3930: the
@@ -98,7 +98,7 @@ fn profile_section(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
     // for both, so no row or button is clipped at the bottom.
     ui.horizontal_top(|ui| {
         ui.set_width(240.0);
-        ui.vertical(|ui| profile_controls(ui, state));
+        ui.vertical(|ui| profile_controls(ui, state, u));
         ui.separator();
         ui.vertical(|ui| profile_view(ui, state, u));
     });
@@ -106,7 +106,7 @@ fn profile_section(ui: &mut Ui, state: &mut State, exists: bool, u: Unit) {
 
 /// The outline's controls: what landed, Parametric / Custom, Apply
 /// profile, and the DXF / STEP doors.
-fn profile_controls(ui: &mut Ui, state: &mut State) {
+fn profile_controls(ui: &mut Ui, state: &mut State, u: Unit) {
     ui.strong("Holder profile");
     let landed = state.editor_tool_body();
     // #2007: plain words - which holder the tool uses now.
@@ -146,7 +146,13 @@ fn profile_controls(ui: &mut Ui, state: &mut State) {
         })
         .clicked()
     {
-        state.queue_apply_tool_profile();
+        // #5960: a value still being typed lands as Enter would; text
+        // that is no length refuses the apply by the cell's name.
+        let settled = if state_custom { points::settle(ui.ctx(), points::PROFILE, &mut state.tool_profile_ui.points, u) } else { Ok(()) };
+        match settled {
+            Ok(()) => state.queue_apply_tool_profile(),
+            Err(why) => state.refuse(ErrorScope::Tool, format!("profile not changed: {why}")),
+        }
     }
     ui.small("The holder is a turned shape: you edit one half of its outline. Parts that are not round are covered by a larger safe shape, never cut away.");
     let has_export = !state.tool_profile_ui.points.is_empty() || landed.is_some();
@@ -221,70 +227,17 @@ fn profile_view(ui: &mut Ui, state: &mut State, u: Unit) {
 }
 
 /// The points, tip-up: z, r, arc radius (0 = line), insert after,
-/// remove. Read-only in Parametric.
+/// remove (#5960: kit grid rows). Read-only in Parametric.
 fn points_table(ui: &mut Ui, state: &mut State, u: Unit) {
     let custom = state.tool_profile_ui.custom;
-    let (insert, remove) = points_grid(ui, u, &mut state.tool_profile_ui.points, custom, "tool_profile_points");
+    let ink = super::colorvision::text_inks(ui, &state.world).error;
+    let (insert, remove) = points::show(ui, points::PROFILE, &mut state.tool_profile_ui.points, u, custom, ink);
     if let Some(i) = insert {
         state.insert_profile_point(i);
     }
     if let Some(i) = remove {
         state.remove_profile_point(i);
     }
-}
-
-/// The editable points grid both drawn outlines share: returns the row
-/// to insert after and the row to remove, when clicked.
-pub(super) fn points_grid(ui: &mut Ui, u: Unit, points: &mut [SpunPoint], editable: bool, id: &str) -> (Option<usize>, Option<usize>) {
-    let n = points.len();
-    let mut insert = None;
-    let mut remove = None;
-    // #2007: the least height keeps the rows in view when the table sits
-    // low in the scrolled page - without it egui shrinks a nested scroll
-    // area to the space left in the view, about two rows.
-    egui::ScrollArea::vertical().max_height(TABLE_H).min_scrolled_height(TABLE_H).id_salt(id).show(ui, |ui| {
-        ui.add_enabled_ui(editable, |ui| {
-            // #2007: no 40 px least column width - with it the six columns
-            // overran the 260 px column and pushed "×" out of a narrow pane.
-            egui::Grid::new((id, "grid")).num_columns(6).min_col_width(0.0).spacing([4.0, 2.0]).show(ui, |ui| {
-                let heads = [
-                    ("#".to_owned(), "the point number, from the tip up"),
-                    (format!("height {}", u.suffix()), "the height of the point above the tool tip"),
-                    (format!("radius {}", u.suffix()), "the distance of the point from the tool axis"),
-                    ("arc".to_owned(), "the arc radius of this point; 0 is a straight line"),
-                    (String::new(), ""),
-                    (String::new(), ""),
-                ];
-                for (h, tip) in heads {
-                    if tip.is_empty() {
-                        ui.label(h);
-                    } else {
-                        ui.label(h).on_hover_text(tip).on_disabled_hover_text(tip);
-                    }
-                }
-                ui.end_row();
-                for (i, p) in points.iter_mut().enumerate() {
-                    ui.label(format!("{}", i + 1));
-                    // #1119: a table cell has no row label; each carries
-                    // its point and column as its accessible name.
-                    let at = i + 1;
-                    let _ = super::fields::named(len_cell(ui, u, &mut p.z), &format!("Point {at} height"));
-                    let _ = super::fields::named(len_cell(ui, u, &mut p.r), &format!("Point {at} radius"));
-                    let _ = super::fields::named(len_cell(ui, u, &mut p.arc), &format!("Point {at} arc"));
-                    if i + 1 < n && ui.small_button("+").on_hover_text("insert a point after this one").clicked() {
-                        insert = Some(i);
-                    } else if i + 1 >= n {
-                        ui.label("");
-                    }
-                    if ui.small_button("×").on_hover_text("remove this point").clicked() {
-                        remove = Some(i);
-                    }
-                    ui.end_row();
-                }
-            });
-        });
-    });
-    (insert, remove)
 }
 
 /// A compact unit-lens length cell (the `fields::num` law, narrower).

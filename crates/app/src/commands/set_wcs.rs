@@ -9,9 +9,11 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::setup_wcs_pivot::write as write_pivot;
 use crate::commands::{Command, CommandError};
 use crate::geometry::{Point3, normalize_quat};
 use crate::model;
+use crate::posting::swing_pivot;
 use crate::schema::{Location, Wcs};
 
 pub struct SetWcsOrigin {
@@ -24,7 +26,15 @@ pub struct SetWcsOrigin {
     /// The previous placement, if the entity existed. An existing WCS
     /// without a placement is distinct from a WCS created by this edit.
     prev: Option<Option<Location>>,
+    /// Each setup on this WCS that states `wcs_from_pivot` (#5455):
+    /// (setup, figure before, figure after). The figure is the origin less
+    /// the pivot, so a moved origin restates it by the same delta and the
+    /// physical pivot stays where the machine has it.
+    pivots: Vec<KeptPivot>,
 }
+
+/// (setup, figure before, figure after) of one restated `wcs_from_pivot`.
+type KeptPivot = (String, [f64; 3], [f64; 3]);
 
 impl SetWcsOrigin {
     /// Validates against the world now: a finite rigid transform and no
@@ -54,7 +64,8 @@ impl SetWcsOrigin {
         let entity_name = crate::setup::wcs_entity_name(world, setup);
         let location = Self::normalized_pose(&label, location)?;
         let prev = Self::previous(world, &entity_name)?;
-        Ok(Self { entity_name, location, prev })
+        let pivots = Self::kept_pivots(world, &entity_name, prev, location.pos)?;
+        Ok(Self { entity_name, location, prev, pivots })
     }
 
     /// Prepare a translation of a WCS named by the setup being created.
@@ -69,7 +80,43 @@ impl SetWcsOrigin {
         let prev = Self::previous(world, entity_name)?;
         let location = Location { pos, ..prev.flatten().unwrap_or_default() };
         let location = Self::normalized_pose(label, location)?;
-        Ok(Self { entity_name: entity_name.to_owned(), location, prev })
+        let pivots = Self::kept_pivots(world, entity_name, prev, location.pos)?;
+        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots })
+    }
+
+    /// Restate the `wcs_from_pivot` of each setup placed by this WCS so
+    /// that `origin - figure` (the pivot, `posting::swing_pivot::about`)
+    /// does not move with the origin. A WCS without a placement reads as
+    /// the document origin there, so the delta starts from zero. A figure
+    /// the move would push out of range is refused by setup name now.
+    fn kept_pivots(
+        world: &World,
+        entity_name: &str,
+        prev: Option<Option<Location>>,
+        next: Point3,
+    ) -> Result<Vec<KeptPivot>, CommandError> {
+        let old = prev.flatten().map_or(Point3::new(0.0, 0.0, 0.0), |l| l.pos);
+        let delta = [next.x - old.x, next.y - old.y, next.z - old.z];
+        let mut kept = Vec::new();
+        for name in crate::setup::names(world) {
+            let Some(figure) = crate::setup::def_of(world, &name).and_then(|d| d.wcs_from_pivot) else {
+                continue;
+            };
+            if crate::setup::wcs_entity_name(world, Some(&name)) != entity_name {
+                continue;
+            }
+            let moved = [figure[0] + delta[0], figure[1] + delta[1], figure[2] + delta[2]];
+            if moved == figure {
+                continue;
+            }
+            if let Some(why) = swing_pivot::invalid(Some(moved)) {
+                return Err(CommandError::Invalid(format!(
+                    "setup '{name}': moving its WCS origin keeps the rotary pivot in place, but then {why}"
+                )));
+            }
+            kept.push((name, figure, moved));
+        }
+        Ok(kept)
     }
 
     fn normalized_pose(label: &str, mut location: Location) -> Result<Location, CommandError> {
@@ -195,9 +242,15 @@ impl Command for SetWcsOrigin {
         let view = entity.entity_view(world);
         view.add(Wcs); // tags add, not set (zero-sized)
         view.set(self.location);
+        for (setup, _, moved) in &self.pivots {
+            write_pivot(world, setup, Some(*moved));
+        }
     }
 
     fn invert(&self, world: &World) {
+        for (setup, figure, _) in &self.pivots {
+            write_pivot(world, setup, Some(*figure));
+        }
         let Some(entity) = model::find_by_name(world, &self.entity_name) else {
             return; // already undone (idempotent undo path)
         };

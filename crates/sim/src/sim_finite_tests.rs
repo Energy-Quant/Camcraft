@@ -175,7 +175,7 @@ fn at_never_recurses_on_a_non_finite_total() {
         work: None,
     };
     for total in [f64::INFINITY, f64::NAN] {
-        let sc = Script { ops: vec!["X".into()], segs: vec![s.clone()], cum: vec![total], total, truncated: false };
+        let sc = Script { ops: vec!["X".into()], segs: vec![s.clone()], cum: vec![total], total, ..Default::default() };
         for t in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 0.5, 2.0] {
             let _ = sc.at(t);
         }

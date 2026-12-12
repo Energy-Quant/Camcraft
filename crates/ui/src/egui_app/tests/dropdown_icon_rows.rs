@@ -35,28 +35,20 @@ fn icons_and_texts(h: &Harness<'static, ShellUi>) -> (Vec<Rect>, Vec<(String, Po
     (icons, texts)
 }
 
-/// The window width of these tests (#5500: narrow enough to fold the 2D tab).
+/// The window width of these tests (#5500: narrow enough to trim the 2D tab).
 const NARROW: f32 = 900.0;
 
 /// Open the Mill2D section drop under the active theme and measure its
 /// first row: the row rect, the icon rect in it, the label x.
 fn first_op_row(h: &mut Harness<'static, ShellUi>) -> (Rect, Rect, f32) {
-    let pal = theme::current();
-    // `Harness::build_ui_state` wraps the frame in an 8 px CentralPanel
-    // margin, and the menu bar (#4484) stands over the ribbon.
-    // #5500: the ribbon is a card in its panel; the 2D tab of a 900-point
-    // window folds its tail behind the "More" door.
-    let top = 8.0 + panes::menu_bar_h(&pal);
-    let panel = Rect::from_min_size(Pos2::new(8.0, top), Vec2::new(NARROW - 16.0, panes::ribbon_panel_h(&pal, 720.0)));
-    let strip = panes::card_rect(panel);
-    let plan = panes::tab_plan(crate::ribbon_tabs::WorkTab::Ops(Section::Mill2D), camcraft_app::machine::Kind::Mill, &[]);
-    let (_, _, _, drops) = panes::ribbon_cells(strip, &pal, &plan);
-    let drop = drops.iter().find(|d| d.section == Section::Mill2D).expect("Mill2D drop");
-    let (cmd, row) = drop.rows[0];
-    let Cmd::Create(i) = cmd else { panic!("the first Mill2D row creates an operation") };
-    let label = panes::TYPES[i];
+    // #5889: the Create group's menu lists every kind; the rows are the
+    // ones the frame drew.
     h.state_mut().state.ribbon_more = Some(Section::Mill2D);
     h.run_steps(2);
+    let rows = super::ribbon_kit_row::drop_rows(h);
+    let (cmd, row) = *rows.first().expect("the Mill2D menu has rows");
+    let Cmd::Create(i) = cmd else { panic!("the first Mill2D row creates an operation") };
+    let label = panes::TYPES[i];
     let (icons, texts) = icons_and_texts(h);
     h.state_mut().state.ribbon_more = None;
     h.run_steps(1);

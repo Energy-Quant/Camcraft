@@ -34,7 +34,7 @@
         },
         "params": {
           "adaptive2_d": {
-            "stepover": 1.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.5,
             "clearance_z": {
               "reference": "fixed",
@@ -60,7 +60,7 @@
             "return": "auto"
           }
         },
-        "stamp": 15203255785111080262,
+        "stamp": 17376514981724884465,
         "cache": {
           "moves": [
             {
@@ -99,7 +99,7 @@
               "to": [
                 11.0,
                 0.0,
-                13.166667
+                13.642857
               ],
               "feed": 800.0,
               "arc": {
@@ -115,12 +115,12 @@
               "from": [
                 11.0,
                 0.0,
-                13.166667
+                13.642857
               ],
               "to": [
                 9.0,
                 0.0,
-                12.333333
+                13.285714
               ],
               "feed": 800.0,
               "arc": {
@@ -136,7 +136,91 @@
               "from": [
                 9.0,
                 0.0,
-                12.333333
+                13.285714
+              ],
+              "to": [
+                11.0,
+                0.0,
+                12.928571
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                11.0,
+                0.0,
+                12.928571
+              ],
+              "to": [
+                9.0,
+                0.0,
+                12.571429
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                9.0,
+                0.0,
+                12.571429
+              ],
+              "to": [
+                11.0,
+                0.0,
+                12.214286
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                11.0,
+                0.0,
+                12.214286
+              ],
+              "to": [
+                9.0,
+                0.0,
+                11.857143
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                9.0,
+                0.0,
+                11.857143
               ],
               "to": [
                 11.0,
@@ -162,7 +246,7 @@
               "to": [
                 9.0,
                 0.0,
-                10.666667
+                11.142857
               ],
               "feed": 800.0,
               "arc": {
@@ -178,12 +262,12 @@
               "from": [
                 9.0,
                 0.0,
-                10.666667
+                11.142857
               ],
               "to": [
                 11.0,
                 0.0,
-                9.833333
+                10.785714
               ],
               "feed": 800.0,
               "arc": {
@@ -199,7 +283,91 @@
               "from": [
                 11.0,
                 0.0,
-                9.833333
+                10.785714
+              ],
+              "to": [
+                9.0,
+                0.0,
+                10.428571
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                9.0,
+                0.0,
+                10.428571
+              ],
+              "to": [
+                11.0,
+                0.0,
+                10.071429
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                11.0,
+                0.0,
+                10.071429
+              ],
+              "to": [
+                9.0,
+                0.0,
+                9.714286
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                9.0,
+                0.0,
+                9.714286
+              ],
+              "to": [
+                11.0,
+                0.0,
+                9.357143
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                11.0,
+                0.0,
+                9.357143
               ],
               "to": [
                 9.0,
@@ -105439,7 +105607,7 @@
               "to": [
                 11.0,
                 0.0,
-                8.375
+                8.6875
               ],
               "feed": 800.0,
               "arc": {
@@ -105455,7 +105623,49 @@
               "from": [
                 11.0,
                 0.0,
+                8.6875
+              ],
+              "to": [
+                9.0,
+                0.0,
                 8.375
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                9.0,
+                0.0,
+                8.375
+              ],
+              "to": [
+                11.0,
+                0.0,
+                8.0625
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                11.0,
+                0.0,
+                8.0625
               ],
               "to": [
                 9.0,
@@ -105481,7 +105691,7 @@
               "to": [
                 11.0,
                 0.0,
-                7.125
+                7.4375
               ],
               "feed": 800.0,
               "arc": {
@@ -105497,7 +105707,49 @@
               "from": [
                 11.0,
                 0.0,
+                7.4375
+              ],
+              "to": [
+                9.0,
+                0.0,
                 7.125
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                9.0,
+                0.0,
+                7.125
+              ],
+              "to": [
+                11.0,
+                0.0,
+                6.8125
+              ],
+              "feed": 800.0,
+              "arc": {
+                "center": [
+                  10.0,
+                  0.0
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                11.0,
+                0.0,
+                6.8125
               ],
               "to": [
                 9.0,
@@ -210706,6 +210958,7 @@
           "notes": [
             "adaptive: wall corners rounded at R1.50 to keep the load - up to 0.71 mm corner scallop (worst at (-6.50, 6.50)) left for the finishing pass",
             "adaptive: the microlift plan read 48.5 deg over the spiral's 47.5 and left 10.3 mm2 over 9.7 - the spiral is posted as planned",
+            "adaptive: helix pitch held at 0.732 mm (it was 2.000 mm for the entry, 2.000 mm for a level change) so that the lap after the helix stays inside the load cap",
             "arc output: of 2423 fitted arcs, 9 could not be proved inside the cutter-centre area, 575 would add a kink and 2 would cross another feed - those stay chords"
           ]
         }
@@ -210779,7 +211032,7 @@
         },
         "params": {
           "pocket": {
-            "stepover": 2.0,
+            "stepover": 3.0,
             "stock_to_leave": 0.0,
             "clearance_z": {
               "reference": "fixed",
@@ -210803,7 +211056,7 @@
             "optimal_load": 0.1464466094067262
           }
         },
-        "stamp": 7571842716462678666,
+        "stamp": 17775033213416977751,
         "cache": {
           "moves": [
             {

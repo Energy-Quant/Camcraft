@@ -107,7 +107,7 @@ fn judge(a: &Args) -> Result<Report, String> {
     }
     stock::check(&program, a.stock, &a.tools, a.cell, &mut r);
     fixtures::check(&program, &a.fixtures, &a.tools, &mut r);
-    limits::check(&program, machine.as_ref(), &mut r);
+    limits::check(&program, machine.as_ref(), &a.tools, &mut r);
     mechanical::check(&program, machine.as_ref(), &mut r);
     model::check(&program, machine.as_ref(), &mut r);
     Ok(r)

@@ -21,7 +21,10 @@ pub enum BreakProfile {
 
 /// A finite cap swept along a polyline. The actual part clips the cap:
 /// at across coordinate s, only 0 <= inward <= profile_depth(s) is
-/// declared. End planes stop at the selected segment endpoints.
+/// declared. End planes stop at the selected segment endpoints. Where
+/// two flat caps follow each other at a vertex, the corner between
+/// their end planes is declared too, never deeper than either cap
+/// (#5636: a break that goes on round a corner of the edge).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EdgeBreakVolume {
     pub width: f64,
@@ -85,6 +88,19 @@ impl EdgeBreakVolume {
         for (seg, f) in edge.windows(2).zip(&self.frames) {
             self.column_spans(seg[0], seg[1], *f, depth, top, &mut spans);
         }
+        let n = self.frames.len();
+        if self.profile == BreakProfile::Flat && edge.len() == n + 1 {
+            let ring = n >= 3 && {
+                let d = edge[n] - edge[0];
+                d.x.hypot(d.y).hypot(d.z) <= GAP
+            };
+            for i in 0..n {
+                let j = if i + 1 < n { i + 1 } else { 0 };
+                if j > i || ring {
+                    self.joint_spans((edge[i], edge[i + 1], self.frames[i]), (edge[j], edge[j + 1], self.frames[j]), depth, top, &mut spans);
+                }
+            }
+        }
         // Each span is used at its certain part only: it joins where even
         // its latest possible start is within GAP of material already
         // credited, and it credits down to its earliest possible end.
@@ -107,6 +123,58 @@ impl EdgeBreakVolume {
         }
         let floor = top.z - bottom;
         (bottom > 0.0 && floor.is_finite()).then_some(floor)
+    }
+
+    /// The corner between two flat caps that follow each other: past
+    /// the end plane of the first, before the start plane of the second.
+    /// There a column is declared inside the section of one cap and not
+    /// deeper than the chamfer plane of the other, so the floor is the
+    /// higher of the two planes. The corner ends one cap width from the
+    /// vertex, so a sharp reversal declares no long tongue. Where the
+    /// edge goes straight on, or turns away from the material, that
+    /// corner holds no material.
+    fn joint_spans(&self, first: (Point3, Point3, BreakFrame), second: (Point3, Point3, BreakFrame), depth: f64, top: Point3, spans: &mut Vec<Span>) {
+        let off = |o: Point3| {
+            let q = top - o;
+            [q.x, q.y, q.z]
+        };
+        let tangent = |a: Point3, b: Point3| {
+            let delta = b - a;
+            let len = delta.x.hypot(delta.y).hypot(delta.z);
+            [delta.x / len, delta.y / len, delta.z / len]
+        };
+        let (ta, tb) = (tangent(first.0, first.1), tangent(second.0, second.1));
+        let (p, q) = (off(first.1), off(second.0));
+        let half = self.width / 2.0;
+        let (Some(past), Some(before)) = (
+            slab(dot(p, ta), reach(p, ta), -ta[2], 0.0, self.width),
+            slab(dot(q, tb), reach(q, tb), -tb[2], -self.width, 0.0),
+        ) else {
+            return;
+        };
+        let inward = |cap: &(Point3, Point3, BreakFrame), min: f64| {
+            let r = off(cap.0);
+            slab(-dot(r, cap.2.outward), reach(r, cap.2.outward), cap.2.outward[2], min, depth)
+        };
+        for (own, other) in [(&first, &second), (&second, &first)] {
+            let r = off(own.0);
+            let (Some(cross), Some(inside), Some(above)) =
+                (slab(dot(r, own.2.across), reach(r, own.2.across), -own.2.across[2], -half, half), inward(own, 0.0), inward(other, f64::NEG_INFINITY))
+            else {
+                continue;
+            };
+            let slabs = [past, before, cross, inside, above];
+            let bounds = slabs.iter().fold((0.0_f64, f64::INFINITY), |b, s| (b.0.max(s.lo), b.1.min(s.hi)));
+            if !(bounds.0.is_finite() && bounds.1.is_finite() && bounds.1 > bounds.0) {
+                continue;
+            }
+            let late = slabs.iter().fold(0.0_f64, |w, s| w.max(s.lo + s.lo_error - bounds.0));
+            let early = slabs.iter().fold(0.0_f64, |w, s| w.max(bounds.1 - (s.hi - s.hi_error)));
+            let span = Span { start: bounds.0 + late, end: bounds.1 - early };
+            if span.end > span.start {
+                spans.push(span);
+            }
+        }
     }
 
     fn column_spans(&self, a: Point3, b: Point3, f: BreakFrame, depth: f64, top: Point3, spans: &mut Vec<Span>) {
@@ -234,6 +302,7 @@ fn reach(q: [f64; 3], v: [f64; 3]) -> f64 {
 }
 
 /// Column heights inside one slab, each end with a bound on its roundoff.
+#[derive(Clone, Copy)]
 struct Slab {
     lo: f64,
     hi: f64,

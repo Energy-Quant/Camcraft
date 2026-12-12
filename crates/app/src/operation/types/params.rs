@@ -416,6 +416,12 @@ pub enum OpParams {
         /// retract hop (`Lift`, the default) or the surface-riding
         /// spiral ramp (`Spiral`).
         link_style: RotaryLinkStyle,
+        /// #6037: the lateral tool shift, mm - the ball centre stands
+        /// this far along `axis x radial` beside the part axis (`+` is
+        /// the front on a vertical-tool 4th axis about +X, machine -Y),
+        /// so the contact lands on the side of the ball. 0 is the
+        /// unshifted program.
+        lateral_shift: f64,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,

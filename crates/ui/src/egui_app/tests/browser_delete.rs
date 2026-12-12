@@ -16,6 +16,11 @@ fn delete_from_menu(harness: &mut Harness<'static, ShellUi>, name: &str) {
     harness.get_all_by_role_and_label(egui::accesskit::Role::Button, "Delete")
         .last().expect("the menu Delete button").click();
     harness.run_steps(2);
+    // A tool's Delete is a decision: its first pick only arms it (#5952).
+    if let Some(confirm) = harness.query_by_label(&format!("Confirm delete {name}")) {
+        confirm.click();
+        harness.run_steps(2);
+    }
 }
 
 fn exists(harness: &Harness<'static, ShellUi>, name: &str) -> bool {
@@ -75,7 +80,8 @@ fn tool_context_delete_preserves_existing_missing_tool_block_and_undo() {
     let row = rows.iter().find(|row| row.label == "Contour1").expect("operation row remains");
     let st = row.state.as_ref().expect("state column");
     assert_eq!(st.word, "blocked");
-    assert!(st.hover.contains("EM-0600-4FL"), "{}", st.hover);
+    // #5952: the reason is told in the Issues card only, not on the row.
+    assert!(!st.hover.contains("EM-0600-4FL"), "{}", st.hover);
 
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(2);

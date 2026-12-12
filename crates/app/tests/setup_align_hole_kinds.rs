@@ -16,7 +16,7 @@
 //! read back from the stored alignment (plain rigid-body math); ISO 965-1
 //! metric thread sizes; no vendor material consulted.
 //!
-//! Gate map (#2276): covers app::setup_align, app::operation::material
+//! Gate map (#2276): covers app::setup_align, app::operation::material_holes
 //! (detect_holes), app::operation::job, app::posting, app::stock_sim.
 //! Lane shape (M4.4): every test here runs in seconds.
 

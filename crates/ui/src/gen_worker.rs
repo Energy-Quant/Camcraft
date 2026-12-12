@@ -17,19 +17,20 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::clock::Instant;
-use camcraft_app::commands::{
-    CommandError, GenerateOperation, GenerationProgress, RecordGenerationFailure, StagedGeneration,
-};
+use camcraft_app::commands::{CommandError, GenerateOperation, GenerationProgress, StagedGeneration};
 use camcraft_app::model;
 use camcraft_app::operation::GenStamp;
 use flecs_ecs::prelude::Entity;
 
 use crate::state::{ErrorScope, State};
 
+pub mod ended;
+mod land;
+use ended::{Ended, JobEnd};
+
 /// How the message of a refused generation starts: the refusal that the
 /// operation's page carries (#5887: the page does not repeat a stored one).
 pub(crate) const GENERATE_FAILED: &str = "generate failed:";
-
 
 type Outcome = Result<GenerateOperation, CommandError>;
 
@@ -55,6 +56,11 @@ pub struct GenJobs {
     queue: VecDeque<String>,
     /// Jobs that ended in this batch, for the "2 of 5" count.
     done: usize,
+    /// #5504: how the jobs of this session ended, for the Jobs tab.
+    ended: Ended,
+    /// #5504: the document version and the `ended` revision at which
+    /// `ended` last dropped the ends of deleted operations.
+    ended_seen: (u64, u64),
     /// "Regenerate all stale" on the worker (`crate::gen_batch`).
     pub(crate) batch: Option<crate::gen_batch::BatchRun>,
 }
@@ -153,6 +159,7 @@ impl GenJobs {
         self.done = 0;
         self.running.take().map(|r| {
             r.cancel.store(true, Ordering::Relaxed);
+            self.ended.push(&r.name, JobEnd::Cancelled);
             r.name
         })
     }
@@ -269,6 +276,7 @@ impl State {
             self.gen_jobs.queue.push_back(name);
             self.start_next_generation();
         } else {
+            self.gen_jobs.ended.forget(&name);
             let result = GenerateOperation::new(&self.world, &name);
             self.land_generation(&name, result, false, Read::Now);
         }
@@ -278,9 +286,9 @@ impl State {
     pub(crate) fn cancel_generation(&mut self) {
         let batch = self.gen_jobs.batch.is_some();
         if let Some(name) = self.gen_jobs.abandon() {
-            self.status = format!("generation of {name} cancelled - its old toolpath stays");
+            *self.status = format!("generation of {name} cancelled - its old toolpath stays");
         } else if batch {
-            self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
+            *self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
         }
     }
 
@@ -301,11 +309,26 @@ impl State {
             self.gen_jobs.done += 1;
             match outcome {
                 Some(result) => self.land_generation(&name, result, true, read),
-                None => self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result")),
+                None => {
+                    self.gen_jobs.ended.fail(&name, "the worker stopped without a result");
+                    self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
+                }
             }
         }
         self.start_next_generation();
         self.find_gen_entity();
+        // #5504: once for each document change or new end, a deleted
+        // operation's ends go with it, in either order: an end that lands
+        // after its operation was deleted goes too (no search while nothing
+        // is kept or nothing changed).
+        let seen = (self.doc_version, self.gen_jobs.ended.rev());
+        if self.gen_jobs.ended_seen != seen {
+            self.gen_jobs.ended_seen = seen;
+            if !self.gen_jobs.ended.is_empty() {
+                let w = &self.world;
+                self.gen_jobs.ended.retain(|n| model::find_by_name(w, n).is_some());
+            }
+        }
         if !self.gen_jobs.busy() {
             self.gen_jobs.done = 0;
         }
@@ -316,6 +339,7 @@ impl State {
         // make the batch's next round stale.
         while self.gen_jobs.running.is_none() && self.gen_jobs.batch.is_none() {
             let Some(name) = self.gen_jobs.queue.pop_front() else { return };
+            self.gen_jobs.ended.forget(&name);
             // The world reads happen here, on this thread; a refusal at
             // this door lands at once.
             let staged = match StagedGeneration::new(&self.world, &name) {
@@ -352,64 +376,12 @@ impl State {
                 self.gen_jobs.done += 1;
                 match job {
                     Some(job) => self.land_generation(&name, job.finish(), false, Read::Now),
-                    None => self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker could not start")),
+                    None => {
+                        self.gen_jobs.ended.fail(&name, "the worker could not start");
+                        self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker could not start"));
+                    }
                 }
-            }
-        }
-    }
-
-    /// Write a finished generation through the history, or show its
-    /// refusal. A background result whose operation changed since it was
-    /// staged is discarded, named.
-    fn land_generation(&mut self, name: &str, result: Result<GenerateOperation, CommandError>, background: bool, read: Read) {
-        match result {
-            Ok(command) if background && !command.still_current(&self.world) => {
-                self.refuse(
-                    ErrorScope::Operation,
-                    format!("generation of {name} discarded: the operation changed while it generated - generate it again"),
-                );
-            }
-            Ok(command) => {
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
-                let cache = model::find_by_name(&self.world, name).and_then(|e| model::toolpath_of(&self.world, &e));
-                // The feed in the summary reads in the document's unit
-                // (M1.1); the path itself is mm law, always.
-                let unit = self.units();
-                // #5488: the count and the refusal come from the one operation state.
-                let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(&self.world, &e));
-                self.status = match (cache, os) {
-                    (Some(tp), Some(o)) => tp.path.status_summary_with(name, &o.status_warnings_text(), unit),
-                    (Some(tp), None) => tp.path.status_summary(name, tp.warnings.len(), unit),
-                    (None, _) => format!("generated {name}"),
-                };
-            }
-            Err(err) => {
-                // #4480: the failure goes on the operation, as one undo
-                // step, so every surface reads Failed until an input
-                // changes or a generation succeeds. No record when the
-                // operation is gone or already records this failure.
-                // First, so that the refusal below is taken against the
-                // document with the record (it would retire otherwise).
-                // A staged run records only against the inputs it read: an
-                // edit while it ran leaves the new inputs untried (the
-                // success path discards a stale result the same way).
-                let record = match read {
-                    Read::Now => RecordGenerationFailure::new(&self.world, name, &err),
-                    Read::At(stamp) => RecordGenerationFailure::for_inputs(&self.world, name, &err, stamp),
-                };
-                if let Ok(record) = record {
-                    self.history.execute(&self.world, record);
-                    self.doc_version += 1;
-                }
-                self.refuse(ErrorScope::Operation, format!("{GENERATE_FAILED} {err}"));
-                // #261 part 2: where the generator refused, if it said.
-                self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
-                // Part 3: the moves it had built, drawn as a ghost.
-                self.feedback_ghost = err.ghost().cloned();
-                crate::issues_view::tell_in_issues(self, name);
             }
         }
     }
 }
-

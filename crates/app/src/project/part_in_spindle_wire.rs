@@ -45,13 +45,27 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
             )
         });
     let fed = if holds_retract_feed { grouped.max(RETRACT_FEED_PROJECT_VERSION) } else { grouped };
-    // #1449: "pre-drilled only" on any operation steps above every other
-    // step, the retract feed included: a file with both keys is v94.
+    // #1449: "pre-drilled only" on any operation steps above v93.
     let holds_predrilled_only = entities
         .iter()
         .filter_map(|entity| entity.operation.as_ref())
         .any(|op| asks_predrilled_only(&op.params));
-    if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed }
+    let predrilled = if holds_predrilled_only { fed.max(super::file::PREDRILLED_ONLY_PROJECT_VERSION) } else { fed };
+    // #4670: a non-default coarse_cause steps above v94.
+    let holds_coarse_cause = entities.iter().any(|entity| !entity.coarse_cause.is_default());
+    let coarse = if holds_coarse_cause { predrilled.max(super::file::COARSE_CAUSE_PROJECT_VERSION) } else { predrilled };
+    // #5985: a shared geometry steps above coarse_cause (v96).
+    let geometry = if super::shared_geometry_dto::holds_geometry(entities) {
+        coarse.max(super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION)
+    } else {
+        coarse
+    };
+    // #5455: a setup that states its WCS origin from its rotary pivot steps
+    // above every other step, shared geometry included: a file with all of
+    // them is v97.
+    let holds_wcs_from_pivot =
+        entities.iter().filter_map(|entity| entity.setup.as_ref()).any(|setup| setup.wcs_from_pivot.is_some());
+    if holds_wcs_from_pivot { geometry.max(super::file::WCS_FROM_PIVOT_PROJECT_VERSION) } else { geometry }
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

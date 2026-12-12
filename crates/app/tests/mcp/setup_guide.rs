@@ -78,6 +78,12 @@ fn guide_live_session_asks_before_it_mounts_a_machine() {
     use camcraft_app::mcp::{requires_approval, GateKind};
     assert_eq!(requires_approval("finish_setup_guide", &guided(true)), Some(GateKind::MachineEdit));
     assert_eq!(requires_approval("finish_setup_guide", &json!({ "path": "/m.mch" })), Some(GateKind::MachineEdit));
+    assert_eq!(
+        requires_approval("finish_setup_guide", &json!({ "builtin": "VMC 3-axis", "post": "Haas" })),
+        Some(GateKind::MachineEdit)
+    );
+    assert_eq!(requires_approval("finish_setup_guide", &json!({ "post": "Haas" })), Some(GateKind::LimitEdit));
+    assert_eq!(requires_approval("finish_setup_guide", &json!({ "post": null })), None);
     assert_eq!(requires_approval("finish_setup_guide", &json!({ "origin": [0.0, 0.0, 0.0] })), None);
 }
 
@@ -100,4 +106,73 @@ fn guide_later_setup_checks_the_live_document_and_refuses_bad_input_by_name() {
     assert_eq!(done["setup"], json!("Setup2"), "{done}");
     c.ok("undo", json!({}));
     assert_eq!(job(&mut c), before, "one undo takes back the later setup");
+}
+
+#[test]
+fn guide_post_sets_setup_own_post_in_one_undo_step() {
+    let mut c = legacy_doc("guide-post-ok");
+    let tools = c.request("tools/list", json!({}))["result"]["tools"].clone();
+    let guide_tool = tools
+        .as_array()
+        .and_then(|t| t.iter().find(|t| t["name"] == json!("finish_setup_guide")))
+        .expect("finish_setup_guide listed");
+    assert_eq!(guide_tool["inputSchema"]["properties"]["post"]["type"], json!("string"), "{guide_tool}");
+
+    let before = job(&mut c);
+    let why = c.refused("finish_setup_guide", json!({ "post": "Haas" }));
+    assert!(why.contains("unassigned operations") && why.contains("C1"), "{why}");
+    assert_eq!(job(&mut c), before, "unconfirmed post-only first setup leaves the document unchanged");
+
+    let done = c.ok(
+        "finish_setup_guide",
+        json!({ "post": "Haas", "confirm_unassigned_operations": true }),
+    );
+    assert_eq!(done["setup"], json!("Setup1"), "{done}");
+    let after = job(&mut c);
+    assert_eq!(after["setups"][0]["post"], json!("Haas (built-in)"), "{after}");
+    assert_eq!(after["setups"][0]["posts_with"], json!("Haas (built-in)"), "{after}");
+
+    c.ok("undo", json!({}));
+    assert_eq!(job(&mut c), before, "one undo takes back the guided setup and its post");
+    c.ok("redo", json!({}));
+    assert_eq!(job(&mut c), after, "one redo restores the guided setup and its post");
+
+    c.ok("finish_setup_guide", json!({ "post": "Tormach PathPilot" }));
+    let both = job(&mut c);
+    assert_eq!(both["setups"][1]["name"], json!("Setup2"), "{both}");
+    assert_eq!(both["setups"][1]["post"], json!("Tormach PathPilot (built-in)"), "{both}");
+    c.ok("undo", json!({}));
+    assert_eq!(job(&mut c), after, "one undo takes back Setup2");
+}
+
+#[test]
+fn guide_unknown_or_non_serving_post_is_refused_without_changing_document() {
+    let mut c = legacy_doc("guide-post-bad");
+    let before = job(&mut c);
+
+    let why = c.refused(
+        "finish_setup_guide",
+        json!({ "post": "No Such Post", "confirm_unassigned_operations": true }),
+    );
+    assert!(why.contains("built-in post No Such Post is not in the registry"), "{why}");
+    assert_eq!(job(&mut c), before, "unknown post leaves the document unchanged");
+
+    let why = c.refused(
+        "finish_setup_guide",
+        json!({ "post": "  ", "confirm_unassigned_operations": true }),
+    );
+    assert!(why.contains("\"post\" must not be empty") && why.contains("omit \"post\"") && !why.contains("null"), "{why}");
+    assert_eq!(job(&mut c), before, "empty post leaves the document unchanged");
+
+    let why = c.refused(
+        "finish_setup_guide",
+        json!({ "builtin": "VMC 3-axis", "post": "Fanuc Lathe", "confirm_unassigned_operations": true }),
+    );
+    assert!(why.contains("post Fanuc Lathe does not serve a mill machine"), "{why}");
+    assert_eq!(job(&mut c), before, "non-serving post leaves the document unchanged");
+
+    // History did not advance: one undo still takes back add_operation.
+    c.ok("undo", json!({}));
+    let ops = job(&mut c)["operations"].as_array().cloned().unwrap_or_default();
+    assert!(ops.is_empty(), "undo after refusals undoes add_operation: {ops:?}");
 }

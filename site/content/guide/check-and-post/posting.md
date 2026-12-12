@@ -70,7 +70,11 @@ To write or debug a script, see the
 [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
-project with the project's name and the `.nc` extension.
+project with the project's name and the `.nc` extension. It is a window
+with a title bar, a close button and a footer with **Post…**, **Cancel**
+and **Apply**. When the post cannot run, the reason stands at the left of
+that footer. Enter belongs to the text fields and never presses **Post…**
+or **Apply**; Esc and the close button act as **Cancel**.
 
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see
@@ -145,7 +149,13 @@ path in the label. Check this path when two scripts have similar names.
   rate the machine file states. A rapid that turns A is a G93 G1 at the
   machine's linear feed, never a G0. F stays at or under 45000. G94
   comes back before any other motion. With the brake option, M11 comes
-  before the first G93 move and M10 after the G94.
+  before the first G93 move and M10 after the G94. The **Air test,
+  spindle empty** option posts a program for a run with nothing in the
+  spindle: no tool change and no G43, M5 before the first move, no
+  coolant, and feeds with the spindle stopped are allowed. The program
+  header says "AIR TEST - SPINDLE EMPTY AND STOPPED - NOTHING CUTS". A
+  stream that changes tools, starts the spindle or holds a canned cycle is
+  refused by name.
   **Control generation** defaults to **From machine**. The Haas VF-7
   Classic machine selects Classic automatically. Machines that omit the
   control generation use NGC. An explicit NGC or Classic selection
@@ -153,6 +163,16 @@ path in the label. Check this path when two scripts have similar names.
   (`O00001` when the document states no number). It refuses a positive
   smoothing tolerance because the post cannot enforce the bound for the
   selected classic control. It refuses the coolant codes M7 and M73 by name.
+  Three options in the **Header & comments** group name the program's
+  source in its header, so a later check can post it again and compare:
+  **Source project** (`sourceProject`, the project's name, written as
+  `SOURCE PROJECT` lines), **Source project sha256** (`sourceSha256`, 64 hex
+  digits, written as two `SOURCE SHA256` lines) and **Source post**
+  (`sourcePost`, the post, `SOURCE POST` lines). They are empty by
+  default and write nothing then. The header writes the values as they are,
+  never changed: a value with `(`, `)`, `%`, `;` or a character outside
+  plain ASCII, a blank project, a sha256 that is not 64 hex digits, and a
+  sha256 or a post without a project are refused by name.
 - **Siemens 840D:** the opening block states G94. The tool call selects
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
@@ -226,6 +246,25 @@ path in the label. Check this path when two scripts have similar names.
   Parallel) is written in G93 inverse time. With the option **Use rotary
   brake codes** the post wraps the move in `M11` (unclamp) and `M10`
   (clamp). The Haas VF-2 + HRT210 machine states an A rate of 4500 deg/min.
+- **Haas A B trunnion:** on a machine whose A tilt carries a B platter (a
+  trunnion table), the option **Turned setups on an A B trunnion**
+  (`trunnionSetups`) says what a setup's part turn means. **The trunnion
+  turns them** (`index`) indexes A and B to each setup's part turn (3+2);
+  **Clamped that way (A0 B0)** (`clamp`) keeps A0 B0, because you clamp
+  the part turned. The default, **Refuse turned setups**, refuses a turned
+  setup by name and tells you to set the option. Setups that share one
+  work offset post their offset when the post indexes them. On a trunnion,
+  **Use rotary brake codes** also writes `M13` and `M12` for B.
+  A simultaneous section on such a trunnion (A and B turn inside one
+  operation) posts on a classic control, which has no tool centre point
+  control: the post solves the joint positions itself. It indexes to the
+  first move as a 3+2 section does, writes `G93 G1 X Y Z A B F` blocks in
+  inverse time, and ends with `G94`; with brake codes it unclamps before the
+  first G93 block and clamps after. A rapid inside the section moves Z first
+  when it rises and X Y first when it falls. A rapid that turns A or B is
+  timed by the machine's stated axis rates, and refused by name when the
+  machine states none. A tilted move that the post cannot solve is refused,
+  never left out of the program.
 - **Haas probing on a classic control:** seven options, whose defaults keep
   the earlier behaviour, let the probing macros run on a classic control
   with a spindle probe that its own macros switch on and off. **Probe skip Z
@@ -281,7 +320,11 @@ condition level, not a tolerance in mm.
 
 For example, enabling it at level 5 writes `G05.1 Q1 R5` after the
 operation preamble. `G05.1 Q0` cancels it at the operation's end and
-before a canned cycle. Probe sections do not enable it. A level outside
+before a canned cycle. Probe sections do not enable it, and `G05.1 Q0`
+stands before each G31 probe skip. In a section with tool centre point
+control, the post also writes `G05.1 Q0` before the `G43.4` block and
+enables it again after it, so the leaned cut still runs under AI contour
+control. A level outside
 1–10 is refused by name; the standalone post also reports "G05.1 Q1
 takes R1 to R10; not written" and emits no enable word.
 
@@ -306,8 +349,10 @@ length, and K is the positive-Z end face's distance from the work origin.
 
 Unsupported stock produces a `NO BLANK BLOCK` comment with its reason,
 and posting continues without a blank block. Examples include stock from
-a model or previous setup, rotated stock or WCS, X/Y-axis cylinders and
-a Z cylinder whose axis is off the work origin. Correct the stock or
+a model or previous setup, rotated stock or WCS, X/Y-axis cylinders,
+a Z cylinder whose axis is off the work origin, and a first operation that
+turns a rotary axis (the blank block states no work plane, so the comment
+reads `FIRST OPERATION TURNS A ROTARY AXIS`). Correct the stock or
 define the blank at the control; CamCraft does not substitute a box.
 
 ### Explain G-code
@@ -350,6 +395,16 @@ The DIN/ISO post:
   writes no `G205` and no peck `G200`.
 - G200 and G205 follow the control. The iTNC 530 340 49x and older
   controls get no Q395 on G200, and no Q208 or Q395 on G205.
+- The post writes F in whole mm/min, so a feed under 0.5 mm/min would
+  post as F0. Such a feed is refused by name ("... writes F0 - this post
+  writes F in whole mm/min, so use 0.5 mm/min or more - refused, not
+  posted"), once for each program.
+- A G207 rigid tap with a set-up clearance Q200 of 0 posts, with a warning
+  line in the program: `WARNING G207 Q200=+0 - NO SET-UP CLEARANCE TO
+  ACCELERATE BEFORE THE THREAD`. The R plane is your choice, so the
+  program says so and posts; check that the tap has room to reach speed.
+- Notes are cleaned of `(`, `)`, `%`, `;`, `*` and `~` before they are
+  written.
 - Each dwell is G04 F.
 - A helix (a helical ramp entry, thread milling) is written as polar
   `G12` or `G13` blocks in the form `G91 H.. Z..`. A helix whose computed end
@@ -376,7 +431,7 @@ A helix, for example a helical ramp entry, posts as `CC` followed by
 than the arc tolerance is refused by name.
 Peck and deep holes post as explicit moves. An arc
 whose radii differ inside the arc tolerance of machine parameter MP 7431
-is accepted. Both posts refuse a tool number above the
+is accepted. Like every post, they refuse a tool number above the
 `tooling.max_tool_number` of the machine (254 on the Fehlmann Picomax 55).
 
 ### Heidenhain Klartext on the Fehlmann Picomax 55
@@ -445,6 +500,17 @@ the gouge check. Selecting one part does not permit a mark on another.
 
 If any check fails, **nothing is written**; a program already at that path
 is left unchanged. See [Reading a refusal](@/guide/reference/refusals.md).
+
+The write itself is safe too. Post writes each program to a temporary file
+beside its destination and then puts it in place. A set of files (one per
+operation or one per mount) replaces the earlier output only when every
+file is written. If a write fails, the message names the file ("cannot
+write ..."), and the earlier programs at the destinations stay as they
+were, byte for byte. A destination that is a symbolic link gets the program
+at the file the link points to. Post refuses by name a destination that is
+read-only, that is not a regular file, or (on macOS and Linux) that has
+more than one hard link, because replacing it would cut it off from its
+other names.
 
 ## More than one machine
 

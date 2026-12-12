@@ -20,6 +20,10 @@
 //! ball nose on the same radial line stays inside the union of those
 //! balls - so the contact is gouge-free for the ball and its shank.
 //!
+//! A lateral shift `d` (#6037, `with_shift`) moves the ray's origin to
+//! `o + d·n`, `n = dir x u`: the ray stays parallel to the radial (the
+//! tool axis), so the same convexity and shank argument holds on it.
+//!
 //! No contact (no facet within `r` of the ray) is `None`, never a
 //! made-up radius. A contact below `r` puts the ball across the axis;
 //! the caller judges it (this kernel only measures).
@@ -57,6 +61,9 @@ pub struct RadialDrop {
     dir: Point3,
     frame: Basis,
     r: f64,
+    /// The lateral shift (#6037): the ray stands `shift` along
+    /// `n = dir x u` beside the axis point. 0 is the radial ray.
+    shift: f64,
     /// Axial bins: facet indices whose station span, grown by `r`,
     /// meets the bin. `s0` is bin 0's start, `w` the bin width.
     bins: Vec<Vec<usize>>,
@@ -126,7 +133,21 @@ impl RadialDrop {
                 bin.push(i);
             }
         }
-        Ok(Self { facets: prepared, origin: ax.origin, dir, frame, r, bins, s0, w })
+        Ok(Self { facets: prepared, origin: ax.origin, dir, frame, r, shift: 0.0, bins, s0, w })
+    }
+
+    /// The same kernel on rays shifted `d` mm sideways (#6037): the
+    /// ray of angle `a` runs `o + d·n(a) + t·u(a)`, parallel to the
+    /// radial, with `n(a) = dir x u(a)`. Refuses a shift that is not
+    /// finite.
+    pub fn with_shift(mut self, d: f64) -> Result<Self, GenError> {
+        if !d.is_finite() {
+            return Err(GenError::Invalid(format!(
+                "the radial drop needs a finite lateral shift, got {d}"
+            )));
+        }
+        self.shift = d;
+        Ok(self)
     }
 
     /// The unit radial at angle `a` (radians) about the axis.
@@ -139,14 +160,20 @@ impl RadialDrop {
     /// axis from its origin) and angle `a`: the largest `t` where a
     /// ball of radius `r` centred at `origin + s·dir + t·radial(a)`
     /// touches the mesh. `None` when no facet comes within `r` of the
-    /// ray's line, or when the station is not finite.
+    /// ray's line, or when the station is not finite. With a lateral
+    /// shift `d` the centre is `origin + s·dir + d·n(a) + t·radial(a)`:
+    /// `t` stays the RADIAL COMPONENT, the centre stands `hypot(t, d)`
+    /// off the axis.
     #[must_use]
     pub fn centre_radius(&self, s: f64, a: f64) -> Option<f64> {
         if !(s.is_finite() && a.is_finite()) || s < self.s0 || s > self.s0 + self.w * self.bins.len() as f64 {
             return None;
         }
-        let o = add(self.origin, scale(self.dir, s));
+        let mut o = add(self.origin, scale(self.dir, s));
         let u = self.radial(a);
+        if self.shift != 0.0 {
+            o = add(o, scale(self.dir.cross(u), self.shift));
+        }
         let bin = &self.bins[bin_of(s, self.s0, self.w, self.bins.len())];
         let mut best: Option<f64> = None;
         for &i in bin {

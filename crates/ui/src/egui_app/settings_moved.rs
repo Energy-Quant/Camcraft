@@ -11,8 +11,14 @@
 use egui::Ui;
 
 use super::layout;
+use super::settings_rows::row;
 use super::settings_window::{self, Section};
 use crate::state::State;
+
+/// #1876: the cadmpeg program row of the Tools and import section.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "settings_cadmpeg.rs"]
+mod cadmpeg;
 
 /// The Graphics row (it was in the browser's View door, #645).
 pub(crate) const SHOW_ORIGIN_NAMES: &str = "Show origin names";
@@ -39,43 +45,43 @@ pub(crate) fn link(ui: &mut Ui, state: &mut State, text: &str, section: Section)
 /// The Graphics section's "Show origin names" row, through the browser's
 /// old setter (`State::set_gizmo_names`, kept in `view.json`).
 pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
+    let help = "Show the name of each origin (for example G54) beside its axes in the view.";
     let mut on = state.show_gizmo_names;
-    let r = layout::check_row(ui, SHOW_ORIGIN_NAMES, &mut on)
-        .on_hover_text("Show the name of each origin (for example G54) beside its axes in the view.");
-    if r.changed() {
+    let changed = row(ui, SHOW_ORIGIN_NAMES, Some(help), |ui| {
+        layout::check_row(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed()
+    });
+    if changed {
         state.set_gizmo_names(on);
     }
 }
 
 /// The Tools and import section: the holders choice of a tool library
-/// import (`ImportTools`' `holders` parameter, kept in `prefs.json`).
+/// import (`ImportTools`' `holders` parameter, kept in `prefs.json`), and
+/// on the desktop the cadmpeg program of a native CAD import (#1876).
+/// Restore page defaults imports the holders; an empty cadmpeg field is
+/// its default.
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
+    let help = "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.";
     let mut on = state.import_tool_holders;
-    let r = layout::check_row(ui, IMPORT_HOLDERS, &mut on).on_hover_text(
-        "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.",
-    );
-    if r.changed() {
+    let changed = solidcraft_ui_kit::checkbox(ui, IMPORT_HOLDERS, &mut on).on_hover_text(help).changed();
+    if changed {
         state.set_import_tool_holders(on);
     }
-    if settings_window::reset_button(ui, "Import the tool holders with the tools.") && !state.import_tool_holders {
-        state.set_import_tool_holders(true);
-    }
+    #[cfg(not(target_arch = "wasm32"))]
+    cadmpeg::row(ui, state);
 }
 
 /// The AI section: the AI Chat's offline policy (kept in `prefs.json`).
 pub(crate) fn ai(ui: &mut Ui, state: &mut State) {
+    let help = "The AI Chat uses local models only. It never sends a request to a cloud provider.";
     let mut on = state.ai_chat.offline_only;
-    let r = layout::check_row(ui, OFFLINE_ONLY, &mut on)
-        .on_hover_text("The AI Chat uses local models only. It never sends a request to a cloud provider.");
-    if r.changed() {
+    let changed = solidcraft_ui_kit::checkbox(ui, OFFLINE_ONLY, &mut on).on_hover_text(help).changed();
+    if changed {
         set_offline_only(state, on);
-    }
-    if settings_window::reset_button(ui, "Permit cloud providers in the AI Chat.") && state.ai_chat.offline_only {
-        set_offline_only(state, false);
     }
 }
 
-fn set_offline_only(state: &mut State, on: bool) {
+pub(crate) fn set_offline_only(state: &mut State, on: bool) {
     state.ai_chat.offline_only = on;
     state.persist_prefs();
 }

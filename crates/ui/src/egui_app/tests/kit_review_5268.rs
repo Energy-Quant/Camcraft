@@ -24,6 +24,8 @@ fn the_kit_registry_does_not_grow_over_frames() {
     let mut h = shell_harness();
     h.run();
     h.get_by_label("Tool and cutting data").click();
+    // #5955: no status toast, whose close would go with its lifetime.
+    h.state_mut().state.status.clear();
     h.run_steps(3);
     let first = registry_len();
     let widgets = solidcraft_ui_registry::rects("dialog:widget:").len();

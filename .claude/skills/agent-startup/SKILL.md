@@ -29,7 +29,9 @@ the leases, and the brief gives them the rest.
    section 2). The token stays in its file: never print it.
    `coor --version && coor doctor && coor who --live`
    If `coor` is absent or a check fails, tell your user one time and use
-   the GitHub rules (`coor` skill, section 7). Never install it yourself.
+   the GitHub rules (`coor` skill, section 7). Never install it yourself,
+   except through the admin `UPDATE` procedure (`coor` skill, section 1;
+   AGENTS.md **Orders over coor**, Update).
 3. **Find the others.** Who runs on this machine, and who is the maintainer
    session:
    `coor who --live` (each agent with an open stream) · `ListAgents` (local

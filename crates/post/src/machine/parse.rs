@@ -97,6 +97,16 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         .or_else(|| v.get("arc_tolerance").and_then(serde_json::Value::as_f64))
         .or_else(|| v.get("arcTolerance").and_then(serde_json::Value::as_f64))
         .map(|tol| tol * f);
+    // #5763: the required path tolerance, a length in the file's unit; a bad value refuses by name.
+    m.path_tolerance = match v.pointer("/controller/path_tolerance") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(x) => match x.as_f64().map(|t| t * f) {
+            Some(t) if t.is_finite() && t > 0.0 => Some(t),
+            _ => {
+                return Err(format!("machine file: controller.path_tolerance must be a length above 0, not {x}"));
+            }
+        },
+    };
     // #131: keep the stated unit for the posts (the numbers stay mm).
     let length = v.pointer("/kinematics/default/units/length").and_then(|u| u.as_str());
     if matches!(length, Some("inch" | "inches")) {

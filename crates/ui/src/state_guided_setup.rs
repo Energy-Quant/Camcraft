@@ -312,7 +312,7 @@ impl State {
         match guide.draft().finish(&self.world, &mut self.history) {
             Ok(name) => {
                 self.doc_version += 1;
-                self.status = format!("setup {name} created and active");
+                *self.status = format!("setup {name} created and active");
                 crate::actions::target(self, UiTarget::SetupNode(name, SetupPage::Settings));
             }
             Err(error) => {

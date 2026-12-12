@@ -149,8 +149,20 @@ pub(super) fn pose_law(
         let l = tl(d3);
         if l > SIN_MIN && dn.abs() <= SIN_MIN {
             let a = ruled_sign(Point3::new(d3.x / l, d3.y / l, d3.z / l), held, last_lean);
-            let a = if a[2] < -1e-9 { level_ruling(s, mesh, r, rl, fi, held, last_lean).unwrap_or(a) } else { a };
-            return Ok((Some(a), n, false));
+            // A level reading comes back with its flank already proved.
+            if a[2] < -1e-9
+                && let Some(b) = level_ruling(s, mesh, r, rl, fi, held, last_lean)
+            {
+                return Ok((Some(b), n, false));
+            }
+            // #6021: the ruling is surface truth only on a developable
+            // flank, and the analysis accepts a region on a share of its
+            // area. A ruled pose is stated only with its flank proved in
+            // air; an unproved one falls to the lean law and its proven
+            // ladder (`swarf_fallback`), which refuses where none clears.
+            if flank_clear(s.to, a, r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds) {
+                return Ok((Some(a), n, false));
+            }
         }
     }
     // The feed direction: this station's travel; a vertical entry has

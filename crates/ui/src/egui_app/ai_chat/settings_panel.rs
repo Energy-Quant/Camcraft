@@ -2,6 +2,7 @@
 
 use camcraft_app::ai::{KeyName, by_id};
 use egui::Ui;
+use solidcraft_ui_kit::Action;
 
 use super::settings::{Settings, SettingsAction, SettingsRequest};
 use super::settings_text::OLLAMA_SERVER;
@@ -82,14 +83,26 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
     if !settings.editing {
         return;
     }
-    let mut open = true;
-    crate::egui_app::window_chrome::window(ui.ctx(), "Set API key...")
-        .id(egui::Id::unique("ai_key_editor"))
-        .open(&mut open)
-        .resizable(true)
-        .default_width(440.0)
-        .vscroll(true)
-        .show(ui.ctx(), |ui| {
+    let ctx = ui.ctx().clone();
+    crate::egui_app::icons::ensure_kit_icons();
+    // The AI pane draws inside a surface whose labels are already
+    // translated; the kit window reads its own words (the title row's
+    // close) from the catalog again.
+    let _labels = solidcraft_ui_text::catalog_labels();
+    let busy = settings.busy();
+    // #5958: the kit's window. `fields`: Enter belongs to the key field and
+    // never saves. Escape, the title row's close and Cancel key entry drop
+    // the draft; only Save key stores it.
+    // Escape closes only the top kit window (`kit_window`).
+    settings.editor_drawn = true;
+    let id = egui::Id::unique("ai_key_editor");
+    let window = solidcraft_ui_kit::Window::new(id, "settings", "Set API key")
+        .fields()
+        .cards(crate::egui_app::kit_window::cards(440.0))
+        .actions("Save key", "Cancel key entry", None);
+    let (closed, answer) = crate::egui_app::kit_window::under_escape_rule(&ctx, id, || {
+        window.show(&ctx, !busy, |ui| {
+            crate::egui_app::kit_window::wrap_text(ui);
             ui.label(format!("{} API key", name.label()));
             ui.label(
                 "Paste a new key. Save replaces the stored key. CamCraft never shows a saved key.",
@@ -97,22 +110,14 @@ fn draw_editor(ui: &mut Ui, settings: &mut Settings, name: KeyName) {
             let label = ui.label("API key");
             ui.add(egui::TextEdit::singleline(&mut settings.draft).password(true))
                 .labelled_by(label.id);
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(!settings.busy(), egui::Button::new("Save key"))
-                    .clicked()
-                {
-                    settings.save();
-                }
-                if ui.button("Cancel key entry").clicked() {
-                    settings.close_editor();
-                }
-            });
             ui.label(&settings.status);
             provider_help(ui, name);
             keychain_help(ui);
-        });
-    if !open {
+        })
+    });
+    if answer == Action::Ok && !busy {
+        settings.save();
+    } else if closed || answer == Action::Cancel {
         settings.close_editor();
     }
 }

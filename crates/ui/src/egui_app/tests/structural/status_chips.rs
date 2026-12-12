@@ -46,7 +46,7 @@ fn the_units_chip_follows_the_document_unit() {
 }
 
 #[test]
-fn the_chips_sit_at_the_right_of_the_status_line() {
+fn the_chips_sit_in_order_on_the_strip_and_the_status_is_a_toast_over_the_view() {
     let _g = snapshot_guard();
     let mut h = shell_harness();
     h.run();
@@ -54,8 +54,13 @@ fn the_chips_sit_at_the_right_of_the_status_line() {
     let [(units, _), (offset, _), (post, _)] = super::super::super::panes::status_chip_texts(&h.state().state);
     let all = painted(&h);
     let x = |t: &str| all.iter().find(|(s, _)| s == t).map(|(_, p)| *p).expect("painted");
-    let line = x(&status);
+    // A long status is cut in its toast (#5955): find it by its start.
+    let head: String = status.chars().take(40).collect();
+    let line = all.iter().find(|(s, _)| s.starts_with(&head)).map(|(_, p)| *p).expect("the status toast is painted");
     let (u, o, p) = (x(&units), x(&offset), x(&post));
-    assert!(line.x < u.x && u.x < o.x && o.x < p.x, "status | units | offset | post: {line:?} {u:?} {o:?} {p:?}");
-    assert!((line.y - u.y).abs() < 12.0, "chips share the status row");
+    assert!(u.x < o.x && o.x < p.x, "units | offset | post: {u:?} {o:?} {p:?}");
+    assert!((o.y - u.y).abs() < 12.0 && (p.y - u.y).abs() < 12.0, "the chips share the strip's row");
+    // #5955: the status message is a kit toast over the view, above the strip.
+    let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
+    assert!(line.x >= x0 && line.x <= x1 && line.y >= y0 && line.y <= y1 && line.y < u.y, "the status toast {line:?} lies over the view");
 }

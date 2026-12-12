@@ -168,3 +168,32 @@ fn post_refusal_keeps_compound_diagnostics_and_rejects_ambiguous_boundaries() {
         "an ambiguous report stays verbatim"
     );
 }
+
+#[test]
+fn post_refusal_parses_live_first_traverse_fixture_warning() {
+    let mut state = State::new();
+    crate::egui_app::world::seed(&mut state);
+    let clamp = model::spawn(&state.world, "Clamp1");
+    let facets = camcraft_app::geometry::cube(
+        camcraft_app::geometry::Point3::new(150.0, 150.0, 0.0),
+        camcraft_app::geometry::Point3::new(160.0, 160.0, 100.0),
+    )
+    .facets
+    .to_vec();
+    model::set_facets(&state.world, &clamp, facets.into());
+    model::set_rev(&state.world, &clamp, 1);
+    let tag = camcraft_app::commands::TagFixture::new(&state.world, "Clamp1", None).expect("tag clamp");
+    state.history.execute(&state.world, tag);
+
+    let reason = camcraft_app::posting::post_setup_unwritten(&state.world)
+        .expect_err("tall fixture must block post without regeneration");
+    let summary = from_reason(&state.world, &reason).expect("live FirstTraverseLow must be summarized");
+    assert!(
+        summary
+            .findings
+            .iter()
+            .any(|line| line.contains("Contour1:") && line.contains("Z100.000")),
+        "{:?}",
+        summary.findings
+    );
+}

@@ -8,7 +8,7 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
-use crate::machining2d::PocketStrategy;
+use crate::machining2d::{PassStart, PocketStrategy, plan_passes, rings_fallbacks};
 use crate::machining3d::Pocket3DParams;
 
 /// A 4 mm channel round a 70 x 60 core (adaptive_band's user band
@@ -140,4 +140,49 @@ fn an_air_entry_is_proved_at_the_seated_start() {
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, 10.0));
     assert!(air_at(&mut b, true, Some(&stock), pt(16.0, 0.0), 5.0), "a planned start clear of the stock is");
     assert!(b.finish().notes.iter().any(|n| n == super::AIR_ENTRY));
+}
+
+/// The planar level of `channel()` under `start`: its ring passes and
+/// its notes. The HSM plan refuses the channel, so the rings cut it.
+fn fallen(start: PassStart) -> (Vec<Vec<Point2>>, Vec<String>) {
+    let z = -2.0;
+    let p = Pocket3DParams { pass_start: start, ..params(z) };
+    let mut b = PathBuilder::new(Point3::new(0.0, 0.0, z + 5.0));
+    let lp = match plan_level(&mut b, &channel(), &p, z, z + 1.0, false, false, None, None) {
+        Ok(lp) => lp,
+        Err(e) => panic!("{start:?}: the level is cut: {e}"),
+    };
+    assert!(!lp.hsm && !lp.air_entry, "{start:?}: the rings cut the level, with no stock outline to enter from");
+    (lp.passes, b.finish().notes)
+}
+
+/// How far `q` stands inside the outer edge of `channel()`: 0 on that
+/// edge, 4 on the edge of its hole.
+fn depth(q: Point2) -> f64 {
+    (q.x + 9.0).min(69.0 - q.x).min(q.y + 9.0).min(59.0 - q.y)
+}
+
+/// #3616 (moved to #3754): a level that the HSM plan hands to the Offset
+/// rings takes the level's start side. Outside starts on the outer edge
+/// and ends on the hole; Inside starts on the hole and ends on the outer
+/// edge. Auto keeps the rings of the fallback byte for byte.
+#[test]
+fn a_fallback_level_orders_its_rings_from_the_start_side() {
+    let (auto, auto_notes) = fallen(PassStart::Auto);
+    let step = crate::load::load_step(10.0, crate::load::DEFAULT_OPTIMAL_LOAD);
+    let Ok(old) = plan_passes(&channel(), step, true, PocketStrategy::OffsetRings) else { panic!("the Auto rings") };
+    assert_eq!(auto, old, "Auto keeps the fallback's own rings");
+    assert_eq!(rings_fallbacks(&auto_notes), 1, "{auto_notes:?}");
+    for (start, first, last) in [(PassStart::Outside, 0.0, 4.0), (PassStart::Inside, 4.0, 0.0)] {
+        let (passes, notes) = fallen(start);
+        let ends = passes.first().and_then(|w| w.first()).zip(passes.last().and_then(|w| w.last()));
+        let Some((&a, &b)) = ends else { panic!("{start:?}: no pass") };
+        assert!((depth(a) - first).abs() < 0.05, "{start:?}: the first ring starts {} mm inside the outer edge, not {first}", depth(a));
+        assert!((depth(b) - last).abs() < 0.05, "{start:?}: the last ring ends {} mm inside the outer edge, not {last}", depth(b));
+        assert_ne!(passes, auto, "{start:?}: the order is not the Auto order");
+        // #3622: the level fell back one time, so it counts one time.
+        assert_eq!(rings_fallbacks(&notes), 1, "{start:?}: {notes:?}");
+        let said = format!("Z -2.000: Pass start {}: ", start.label());
+        assert!(notes.iter().any(|n| n.starts_with(&said)), "{start:?}: the order is said for its level: {notes:?}");
+    }
 }

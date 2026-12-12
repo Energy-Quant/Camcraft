@@ -1,4 +1,4 @@
-//! Pure-Rust RS-274/NGC and ISO 6983 3-axis milling G-code parser into `cl::Toolpath` sections.
+//! Pure-Rust RS-274/NGC and ISO 6983 3-axis milling G-code parser into `cl::Toolpath` sections, and the read-back of a posted program against the plan of its CL path.
 //! Provenance: clean-room implementation from public RS-274/NGC (NISTIR 6556) and ISO 6983 standards, plus CamCraft's own CL/post contracts (`crates/cl`, `assets/posts/*.cps`).
 
 mod arc;
@@ -22,6 +22,7 @@ mod offset_data;
 mod section;
 mod tooling;
 mod passive_m;
+pub mod readback;
 pub mod types;
 
 pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
@@ -30,7 +31,7 @@ pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
     DwellUnit, FeedMode, GcodeError, IndexTurn, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
-    ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, ProgramEnd, ReferencePositions, SpindleDir,
+    ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, PathToleranceEvent, ProgramEnd, ReferencePositions, SpindleDir,
     StopEvent, StopKind, WorkOffset,
 };
 

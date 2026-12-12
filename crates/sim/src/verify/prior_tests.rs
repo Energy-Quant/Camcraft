@@ -212,7 +212,7 @@ fn reach_after(path: &Toolpath, prior: &Dexel) -> Vec<Warning> {
     };
     let cx = VerifyContext { tool: &tool, stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, ..Default::default() };
     let mut w = vec![Warning::ShankHit { at: 0, part: false }];
-    acquit_reach_by_prior(path, &cx, &Columns::of_grid(prior), 1e-3, &mut w);
+    acquit_reach_by_prior(path, &cx, &[], &Columns::of_grid(prior), 1e-3, &mut w);
     w
 }
 
@@ -255,4 +255,84 @@ fn a_disc_whose_rim_is_within_a_cell_of_the_block_is_not_past_it() {
     // is not air.
     assert!(!past_the_stock(&cols, Point2::new(0.0, 0.0), 15.0));
     assert!(!past_the_stock(&cols, Point2::new(0.0, -40.0), f64::NAN));
+}
+
+/// #5622: `prior_material_top` reads retained continuous carried spans so a
+/// hole drilled through a lug into an undercut air gap (or through a single
+/// overhanging lug into open air) is seen as air, while uncut or shallowly
+/// drilled stock and off-grid points are still refused.
+#[test]
+fn prior_material_top_reads_carried_gap_and_cut_through_overhang() {
+    use crate::stock_sim::{Body, CarriedStock, SideTurn, SimOp};
+
+    let feed = |a: Point3, b: Point3| Move {
+        kind: MoveKind::Feed,
+        from: a,
+        to: b,
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+        rotary: None,
+    };
+    let turn = SideTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("90 deg X");
+    let hole_xy = Point2::new(0.0, -35.0);
+
+    // 1. Two-lug clevis: stock 60 x 70 x 50, slot Y -15..15 Z 15..50 leaves lugs Y -35..-15 and Y 15..35.
+    let dex = Dexel::block(-30.0, -35.0, 30.0, 35.0, 50.0, 1.0).expect("block");
+    let mut stock = CarriedStock::Column(Body::on_floor(dex, 0.0));
+    let slot_moves = [
+        feed(Point3::new(-30.0, -5.0, 15.0), Point3::new(30.0, -5.0, 15.0)),
+        feed(Point3::new(-30.0, 5.0, 15.0), Point3::new(30.0, 5.0, 15.0)),
+    ];
+    stock.simulate(&[SimOp { moves: &slot_moves, radius: 10.0, ball: false, cone: None, corner: None }]).expect("slot");
+    let mut turned = match stock {
+        CarriedStock::Column(b) => b.carry_side(&turn).expect("carry side"),
+        CarriedStock::Field(_) => unreachable!(),
+    };
+    // Simulate a column-hull fallback (READ_BUDGET on a large part) where `active` is false
+    // and the column top fills the gap, while retained history still holds Setup1's slot.
+    let mut hull = {
+        let mut h = turned.clone();
+        h.dex.force_hull_fallback_for_test(35.0);
+        CarriedStock::Column(h)
+    };
+    // Drill through the near lug (Z 15..35) down to Z 14 (1 mm into the gap).
+    let drill_moves = [feed(Point3::new(0.0, -35.0, 36.0), Point3::new(0.0, -35.0, 14.0))];
+    let drill_op = [SimOp { moves: &drill_moves, radius: 7.0, ball: false, cone: None, corner: None }];
+    hull.simulate(&drill_op).expect("drill hull");
+    let hull_dex = hull.into_body().expect("hull body").dex;
+    let hull_cols = Columns::of_grid(&hull_dex);
+    // Column hull alone reports the drill's bottom (14.0); `prior_material_top` sees the far lug (-15.0).
+    assert_eq!(prior_surface(&hull_cols, hole_xy, 5.0), Some(14.0));
+    assert_eq!(prior_material_top(&hull_cols, hole_xy, 5.0, 1e-6), Some(-15.0));
+
+    // Stopping short inside the near lug (Z 18) still reports Z 18.0 (not air).
+    let shallow_moves = [feed(Point3::new(0.0, -35.0, 36.0), Point3::new(0.0, -35.0, 18.0))];
+    let mut shallow = CarriedStock::Column(turned.clone());
+    shallow.simulate(&[SimOp { moves: &shallow_moves, radius: 7.0, ball: false, cone: None, corner: None }]).expect("shallow");
+    let shallow_dex = shallow.into_body().expect("shallow body").dex;
+    assert_eq!(prior_material_top(&Columns::of_grid(&shallow_dex), hole_xy, 5.0, 1e-6), Some(18.0));
+
+    // 2. Single overhanging lug (cut away Y -35..15 Z 15..50): drilling through leaves empty spans.
+    let dex2 = Dexel::block(-30.0, -35.0, 30.0, 35.0, 50.0, 1.0).expect("block");
+    let mut one_lug = CarriedStock::Column(Body::on_floor(dex2, 0.0));
+    let open_moves = [
+        feed(Point3::new(-30.0, -25.0, 15.0), Point3::new(30.0, -25.0, 15.0)),
+        feed(Point3::new(-30.0, -5.0, 15.0), Point3::new(30.0, -5.0, 15.0)),
+        feed(Point3::new(-30.0, 5.0, 15.0), Point3::new(30.0, 5.0, 15.0)),
+    ];
+    one_lug.simulate(&[SimOp { moves: &open_moves, radius: 10.0, ball: false, cone: None, corner: None }]).expect("open");
+    turned = match one_lug {
+        CarriedStock::Column(b) => b.carry_side(&turn).expect("carry side"),
+        CarriedStock::Field(_) => unreachable!(),
+    };
+    let mut one = CarriedStock::Column(turned);
+    one.simulate(&drill_op).expect("drill overhang");
+    let one_dex = one.into_body().expect("one body").dex;
+    let one_cols = Columns::of_grid(&one_dex);
+    // `prior_surface` sees `empty_top` (15.0); `prior_material_top` sees air (-inf).
+    assert_eq!(prior_surface(&one_cols, hole_xy, 5.0), Some(15.0));
+    assert_eq!(prior_material_top(&one_cols, hole_xy, 5.0, 1e-6), Some(f64::NEG_INFINITY));
+    // Off-grid remains unreadable (`None`), never air.
+    assert_eq!(prior_material_top(&one_cols, Point2::new(200.0, 200.0), 5.0, 1e-6), None);
 }

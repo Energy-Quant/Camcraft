@@ -136,9 +136,9 @@ fn the_transport_maps_onto_the_plan_by_name() {
     assert!(k > 0 && k < tp.moves.len(), "mid-program is mid-plan: {k}");
 
     // A connector rapid ahead of the op is air, not a move.
-    let lead = Progress { op: "Face1".into(), segs_done: 1, span: tp.moves.len() + 1 };
+    let lead = Progress { op: "Face1".into(), segs_done: 1, span: tp.moves.len() + 1, connector: true };
     assert_eq!(play.index_at(&lead), Some(0), "the connector cuts nothing");
-    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 3, span: 9 };
+    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 3, span: 9, connector: false };
     assert_eq!(play.index_at(&ghost), None, "an op the plan lacks is a refusal, not a skip");
     assert!(progress(&sim::Script::default(), 1.0).is_none(), "an empty timeline has no position");
 }

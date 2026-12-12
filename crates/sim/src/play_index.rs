@@ -46,12 +46,14 @@ impl PlayIndex {
     /// The global move index the playhead `p` stands at, or `None`
     /// when the plan holds no op of that name. An op's timeline is its
     /// moves, one segment each, behind at most one connector rapid (the
-    /// air between programs, cut by nothing): a span one longer than
-    /// the op's moves carries that connector, and it is not a move.
+    /// air between programs, cut by nothing). The timeline says which
+    /// op carries one (`Progress::connector`, #5741): a truncated span
+    /// keeps its connector but drops later moves, so the span's length
+    /// cannot tell. The connector is not a move.
     #[must_use]
     pub fn index_at(&self, p: &Progress) -> Option<usize> {
         let (_, start, len) = self.ops.iter().find(|o| o.0 == p.op)?;
-        let connector = usize::from(p.span == len + 1);
+        let connector = usize::from(p.connector);
         let done = p.segs_done.saturating_sub(connector).min(*len);
         Some(start.saturating_add(done))
     }

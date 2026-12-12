@@ -270,10 +270,14 @@ pub(super) fn seg_seg(p0: Point2, p1: Point2, q0: Point2, q1: Point2) -> f64 {
     pt_seg(p0, q0, q1).min(pt_seg(p1, q0, q1)).min(pt_seg(q0, p0, p1)).min(pt_seg(q1, p0, p1))
 }
 
+/// The end of the note of a loop whose tabbed levels keep nothing: the loop stands whole under the tab top, so the
+/// part is held there, not freed. A caller that asks whether a path carries tabs reads it.
+pub const TABS_HELD_NOTE: &str = "the tabbed levels cut nothing on this loop";
+
 pub(super) fn held(p: &ContourParams, why: String) -> TabFit {
     TabFit {
         keeps: Vec::new(),
-        notes: vec![format!("tabs: {} tabs of {:.3} mm - {why}; the tabbed levels cut nothing on this loop", p.tab_count, p.tab_width)],
+        notes: vec![format!("tabs: {} tabs of {:.3} mm - {why}; {TABS_HELD_NOTE}", p.tab_count, p.tab_width)],
     }
 }
 

@@ -207,11 +207,11 @@ fn tool_meridian_refuses_bad_tools_by_name() {
     let tap = mill(ToolKind::Tap, 6.0, 0.0, 0.0, 20.0);
     assert_eq!(tap.meridian(), Err(MeridianError::NotAMill(ToolKind::Tap)));
     let nan = mill(ToolKind::EndMill, f64::NAN, 0.0, 0.0, 20.0);
-    assert!(matches!(nan.meridian(), Err(MeridianError::NonFinite(_))));
+    assert!(matches!(nan.meridian(), Err(MeridianError::FieldNotFinite(_))));
     let neg = mill(ToolKind::EndMill, -6.0, 0.0, 0.0, 20.0);
-    assert!(matches!(neg.meridian(), Err(MeridianError::Negative(_))));
+    assert!(matches!(neg.meridian(), Err(MeridianError::FieldNegative(_))));
     let flat = mill(ToolKind::EndMill, 0.0, 0.0, 0.0, 20.0);
-    assert!(matches!(flat.meridian(), Err(MeridianError::Short(_))));
+    assert!(matches!(flat.meridian(), Err(MeridianError::FieldZero(_))));
     let fat = mill(ToolKind::BullNose, 10.0, 6.0, 0.0, 20.0);
     assert!(matches!(fat.meridian(), Err(MeridianError::Unsound(_))));
     let narrow = cutter(ToolKind::Dovetail, 20.0, 5.0, 19.0, 10.0, 60.0);
@@ -228,7 +228,7 @@ fn tool_meridian_checks_inputs_before_shape_fallbacks() {
                 mill(kind, 10.0, 0.0, bad, 20.0),
             ] {
                 assert!(
-                    matches!(t.meridian(), Err(MeridianError::NonFinite(_))),
+                    matches!(t.meridian(), Err(MeridianError::FieldNotFinite(_))),
                     "{t:?}"
                 );
             }
@@ -237,12 +237,12 @@ fn tool_meridian_checks_inputs_before_shape_fallbacks() {
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for kind in [ToolKind::BullNose, ToolKind::Dovetail] {
             let t = mill(kind, 10.0, bad, 60.0, 20.0);
-            assert!(matches!(t.meridian(), Err(MeridianError::NonFinite(_))));
+            assert!(matches!(t.meridian(), Err(MeridianError::FieldNotFinite(_))));
         }
     }
     for kind in [ToolKind::BullNose, ToolKind::Dovetail] {
         let t = mill(kind, 10.0, -1.0, 60.0, 20.0);
-        assert!(matches!(t.meridian(), Err(MeridianError::Negative(_))));
+        assert!(matches!(t.meridian(), Err(MeridianError::FieldNegative(_))));
     }
 }
 

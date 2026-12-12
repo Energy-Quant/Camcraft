@@ -37,18 +37,20 @@ fn the_names_checkbox_flips_view_state_not_a_command_and_persists() {
     assert!(h.query_by_label(moved::SHOW_ORIGIN_NAMES).is_none(), "the switch left the View door");
     h.get_by_label(moved::LINK_ORIGIN_NAMES).click();
     h.run_steps(4);
-    assert!(h.state().state.settings_open, "the link opens the Settings window");
-    assert_eq!(h.state().state.settings_section, Section::Graphics, "on the Graphics section");
+    assert!(h.state().state.settings.open, "the link opens the Settings window");
+    assert_eq!(h.state().state.settings.section, Section::Graphics as usize, "on the Graphics section");
     h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
     assert!(!h.state().state.show_gizmo_names, "the checkbox flips the flag");
     assert!(h.state().state.pending.is_empty(), "the flip is view state, never a command");
+    super::settings_window::apply(&mut h);
     let (prefs, note) = view::load(&file);
-    assert!(!prefs.show_gizmo_names, "the choice goes out to the file at once");
+    assert!(!prefs.show_gizmo_names, "the choice goes out to the file on Apply");
     assert_eq!(note, None, "and a good file says nothing");
     h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
     assert!(h.state().state.show_gizmo_names, "off again flips back on");
+    super::settings_window::apply(&mut h);
     assert!(view::load(&file).0.show_gizmo_names, "and the file follows");
 }
 

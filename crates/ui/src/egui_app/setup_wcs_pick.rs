@@ -11,12 +11,17 @@
 //! Provenance: our own UI over RS-274 / ISO 6983 work-offset selection;
 //! no vendor material consulted.
 
-use egui::{ComboBox, Ui};
+use egui::Ui;
+
+use super::layout::kit_menu;
 
 use camcraft_app::post::work_offset::WorkOffsets;
 use camcraft_app::setup_offsets;
 
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 /// The 1-based offset of a stored pick (unset = offset 1).
 fn offset_of(slot: Option<usize>) -> u32 {
@@ -72,15 +77,15 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     ui.horizontal(|ui| {
         // #1648: no indent - the row now sits in its own titled group on the WCS page.
         let lab = ui.label("Work offset");
-        let r = ComboBox::from_id_salt(("setup_wcs", setup))
-            .selected_text(entry_text(&table, current))
-            .show_ui(ui, |ui| {
-                for i in entries(&table, current) {
-                    let w = entry_text(&table, Some(i));
-                    ui.selectable_value(&mut chosen, normalized(Some(i)), w);
+        // The rows are built only while the popup is open (#6302).
+        let r = kit_menu(ui, ("setup_wcs", setup), &entry_text(&table, current), PICK_W, |ui| {
+            for i in entries(&table, current) {
+                let w = entry_text(&table, Some(i));
+                if ui.selectable_label(chosen == normalized(Some(i)), w).clicked() {
+                    chosen = normalized(Some(i));
                 }
-            })
-            .response
+            }
+        })
             .on_hover_text(
                 "Which work offset the posted program uses for this setup, as this setup's post \
                  names it. It only names the controller's register - the origin stays where it is placed.",

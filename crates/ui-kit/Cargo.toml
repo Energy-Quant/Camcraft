@@ -19,7 +19,7 @@ serde_json = { workspace = true }
 # window needs one. Both crates are already in the lock - no new crate.
 # #655: SolidCraft's token contract. The built-in tables are its palettes
 # (`theme/skin.rs`); same pinned rev as crates/ui (decision 655).
-solidcraft-theme = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
+solidcraft-theme = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
 eframe = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
 

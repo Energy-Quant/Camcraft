@@ -31,6 +31,12 @@ use super::boundary_turn::{grow_apart, sides_of_chain, snap_turn};
 /// Below this (mm^2) an area is nothing - the island law's noise floor.
 const AREA_EPS: f64 = 1e-4;
 
+/// #5445: how far an open boundary's air reach stands past the tool and
+/// the leave, so its outer pass clears the stock and a ring trimmed back
+/// to the metal can still be led in from the air (the 3D ladder's lead
+/// stands `AIR_GAP` = 0.5 off the stock; this is twice that).
+const OPEN_AIR: f64 = 1.0;
+
 /// What a kind's generator does natively with its region: where the
 /// TOOL stands - the shared prefix is the law's own word, and `ToolOn`
 /// is the name the ROADMAP ledger gave the ride's native (M13.10).
@@ -82,6 +88,8 @@ pub struct AreaCtx {
     pub(super) family: Family,
     pub(super) native: Native,
     pub(super) tool_r: f64,
+    /// #5445: the radial leave the generator keeps inside the region.
+    pub(super) leave: f64,
     pub(super) stock: Option<Region>,
     /// Part material standing above the cut plane(s), when the op cuts a
     /// part: extension never floods it, the clearing island law takes it
@@ -233,10 +241,14 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
             };
             // Face's own overrun is its air start; the clearing kinds
             // reach a tool diameter past the stock so their outer
-            // passes run in air.
+            // passes run in air - #5445: past the leave they keep from
+            // the region's edge too, else the outer pass shaves the
+            // leave off the stock's side and its start is not in the
+            // air (a ramp or helix into the stock where a plunge in
+            // the air past it would do).
             let reach = match ctx.family {
                 Family::Face => stock.clone(),
-                _ => stock.offset_sharp(2.0 * r)?,
+                _ => stock.offset_sharp(2.0 * r + ctx.leave.max(0.0) + OPEN_AIR)?,
             };
             let (left, right, dir, laid) = match geom {
                 OpenGeom::Chain(pts) => {
@@ -298,12 +310,9 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
     if let Some(l) = &ctx.lane {
         area = check(area.intersect(l)?, "open-edge band")?;
     }
-    // 4. Includes, then the part's own material back out.
-    for (mode, b) in &ctx.extra {
-        if *mode == BoundaryMode::Include {
-            area = area.union(b)?;
-        }
-    }
+    // 4. Includes (one that adds nothing refuses, #5640), then the
+    //    part's own material back out.
+    area = super::boundary_include::apply_includes(area, ctx)?;
     let islands = |a: Region| -> Result<Region, GenError> {
         match (&ctx.blocked, ctx.islands) {
             (Some(b), true) => Ok(a.difference(b)?),

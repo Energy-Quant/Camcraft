@@ -37,7 +37,7 @@ use crate::machining2d::{
     crossing_free, in_air, fit_proved, microlift_link, plan_passes, push_segs, zigzag_ringed_passes,
     SeamWrap,
 };
-use super::level_side::{side_rings, start_side};
+use super::level_side::{fallback_rings, ring_level, side_rings, start_side};
 
 /// Said once per path where the rest pass runs under Adaptive.
 pub const REST_RINGS: &str =
@@ -106,7 +106,7 @@ pub(super) struct LevelPlan {
 }
 
 impl LevelPlan {
-    fn rings(passes: Vec<Vec<Point2>>, helix_r: f64) -> Self {
+    pub(super) fn rings(passes: Vec<Vec<Point2>>, helix_r: f64) -> Self {
         Self { passes, joins: Vec::new(), arcs: None, helix_r, hsm: false, air_entry: false }
     }
 
@@ -155,12 +155,8 @@ pub(super) fn plan_level(
         return Ok(LevelPlan::rings(zigzag_ringed_passes(center, step, p.climb, seam_wrap)?, p.helix_radius));
     }
     if p.strategy != PocketStrategy::Adaptive {
-        // Rings started Outside on the air band (`stock` given): the start
-        // ring stands off the stock, so the level is entered from the air,
-        // as the Adaptive air plan is.
-        let passes = side_rings(b, center, p, p.strategy, &side, z)?;
-        let air_entry = air_start(stock, seam, &passes, p.tool_diameter * 0.5);
-        return Ok(LevelPlan { air_entry, ..LevelPlan::rings(passes, p.helix_radius) });
+        // Rings: entered from the air where the stock is known (#1950, #5445).
+        return ring_level(b, center, p, &side, z, stock, (seam.is_none(), rest));
     }
     if rest || shell {
         b.note_once(if rest { REST_RINGS } else { SHELL_RINGS });
@@ -219,7 +215,9 @@ pub(super) fn plan_level(
         b.note(n);
     }
     if fell {
-        return Ok(LevelPlan::rings(passes, p.helix_radius));
+        let passes = fallback_rings(b, center, p, &side, z, passes)?;
+        let air_entry = air_start(side.stock.as_ref(), seam, &passes, p.tool_diameter * 0.5); // #3616; Auto has no stock here
+        return Ok(LevelPlan { air_entry, ..LevelPlan::rings(passes, p.helix_radius) });
     }
     let helix_r = room.as_ref().map_or(p.helix_radius, |e| e.helix_r);
     // The arc output (the 2-D pocket's law): fitted at the ring budget,

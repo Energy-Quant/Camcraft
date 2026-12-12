@@ -70,6 +70,8 @@ pub mod setup_post_options;
 pub mod setup_nose;
 // #3592: a setup's stated trunnion pivot and work datum.
 pub mod setup_trunnion;
+// #5455: a setup's stated WCS origin from its rotary pivot.
+pub mod setup_wcs_pivot;
 pub mod setup_workholding;
 pub mod sheet_job;
 // #3406: part-in-spindle mode and table tool stations.
@@ -113,6 +115,8 @@ pub mod update_model;
 pub mod update_model_follow;
 // #2463: link a model to its source file, or unlink it.
 pub mod model_group;
+// #5985: named pick lists that operations can share.
+pub mod shared_geometry;
 pub mod model_link;
 pub mod linked_model_update;
 // #3691: a save into another folder keeps relative model links on their files.
@@ -138,6 +142,7 @@ pub use fixture_plate::{InsertPlate, PlaceOnPlate, PlatePlacement, SetPlate, Set
 pub use mod_vise::PlaceModVisePair;
 pub use mod_vise_edit::{RefitModVise, SetModJaw};
 pub use model_group::{CreateModelGroup, DeleteModelGroup, RenameModelGroup, SetModelGroupMembers};
+pub use shared_geometry::{CreateGeometry, DeleteGeometry, RenameGeometry};
 pub use import_fixture::ImportFixture;
 pub use import_dxf::{DxfOptions, ImportDxf};
 pub use import_svg::ImportSvg;
@@ -190,6 +195,7 @@ pub use setup_mount::{SetSetupMachine, SetSetupPost};
 pub use setup_post_options::SetSetupPostOptions;
 pub use setup_nose::SetSetupNoseToAxis;
 pub use setup_trunnion::SetSetupTrunnion;
+pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
@@ -379,6 +385,19 @@ impl History {
     #[must_use]
     pub fn top_label(&self) -> Option<&str> {
         self.done.last().and_then(|entry| entry.label.as_deref())
+    }
+
+    /// Id of the newest undo step, if any (#5890: the pick step a
+    /// double-click folds into).
+    #[must_use]
+    pub fn top_id(&self) -> Option<u64> {
+        self.done.last().map(|entry| entry.id)
+    }
+
+    /// Undo the newest step only when it is the step `id`; `false` and no
+    /// change otherwise.
+    pub fn undo_if_top(&mut self, world: &World, id: u64) -> bool {
+        self.top_id() == Some(id) && self.undo(world)
     }
 
     pub fn undo(&mut self, world: &World) -> bool {

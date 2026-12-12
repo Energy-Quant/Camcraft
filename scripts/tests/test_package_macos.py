@@ -19,7 +19,8 @@ SETTINGS = {
     "CAMCRAFT_MACOS_NOTARY_KEY_ID": "FIXTUREKEY",
     "CAMCRAFT_MACOS_NOTARY_ISSUER_ID": "fixture-issuer",
 }
-OUTPUT = "camcraft-1.2.3-macos-universal"
+OUTPUT = "camcraft-1.2.3-macos-arm64"
+UNIVERSAL_OUTPUT = "camcraft-1.2.3-macos-universal"
 MAC_ENV_PREFIX = "CAMCRAFT_MACOS_"
 
 # The archive/image stubs record whether the source app had a ticket when copied.
@@ -127,7 +128,7 @@ elif tool == "xcrun":
 
 
 class MacPackageTest(unittest.TestCase):
-    def package(self, settings=None, failure="", trace=False):
+    def package(self, settings=None, failure="", trace=False, extra_args=(), arches=("aarch64",)):
         # Each execution gets independent output and signing directories, including
         # test cases that run the packager several times with different failures.
         self.temp = tempfile.TemporaryDirectory(prefix="camcraft-macos-test-")
@@ -148,7 +149,7 @@ class MacPackageTest(unittest.TestCase):
         script = root / "scripts" / SCRIPT.name
         script.parent.mkdir()
         shutil.copyfile(SCRIPT, script)
-        for arch in ("aarch64", "x86_64"):
+        for arch in arches:
             target = root / "target" / f"{arch}-apple-darwin" / "release"
             target.mkdir(parents=True)
             for name in ("camcraft-ui", "camcraft-cli", "post"):
@@ -177,7 +178,7 @@ class MacPackageTest(unittest.TestCase):
             "FAKE_FAILURE": failure,
             **(settings or {}),
         })
-        cmd = ["bash", "-x", str(script)] if trace else ["bash", str(script)]
+        cmd = ["bash", "-x", str(script), *extra_args] if trace else ["bash", str(script), *extra_args]
         process = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True, timeout=30)
         self.calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         self.assertEqual(list(self.signing_temp.iterdir()), [])
@@ -197,10 +198,10 @@ class MacPackageTest(unittest.TestCase):
         checks = [(Path(args[0]).name, args[2:]) for tool, *args in self.calls
                   if tool == "lipo" and "-verify_arch" in args]
         self.assertEqual(checks, [
-            (binary, [arch])
+            (binary, ["arm64"])
             for binary in ("camcraft-ui", "camcraft-cli", "post")
-            for arch in ("arm64", "x86_64")
         ])
+        self.assertFalse(any(tool == "lipo" and "-create" in args for tool, *args in self.calls))
         signatures = [call for call in self.calls if call[0] == "codesign" and "--sign" in call]
         self.assertEqual([Path(call[-1]).name for call in signatures], ["camcraft-cli", "post", "CamCraft.app"])
         for call in signatures:
@@ -287,6 +288,30 @@ class MacPackageTest(unittest.TestCase):
     def test_failed_unsigned_image_publishes_nothing(self):
         result = self.package(failure="image")
         self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.packages(), [])
+
+    def test_universal_flag_combines_arm64_and_intel_slices(self):
+        result = self.package(
+            {key: "" for key in SETTINGS},
+            extra_args=("--universal",),
+            arches=("aarch64", "x86_64"),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.packages(), [f"{UNIVERSAL_OUTPUT}.dmg", f"{UNIVERSAL_OUTPUT}.zip"])
+        creates = [args for tool, *args in self.calls if tool == "lipo" and "-create" in args]
+        self.assertEqual(len(creates), 3)
+        checks = [(Path(args[0]).name, args[2:]) for tool, *args in self.calls
+                  if tool == "lipo" and "-verify_arch" in args]
+        self.assertEqual(checks, [
+            (binary, [arch])
+            for binary in ("camcraft-ui", "camcraft-cli", "post")
+            for arch in ("arm64", "x86_64")
+        ])
+
+    def test_unknown_option_fails(self):
+        result = self.package(extra_args=("--bogus",))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unknown option", result.stderr)
         self.assertEqual(self.packages(), [])
 
 

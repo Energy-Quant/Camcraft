@@ -54,5 +54,12 @@ cargo xtask catalog --check --case multiaxis/five-axis
 cargo test -p camcraft-app --test example_catalog catalog_multiaxis_five_axis
 ```
 
+The full regenerate and rebuild of this case are in the heavy lane
+(#6250):
+
+```sh
+cargo test --release -p camcraft-app --test example_catalog -- catalog_multiaxis_five_axis --ignored
+```
+
 The geometry and the generator are original analytic constructions.
 They use no HSMWorks model, output, or asset.

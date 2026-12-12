@@ -124,7 +124,7 @@ truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["te
 # and winit come from SolidCraft's patched vendor/ tree, at one pinned commit
 # of upstream SolidCraft main (tangency-labs/solidcraft; no fork commits),
 # the same commit as the SolidCraft UI kit crates (#655,
-# docs/decisions/655-solidcraft-ui-kit.md; crates/ui/Cargo.toml). Cargo finds
+# RECOMMENDED.md, "#655 - Use the SolidCraft UI kit from a pinned git revision"; crates/ui/Cargo.toml). Cargo finds
 # each package by name in that repository. Change the rev in all places at
 # once. egui_kittest is the unchanged crates.io 0.37.0: SolidCraft's
 # egui-wgpu is stock in its test-adapter API again, so kittest builds against
@@ -133,16 +133,16 @@ truck-meshalgo = { version = "=0.4.0", default-features = false, features = ["te
 [patch.crates-io]
 # Keep the published wrapper and sys versions; fix its target C character cast (#5510).
 flecs_ecs = { path = "vendor/flecs_ecs" }
-ecolor = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-eframe = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-egui = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-egui-wgpu = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-egui-winit = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-egui_glow = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-emath = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-epaint = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-epaint_default_fonts = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
-winit = { git = "https://github.com/tangency-labs/solidcraft", rev = "93b055fe32389f43c3dcffe5593ed1097a174eed" }
+ecolor = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+eframe = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+egui = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+egui-wgpu = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+egui-winit = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+egui_glow = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+emath = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+epaint = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+epaint_default_fonts = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
+winit = { git = "https://github.com/tangency-labs/solidcraft", rev = "feb7a6ceaafe7c436fd439ac3932cfeb60b3b636" }
 
 # Third-party code is optimized even in dev builds: an unoptimized
 # tessellation or wgpu pass is 5-20x slower and makes imports feel like

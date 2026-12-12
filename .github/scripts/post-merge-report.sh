@@ -129,6 +129,9 @@ fi
 # Without a summary, the "FAIL in" lines of the steps that ended red.
 fails=$(head -n 40 <<<"$red_rows")
 [ -n "$fails" ] || fails=$(head -n 40 <<<"$red_progress")
+# A sharded run (#6065, post-merge-lanes.sh): a lane with no output, lanes on
+# different heads, and the verdict's lane faults are lines that start with the lane.
+[ -n "$fails" ] || fails=$(grep -E '^(- )?lane [0-9]+/[0-9]+[ :]' "${OUTPUT:-/dev/null}" 2>/dev/null | head -n 40 || true)
 [ -n "$fails" ] || fails="(no FAIL row in the gate summary: the gate did not finish or failed to build; see the run)"
 # The FAIL rows' notes read "failed: tests/<name>.rs, ..." (xtask exec.rs read_log,
 # which prints cargo's "Running <path>"); a directory suite reads tests/<name>/main.rs.

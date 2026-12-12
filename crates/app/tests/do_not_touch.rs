@@ -1,7 +1,7 @@
 //! #2055: Protection commands, generation and the post gate.
 //! Gate map (M4.4): covers app::operation, app::commands::operation::do_not_touch,
 //! app::mcp, app::posting, motion::machining2d::pocket, motion::machining2d::contour_avoid,
-//! motion::machining3d, sim::verify::avoid.
+//! motion::machining3d, sim::verify::avoid, sim::verify::avoid_approach.
 
 mod common;
 mod do_not_touch_support;
@@ -9,6 +9,10 @@ mod do_not_touch_support;
 mod contour;
 #[path = "do_not_touch/trace.rs"]
 mod trace;
+#[path = "do_not_touch/approach.rs"]
+mod approach;
+#[path = "do_not_touch/approach_tilted.rs"]
+mod approach_tilted;
 
 use camcraft_app::commands::SetOperationDoNotTouch;
 use camcraft_app::verify::{FixturePart, Warning};
