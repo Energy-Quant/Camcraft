@@ -604,6 +604,7 @@ impl OpParams {
                 pencil_reference,
                 fill_openings,
                 chord_tolerance,
+                boundary_feed,
                 stepdown,
                 ..
             } => {
@@ -612,6 +613,9 @@ impl OpParams {
                 // level cap refuses a tolerance that would need more
                 // rings than the machine of record may hold.
                 pos(*tolerance)
+                    // #5591: a stated boundary feed is a feed - finite and
+                    // positive, or absent (the operation's feed).
+                    && boundary_feed.is_none_or(pos)
                     && crate::finishing3d::parallel_angle_refusal(*direction_angle).is_none()
                     && stepover.is_none_or(pos)
                     // #4627: a stated chord tolerance is a spacing like

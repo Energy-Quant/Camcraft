@@ -88,6 +88,8 @@ fn finish(chord_tolerance: Option<f64>, top: f64, bottom: f64, stepover: Option<
         waterlines: true,
         stepdown: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

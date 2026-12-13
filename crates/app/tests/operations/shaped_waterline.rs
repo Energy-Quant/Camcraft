@@ -109,6 +109,8 @@ fn finish_between(pattern: FinishPattern, stepdown: Option<f64>, top: f64, botto
         waterlines: true,
         stepdown,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

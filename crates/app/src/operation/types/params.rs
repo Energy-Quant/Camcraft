@@ -791,6 +791,13 @@ pub enum OpParams {
         /// is every earlier file, byte for byte.
         pass_start: crate::machining2d::PassStart,
         picks: crate::path_picks::PathPicks,
+        /// #5591: one pass around the Parallel raster's frame before
+        /// its lines (`finishing3d::parallel_with_boundary`). `false`
+        /// (default) is every earlier file, byte for byte.
+        boundary_pass: bool,
+        /// #5591: the boundary pass's cutting feed (mm/min); `None` is
+        /// the operation's `feed`. Read only with `boundary_pass`.
+        boundary_feed: Option<f64>,
     },
     /// Deburr (M2.5 E B): the cone-ruled edge break in 3D. The ONE
     /// authored number is `width` - the chamfer's chord across the

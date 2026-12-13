@@ -249,6 +249,7 @@ mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
+mod finish3d_boundary_rows; // #5591: the boundary pass rows of the 3D Finish Feeds tab.
 mod adaptive3d_method;
 // #661: every operation kind wears its own SVG-mastered glyph.
 mod op_icon_table;
