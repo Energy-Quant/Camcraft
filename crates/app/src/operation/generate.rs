@@ -605,9 +605,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let keep_at = |z: f64| -> Result<Region, GenError> {
                 match &avoid_spec {
                     Some(spec) => {
-                        let ko = spec
-                            .keepout_region(z, fparams.clearance_z.max(z), verify::AVOID_PAD)
-                            .map_err(GenError::Invalid)?;
+                        let ko = spec.keepout_region(z, fparams.clearance_z.max(z), verify::AVOID_PAD).map_err(GenError::Invalid)?;
+                        // #3527: the items stand in Setup S; under a turned WCS the facer works in `W_gen`.
+                        let ko = match &yaw_ctx { Some((yw, _)) => yw.enter_region(&ko)?, None => ko };
                         boundary_turn::turn_region(&ko, turn)
                     }
                     None => Ok(Region::empty()),

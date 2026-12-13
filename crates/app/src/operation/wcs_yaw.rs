@@ -242,6 +242,12 @@ impl WcsYaw {
         Rot2::new(self.origin, -self.yaw_rad).p2(p)
     }
 
+    /// One Setup `S` region carried into `W_gen` (#3527: the 'Do not touch'
+    /// keep-out of a Face, whose items stay in `S` for the final check).
+    pub(super) fn enter_region(self, reg: &Region) -> Result<Region, GenError> {
+        Rot2::new(self.origin, -self.yaw_rad).region(reg)
+    }
+
     /// Transform generation inputs into `W_gen` (`-yaw` about `origin`) and
     /// return the unmodified `S` copies for post-generation checks.
     #[allow(clippy::too_many_arguments)]
