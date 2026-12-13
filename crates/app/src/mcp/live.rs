@@ -18,14 +18,15 @@ use flecs_ecs::prelude::World;
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// Tools the live session refuses, with the reason an agent reads. The
-/// app owns these: opening a file over the user's document skips the
-/// app's unsaved-changes prompt and its per-document reset.
-const LIVE_REFUSED: &[(&str, &str)] = &[(
-    "open_project",
-    "open_project is not available in a live app session - it would replace the user's document \
+/// Tools the live session refuses before the approval gate, with their reasons.
+const LIVE_REFUSED: &[(&str, &str)] = &[
+    (
+        "open_project",
+        "open_project is not available in a live app session - it would replace the user's document \
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
-)];
+    ),
+    (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+];
 
 /// Why a live MCP tool call requires explicit user approval before dispatch (#1942).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,6 +276,7 @@ pub fn answer_live_with(
             post_save: true,
             window: None,
         },
+        headless: false,
         // The live bridge answers one line at a time: no background lane.
         bg: None,
         gate: None,

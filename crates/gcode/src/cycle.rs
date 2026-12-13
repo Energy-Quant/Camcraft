@@ -14,7 +14,7 @@ use crate::block::DecodedBlock;
 use crate::block_codes::check_unused_words;
 use crate::cycle_expand::{expand_hole, moves_per_hole, peck_count, Hole};
 use crate::domain::{check_len, check_point};
-use crate::interp::Interpreter;
+use crate::interp::{Interpreter, check_move_budget};
 use crate::motion::dwell_to_seconds;
 use crate::types::{CycleReturnMode, CycleType, DistanceMode, GcodeError};
 
@@ -68,14 +68,15 @@ fn allows_dwell(kind: CycleType, tap_dwell: bool) -> bool {
     ) || (tap_dwell && kind == CycleType::Tap)
 }
 
-/// Validate and expand one canned-cycle block (with optional `L` repeats) onto `builder`.
-pub fn execute_cycle_block(
+/// Validate and expand one canned-cycle block, returning its estimated move count.
+fn execute_cycle_block(
     input: CycleBlockInput,
     active: &mut Option<ActiveCycle>,
     cur: &mut Point3,
     builder: &mut PathBuilder,
     move_lines: &mut Vec<usize>,
-) -> Result<(), GcodeError> {
+    check_budget: impl FnOnce(usize) -> Result<(), GcodeError>,
+) -> Result<usize, GcodeError> {
     let line = input.line;
     let prev = *active;
     let initial_z = prev.map_or(cur.z, |a| a.initial_z);
@@ -116,6 +117,7 @@ pub fn execute_cycle_block(
             format!("cycle block expands to {total} moves; the limit is {MAX_BLOCK_MOVES}"),
         ));
     }
+    check_budget(total)?;
 
     *active = Some(ActiveCycle { kind: input.kind, initial_z, r_z, bottom_z, peck_mm, dwell_s });
 
@@ -144,7 +146,7 @@ pub fn execute_cycle_block(
         };
         expand_hole(&hole, cur, builder, move_lines)?;
     }
-    Ok(())
+    Ok(total)
 }
 
 fn resolve_peck(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f64, GcodeError> {
@@ -229,12 +231,25 @@ impl<'a> Interpreter<'a> {
             chip_break_retract_mm: self.options.dialect.chip_break_retract_mm,
             tap_dwell: self.options.dialect.tap_dwell,
         };
-        execute_cycle_block(
+        let before = self.current.move_lines.len();
+        let budget = self.max_moves.map(|limit| (self.move_work(), limit));
+        let estimated_moves = execute_cycle_block(
             input,
             &mut self.active_cycle,
             &mut self.pos,
             &mut self.current.builder,
             &mut self.current.move_lines,
-        )
+            |total| match budget {
+                Some((used, limit)) => check_move_budget(line, used.saturating_add(total), limit),
+                None => Ok(()),
+            },
+        )?;
+        if budget.is_some() {
+            // Charge the estimate even when the builder elides positioning moves.
+            let emitted = self.current.move_lines.len() - before;
+            self.cycle_move_overhead = self.cycle_move_overhead
+                .saturating_add(estimated_moves.saturating_sub(emitted));
+        }
+        Ok(())
     }
 }

@@ -59,9 +59,10 @@ const TOOLS: &[Tool] = &[
 
 /// Every row: this table, then the setup furniture's (#181), then the
 /// part placement (#716), ..., then operation names and order (#45), then the DXF profiles (#1862).
-pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
+pub(super) fn all(headless: bool) -> impl Iterator<Item = &'static Tool> {
     TOOLS
         .iter()
+        .chain(headless.then_some(&super::nc_sim_tools::TOOL))
         .chain(super::setup_tools::TOOLS)
         .chain(super::fixture_tools::TOOLS)
         .chain(super::fixture_turn_tools::TOOLS)
@@ -120,14 +121,22 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
 }
 
 /// The `tools/list` rows (#4445: with the `outputSchema` of a fixed answer).
-pub(super) fn list() -> Vec<Value> {
-    all().map(super::output_schemas::row).collect()
+pub(super) fn list(headless: bool) -> Vec<Value> {
+    all(headless).map(super::output_schemas::row).collect()
+}
+
+/// The script bridge can only use tools available to a script run.
+pub(crate) fn call_from_script(env: &mut Env, name: &str, args: &Value) -> Result<Value, String> {
+    call(env, name, args, false)
 }
 
 /// Run one tool by name. An unknown name is a refusal like any other.
-pub(crate) fn call(env: &mut Env, name: &str, args: &Value) -> Result<Value, String> {
-    let Some(tool) = all().find(|t| t.name == name) else {
-        let names: Vec<&str> = all().map(|t| t.name).collect();
+pub(super) fn call(env: &mut Env, name: &str, args: &Value, headless: bool) -> Result<Value, String> {
+    if !headless && name == super::nc_sim_tools::TOOL.name {
+        return Err(super::nc_sim_tools::HEADLESS_ONLY.into());
+    }
+    let Some(tool) = all(headless).find(|t| t.name == name) else {
+        let names: Vec<&str> = all(headless).map(|t| t.name).collect();
         return Err(format!("unknown tool '{name}' - tools: {}", names.join(", ")));
     };
     let empty = Map::new();

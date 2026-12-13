@@ -410,6 +410,27 @@ option fields. The options include `skip_stops`, `per_op`, `threading`
 Read that field before assuming that every detected hole became an
 operation. A refused Bore is not silently replaced by Drill.
 
+### External NC simulation
+
+`simulate_gcode` is available through headless MCP over local stdio. Supply
+a trusted local UTF-8 regular file under the server's working directory.
+The path check is a convention for trusted inputs. A directory entry can
+change between the check and the open. Files are limited to 16 MiB and a
+parser budget of 100,000 moves. Canned cycles count by their estimated
+expansion before they run. Pass `path` and the actual
+`initial_position_mm` as `[X, Y, Z]` in the work frame of the first motion.
+Use `tool_map` to bind a program tool number to a document tool, for
+example `{"7":"EM-0400-2FL"}`. Other T numbers use document tool numbers.
+Supply `setup` to select a named setup or omit it to use the active setup.
+`dialect` defaults to `rs274`. See `tools/list` for supported milling ISO
+G-code dialects. PICOMAX Klartext is outside this tool's scope.
+
+The response includes section and move counts, sampled stock, and
+deviation when the setup has a target. Findings carry source line numbers
+when available. Program-wide problems and notes describe checks that have
+no source line or could not be made. The report leaves the document and
+its generated operations untouched.
+
 ### Post scripts
 
 `list_posts {}` lists built-in posts and user `.cps` files. Each row gives the supported

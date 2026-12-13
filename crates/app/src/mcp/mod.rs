@@ -92,6 +92,7 @@ mod box_pick;
 mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
+mod nc_sim_tools;
 mod post_options_tools;
 mod output_schemas;
 mod post_tools;
@@ -173,7 +174,7 @@ pub use live::{
     LiveGate, LiveOptions,
 };
 pub use selection::{PickMode, SelectionContext};
-pub(crate) use tools::call;
+pub(crate) use tools::call_from_script as call;
 
 use crate::script::Env;
 
@@ -195,6 +196,7 @@ const INVALID_PARAMS: i64 = -32602;
 /// testable - `handle` is the whole protocol, `serve` only moves lines.
 pub struct Server {
     env: Env,
+    headless: bool,
     /// #3035: the background generate lane; only [`serve`] sets it.
     bg: Option<background::Background>,
     gate: Option<background::Gate>,
@@ -209,7 +211,7 @@ impl Default for Server {
 impl Server {
     #[must_use]
     pub fn new() -> Self {
-        Self { env: Env::fresh(), bg: None, gate: None }
+        Self { env: Env::fresh(), headless: true, bg: None, gate: None }
     }
 
     /// Test hook (#3035): each generate worker that [`serve_with`] starts
@@ -280,7 +282,7 @@ impl Server {
         let answer = match method {
             "initialize" => Ok(initialize(&params)),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": tools::list() })),
+            "tools/list" => Ok(json!({ "tools": tools::list(self.headless) })),
             "tools/call" => self.call(&params),
             other => Err((METHOD_NOT_FOUND, format!("method not found: {other}"))),
         };
@@ -306,7 +308,8 @@ impl Server {
         // generator must still come back as a refusal, not kill the
         // session the agent is driving.
         let env = &mut self.env;
-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args)));
+        let headless = self.headless;
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args, headless)));
         let outcome = match run {
             Ok(r) => r,
             Err(_) => Err(format!("{name}: internal error - the tool stopped unexpectedly (a bug; please report it)")),
