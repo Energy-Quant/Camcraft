@@ -1,6 +1,6 @@
 ---
 name: work-issue
-description: Work ONE claimed-or-free GitHub issue of NeoTech/Camcraft end to end as an issue worker - check the claim, claim it, branch a worktree from the latest main, fix it with a pinning test, run the quick gate, push and open a draft PR, move the issue to in-review. Escalates the issue's effort label and releases it when the work is bigger than the worker. Used by the issue-worker agent (AGENTS.md "Every issue is weighted by effort"); never merges.
+description: Work ONE GitHub issue of NeoTech/Camcraft end to end as an issue worker - check and write the claim, worktree from the latest main, fix with a pinning test, quick gate, draft PR, issue to in-review. Escalates the effort label and releases the issue when the work is too big. Never merges.
 ---
 
 # work-issue - one issue, worked by the agent its effort calls for

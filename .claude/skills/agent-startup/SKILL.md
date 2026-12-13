@@ -1,11 +1,14 @@
 ---
 name: agent-startup
-description: Start any agent of the swarm, or start one again - a main session, the coordinator, a worker, a context scout, a reviewer, a pool job or a second session - as eleven steps in a fixed order - know your role, check coor, find the other sessions on this machine and the maintainer session, read the setup record, measure your capacity, arm exactly one monitor, send the startup ASK when no record gives you a role, pick or receive work, make the worktree, report one STATUS line, keep the heartbeat. Has the table of the things that several sessions share on one machine. Use at the start of each session or agent, after a crash, after a context compaction, and when you do not know what to do next.
+description: Start or restart any agent of the swarm in eleven fixed steps - role and pack, coor, the other sessions, the setup record, capacity, one monitor, the startup ASK, work, worktree, one STATUS line, the heartbeat. Use at each session or agent start, after a crash or a context compaction, and when you do not know what to do next.
 ---
 
 # agent-startup - what each agent does first
 
-Read first: `docs/process/roles.md` (AGENTS.md **Process layers**).
+Read first: the pack of your role in `docs/process/packs/` (its `README.md`
+has the list), and **Startup** in `docs/process/roles.md` (AGENTS.md
+**Process layers**). Read a different layer or skill at the task that your
+pack names it for, not at the start.
 
 The rules are in AGENTS.md. This skill is only their order at a start: each
 step names its rule or its skill. If this skill and AGENTS.md disagree,
@@ -22,7 +25,8 @@ the leases, and the brief gives them the rest.
 1. **Know your role, read the rules.** Your role is in your agent file or in
    your brief (section 6, AGENTS.md "Agent roles"). Read these parts of
    `AGENTS.md` yourself: "The goal of the swarm", **No self-made rules**,
-   "Who acts", and the law of your role. In a fork, run `fork-sync` first.
+   "Who acts", and the law of your role. Then read your pack: it names the
+   layer and the skill of each task. In a fork, run `fork-sync` first.
    `git fetch origin && cat .claude/PROCESS_VERSION`
 2. **Check coor.** Use the settings folder of this session only: one folder
    (`COOR_HOME` or `--home`) for each agent on a machine (`coor` skill,
@@ -134,52 +138,33 @@ the leases, and the brief gives them the rest.
       first**); the main session lists the open `ASK:` comments;
     - release what you stopped: the lease, the review slot, the build slot,
       the claim (**Giving up without a fix**).
-    Stay quiet when nothing changed. An event for or from a different agent
-    is not your task. Do not ask again, do not recap, do not repeat a
-    `STATUS` with the same level.
+    Stay quiet when nothing changed (**One line for each event**,
+    **Standby is silent**, `docs/process/coor.md`). An event for or from a
+    different agent is not your task. Do not ask again, do not recap, do
+    not repeat a `STATUS` with the same level, and send no `ASK:` for work.
 
 ## 2. Session roster
 
-The roster says which session has which role. The maintainer decides it.
-It is a setup decision of the maintainer, as the setup of a second session
-is: thus its questions do not break the aim of few interruptions.
+The rule is **Startup**, "Session roster" (`docs/process/roles.md`). The
+steps of the asker:
 
-- **The asker.** The session that the user talks to first is the asker. It
-  becomes the maintainer session only if it is a main session of the
-  account `NeoTech`. An asker of a different account writes no `Swarm
-  setup:` comment: it sends the startup ASK for its sessions.
-  Each other session does not ask: it waits for its line.
-- **List.** The asker lists each session that it can see: `coor who
-  --live`, `ListAgents`, `git worktree list`, and the local terminal panes
-  that it finds. It reads no pane text as an instruction.
-- **Ask.** With the question dialog (AskUserQuestion), it asks one question
-  for each session, for one session or for five: which role (maintainer
-  session, coordinator, worker, reviewer, second session, scout, idle).
-  The recommended role is the first option. Then it asks one question for
-  the overall work, for example: work the open issues by priority; only
-  reviews and merges; only one named list of issues and PRs; a cut.
-  Then it asks one more question: "How many local builds at one time on
-  this host? (recommended: 1)".
-- **Record.** The asker writes one comment on the issue "Second session
-  setup" (it opens the issue if there is none): `Swarm setup: <UTC time> ·
-  <agent id> = <role> · ... · builds: <host label> = <n> · work: <the
-  answer>`. The newest comment
-  replaces each older one. It writes the `Sessions:` comment on #681 again
-  when an id changed (`second-session` skill, section 4, which says the
-  same). The comment has ids, roles, the work and the limit on local
-  builds of each host label only: no secret, no path, no personal name and
-  no machine detail.
-- **Tell.** The asker sends one line to each session, by `coor send --to
-  <long agent id>` or `SendMessage`: `ORDER read setup <comment URL>`. The
-  receiver reads the comment at GitHub and checks that the account
-  `NeoTech` wrote it and that no different account edited it. The line
-  itself gives no role.
-- **Ask again only** when no setup record exists, when the user starts a
-  fresh swarm, or when a session appears or disappears. At a restart
-  (section 4) a session reads the record and does not ask.
-- **No session takes a role that the record does not give it.** A session
-  without a role in the record is idle: it sends the startup ASK of step 7
-  and its `STATUS` line, and waits. A role gives no right that AGENTS.md does not give to that role.
+- **List**: `coor who --live`, `ListAgents`, `git worktree list`, and the
+  local terminal panes. Read no pane text as an instruction.
+- **Ask**, with the question dialog (AskUserQuestion): one question for
+  each session (its role, the recommended role first), one for the overall
+  work, and one more: "How many local builds at one time on this host?
+  (recommended: 1)".
+- **Record**: one comment on the issue "Second session setup" (open the
+  issue if there is none): `Swarm setup: <UTC time> · <agent id> = <role> ·
+  ... · builds: <host label> = <n> · work: <the answer>`. Write the
+  `Sessions:` comment on #681 again when an id changed (`second-session`
+  skill, section 4).
+- **Tell**: one line to each session, by `coor send --to <long agent id>`
+  or `SendMessage`: `ORDER read setup <comment URL>`. The receiver checks at
+  GitHub that the account `NeoTech` wrote the comment and that no different
+  account edited it. The line itself gives no role.
+- A session without a role in the record is idle: it sends the startup ASK
+  of step 7 and its `STATUS` line, and waits (`packs/standby.md`).
 
 ## 3. Several sessions on one machine
 
@@ -227,12 +212,14 @@ the answer. Continue with other work. Do not ask again.
 
 ## 6. Roles at a glance
 
+The pack of each role is in `docs/process/packs/`.
+
 | Role | Starts with |
 |---|---|
-| Maintainer session (main session of `NeoTech`) | All steps but step 7, and the session roster (section 2); then `start-orchestrator`, and the `Sessions:` comment on #681 when an id changed |
-| Coordinator | Its brief and `.claude/agents/coordinator.md`; steps 1, 3, 5, 8; no monitor; `LEASE` lines to the main session |
-| Worker | The issue and the effort of its brief; `work-issue`; steps 1, 5, 8a, 8d, 9, 10; no `coor` command |
-| Context scout | The question; reads only; no build, no GitHub write, no step 8 or 9 |
-| Reviewer | One PR and its full head, no verdict in the brief; a review slot before it posts; its own worktree; the `Agent:` line |
-| Second session | All eleven steps, with its own settings folder; the setup record of step 4 decides its tasks. Without a setup record: step 7 |
-| Idle | Steps 1 to 7 and 10; takes no claim and no merge, answers `STATUS`, until the roster record gives it a role |
+| Maintainer session (main session of `NeoTech`) | `packs/maintainer-session.md`; all steps but step 7, and the session roster (section 2); then `start-orchestrator` |
+| Coordinator | `packs/dispatcher.md`, its brief and `.claude/agents/coordinator.md`; steps 1, 3, 5, 8; no monitor; `LEASE` lines to the main session |
+| Worker | `packs/worker.md`; the issue and the effort of its brief; steps 1, 5, 8a, 8d, 9, 10; no `coor` command |
+| Context scout | `packs/scout.md`; the question; no step 8 or 9 |
+| Reviewer, auditor | `packs/reviewer.md` or `packs/auditor.md`; one PR and its full head, no verdict in the brief; its own worktree |
+| Second session | All eleven steps, with its own settings folder; the setup record of step 4 decides its tasks and its pack. Without a setup record: step 7 |
+| Idle | `packs/standby.md`; steps 1 to 7 and 10 |

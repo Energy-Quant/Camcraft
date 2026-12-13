@@ -1,6 +1,6 @@
 ---
 name: issue-claims
-description: Decide if a claim on a NeoTech/Camcraft issue is live, stale, withdrawn or released, mirror a contributor's claim comment to the `claimed` label, release an ended claim with the fixed comment texts, run the claim maintenance sweep, and work a `needs-research` umbrella issue into sub-issues. Use before you claim an issue that has claim comments or the `claimed` label, at each issue pick and each `/review-prs` run (maintenance), when a contributor writes `claimed:` or `/claim` or withdraws, and when you research a `needs-research` issue.
+description: Decide if a claim on an issue is live, stale, withdrawn or released, mirror a claim comment to the `claimed` label, release an ended claim, run the claim sweep, and work a `needs-research` issue into sub-issues. Use before you claim an issue that has claim comments, at each pick and review run, and for `claimed:` or `/claim` comments.
 ---
 
 # issue-claims - who holds an issue, and when it is free again

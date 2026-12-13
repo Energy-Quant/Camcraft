@@ -1,9 +1,6 @@
 # Review - a layer of AGENTS.md
 
-This file is a layer of `AGENTS.md` (**Process layers**). Its rules moved
-here from `AGENTS.md` without a change of words. Where the text says "this
-file", it means `AGENTS.md` and all its layers in `docs/process/`. If a
-skill and this layer disagree, this layer is correct.
+A layer of `AGENTS.md` (**Process layers**).
 
 ### Review law
 
@@ -50,6 +47,10 @@ skill and this layer disagree, this layer is correct.
     asks for one rule that closes the whole class (an allow-list, a guard
     on the whole input). A fix of the one case brings the next round for the
     next case.
+  - **Each blocker in one round.** A reviewer does each row of its level
+    before it posts, and one review lists each blocker that it found. Where
+    a blocker stops a row (the build is red), the row says so. A change
+    request that lacks a row still holds the merge.
 - **Review tier** (the evidence standard). A review counts by its
   evidence and by the independence of its agent. The vendor and the model
   of the agent never decide it: a review with the evidence counts, and a
@@ -143,6 +144,52 @@ skill and this layer disagree, this layer is correct.
     day. The merger that finds a later review without a row of its level
     posts one comment that names the row. The reviewer's account adds the
     row or removes `clean-head` (and `merge-ready` in the same step).
+- **Review form.** The body of a counted review has this form. `cargo xtask
+  merge-plan --reviewed-heads` reads its first lines and its table.
+
+  ```
+  <!-- pr-reviewer: <full head sha> -->
+  Agent: <agent id> · <account>
+  Slot: <lease id>[ (dispatcher <agent id>)]
+  Level: <normal|safety floor>
+  Review: v2 | <clean|changes> | scope <full|delta <reviewed sha>> | base <main sha> | B<n> S<n> N<n>
+
+  | Row | Evidence | Result |
+  |---|---|---|
+  | gate | <the record: run URL or comment link> | ok <n>/<n>, read (or: ran) |
+  | merge | trial merge with <main sha> | builds |
+  | pins | <crate> `<binary> <filter>` (<n> tests) | ok <pass>/<fail> |
+  | clippy | <crates> | ok |
+  | catalog | <suites> | ok <pass>/<fail> |
+  | read | <each refusal or check that the diff can reach, by name> | - |
+  | mutation | `<file>:<line>` <change> -> `<test that goes red>` | red, removed |
+  | probe | <bad input> -> <the refusal or the test, by name> | refused |
+  | heavy | <step> | ok |
+
+  B1 `<path>:<line>` | <evidence> | <fault> | fix: <...> | class: <the rule that closes the class>
+  S1 `<path>:<line>` | <evidence> | <fault> | fix: <...>
+  N1 `<path>:<line>` | <text>
+  Note: <one line>
+  ```
+
+  - The table has each row that the level asks for (**Review tier**), and
+    no other row. A row that the level does not ask for is left out: no row
+    says "not required". `mutation` or `probe` is for the safety floor, and
+    `heavy` only where **Heavy lanes at review** gives the PR a step.
+  - One row for each kind, not one for each test. A cell is one sentence.
+    No command flags, no worktree path, no host story. A retry goes in
+    `Note:` only when it changed a result.
+  - The `mutation` row names the file and the line of the change and the
+    test that went red. The `probe` row names the input and the refusal.
+  - `B` is a `BLOCKER`, `S` a `SHOULD-FIX`, `N` a `NIT`. Each finding is one
+    line, told one time. The line is also the first line of its inline
+    comment (**Outside PRs are reviewed with `/review-prs`**). The evidence
+    of a `B` line is the failing row, test or input.
+  - No fixed sentence follows (about the merger, the merge law or the
+    level). The `Review:` line has the verdict.
+  - A PR that is read and not built gets the line `Not built - needs a
+    maintainer look` in place of the `Review:` line, and no table. It is
+    never a clean counted review.
 - **Review audit.** Quality is checked by audit, not by a model name. For
   each merge batch the merger gives one counted review of the batch to a
   different agent. That agent reads the review against the standard and
@@ -347,3 +394,28 @@ skill and this layer disagree, this layer is correct.
     review owner record on the PR names the two ids. If the broker shows no
     holder (a reviewer on a different broker or without a broker), the
     `Agent:` line and the review owner record on the PR decide.
+
+### Where each check runs
+
+- **Checks and their place.** A review keeps the checks that find defects
+  when an agent reads and probes. A check that a machine does as well is
+  done by a gate, and the reviewer reads its record. A check moves to a
+  gate only when the gate step exists; this table names it. The counts are
+  of the 90 PRs merged from 2026-12-11 to 2026-12-13 (32 blockers).
+
+  | Check | Found | Place | The gate step |
+  |---|---|---|---|
+  | Read the diff and each refusal that it can reach | 12 of 32 blockers, 12 of 16 real defects (with the probe) | review, each level | none: no gate judges a wrong toolpath |
+  | A bad input of the reviewer (probe); a named mutation with its pin | 1 blocker, 5 test gaps (mutation) | review, safety floor | none: no gate runs a mutation |
+  | A second reader before the merge (**Review audit**; the second `P1` review) | 3 blockers that a clean review missed | review, safety floor | none |
+  | Trial merge with the newest `main`, and the build | 2 | review; again in a train | **Train check** (compile check of the train head) |
+  | The touched test binaries | 0 by a second run | gate, before the merge; the reviewer reads the record (**A review runs each test one time**) | quick plan: `xtask/src/quick.rs:55`, `.github/workflows/pr-test.yml:152` |
+  | The pinning tests | 0 of 340 rows | review runs them; gate after the merge | batch: `xtask/src/plan.rs:182`, `.github/workflows/post-merge.yml:124` |
+  | Clippy on the touched crates | 1 | review runs it; gate after the merge | `.github/workflows/pr-test.yml:166`; batch: `xtask/src/plan.rs:200` |
+  | The example catalog suites | 1 | review runs them; gate before the merge when the diff touches a post, a machine file, an example, `crates/post/src` or `crates/motion/src` | quick plan: `xtask/src/quick.rs:167` (`xtask/src/example_suites.rs:11`); batch |
+  | The 4 binaries of `SLOW_BINARIES` | - | review, when the quick plan maps to one | release: `xtask/src/plan.rs:292`, `.github/workflows/cut.yml:170` |
+  | The targeted heavy step | 1 | author, for a `P1` PR; the reviewer reads the record | release (the full heavy lanes): `xtask/src/plan.rs:233` |
+  | Full heavy lanes, known-fail checks, pixel snapshots | - | release gate only | `xtask/src/plan.rs:292`, `.github/workflows/cut.yml:170` |
+  | Rule rows that a script can read (400 lines, `Changelog:`, screenshots, body lines) | 13 blockers, 0 defects | review, until a lint step exists | none yet |
+  | A row that says "not required"; a finding told again; a host story | 0 | dropped (**Review form**) | - |
+  | A second table of the same rows on a reviewed head | 0 | dropped (**One review for each head**) | - |

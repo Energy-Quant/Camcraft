@@ -1,6 +1,6 @@
 ---
 name: release-cut
-description: Cut a CamCraft minor or major release, step by step - the cut list and the cut line (the maintainer names what the cut includes; an open P1/P2 that is not listed goes under Known issues), review and merge of the waiting breaking PRs, the split point and the release branch with decisions, release notes and changelog rows, the release gate on the cut runner (`cut.yml` stage gate), the release PR, cut fixes (main first, then copy), the tag on the gated tip (`cut.yml` stage tag), `release.yml`, the merge back to main, the `shipped in` comments and the documentation site check. Use when the maintainer asks for a cut, a release, a tag or "ship X.Y.0", or when you must know what an issue or PR that is not on the cut list does to a cut.
+description: Cut a CamCraft minor or major release step by step - cut list and cut line, the waiting breaking PRs, the release branch, notes and changelog, the release gate on the cut runner, the release PR, cut fixes, the tag, the merge back to main. Use when the maintainer asks for a cut, a release, a tag or "ship X.Y.0".
 ---
 
 # release-cut - split, gate, tag, merge back

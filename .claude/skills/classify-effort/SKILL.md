@@ -1,6 +1,6 @@
 ---
 name: classify-effort
-description: Set or check the `effort:low|medium|high|max` label on NeoTech/Camcraft issues, by AGENTS.md's effort table and safety floor. `/classify-effort <N>` classifies one issue; `/classify-effort` labels every open issue that has no effort label; `/classify-effort audit` reports open issues whose label looks wrong without changing them. Use when filing or triaging an issue, when an issue has no effort label, before dispatching an issue-worker, or when asked to "classify effort", "weight this issue", "what effort is #N", "label the unlabelled issues".
+description: Set or check the `effort:low|medium|high|max` label of NeoTech/Camcraft issues by the effort table and the safety floor. `/classify-effort <N>` one issue; `/classify-effort` each open issue without a label; `/classify-effort audit` report only. Use when you file, triage or dispatch an issue.
 ---
 
 # classify-effort - one effort label per issue, by the table

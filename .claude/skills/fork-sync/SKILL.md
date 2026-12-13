@@ -1,6 +1,6 @@
 ---
 name: fork-sync
-description: Keep a fork of NeoTech/Camcraft in step with upstream - sync the fork's `main` to the newest cut tag (never to `upstream/main`), and pull the process files (AGENTS.md, docs/process, skills, agents, xtask, gate wrappers) at the start of each session when upstream's `.claude/PROCESS_VERSION` is higher. Use at the start of each session in a repository that has an `upstream` remote, before you claim work, and when a PR from a fork conflicts with upstream's main.
+description: Keep a fork of NeoTech/Camcraft in step with upstream - sync its `main` to the newest cut tag (never to `upstream/main`), and pull the process files when upstream's `.claude/PROCESS_VERSION` is higher. Use at each session start in a repository with an `upstream` remote, and when a fork PR conflicts with upstream main.
 ---
 
 # fork-sync - a fork follows cut tags; its rules follow upstream

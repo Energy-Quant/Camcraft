@@ -1,6 +1,6 @@
 ---
 name: self-assess-compute
-description: Measure what this agent and its host can take before it takes work - core count, 1-minute load, free disk, running cargo and rustc processes and the agent's own usage budget - then declare one level on the coor channel (NONE, REVIEW-ONLY, ONE-BUILD or FULL), take no work above it, and take a build lease before a long build. Use at the start of each session, pool job or agent, at each tick of a loop, before you claim an issue, take a review slot or start a gate, and when your usage budget gets low.
+description: Measure what this agent and its host can take - cores, load, free disk, running builds, usage budget - then declare one level (NONE, REVIEW-ONLY, ONE-BUILD, FULL), take no work above it, and take a build lease before a long build. Use at each start and tick, and before a claim, a review slot or a gate.
 ---
 
 # self-assess-compute - say what you can take, and take no more

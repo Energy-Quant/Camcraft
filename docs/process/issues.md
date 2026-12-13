@@ -1,9 +1,6 @@
 # Issues - a layer of AGENTS.md
 
-This file is a layer of `AGENTS.md` (**Process layers**). Its rules moved
-here from `AGENTS.md` without a change of words. Where the text says "this
-file", it means `AGENTS.md` and all its layers in `docs/process/`. If a
-skill and this layer disagree, this layer is correct.
+A layer of `AGENTS.md` (**Process layers**).
 
 ## Issue Law - work is tracked as GitHub issues
 
@@ -364,7 +361,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     (G-code words, CAM terms), and the fixed strings that agents parse
     (`claimed:`, `/claim`, `<!-- pr-reviewer: ... -->`, `<!-- review-cost:
     ... -->`, `<!-- heavy-wave: ... -->`, `<!-- review-audit: ... -->`, `Fixes #N`, `Refs #N`, `Process
-    change: yes`, `Loosened rules:`, `Agent:`, `Slot:`, `Level:`,
+    change: yes`, `Loosened rules:`, `Agent:`, `Slot:`, `Level:`, `Review:`,
     `Maintainer:`, `ASK:`, `Sessions:`, `Swarm setup:`, the verb words of **Orders over
     coor**, the release and claim comment formats).
   - The rule applies to what we write. Never reject or correct the language

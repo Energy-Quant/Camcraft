@@ -1,6 +1,6 @@
 ---
 name: gh-issues
-description: Read, write, update, triage and close GitHub issues correctly with the gh CLI - listing and searching (with the right limits and search syntax), reading bodies and comment threads, filing well-formed issues, commenting, labels/assignees/milestones, claim-and-release workflows, blocked-by and sub-issue links, closing via commit keywords or by hand with a reason, reopening. Use this skill whenever the task touches GitHub issues in any way - "check the issues", "pick the next issue", "file a bug", "open an issue for this", "comment on #12", "close it", "claim it", "what's blocked", "triage the backlog", a repo whose AGENTS.md/CLAUDE.md has an issue workflow, or any `gh issue` / `gh api .../issues` command - even when the user doesn't say "gh".
+description: Read, file, comment on, label, triage, claim and close GitHub issues with the gh CLI - search syntax and limits, comment threads, blocked-by and sub-issue links, closing by commit keyword. Use whenever a task touches GitHub issues or a `gh issue` command: "check the issues", "file a bug", "claim it", "close it".
 ---
 
 # GitHub issues through `gh`

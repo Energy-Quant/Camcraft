@@ -1,9 +1,6 @@
 # Pull requests - a layer of AGENTS.md
 
-This file is a layer of `AGENTS.md` (**Process layers**). Its rules moved
-here from `AGENTS.md` without a change of words. Where the text says "this
-file", it means `AGENTS.md` and all its layers in `docs/process/`. If a
-skill and this layer disagree, this layer is correct.
+A layer of `AGENTS.md` (**Process layers**).
 
 ## Pull Request Law
 

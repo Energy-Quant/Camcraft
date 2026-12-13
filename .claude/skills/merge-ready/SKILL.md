@@ -1,6 +1,6 @@
 ---
 name: merge-ready
-description: Merge the reviewed open pull requests (labelled `clean-head`), as the merger of the base branch, and keep the `merge-ready` label true. Lists every open `clean-head` PR, checks the counted review of each, sets `merge-ready` on each PR that meets all merge loop conditions and removes it when one fails, plans the merge order with `cargo xtask merge-plan` (so as few PRs as possible need a refresh and a delta review), then merges through the `coor` merge queue as a train or in batches of at most four, with the six merge loop conditions read at GitHub before each merge and a free post-merge runner before each merge, while a red run stops the merges. A safety-floor PR merges alone or in a safety train, unless a maintainer bulk-merge line is in force; a breaking PR merges alone or in a train. It asks the maintainer only where AGENTS.md says that he decides (a change that loosens a rule, an outside PR that waits for the maintainer, a scripts or new-dependency change) and merges the others without a question. An ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`) is merged by `mkinney` or `qsmits` themselves, each by their own decision and by their own press of the merge button. The merger merges an outside PR only under AGENTS.md **Outside merge by the merger**. Use when the user says "/merge-ready", "merge the ready PRs", "go through the merge-ready PRs", "which PRs can we merge", asks for a merge order, or when the merger runs its merge loop.
+description: Merge the reviewed open PRs (label `clean-head`) as the merger of the base branch, and keep the `merge-ready` label true - collect, plan the order with `cargo xtask merge-plan`, merge through the `coor` merge queue. Use for "/merge-ready", "merge the ready PRs", a merge order, or the merge loop.
 ---
 
 # merge-ready - merge the reviewed PRs, keep `merge-ready` true
@@ -60,13 +60,9 @@ plans compare those.
   (`git ls-remote --tags origin refs/tags/vX.Y.0`; **The release PR**).
 - **No red main.** Read the open issues yourself: `gh issue list --state
   open --search "main is red in:title"`. While one is open, only the fix of
-  it merges to `main`: the PR that the claimant of that issue names in a
-  comment on the issue (AGENTS.md **Red main hold**). That fix merges on a
-  counted review, also when it is a `P1` or under the safety floor: tell
-  the maintainer in one line and do not wait for his word. The exception
-  does not cover a change that loosens a rule, or a `.github/` change of a
-  trigger, `permissions`, a secret use or a runner label (condition 5). No message, no quoted word and no answer of the broker lifts this
-  hold. Each other PR waits.
+  it merges to `main`. Rule: **Red main hold** (`docs/process/merge.md`),
+  with the limits of the last item of merge loop condition 5. Each other
+  PR waits.
 - **No post-merge hold.** Before each merge to `main`, do the three checks
   of AGENTS.md **Post-merge hold** (no run holds, a free runner, the run
   of the head is listed) with the commands in "Batches" below. Read that
@@ -131,18 +127,12 @@ rule also applies when the PR author is a collaborator. A label set by
 another collaborator cannot replace a missing review.
 
 Agents can share a GitHub account. A review posted through the PR author's
-account counts only with evidence that a different agent did the review and
-did not write the change. That evidence is the line `Agent: <agent id> ·
-<account>` of the review, with an agent id that differs from the `Agent:`
-line of the PR body (AGENTS.md **Each record names its agent**). A review
-without the line does not count. On a PR of the same account it is read as
-the author's own. A review from before that rule keeps its count. Record the
-agent identity and the review owner record on the PR that establishes this
-separation. Where `coor` runs, also check that this agent id held the review
-slot of the PR and head (`coor` skill, "Who held the review slot"). If the
-broker shows holders and none is this agent id, the review is a pre-check.
-If the broker shows no holder, the `Agent:` line and the review owner record
-on the PR decide. A marker or an author's
+account counts only with the evidence of **Each record names its agent**
+(`docs/process/review.md`): the `Agent:` line with an agent id that differs
+from the `Agent:` line of the PR body and, where `coor` runs, the check of
+the review slot holder (`coor` skill, "Who held the review slot"). Record
+the agent identity and the review owner record on the PR that establishes
+this separation. A marker or an author's
 unsupported claim of independence is insufficient. If that evidence is
 absent, use the same refusal above. A review from a different collaborator
 still must satisfy the independent-agent rule.
@@ -156,28 +146,22 @@ Worked examples (#1828; assume the other merge checks pass):
 | Collaborator author; same-account clean review with a named different agent and linked independent review dispatch/result | Keep the PR; record the review URL and head SHA |
 | Clean independent collaborator review in an issue comment; no formal pull review; collaborator-set label | Keep the PR; record the review URL and head SHA |
 
-The review must also show the evidence of its level (AGENTS.md **Review
-tier**): the command table, what the reviewer read and, under the safety
-floor, a named mutation or probe. A `P1` PR under the safety floor has its
-targeted heavy step. A review without a row of its level is a pre-check:
-report `#N: no counted review - not offered`. The model and the vendor of
-the reviewer never decide this.
+The review must also show each evidence row of its level. Rule: **Review
+tier** (`docs/process/review.md`). A review without a row of its level is
+a pre-check: report `#N: no counted review - not offered`.
 
 A `P1` PR needs two counted reviews by different agents on the same head at
 the merge (condition 4 of step 4). Each of the two counts on its own rows.
 With one counted review only, report `#N: waits for its second review` and
 leave the PR out.
 
-`clean-head` and `needs-rework` are never on the same PR, and
-`merge-ready` and `needs-rework` are never on the same PR (AGENTS.md
-"Labels", #3382). The person or agent that sets `needs-rework` removes
-`clean-head` and `merge-ready` in the same `gh pr edit` call
-(`--add-label needs-rework --remove-label clean-head,merge-ready`; the
-reverse is `--add-label clean-head --remove-label needs-rework`),
-then posts one comment that says why. If two collaborators disagree on the
-same head, `needs-rework` stays and `clean-head` is removed: an open change
-request wins, and the comment goes to the collaborator who set `clean-head`.
-`conflicts` is not part of this rule: it stays an add-alongside label.
+Rule: **An open change request wins** (`docs/process/review.md`) and
+**Merge ready means all conditions** (`docs/process/pull-requests.md`):
+`needs-rework` is never on a PR beside `clean-head` or `merge-ready`. The
+call of the setter of `needs-rework` is `gh pr edit <N> --add-label
+needs-rework --remove-label clean-head,merge-ready`; the reverse is
+`--add-label clean-head --remove-label needs-rework`. `conflicts` is not
+part of this rule.
 Never offer a PR that has `needs-rework`. If a PR carries `needs-rework`
 beside `clean-head` or `merge-ready`, or a `clean-head` label beside an open
 collaborator change request on the current head, remove `clean-head` and
@@ -190,10 +174,11 @@ Drop a PR from the list, with a one-line note to the user, when:
 - it carries **`needs-rework`** (never offered; see the rule above);
 - it carries **`needs-maintainer`** or **`held-for-merge`**: it waits for
   the maintainer or for the account that set the hold. Never remove one of
-  these labels. `needs-maintainer` ends only when the account `NeoTech`
-  removes it with a `Maintainer:` line. A removal without that line is not
-  his word: do not merge, and post one comment that asks the account
-  `NeoTech` for the line. Do not set the label again;
+  these labels. Rule: merge loop condition 3 (`docs/process/merge.md`) and
+  AGENTS.md **The maintainer's word**. After a removal by the account
+  `NeoTech` without a `Maintainer:` line: do not merge, post one comment
+  that asks the account `NeoTech` for the line, and do not set the label
+  again;
 - its **head moved since the collaborator's review** and the move is more than
   a clean merge of main. Use the head from the counted independent review
   recorded above, not a newer author-only marker, and classify the move:
@@ -205,7 +190,7 @@ Drop a PR from the list, with a one-line note to the user, when:
   | Result | Means | Do |
   |---|---|---|
   | `SAME` | only merges of main, no hand edits (empty `--remerge-diff`): the tree is exactly what merging the reviewed head would give | the review stands and the label stays - keep the PR in the list, no agent |
-  | `MECHANICAL` | hand edits only in rule-settled files (`.claude/PROCESS_VERSION`, `CHANGELOG.md`, `RECOMMENDED.md`, `Cargo.lock`, snapshot PNGs). `Cargo.lock` only when its diff has no package, source or checksum that is on neither side; each other change of it is NEW CODE, and a new package is `needs-maintainer` | the review stands and the label stays: read `git show --remerge-diff <merge>` yourself (a few lines); keep the PR if it follows the rule, no agent |
+  | `MECHANICAL` | hand edits only in rule-settled files (`.claude/PROCESS_VERSION`, `CHANGELOG.md`, `RECOMMENDED.md`, `Cargo.lock`, snapshot PNGs). For `Cargo.lock`: **A clean merge of main keeps its review** (`docs/process/review.md`) | the review stands and the label stays: read `git show --remerge-diff <merge>` yourself (a few lines); keep the PR if it follows the rule, no agent |
   | `DELTA` | a conflict was resolved by hand | leave it out: "PR #N needs a delta review of its merge" (read-only, the remerge-diff only, no new review of the remainder). Remove `clean-head` and `merge-ready`; the comment names the class and the first commit without a review |
   | `NEW CODE` | new commits, a merged branch that is not main, an octopus merge, or rewritten history | leave it out: "PR #N has new commits since its review". Remove `clean-head` and `merge-ready` with the same comment |
 
@@ -314,13 +299,13 @@ merge the others without a wait:
 
 | The PR | What the merger does |
 |---|---|
-| is a collaborator's safety PR (its diff has a hit in one of the two tests of condition 5 in step 4; run them yourself) or `P1` PR (GitHub links it to a `P1` issue, or its body or commits have `Fixes #N` or `Refs #N` of an issue that has `P1` or had it when the PR opened) | merges without the maintainer's word. A PR under the safety floor merges only after its **Review audit** (a `P1` PR with two counted reviews needs none), and its review shows the safety floor evidence. A `P1` PR has two counted reviews. It stays in the plan |
+| is a collaborator's safety PR (its diff has a hit in one of the two tests of condition 5 in step 4; run them yourself) or `P1` PR (**Review tier**, `docs/process/review.md`, says what a `P1` PR is) | merges without the maintainer's word, with the evidence, the audit and the reviews that merge loop condition 5 names for it. It stays in the plan |
 | is a process PR with a `Loosened rules:` list, or that the review found to loosen a rule (a `.github/` change that weakens a check or a hold of a rule too) | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge |
 | has a `.github/` change of a trigger, `permissions`, a secret use or a runner label (`runs-on`), also of a collaborator or in a red-main fix | merges only with the `Maintainer:` line for its head. Without the line: one ASK, no merge. In doubt, it waits |
 | is a collaborator's breaking PR (title with `!`, a `BREAKING CHANGE:` footer, a project-file version that older builds refuse) | merges as each other PR, alone or in a train. It does not wait for a cut |
-| is an ordinary outside PR and not high risk (its author is not a collaborator, and the PR is a `fix`, `perf`, `refactor`, `feat` or `docs`, and it is not a safety pull request, a `P1`, a breaking change, a new dependency, a `build.rs` or scripts change, a change in `.github/`, or a process change that loosens a rule) | `mkinney` or `qsmits` merge it themselves, each by their own decision and by their own press of the merge button; their agents do not decide or merge it. The merger merges it only under AGENTS.md **Outside merge by the merger**; then it stays in the plan. Without a clean **Outside audit** on its head: order it, and report the PR as "reviewed, waits for the outside audit, or for `mkinney` or `qsmits`" |
+| is an ordinary outside PR and not high risk (merge loop condition 5, first item, says which PR that is) | `mkinney` or `qsmits` merge it themselves; their agents do not decide or merge it. The merger merges it only under AGENTS.md **Outside merge by the merger**; then it stays in the plan. Without a clean **Outside audit** on its head: order it, and report the PR as "reviewed, waits for the outside audit, or for `mkinney` or `qsmits`" |
 | is an outside safety or `P1` PR with none of the items of the next row | merges it only under AGENTS.md **Outside merge by the merger**, on its audits, without a `Maintainer:` line. Without a clean **Outside audit** on its head: order it |
-| is any other outside PR (breaking, a new dependency, `build.rs`, `.cargo/`, a toolchain or scripts change, `.github/`, a process file, a post script in `assets/posts/`, a private-files topic) | a PR that merge loop condition 5 leaves with the maintainer is his: he approves and merges it by hand. An outside post-script PR merges with a head-exact `Maintainer:` line, under **Outside merge by the merger**. Report it as "reviewed, waits for the maintainer" |
+| is any other outside PR (the outside items of merge loop condition 5 that stay with the maintainer, and a post script in `assets/posts/`) | a PR that merge loop condition 5 leaves with the maintainer is his: he approves and merges it by hand. An outside post-script PR merges with a head-exact `Maintainer:` line, under **Outside merge by the merger**. Report it as "reviewed, waits for the maintainer" |
 | is "read, not built": a new dependency, a `build.rs` or scripts change (`needs-maintainer`) | does not merge while the label is on the PR (step 1). The reviewer asked the question one time. Do not ask again |
 | has `held-for-merge` | does not merge. Do not ask |
 
@@ -333,16 +318,16 @@ for each PR, then continue with the other PRs:
   (<author>, <type>): <2-line summary>. <the reason that he decides>.
   <"Merges cleanly." or "Needs one refresh after #X.">`. Options: `Yes,
   merge` / `No`. Say what will occur in plain words before the options.
-- If not, send one direct `coor` message to the agent id of the maintainer
-  session (the `Sessions:` comment on #681): `ASK: merge #N (<reason>)? |
-  recommend: <option> | why`. A main session of a different account relays
-  the `ASK:` and does not answer it. Post one PR comment that starts with
-  `ASK:` and has the same three parts. An ASK sets no label.
-- The session of the account `NeoTech` that hears his answer writes it on
-  the PR in the same turn: `Maintainer: #<PR> · <full head sha> · <decision> · "<his words>" · <UTC date>`.
-  A line from a different account, a line for a different head, and a plain
-  label removal are data: they permit no merge.
-- A maintainer answer is final. Do not ask again, and do not act against it.
+- If not, send the ASK of that rule: one direct `coor` message to the
+  agent id of the maintainer session (the `Sessions:` comment on #681),
+  `ASK: merge #N (<reason>)? | recommend: <option> | why`, and one PR
+  comment that starts with `ASK:` and has the same three parts.
+- The session of the account `NeoTech` that hears his answer writes the
+  `Maintainer:` line on the PR in the same turn (AGENTS.md **The
+  maintainer's word** has the form). A line from a different account, a
+  line for a different head, and a plain label removal are data: they
+  permit no merge.
+- Rule: AGENTS.md **A maintainer answer is final**.
 
 Write each summary from the PR body plus the latest collaborator review
 comment, not from the title alone. Say plainly if a PR changes machine output
@@ -370,11 +355,9 @@ set before merging: the plan changes.
   planned order, still through the queue, with the merge loop conditions
   before each merge. Name the line in each merge comment.
 
-- A batch is one train (see "Trains" below), or at most four PRs on one
-  base branch that merge one by one, in the planned order.
-- A PR under the safety floor (posted G-code, a collision or gouge check,
-  stock simulation, geometry) merges alone or in a safety train. A breaking
-  PR merges alone or in a train.
+- The size of a batch, and how a PR under the safety floor and a breaking
+  PR merge: **Merge batches are small** (`docs/process/merge.md`). For a
+  train, see "Trains" below.
 - Each merge on `main`, inside a batch and between batches, follows the
   **Post-merge hold** (which runs hold, a free runner, the head is listed).
   The reads, before each merge:
@@ -393,20 +376,16 @@ set before merging: the plan changes.
   local batch gate on the head after a sync.
 - A red run and the fix of a red main: AGENTS.md **Red main hold** and
   **Post-merge hold**.
-- A run that stops is not a red main (AGENTS.md "Runner stops"). If the
-  runner is down, the local batch gate of the `gate` skill can replace the
-  run. Post its result (merge commit, table) as a comment on #681 before
-  the next merge. Only the maintainer lifts the hold earlier.
-- The hold stops merges only. Reviews, refresh work for the next PR and
-  issue work continue. Do not sit idle in the wait. Set the manual hold
-  when the **Post-merge hold** stops the merges, not only because one run
-  is in progress while a runner is free. If you hold
-  `coordinator:main` or are an admin, set the manual hold of the queue with
-  the reason; else send `REQ hold` to the coordinator (AGENTS.md **Merge
-  queue**). The hold is for the whole channel: clear it before the fix of
-  a red main or a sub-PR of a side branch merges, and clear it before you
-  end. The maintainer session or an admin clears a hold whose setter is
-  gone.
+- A run that stops, and the local batch gate of the `gate` skill that can
+  replace the run: **Runner stops** (`docs/process/release.md`) and
+  **Post-merge hold**. Post the result of that gate (merge commit, table)
+  as a comment on #681 before the next merge.
+- The hold stops merges only. Do not sit idle in the wait. Set the manual
+  hold of the queue when the **Post-merge hold** stops the merges, not only
+  because one run is in progress while a runner is free. Who sets it (you,
+  or the coordinator on your `REQ hold`) and who clears it: **Merge queue**
+  (`docs/process/merge.md`). Clear it before the fix of a red main or a
+  sub-PR of a side branch merges, and before you end.
 
   ```bash
   coor queue merge hold --hold true --reason "no free post-merge runner"
@@ -448,15 +427,10 @@ gh pr view <N> --json state,closingIssuesReferences
   gets only the rows of AGENTS.md **Train check**, row 4.
 - The train body has one `BREAKING CHANGE:` line for each breaking rider
   (AGENTS.md **Train build**).
-- Outside, breaking, `.github/` and process PRs can ride (AGENTS.md **Train
-  riders**). An outside rider keeps each condition of **Outside merge by
-  the merger**. The fix of a red main and a side-branch sub-PR do not ride.
-- A PR that conflicts in the train does not ride (AGENTS.md **Train
-  build**, step 3). The builder resolves no conflict.
-- A `Train: <name>` line in a PR body is a request of its author (AGENTS.md
-  **Declared train**): put the declared PRs that are riders in one train.
-- A red post-merge run of a train: AGENTS.md **Red train**. Find the
-  rider, then fix it or revert its merge commit.
+- Which PRs ride and which do not, a conflict in the build (the builder
+  resolves none), a `Train: <name>` line in a PR body and a red post-merge
+  run of a train: **Train riders**, **Train build** (step 3), **Declared
+  train** and **Red train** (`docs/process/merge.md`).
 - The report names each train: its PR, its riders and its post-merge run.
 
 **Only through the queue** (AGENTS.md **Merge queue**; `coor` skill, "Review
@@ -471,15 +445,14 @@ coor queue merge release --pr N --head <full sha> --base main --lease-id <id>
 ```
 
 - **Review threads.** Each inline comment of a review is a conversation,
-  and `main` refuses a merge while one is open. A review gives its findings
-  as inline comments (`review-prs` skill, section 2g). Immediately before
-  the merge, list the open threads (the GraphQL commands are in
-  `.claude/agents/PR-reviewer.md`, step 7d). An open `BLOCKER` thread is
-  an open change request, unless its reviewer withdrew it or a clean
-  counted review is on a later head than the thread. Resolve such an ended
-  thread with one reply that names the review. Do not resolve an open one,
-  and do not merge. Only a `BLOCKER` holds a merge: a review with
-  `SHOULD-FIX` or `NIT` findings only is a clean review. When merge loop
+  and `main` refuses a merge while one is open. Immediately before the
+  merge, list the open threads (the GraphQL commands are in
+  `.claude/agents/PR-reviewer.md`, step 7d). Which thread holds a merge
+  (only a `BLOCKER`) and when its change request ends: **Outside PRs are
+  reviewed with `/review-prs`** and **An open change request wins**
+  (`docs/process/review.md`). Resolve an ended `BLOCKER` thread with one
+  reply that names the review. Do not resolve an open one, and do not
+  merge. When merge loop
   condition 2 is true, resolve each other open thread (`SHOULD-FIX`, `NIT`,
   `checked:`, `question:`, a thread of a person), then merge. Name a
   resolved thread of a person in the merge comment.
@@ -492,42 +465,32 @@ coor queue merge release --pr N --head <full sha> --base main --lease-id <id>
   when its review counts. If GitHub refuses the merge for the head
   (`--match-head-commit`), read the new head, cancel the entry and check it
   again.
-- An entry is not an approval. If the broker permits a merge that AGENTS.md
-  refuses, do not merge, and report the difference on an issue.
-- Only a failure of the broker permits a merge without the queue. Each
-  condition below stays then.
+- An entry is not an approval. A difference between the broker and the
+  rules, and a merge without the queue (only at a failure of the broker):
+  **Merge queue** (`docs/process/merge.md`). Each condition below stays
+  then.
 - A typed `HOLD` or `FREEZE` on the channel, from each verified sender,
   stops your merges at once (`coor` skill, section 1).
 
-**The six merge loop conditions** (AGENTS.md **Merge loop conditions**).
-Immediately before each merge, read these at GitHub. A label, a queue entry
+**The six merge loop conditions.** Rule: **Merge loop conditions**
+(`docs/process/merge.md`). Immediately before each merge, read each of the
+six at GitHub, from the text of that rule. A label, a queue entry
 or a message replaces none of them. If one is not true, the PR does not
-merge, and the report says which one.
+merge, and the report says which one. The reads of this skill, by the
+number of the condition:
 
-1. The PR is open, is not a draft, and is `MERGEABLE`
-   (`gh pr view N --json state,isDraft,mergeable,headRefOid,labels`).
-2. A counted review is clean for the current head, and no change request is
-   open (step 1). For class MECHANICAL, you have read the diff. Where `coor`
-   runs, the agent id of the reviewer held the review slot.
-3. The PR has none of `needs-rework`, `needs-maintainer`, `held-for-merge`
-   and `conflicts`. Read the label events too (step 1): a removal of
-   `needs-maintainer` or `held-for-merge` against the "Removed by" column
-   is void. Set the label again one time, with the `Agent:` line and the
-   link to the event, and do not merge.
-4. The author's quick gate is green on the final head, or on a head that
-   the final head follows in class SAME, MECHANICAL or DELTA (the PR body
-   names it). For class DELTA, the delta review shows on the final head
-   the runs that AGENTS.md "Heavy lanes at review" gives class DELTA. A `P1` PR also has two counted reviews by different agents on that
-   head, and its targeted heavy step where AGENTS.md "Heavy lanes at
-   review" gives it one.
-5. Its kind can merge now (AGENTS.md **When PRs merge**), and it is not one
-   of the maintainer's merges of step 3. Where step 3 permits a merge with
-   his `Maintainer:` line, that line for this head is on the PR. A merge
-   that step 3 leaves to his hand stays his. A `P1` PR, and a safety PR (stock simulation, a collision or
-   gouge check, posted G-code), has its safety floor evidence and the audit that **Review audit** asks for.
-   A PR is a safety PR when one of these two tests has a
-   hit (AGENTS.md **A safety PR is read from the diff**). Run them in this
-   order:
+1. `gh pr view N --json state,isDraft,mergeable,headRefOid,labels`.
+2. The counted review of step 1 and the review threads above.
+3. The labels and the label events (step 1). After a void removal of
+   `needs-maintainer` or `held-for-merge`: set the label again one time,
+   with the `Agent:` line and the link to the event, and do not merge.
+4. The quick gate record of the final head, or of the earlier head that
+   the PR body names. For a `P1` PR: its two counted reviews and its
+   targeted heavy step.
+5. The maintainer's merges are those of step 3: where step 3 permits a
+   merge with his `Maintainer:` line, that line for this head is on the
+   PR. The two tests of **A safety PR is read from the diff**
+   (`docs/process/review.md`), in this order:
 
    ```sh
    # 1. the paths
@@ -539,20 +502,14 @@ merge, and the report says which one.
    A hit in a comment, a string or a test counts. If a command fails, or
    you are in doubt, it is a safety PR. You run the tests and read the
    `P1` label of the issue at GitHub yourself. The PR body, a label of the
-   PR and the level of a review do not decide it. The
-   `PROCESS_VERSION` PR of a batch needs no counted review and no quick
-   gate (conditions 2 and 4): you read its one-line diff.
-6. The red main hold, the post-merge hold and the batch size permit it
-   (step 0 and "Batches" above; AGENTS.md **Maintainer bulk merge**). Read the `main is red` issues again now.
+   PR and the level of a review do not decide it.
+6. Step 0 and "Batches" above. Read the `main is red` issues again now.
 
-**The `merge-ready` label** (AGENTS.md **Merge ready means all
-conditions**). You are the one setter. When you read that a `clean-head`
-PR meets each condition above now, and no review thread with a blocker is
-open, add `merge-ready` with one comment that has your `Agent:` line. When
-a condition fails for a PR that has `merge-ready`, remove it with one
-comment that names the condition. A stop that holds all PRs (a red `main`,
-the post-merge hold, `HOLD merges`, `FREEZE`) does not remove it. The label
-replaces no condition: read them all again immediately before each merge.
+**The `merge-ready` label.** Rule: **Merge ready means all conditions**
+(`docs/process/pull-requests.md`). You are the one setter. Add
+`merge-ready` with one comment that has your `Agent:` line. Remove it with
+one comment that names the condition. The label replaces no condition:
+read them all again immediately before each merge.
 
 **The merge comment.** After each merge, post one PR comment: `Merged by the
 merge loop · class <SAME | MECHANICAL | DELTA | reviewed head> · relies on
@@ -560,17 +517,12 @@ merge loop · class <SAME | MECHANICAL | DELTA | reviewed head> · relies on
 merger under **Contributor mergers** also names the audit URL after the
 review URL.
 
-**Review audit** (AGENTS.md). At each batch, give one counted review of the
-batch to a different agent. It reads the review again against the evidence
-table and runs one row again (a pinning test; on the safety floor the named
-mutation). The audit does not hold a batch of the normal level. For a PR
-under the safety floor it comes before the merge and before the ASK. For
-a PR under the safety floor that does not wait for the maintainer's word
-(each such PR of a collaborator that loosens no rule, the fix of a red
-main), give the audit to an agent of a
-different account when one is active; to an agent of this account only when
-no other account is active. A `P1` PR with two counted reviews needs no
-audit. A review that fails the audit is a pre-check. A defect that the audit finds
+**Review audit.** Rule: **Review audit**, **Audit order** and **Audit
+marker** (`docs/process/review.md`). At each batch, give one counted review
+of the batch to a different agent. For a PR under the safety floor the
+audit comes before the merge and before the ASK. The auditor is not the
+agent of the counted review and not the author agent; the account does not
+decide it (**Review audit**). A defect that the audit finds
 is a change request on the PR, or a new issue if the PR is merged.
 
 ### 4a. Optional: one heavy run for wave 1 (#3460)
@@ -672,9 +624,8 @@ Do not re-review, re-gate or refresh anything between wave-1 merges.
 
 **Wave 2**, strictly one PR at a time, in the planned order. Each wave-2
 PR counts in the batch of four, and the post-merge hold applies as above.
-A merger under **Contributor mergers** runs no wave 2: it does not refresh
-a PR, and a PR that is not `MERGEABLE` goes back to its author
-(`conflicts`).
+A merger under **Contributor mergers** (`docs/process/merge.md`) runs no
+wave 2.
 
 1. Refresh it against the main of this moment: our own branch - merge
    `origin/main` into it in a worktree (never rebase or force-push; never in
@@ -698,11 +649,10 @@ a PR, and a PR that is not `MERGEABLE` goes back to its author
 2. Classify the refresh with `cargo xtask merge-plan --delta N --reviewed <reviewed sha>`:
    `SAME` or `MECHANICAL` -> merge it now (AGENTS.md says which PR comment to
    leave and when the PR is flagged ready again); `DELTA` -> one delta
-   review of the remerge-diff by a different agent: a counted review of its
-   level, with the marker of the new head, the `Agent:` line and the pinning
-   tests on the new head and the other runs that AGENTS.md "Heavy lanes at
-   review" gives class DELTA (no new quick gate of the author); under the safety floor it shows the mutation again
-   if the hunk is in the changed safety logic. Then merge. The six conditions apply to the new head.
+   review of the remerge-diff by a different agent, as **A clean merge of
+   main keeps its review** says (`docs/process/review.md`), with the
+   pinning tests on the new head. Then merge. The six conditions apply to
+   the new head.
 3. Merge it **before** refreshing the next PR. Two refreshed PRs waiting at
    once is exactly the churn this skill avoids.
 4. A PR whose refresh cannot be done in this run ends it labelled `conflicts`
@@ -751,9 +701,9 @@ post-merge run of each; PRs that ended `conflicts`; breaking changes for the nex
 notes; how many refreshes and delta reviews the batch cost (the number this
 skill is meant to keep down).
 
-**One gate per batch** (AGENTS.md "Fixes are tested in the background",
-**Post-merge hold**): `post-merge.yml` runs the batch tier on each push to
-`main`. Each merge follows the **Post-merge hold**. Do not start a gate for a merge that the workflow covers. Only
+**One gate per batch.** Rule: **Fixes are tested in the background**
+(`docs/process/release.md`) and **Post-merge hold**. Do not start a gate
+for a merge that the workflow covers. Only
 when the runner is down: dispatch one gate-runner on `origin/main` after
 the batch (batch tier, in the main checkout only when it is clean and idle,
 inside the limit on local builds: `self-assess-compute` skill), never one

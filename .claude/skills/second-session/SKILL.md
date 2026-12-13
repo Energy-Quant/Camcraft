@@ -1,6 +1,6 @@
 ---
 name: second-session
-description: Hand work to a second session (another session of any tool and any model, on this machine or a different one) from the main session, with the coor broker. Asks the maintainer with the question dialog which model it runs, which tasks it takes, how many at one time, its merge rules and how it gets decisions, records the setup, tells the session by SendMessage or coor, and relays reviews and results. Use when the maintainer says "use the second session", "offload to the other session", "set up the helper session", or wants to change or stop that setup.
+description: Hand work to a second session (any tool, any model, this machine or another) from the main session with coor - ask the maintainer for its model, tasks, limits and merge rules, record the setup, tell the session, relay results. Use for "use the second session", "offload to the other session", or to change or stop that setup.
 ---
 
 # second-session - hand work to a second session

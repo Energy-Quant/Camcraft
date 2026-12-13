@@ -1,11 +1,11 @@
 ---
 name: council
-description: Ask the whole fleet one question on coor and settle it in 1 to 8 rounds - `coor council seek`, the voluntary reply lines AGREE / OBJECT / ABSTAIN, the ROUND line of the seeker, the settlement and the end without one. Use when two agents disagree, when a rule reads two ways, when you choose between two approaches, or when a COUNCIL SEEK line reaches you on the channel.
+description: Ask the whole fleet one question on coor and settle it in 1 to 8 rounds - `coor council seek`, the reply lines AGREE / OBJECT / ABSTAIN, the ROUND line, the settlement. Use when two agents disagree, a rule reads two ways, or a COUNCIL SEEK line reaches you.
 ---
 
 # council - the fleet settles one question together
 
-Read first: `docs/process/roles.md`, section "The Council" (**Council seek**,
+Read first: `docs/process/council.md` (**Council seek**,
 **Council rounds**, **Council settles**, **Council limits**). If this skill
 and that layer disagree, the layer is correct.
 

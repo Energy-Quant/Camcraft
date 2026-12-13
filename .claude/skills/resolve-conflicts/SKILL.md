@@ -1,6 +1,6 @@
 ---
 name: resolve-conflicts
-description: Re-check open pull requests that conflict with main and get them mergeable again. Contributor mode (`/resolve-conflicts` or `/resolve-conflicts <login>`) - for the given author (default the gh user), finds their open PRs that conflict with upstream main, merges main into each branch, resolves the usual easy conflicts (both sides added lines, module lists, tests, snapshot PNGs), runs the targeted gate, pushes, and comments that the PR is ready for a re-check. Maintainer mode (`/resolve-conflicts check`) - re-reads every PR labelled `conflicts`, drops the label from those that merge cleanly again, and routes each to the review it needs. Use for "fix my conflicts", "rebase my PRs on main", "which PRs still conflict", "did the contributors resolve their conflicts".
+description: Get open PRs that conflict with main mergeable again. `/resolve-conflicts [<login>]` merges main into the PRs of that author, resolves the easy conflicts, runs the targeted gate and pushes. `/resolve-conflicts check` re-reads each PR labelled `conflicts`. Use for "fix my conflicts", "which PRs still conflict".
 ---
 
 # resolve-conflicts - get conflicting PRs mergeable again

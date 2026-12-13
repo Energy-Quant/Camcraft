@@ -1,6 +1,6 @@
 ---
 name: review-prs
-description: Find open pull requests on NeoTech/Camcraft that need a review (third-party PRs from forks, or any PR whose current head has not been reviewed yet) and dispatch the PR-reviewer agent on each, one at a time (it builds on the self-hosted runner through pr-test.yml when one is online, else locally). Posts review COMMENTS only - never approves or merges. Use when asked to "review the PRs", "check for new pull requests", "review PR #N", or from the periodic loop (`/loop 10m /review-prs`).
+description: Find the open, ready pull requests on NeoTech/Camcraft whose current head has no counted review, and dispatch the PR-reviewer agent on one PR at a time. Posts review comments and labels only; never approves or merges. Use for "review the PRs", "review PR #N", or `/loop 10m /review-prs`.
 ---
 
 # Review open pull requests
@@ -9,20 +9,16 @@ Read first: `docs/process/review.md`, `docs/process/pull-requests.md` (AGENTS.md
 
 The `PR-reviewer` agent (`.claude/agents/PR-reviewer.md`) does the review of
 one PR. This skill decides which PRs need it and dispatches it. Nothing here
-approves, merges or pushes: the merger merges under AGENTS.md "Merge law";
-an ordinary outside pull request and not high risk (a `fix`, `perf`,
-`refactor`, `feat` or `docs`; its author is not a collaborator) waits for
-`mkinney` or `qsmits`, who merge it themselves, and any other outside pull
-request waits for the maintainer, who merges it by hand. The merger can also
-merge an outside pull request after a clean outside audit (AGENTS.md
-**Outside audit**, **Outside merge by the merger**); the agent of the review
-does not write that audit.
+approves, merges or pushes. Who merges: AGENTS.md "Merge law", and for an
+outside pull request **Outside PRs are reviewed with `/review-prs`**
+(`docs/process/review.md`) and **Outside merge by the merger**
+(`docs/process/merge.md`). The agent of the review does not write the
+**Outside audit** of that PR.
 
-A review counts by its evidence and by the independence of its agent
-(AGENTS.md **Review tier**, **Each record names its agent**). The model and
-the vendor of the reviewer never decide it. Before you dispatch, check what
-this host can take (`self-assess-compute` skill): a review with a local
-build needs `ONE-BUILD` or `FULL`.
+What makes a review count: **Review tier** and **Each record names its
+agent** (`docs/process/review.md`). Before you dispatch, check what this
+host can take (`self-assess-compute` skill): a review with a local build
+needs `ONE-BUILD` or `FULL`.
 
 ## 0. One review at a time - the lock
 
@@ -87,58 +83,37 @@ issue numbers from GraphQL `closingIssuesReferences`, the PR body, and
 commit messages.
 
 The scan tests "a counted review is on this exact head", not "a marker
-exists". A record is counted by the scan only when each of these is true:
+exists" (**Only collaborators' reviews count**, `docs/process/review.md`).
+A record is counted by the scan only when each of these is true:
 
-- a collaborator posted it;
 - its first line is the marker with the full current head sha;
 - it has an `Agent:` line, and its agent id is not the id of the PR body;
   or it has no `Agent:` line and its date is before `RULE_FROM`, the merge
   time of PR #5253. While that PR is not merged, `RULE_FROM` is `9999` and
-  each such record counts.
+  each such record counts. The scan does not print such a head.
 
-`$need` is the number of counted reviews that AGENTS.md **Review tier**
-requires: two by different agent ids for a `P1` PR, one for each other PR
-(a PR under the safety floor included). The last column is `have/need`.
-The scan does not read the specific evidence rows of the level (open each record and check the rows of its level), or the diff-content trigger of **A safety PR is read from the diff** (`PR-reviewer.md` step 1). A review without the `Agent:` line counts
-only when it was posted before the merge of PR #5253 (`RULE_FROM`). The
-scan does not print such a head.
+`<need>` is the number of counted reviews that **Review tier** requires:
+two by different agent ids for a `P1` PR, one for each other PR (a PR under
+the safety floor included). The scan does not read the evidence rows of the
+level (open each record and check the rows of its level), or the
+diff-content trigger of **A safety PR is read from the diff**
+(`PR-reviewer.md` step 1).
 
-A marker of each account counts (AGENTS.md "Only collaborators' reviews
-count", condition 1; 2026-12-10: "Let outside reviews count the same as our
-own"): a `pr-reviewer` marker posted by a contributor counts as one of a
-collaborator, with the conditions 2 to 4. Every line printed
-is a PR that needs a review:
-- it is ready for review - a fork PR or one of our own (user, 2026-11-08:
-  "All PR*s made by owner should be reviewd and tagged"); our own PRs are
-  flagged ready by a quick pass (AGENTS.md "Every PR opens as a draft") and
-  get their full review here;
-- its current head SHA has fewer counted reviews than it needs (a new push
-  after our last review means the contributor answered - review again),
-  unless the new commits since that marker are only
-  clean merges of main: `cargo xtask merge-plan --delta <N> --reviewed <sha>`
-  says SAME or MECHANICAL, and the review stands (no dispatch; the label
-  stays, and step 2b restores it if it is gone).
+Each line that the scan prints is a ready PR, a fork PR or one of our own,
+that needs a review. The exception is a head whose new commits since the
+marker are only clean merges of main: `cargo xtask merge-plan --delta <N>
+--reviewed <sha>` says SAME or MECHANICAL, and the review stands (no
+dispatch; the label stays, and step 2b restores it if it is gone).
 
 A `P1` PR that the scan prints with `1/2` needs its second review (the
 exception of **One review for each head**). When in doubt, dispatch: the
 reviewer decides with the full rule (`PR-reviewer.md` step 1).
 
-**One review for each head** (AGENTS.md). A head that has a counted review
-gets no second review round, from this account or from a different one.
-Read the PR at GitHub before each dispatch. If a counted review is on the
-current head, or on a head that the current head follows in class SAME or
-MECHANICAL, do not dispatch, and release a review slot that you took.
-
-- The exceptions: the second review of a `P1` PR (**Review tier**), a
-  **Review audit** of a merge batch, a review of a head under the safety
-  floor by a different account, and a review that the maintainer asks
-  for. The brief of the reviewer names the exception.
-- A review without the `Agent:` line does not count. On a PR of the same
-  account it is read as the author's own. A review from before that rule
-  keeps its count.
-- The rule hides no defect. An agent that finds a blocker on a reviewed
-  head posts a change request with the evidence (AGENTS.md **An open
-  change request wins**).
+Rule: **One review for each head** (`docs/process/review.md`). Read the PR
+at GitHub before each dispatch. If a counted review, from this account or
+from a different one, stands for the current head, do not dispatch, and
+release a review slot that you took. For an exception of that rule, the
+brief of the reviewer names the exception.
 
 Nothing to review: say "no PRs need review" in one line and stop (this is the
 common case on a loop tick - keep it quiet).
@@ -201,27 +176,15 @@ way: one review at a time, whether its build runs here or on the runner.
 
 ## 2b. Labels - one colour per state, one owner per label
 
-The rule is AGENTS.md "Labels" (**Review labels**, **One owner for each
-label**, **No label tug of war**, **The label follows the delta class**).
-Only a collaborator can set a label.
-
-| Label | Colour | Means | Set by | Removed by |
-|---|---|---|---|---|
-| `clean-head` | green | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the account that set it; a reviewer who posts blockers on that head; an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
-| `merge-ready` | green | the PR meets each merge loop condition now (AGENTS.md **Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
-| `needs-rework` | red | the review found blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent of that reviewer's account that is independent of the PR, with the reason and the `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
-| `conflicts` | orange | does not merge with its base - needs a branch refresh (`git merge origin/main`) | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
-| `needs-maintainer` | yellow | reviewed, no blockers, but read and not built ("Not built - needs a maintainer look"): a new dependency, or a `build.rs` or scripts change, or an outside PR that changes `.github` or a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line. Never an agent that quotes him from a different account |
-| `held-for-merge` | - | no agent merges this PR | the maintainer (through **The maintainer's word**); the account of the PR's author. The comment says why and until when | the account that set it; the maintainer |
+Rules: **Review labels** (the label table), **One owner for each label**,
+**No label tug of war**, **The label follows the delta class** and **Merge
+ready means all conditions** (`docs/process/pull-requests.md`, "Labels").
+Read that table before you set or remove a label. `conflicts` is fixed with
+a branch refresh (`git merge origin/main`).
 
 **A review never removes `needs-maintainer` or `held-for-merge`**, also not
-a clean review of a later head. The maintainer answers with a `Maintainer:
-#<PR> · <full head sha> · <decision> · "<his words>" · <UTC date>` line
-from the account `NeoTech` (AGENTS.md **The
-maintainer's word**). When he answered, no agent sets the label again or
-asks again (AGENTS.md **A maintainer answer is final**). Only a new fact
-opens the question again, and the comment names it. A merge of `main` in class SAME or MECHANICAL is not a new fact. A head of
-class DELTA or NEW CODE is a new fact for a merge that waits for his word.
+a clean review of a later head (AGENTS.md **The maintainer's word**, **A
+maintainer answer is final**).
 
 After posting the review, read `gh pr view <N> --json mergeable,labels`
 (re-read once if it says `UNKNOWN`):
@@ -246,74 +209,46 @@ After posting the review, read `gh pr view <N> --json mergeable,labels`
   The merger does not merge while the label is there (AGENTS.md **Merge
   loop conditions**, point 3).
 
-Each comment that removes a label of a different account gives the reason
-and the `Agent:` line. If a different account removed your label or set its
-opposite, do not set yours again on the same head: post the fact that it
-missed one time, and that account decides. If the two still disagree, the
-labels stay and one `ASK:` goes to the maintainer.
+A PR that changes `crates/ui/tests/snapshots/*.png` gets a blocking review
+(`needs-rework`): **Pixel snapshots are release-lane**
+(`docs/process/testing.md`). The fix is to drop the PNG changes and update
+the structural assertions instead.
 
-A PR that changes `crates/ui/tests/snapshots/*.png` is a blocking review
-(`needs-rework`): the pixel goldens are release-lane and are regenerated
-only at the cut (AGENTS.md "Pixel snapshots are release-lane", #255). The
-fix is to drop the PNG changes and update the structural assertions
-instead.
+An orange verdict (`conflicts`) turns one of our own PRs back into a draft
+(`gh pr ready <N> --undo`): the author refreshes it there, pushes, and
+flags it ready again for a fresh review. A red verdict keeps the ready
+flag. A fork PR is left as its contributor set it. Rules: **Every PR opens
+as a draft** and the last item of "Labels" (`docs/process/pull-requests.md`);
+for the first `needs-rework` comment, **An open change request wins**
+(`docs/process/review.md`).
 
-An orange verdict (`conflicts`) turns the PR back into a draft
-(`gh pr ready <N> --undo`): the author refreshes it there, pushes, and flags
-it ready again for a fresh review. A red verdict does not: the PR keeps its
-ready flag with `needs-rework`, and the author pushes the fix to it
-(AGENTS.md "Every PR opens as a draft", #3727). That applies to our own PRs;
-a fork contributor's PR is left as they set it, and the review comment says
-what to fix. The first `needs-rework` comment names the class of each finding
-and asks for one rule that closes the class.
+A conflicting PR of ours stays a draft until its refresh: **Refresh only at
+merge time** (`docs/process/merge.md`), **Own blocked PRs first**
+(`docs/process/issues.md`). The review skill does not flag ready; it only
+reads the state.
 
-A conflicting PR of ours that waits for the merge batch therefore stays a
-draft until its author's agents fix it (AGENTS.md "Own blocked PRs
-first") or until merge time. The merger refreshes it, and then flags it
-ready (`gh pr ready <N>`) right before the merge, with one PR comment naming
-the `--delta` class (SAME, MECHANICAL or DELTA) - AGENTS.md "Every PR opens
-as a draft", decided in #1221 ("Refresh only at merge time"). The review
-skill does not flag ready; it only reads the state.
-
-Whoever refreshes a branch (at merge time, AGENTS.md "Refresh only at merge
-time") re-reads `mergeable` after the push: once it is `MERGEABLE`, drop
-`conflicts`. Before an agent removes `clean-head` because the head moved,
-it runs `cargo xtask merge-plan --delta <PR> --reviewed <sha>` (AGENTS.md
-**The label follows the delta class**): SAME (only merges of main with an
-empty remerge-diff) and MECHANICAL keep the review and the label (restore
-the label if it is gone; the merger reads a MECHANICAL diff). DELTA
-and NEW CODE remove the label (and `merge-ready` in the same step), and the
-comment names the class and the first commit without a review. DELTA gets a delta review of the
-remerge-diff, NEW CODE a review of the new commits (AGENTS.md "A clean
-merge of main keeps its review").
+Whoever refreshes a branch re-reads `mergeable` after the push: once it is
+`MERGEABLE`, drop `conflicts`. Before an agent removes `clean-head` because
+the head moved, it runs `cargo xtask merge-plan --delta <PR> --reviewed
+<sha>` and acts by the class: **The label follows the delta class**
+(`docs/process/pull-requests.md`), **A clean merge of main keeps its
+review** (`docs/process/review.md`).
 Merging a PR can turn others `CONFLICTING`, so each run also re-checks
 every open PR labelled `clean-head` and adds `conflicts` to each one that
 now conflicts. It removes `clean-head` there only if this account set it.
-The merger removes `merge-ready` from a PR that now conflicts (condition 1
-fails).
-The merger does not merge a PR with `conflicts`, with or without the green
-label.
 
-`clean-head` and `needs-rework` are never on the same PR (AGENTS.md
-"Labels", #3382). The person or agent that sets
-one of them removes the other in the same `gh pr edit` call
-(`--add-label needs-rework --remove-label clean-head,merge-ready`; the
-reverse is `--add-label clean-head --remove-label needs-rework`),
-then posts one comment that says why. If two collaborators disagree on the
-same head, `needs-rework` stays and `clean-head` (with `merge-ready`) is removed: an open change
-request wins, and the comment goes to the collaborator who set `clean-head`.
-`conflicts` is not part of this rule: it stays an add-alongside label.
-A requested change that is still open on the current head, with `clean-head`
-beside it, is the disagreement case above: remove `clean-head`, keep
-`needs-rework`, and comment.
+`clean-head` and `needs-rework` are never on the same PR: **An open change
+request wins** (`docs/process/review.md`). The calls are `gh pr edit <N>
+--add-label needs-rework --remove-label clean-head,merge-ready`, and the
+reverse `--add-label clean-head --remove-label needs-rework`; then one
+comment that says why. `conflicts` is not part of this rule: it stays an
+add-alongside label.
 
-Only collaborators set the review labels. The markers of each account count
-(AGENTS.md "Only collaborators' reviews count", condition 1; the collaborator
-list is `$COLLABS` above). A label set by a non-collaborator is not a review. A
-`clean-head` label with no counted review that still stands for the PR
+A `clean-head` label with no counted review that still stands for the PR
 (its current head, or an earlier head that `--delta` classes SAME or
 MECHANICAL against it) permits no merge: the merger reads the review, not
-the label. If this account set that label, remove it with the one-line
+the label (**Only collaborators' reviews count**, `docs/process/review.md`).
+If this account set that label, remove it with the one-line
 comment `clean-head removed: no review by a collaborator at <sha7>`. If a
 different account set it, do not remove it: post that line as a fact one
 time, without the removal, and that account decides.
@@ -390,94 +325,51 @@ running session reloads `AGENTS.md`, `docs/process/`, `.claude/agents/` and
 `.claude/skills/`, and a fork runs `fork-sync`. That comment is
 how fork maintainers subscribed to #681 hear about it.
 
-## 2e. Targeted tests at review, no heavy lanes for each PR (#3556)
+## 2e. Targeted tests at review, no heavy lanes for each PR
 
-AGENTS.md "Heavy lanes at review". A review runs small targeted tests:
-the pinning tests, clippy on the touched crates, and the example catalog
-suites by name where a post or a toolpath changed. It does not run the
-light lane (AGENTS.md **The light lane**). AGENTS.md **A review runs each
-test one time** says when it reads the author's quick gate record and when it runs
-the quick plan. A train PR gets the train check, not this review (AGENTS.md
-**Train check**). The `PR-reviewer` agent does this in steps 2a, 4 and 5.
+Rules: **Heavy lanes at review** and **The light lane**
+(`docs/process/testing.md`), **A review runs each test one time**
+(`docs/process/review.md`), and for a train PR **Train check**
+(`docs/process/merge.md`). The `PR-reviewer` agent does this in steps 2a, 4
+and 5.
 
-- No PR gets the full heavy lanes. They run at the cut, in the cut gate on
-  the cut runner.
-- A diff that reaches a heavy lane is not "not ready" for that reason. No
-  PR is "owed heavy" (**Owed heavy result** is retired).
-- A `P1` PR under the safety floor gets one targeted heavy step: the
-  binary that holds the named heavy tests of the changed code
-  (`cargo xtask gate heavy --only "<crate> heavy: <target>"`). If it cannot
+- The one targeted heavy step of a `P1` PR under the safety floor:
+  `cargo xtask gate heavy --only "<crate> heavy: <target>"`. If it cannot
   run, "targeted heavy step not run" is a blocker, and the PR does not get
-  `clean-head`. A `P2` or lower PR gets no heavy step.
+  `clean-head`.
 - A `<!-- heavy-wave: <tree hash> -->` record (the `merge-ready` skill,
   step 4a) is optional. Its absence is not a finding.
-- "Not run" is never a pass for a step that the rule requires.
 
 ## 2f. The evidence of the review (AGENTS.md **Review tier**)
 
-A diff that touches `crates/{motion,pathkernel,sim,post,cl,geometry}/src`
-or `assets/posts/`, or that changes a collision or gouge check in a
-different crate, is under the safety floor. A PR with a hit in one of the
-two tests of AGENTS.md **A safety PR is read from the diff** (the paths
-`crates/{motion,pathkernel,sim,post,gcode,cl}/` and `assets/posts/`, then
-the check identifiers `collision`, `collid`, `gouge` in the changed lines)
-is a safety PR (AGENTS.md **Merge loop conditions**, condition 5). Say so in
-the report. The review does not take a PR out of that group.
+Rules: **Review tier** (the evidence table of the two levels), **The class
+follows the diff**, **A safety PR is read from the diff**, **Review audit**
+and **Each record names its agent** (`docs/process/review.md`); **Safety
+floor** (`docs/process/issues.md`).
 
-A review is a counted review only when it shows each row of its level, on
-the exact head. The `PR-reviewer` agent writes them in step 7. Check them
-when its report comes back. A review without a row of its level is a
-pre-check: it sets no label and permits no merge.
-
-| Evidence | Normal | Safety floor (posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
-|---|---|---|
-| The marker with the full head, and the `Agent:` line | yes | yes |
-| A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
-| The author's quick gate record of the head (AGENTS.md **A review runs each test one time**) | read and named; the quick plan runs only where no record that counts is on the head (each outside PR) | the same |
-| What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
-| A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |
-| The targeted heavy step | not necessary | green on the head, for a `P1` PR (step 2e) |
-
-A `P1` PR needs two counted reviews by different agents on the same head at
-the merge (merge loop condition 4). Each of the two counts on its own rows.
-
-- The safety floor level asks for more evidence from each model. No model
-  gets a shorter list, and no model is refused.
+- Say in the report if the PR is under the safety floor, and if it is a
+  safety PR.
+- The `PR-reviewer` agent writes the rows of its level in step 7. Check
+  them against the table of **Review tier** when its report comes back. A
+  review without a row of its level is a pre-check.
 - The second review of a `P1` PR is a second dispatch with a different
   agent id, after the first review is posted. Its brief names the exception.
-- Two records are from different agents when their agent ids differ. A pool
-  agent of the author's account can give the independent review, if it wrote
-  no commit of the PR, resolved no conflict of it by hand and did not get
-  the author's verdict as its input.
-- **Review audit.** When the merger asks for it, one counted review of a
-  merge batch is read again by a different agent against this table. That
-  agent runs one row of the table again (a pinning test; on the safety
-  floor the named mutation) and posts its own table. For a PR under the
-  safety floor the audit comes before the merge. A PR under the safety
-  floor that does not wait for the maintainer's word (each such PR of a
-  collaborator that loosens no rule, the fix of a red main) gets its audit from an agent of a different
-  account when one is active, and from the same account only when no other
-  account is active. A `P1` PR with two counted reviews needs no audit. A
-  review that fails the audit is a pre-check from that moment. If a counted review fails an
-  audit, or missed a defect that a different review found on the same
-  head, send one note to the maintainer session: the review links, the
-  agent id, the account and the setup of the agent. Until the maintainer
-  decides, the other reviews of that setup count.
+- A **Review audit** reads the review against that table and posts its own
+  table.
 
 ## 2g. The form of the review - inline comments on the lines
 
-A review is ONE GitHub review with the event `COMMENT`. It is never
-`APPROVE` and never `REQUEST_CHANGES`. A human reviewer must see what the
-agent found next to the code. Thus the findings are inline comments on the
-lines of the head, and the overall body is short. The `PR-reviewer` agent
-has the full steps (step 7). This is the summary for each session that
-reviews, a second session included.
+Rule: **Outside PRs are reviewed with `/review-prs`**
+(`docs/process/review.md`). A review is ONE GitHub review with the event
+`COMMENT`: the findings are inline comments on the lines of the head, and
+the overall body is short. The `PR-reviewer` agent has the full steps
+(step 7). This is the form for each session that reviews, a second session
+included.
 
-- **The overall body**, about 15 lines and one table: the marker `<!--
-  pr-reviewer: <full head sha> -->` as its first line, the `Agent:` line,
-  the `Level:` line, the verdict in one line, the counts of the findings,
-  one line `BLOCKER: <path>:<line> - <few words>` for each blocker, and the
-  evidence table (section 2f). No long text: the details are inline.
+- **The overall body** has the form of **Review form**
+  (`docs/process/review.md`): the marker, the `Agent:`, `Slot:`, `Level:`
+  and `Review:` lines, one table with the rows of the level, and one line
+  for each finding. No long text: the details are inline.
 - **One inline comment for each finding**, on its exact lines. It starts
   with `BLOCKER`, `SHOULD-FIX` or `NIT`. It says what is wrong, why (the
   rule, or the scenario with the input and the result) and the proposed
@@ -495,18 +387,14 @@ reviews, a second session included.
 - **A finding on a line outside the diff** goes into the overall body with
   its tag and `<path>:<line>`, or onto the nearest changed line, with a
   text that says so.
-- **The rules of the count do not change.** A `BLOCKER`, inline or in the
-  body, is a blocker of the review. The review that has it is a change
-  request as AGENTS.md **An open change request wins** defines it: its body
-  has the marker, the `Agent:` line and the line that names the blocker,
-  and the inline comment has the evidence. Its reviewer sets `needs-rework`
-  and removes `clean-head` and `merge-ready` (section 2b: one owner for each label). A
-  review with only `SHOULD-FIX`, `NIT` and `checked:` comments is clean.
-- **The threads.** Each inline comment is a conversation, and `main`
-  refuses a merge while one is open. The thread of a `BLOCKER` stays open
-  until its reviewer withdraws it or has a clean counted review on a later
-  head. The merger resolves the other threads immediately before the merge
-  (`merge-ready` skill, step 4).
+- **The count and the threads.** A `BLOCKER`, inline or in the body, is a
+  blocker of the review, and that review is a change request (**An open
+  change request wins**, `docs/process/review.md`): its body has the
+  marker, the `Agent:` line and the line that names the blocker, and the
+  inline comment has the evidence. For the labels, see section 2b. The
+  rule of the threads is in **Outside PRs are reviewed with
+  `/review-prs`**; the merger resolves the threads that are not of a
+  `BLOCKER` in the `merge-ready` skill, step 4.
 - The scan of section 1 reads the body of the review. The marker is never
   only in an inline comment.
 

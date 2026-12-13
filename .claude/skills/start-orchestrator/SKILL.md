@@ -1,6 +1,6 @@
 ---
 name: start-orchestrator
-description: Start the CamCraft agent team from a clean session, as a short checklist - first coor (the broker monitor and leases), then the 60-minute nudge of the main session, then the coordinator with its context scouts and issue workers, and the relay to a second session (skill second-session). Keeps the token-saving rules of the start (heavy reads go through a context scout, a cheaper Claude model for a smaller effort, any model as the fallback). The standing orders are in AGENTS.md and in the coordinator agent file. Use at the start of a session when the maintainer says "start the orchestrator", "start the team", or "work the issues", and after a restart of the main session.
+description: Start the CamCraft agent team from a clean session - coor first, then the 60-minute nudge of the main session, then the coordinator with its scouts and workers, and the relay to a second session. Use when the maintainer says "start the orchestrator", "start the team" or "work the issues", and after a restart of the main session.
 ---
 
 # start-orchestrator - start the agent team

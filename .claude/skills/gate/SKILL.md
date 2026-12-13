@@ -1,6 +1,6 @@
 ---
 name: gate
-description: Run and select the CamCraft test gates with `cargo xtask gate` - the quick, batch and release tiers, one test by name, `--only` / `--failed` / `--dry-run`, the heavy lanes, the slow binaries, the narrow gate ladder for a subagent, the shared sccache compile cache, the pixel-snapshot lane and the local batch gate when the post-merge runner is down. Use before you run tests for a patch, a merge batch or a cut, when a gate step is red and you want to run only that step, or when a worktree builds slowly.
+description: Run and select the CamCraft test gates with `cargo xtask gate` - quick, batch and release tiers, one test by name, `--only`, `--failed`, `--dry-run`, heavy lanes, slow binaries, the sccache compile cache, the pixel-snapshot lane. Use before you run tests for a patch, a batch or a cut, or when a gate step is red or a build is slow.
 ---
 
 # gate - run the correct tests, and no more

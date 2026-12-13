@@ -1,6 +1,6 @@
 ---
 name: runners
-description: The self-hosted GitHub Actions runners and workflows of NeoTech/Camcraft - the cut runner (`cut.yml`), the post-merge gate (`post-merge.yml`), the PR test runner (`pr-test.yml`), the billed-minutes budget of `release.yml`, machine requirements, runner labels, registration and the safety rules. Use when you install or change a runner, change a file in `.github/workflows/`, start or read a `pr-test.yml`, `post-merge.yml` or `cut.yml` run, or must decide if a trigger is permitted.
+description: The self-hosted GitHub Actions runners and workflows of NeoTech/Camcraft - cut runner (`cut.yml`), post-merge gate (`post-merge.yml`), PR test runner (`pr-test.yml`), the minutes budget of `release.yml`, labels, registration, safety rules. Use when you install or change a runner or a workflow, or start or read one of these runs.
 ---
 
 # runners - self-hosted runners and the workflows on them
