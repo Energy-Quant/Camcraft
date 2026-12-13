@@ -60,7 +60,7 @@ A layer of `AGENTS.md` (**Process layers**).
   | Evidence | Normal | Safety floor (**Safety floor**: posted G-code, a collision or gouge check, stock simulation, geometry; and each `P1` PR) |
   |---|---|---|
   | The marker with the full head, and the `Agent:` line | yes | yes |
-  | A table of the rows, each with its result: ran, or read from the record (**A review runs each test one time**) | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
+  | A table of the commands that ran, each with its result | the pinning tests; clippy on the touched crates; the example catalog suites where a post or a toolpath changed | the same, and the example catalog suites in each case |
   | The author's quick gate record of the head (**A review runs each test one time**) | read and named; the quick plan runs only where no record that counts is on the head (each outside PR) | the same |
   | What the reviewer read | the diff and the code that it judges | the same, and each refusal or check that the diff can reach, by name |
   | A named mutation or probe | not necessary | one or more: the reviewer breaks the changed safety logic, or gives it a bad input, and shows that a named test goes red or that the code refuses. The review names the mutation and removes it |
@@ -86,37 +86,16 @@ A layer of `AGENTS.md` (**Process layers**).
     - The reviewer reads a record that counts and names it in its table.
       It does not run the touched test binaries again, except each step
       of the quick plan for a binary of `SLOW_BINARIES`
-      (`xtask/src/plan.rs`): the post-merge run does not run those.
-    - **A row from the record.** The reviewer does not run again a row that
-      a record that counts has green on the head. It reads the record, and
-      the row names it. This holds for three rows, each with its condition:
-      `pins`, when the record has the binary of each pinning test;
-      `catalog`, when the record has the example suites (the quick plan
-      adds them for a post, a machine file, an example, `crates/post/src`
-      and `crates/motion/src`: `xtask/src/quick.rs:167`); `clippy`, only
-      when the record is a `pr-test.yml` run (`.github/workflows/pr-test.yml:166`;
-      the table form has no clippy step). The reviewer runs each row that
-      the record does not have, the pin of its mutation (red, then green),
-      and the other rows of its level. The post-merge run runs each of the
-      three again on `main`.
+      (`xtask/src/plan.rs`): the post-merge run does not run those. It
+      runs the pinning tests itself, clippy on the touched crates, and the
+      other rows of its level.
     - Where no record that counts is on the head, or on a head that the
       head follows in class SAME, MECHANICAL or DELTA, the reviewer runs
       the quick plan (`pr-test.yml`, or locally). A red or missing step in
       a record is a finding.
-    - **A later head gets a delta review.** A review of a later head
-      (class NEW CODE) has the scope `delta <reviewed sha>` when a counted
-      review, or a change request that has each row of its level, is on
-      the earlier head. Without one, its scope is `full`.
-      - It reads the diff from the reviewed head to the new head and the
-        code that this diff can reach, checks each open `BLOCKER`, and
-        reads the quick gate record of the new head. It shows each row of
-        its level for the delta.
-      - It carries the `read` row and the `mutation` or `probe` row of the
-        earlier review, by the id of that review, only when the delta has
-        no hit in the two tests of **A safety PR is read from the diff**.
-        With a hit, it does them again on the new head.
-      - The two counted reviews of a `P1` PR are full reviews of the final
-        head. A **Review audit** reads the final head.
+    - A review of a later head (class NEW CODE) runs the pinning tests of
+      the PR and each other row of its level on the new head. It reads the
+      quick gate record of the new head.
     - Class SAME and class MECHANICAL need no run of a test. Class DELTA
       needs the runs that **Heavy lanes at review** gives it, on the new
       head.
@@ -428,8 +407,7 @@ A layer of `AGENTS.md` (**Process layers**).
 - **Checks and their place.** A review keeps the checks that find defects
   when an agent reads and probes. A check that a machine does as well is
   done by a gate, and the reviewer reads its record. A check moves to a
-  gate only when the gate step exists and runs before the merge; this
-  table names it. The counts are
+  gate only when the gate step exists; this table names it. The counts are
   of the 90 PRs merged from 2026-12-11 to 2026-12-13 (32 blockers).
 
   | Check | Found | Place | The gate step |
@@ -439,9 +417,9 @@ A layer of `AGENTS.md` (**Process layers**).
   | A second reader before the merge (**Review audit**; the second `P1` review) | 3 blockers that a clean review missed | review, safety floor | none |
   | Trial merge with the newest `main`, and the build | 2 | review; again in a train | **Train check** (compile check of the train head) |
   | The touched test binaries | 0 by a second run | gate, before the merge; the reviewer reads the record (**A review runs each test one time**) | quick plan: `xtask/src/quick.rs:55`, `.github/workflows/pr-test.yml:152` |
-  | The pinning tests | 0 of 340 rows | gate, when the record has their binaries (**A row from the record**); the pin of the mutation stays in the review | quick plan: `xtask/src/quick.rs:55`; batch: `xtask/src/plan.rs:182`, `.github/workflows/post-merge.yml:124` |
-  | Clippy on the touched crates | 1 | gate, with a `pr-test.yml` record; else the review runs it | `.github/workflows/pr-test.yml:166`; batch: `xtask/src/plan.rs:200` |
-  | The example catalog suites | 1 | gate, when the record has the suites; else the review runs them | quick plan: `xtask/src/quick.rs:167` (`xtask/src/example_suites.rs:11`); batch |
+  | The pinning tests | 0 of 340 rows | review runs them; gate after the merge | batch: `xtask/src/plan.rs:182`, `.github/workflows/post-merge.yml:124` |
+  | Clippy on the touched crates | 1 | review runs it; gate after the merge | `.github/workflows/pr-test.yml:166`; batch: `xtask/src/plan.rs:200` |
+  | The example catalog suites | 1 | review runs them; gate before the merge when the diff touches a post, a machine file, an example, `crates/post/src` or `crates/motion/src` | quick plan: `xtask/src/quick.rs:167` (`xtask/src/example_suites.rs:11`); batch |
   | The 4 binaries of `SLOW_BINARIES` | - | review, when the quick plan maps to one | release: `xtask/src/plan.rs:292`, `.github/workflows/cut.yml:170` |
   | The targeted heavy step | 1 | author, for a `P1` PR; the reviewer reads the record | release (the full heavy lanes): `xtask/src/plan.rs:233` |
   | Full heavy lanes, known-fail checks, pixel snapshots | - | release gate only | `xtask/src/plan.rs:292`, `.github/workflows/cut.yml:170` |
