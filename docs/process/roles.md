@@ -87,7 +87,7 @@ takes work off the main session and the agent team. It is optional.
   and after a context compaction. The skill gives the order: role and
   rules, `coor`, the other sessions on the machine, the setup record,
   capacity (skill `self-assess-compute`), one monitor, the startup ASK,
-  work, worktree, one `STATUS` line, the heartbeat. A subagent does the
+  work, worktree, the capacity in the broker, the heartbeat. A subagent does the
   steps that its brief does not cover.
   - **Session roster.** The session that the user talks to first is the
     asker. It becomes the maintainer session only if it is a main session

@@ -96,15 +96,18 @@ coor lease release "file:build/<host>/$slot"
 
 ## 4. Declare the level in one line
 
-At the start, and at each tick where the level changed, send one line:
+At the start, and at each tick where the level changed, set the broker
+status. Send no line on the channel for it (**Standby is silent**,
+`docs/process/coor.md`):
 
 ```sh
-coor send "STATUS: can take ONE-BUILD | host <host> | builds 1/<LIMIT> | budget ok"
+coor status set ready --text "ONE-BUILD | host <host> | builds 1/<LIMIT> | budget ok"
 ```
 
 - Use the four level words exactly. Put no core count, load, path or
   hostname in the line (`coor` skill, section 1: no machine detail).
-- Answer each `STATUS` request with the same line and your tasks.
+- Answer each `STATUS` request with `STATUS: can take <the same text>` and
+  your tasks.
 - Without `coor`, give the line to your caller or your main session. The
   line is a fact for the dispatcher: it claims nothing and approves nothing.
 

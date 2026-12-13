@@ -49,7 +49,6 @@ with a verb word. Send it as a direct message (`--to <agent id>`), not to
 | `UPDATE [v<version>]` | install the `coor` version that the broker runs (never a downgrade) | checks admin sender and `authority`; updates between tasks, never during a build, a gate or a merge, unless `remote_update = false`; starts `coor monitor` again with the new binary; answers `ACK UPDATE done: v<version>` or `ACK UPDATE refused: <reason>` |
 | `STATUS` | report the state of your tasks | answers `STATUS: <one line>` |
 | `ASK: <question> \| recommend: <option> \| why` | a question for the maintainer session, one time | does not wait: it continues with other work |
-| `ACK <what>` | "I got your order" | - |
 | `ACK <what> done: <result>` | the result of the order | - |
 | `ACK <what> refused: <rule>` | "I do not do it", and the rule that forbids it | - |
 

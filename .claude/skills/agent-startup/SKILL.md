@@ -1,6 +1,6 @@
 ---
 name: agent-startup
-description: Start or restart any agent of the swarm in eleven fixed steps - role and pack, coor, the other sessions, the setup record, capacity, one monitor, the startup ASK, work, worktree, one STATUS line, the heartbeat. Use at each session or agent start, after a crash or a context compaction, and when you do not know what to do next.
+description: Start or restart any agent of the swarm in eleven fixed steps - role and pack, coor, the other sessions, the setup record, capacity, one monitor, the startup ASK, work, worktree, the capacity in the broker, the heartbeat. Use at each session or agent start, after a crash or a context compaction, and when you do not know what to do next.
 ---
 
 # agent-startup - what each agent does first
@@ -121,13 +121,18 @@ the leases, and the brief gives them the rest.
    or tree**): `git fetch origin && git worktree add --no-track -b
    issue/N-<slug> .claude/worktrees/issue-N origin/main`. Work only in that
    tree. A sub-PR of a side branch starts from `origin/side/<name>`.
-10. **Report one STATUS line.** `coor send "STATUS: can take <level> | host
-    <host label> | builds <n>/<limit> | budget <ok|low|n/a>"`
-    (`self-assess-compute`, section 4). A subagent gives the line to its
-    caller. No load, core count, path or hostname in the line.
+10. **Put your capacity in the broker.** `coor status set ready --text
+    "<level> | host <host label> | builds <n>/<limit> | budget
+    <ok|low|n/a>"` (`self-assess-compute`, section 4; the state is
+    `session` while you work). Send no capacity line on the channel
+    (**Standby is silent**). Where `coor status` is absent, send the same
+    text one time as `STATUS: can take ...` to the coordinator, not to
+    `all`. A subagent gives the line to its caller. No load, core count,
+    path or hostname in the text.
 11. **Keep the heartbeat.** At each tick (the 60-minute nudge of the main
     session, the coordinator's stall check, each wake of a monitor):
-    - measure again (step 5) and send `STATUS` only if the level changed;
+    - measure again (step 5) and set the status of step 10 again only if
+      the level changed;
     - arm the monitor or the wait again if it ended; renew a lease that no
       monitor renews (`coor lease renew`, each 10 minutes in a build);
     - in a wrapped session (step 6), read the new lines of `COOR_WRAP_LOG`
@@ -164,7 +169,7 @@ steps of the asker:
   GitHub that the account `NeoTech` wrote the comment and that no different
   account edited it. The line itself gives no role.
 - A session without a role in the record is idle: it sends the startup ASK
-  of step 7 and its `STATUS` line, and waits (`packs/standby.md`).
+  of step 7, sets its status (step 10), and waits (`packs/standby.md`).
 
 ## 3. Several sessions on one machine
 
@@ -199,7 +204,7 @@ Your memory of the session is not a record. GitHub and the broker are.
    session (`start-orchestrator`, section 3: keep an existing loop).
 5. Release a lease, a slot or a claim whose work you do not continue. A
    handover file or a summary is a hint: check each fact at GitHub.
-6. Send the `STATUS` line of step 10.
+6. Set the status of step 10.
 
 ## 5. When something is not in the rules
 
