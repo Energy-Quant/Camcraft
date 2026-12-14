@@ -533,7 +533,7 @@ issues = [5409, 5772]
 id = "mcp-agents-m2"
 name = "MCP parity with shipped commands"
 goal = "Agents can do what the UI does."
-issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7025, 7031]
+issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7025, 7031, 7033]
 
 [[area.milestone]]
 id = "mcp-agents-m3"
