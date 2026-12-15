@@ -316,6 +316,25 @@ fn nc_unknown_spindle_housing_beside_workholding_is_said() {
     assert!(!r.notes.iter().any(|n| n.contains("spindle housing")), "{:?}", r.notes);
 }
 
+/// #7058: the NC simulation says the gap in the one wording of the post
+/// gate and the Issues card (`housing_gap`): it names the machine and the
+/// one size it leaves out, and a zero size is no size.
+#[test]
+fn nc_housing_line_is_the_post_gates_wording() {
+    let head = "spindle housing not checked against the workholding";
+    let tail = "- only the tool, shank and holder were checked";
+    let r = housing_run(Machine { spindle_len: None, ..housing_mill(Some(300.0)) }, vec![tall_clamp()]);
+    let want = format!("{head}: machine 'NC housing mill' states no spindle body length {tail}");
+    assert!(r.notes.contains(&want), "{:?}", r.notes);
+    let bare = housing_mill(None);
+    assert_eq!(camcraft_app::housing_gap::line(&[(camcraft_app::housing_gap::reason("x.mch", Some(&bare)).unwrap_or_default(), Vec::new())]), Some(format!("{head}: machine 'NC housing mill' states no spindle body diameter and length {tail}")));
+    // A zero diameter judges nothing: it is not checked, and the line says why.
+    let r = housing_run(Machine { spindle_d: Some(0.0), ..housing_mill(Some(300.0)) }, vec![tall_clamp()]);
+    let want = format!("{head}: machine 'NC housing mill' states no positive spindle body diameter {tail}");
+    assert!(r.notes.contains(&want), "{:?}", r.notes);
+    assert!(r.findings.iter().all(|f| f.kind != NcFindingKind::Fixture), "nothing is guessed: {:?}", r.findings);
+}
+
 #[test]
 fn nc_supplied_spindle_housing_still_strikes_the_clamp() {
     let r = housing_run(housing_mill(Some(300.0)), vec![tall_clamp()]);

@@ -323,12 +323,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     };
     let fixtures = opts.fixtures.clone().unwrap_or_else(|| crate::fixture::boxes_for(world, setup));
     let spindle = crate::fixture_struck::housing_of(prep.machine.as_ref());
-    // #5775: steel to judge, but no housing to judge it with - said.
-    if spindle.is_none() && !fixtures.is_empty() && crate::fixture_struck::spindle_turns(prep.machine.as_ref()) {
-        let why = if prep.machine.is_some() { "the machine states no spindle body diameter and length" } else { "no machine is mounted" };
-        let head = crate::fixture_struck::HOUSING_NOT_JUDGED;
-        notes.push(format!("{head}: {why} - only the tool, shank and holder were checked"));
-    }
+    // #5775: steel to judge, but no housing to judge it with - said, in the
+    // one wording of the post and the Issues card (#7058).
+    notes.extend(crate::housing_gap::nc_line(world, setup, opts.machine.as_ref(), !fixtures.is_empty()));
 
     let resolved: Vec<checks::Resolved<'_>> = prep
         .sections

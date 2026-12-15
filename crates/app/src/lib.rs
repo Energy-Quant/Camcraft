@@ -37,6 +37,8 @@ pub mod fixture_carried;
 pub mod fixture_clash;
 pub mod fixture_locate;
 pub mod fixture_struck;
+// #7058: the one wording of the spindle housing gap.
+pub mod housing_gap;
 pub mod fixture_view;
 pub mod vise;
 pub mod vise_fit;

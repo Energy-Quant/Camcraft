@@ -14,6 +14,7 @@ pub(crate) mod check_class;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod edit_words;
+mod housing_note;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod prefs_reasons;

@@ -262,7 +262,10 @@ pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
-    vec![collision, travel, fixture]
+    let mut rows = vec![collision, travel, fixture];
+    // #7058: the housing gap, in the app's own line (post, verify, MCP).
+    super::housing_note::apply(&mut rows, camcraft_app::fixture_struck::housing_not_judged(&state.world).as_deref());
+    rows
 }
 
 /// The tab's label: "Checks", or "Checks · 1 failed".

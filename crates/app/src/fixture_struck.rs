@@ -83,10 +83,14 @@ pub fn op_hits(
 /// The spindle housing the fixture laws judge, as `(radius, length)`:
 /// only a machine that states both its body diameter and its body length
 /// has one. The one read for the fixture check, its coverage line and the
-/// NC simulation (#5775).
+/// NC simulation (#5775). #7058: a size that is not a positive number is
+/// no size - a zero body would judge nothing and read as checked.
 #[must_use]
 pub fn housing_of(machine: Option<&crate::machine::Machine>) -> Option<(f64, f64)> {
-    machine.and_then(|m| m.spindle_d.zip(m.spindle_len)).map(|(d, l)| (d * 0.5, l))
+    let m = machine?;
+    let d = crate::housing_gap::usable(m.spindle_d)?;
+    let l = crate::housing_gap::usable(m.spindle_len)?;
+    Some((d * 0.5, l))
 }
 
 /// Whether the machine carries its tool in a milling spindle, whose
@@ -109,13 +113,7 @@ pub const HOUSING_NOT_JUDGED: &str = "spindle housing not checked against the wo
 /// holder were still judged; no housing size is ever assumed.
 #[must_use]
 pub fn housing_not_judged(world: &World) -> Option<String> {
-    let clauses: Vec<String> = housing_gaps(world)
-        .into_iter()
-        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
-        .collect();
-    (!clauses.is_empty()).then(|| {
-        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
-    })
+    crate::housing_gap::line(&housing_gaps(world))
 }
 
 /// #7025: the same gaps as data, for `get_fixture_findings`: one
@@ -136,22 +134,7 @@ pub fn housing_gaps(world: &World) -> Vec<(String, Vec<String>)> {
             continue;
         }
         let (path, machine) = crate::machine::of_setup(world, op.setup.as_deref());
-        if !spindle_turns(machine.as_ref()) || housing_of(machine.as_ref()).is_some() {
-            continue;
-        }
-        let label = match machine {
-            Some(m) => {
-                // #7025: name the size the file leaves out, not both when one is stated.
-                let missing = match (m.spindle_d, m.spindle_len) {
-                    (Some(_), None) => "length",
-                    (None, Some(_)) => "diameter",
-                    _ => "diameter and length",
-                };
-                let name = if m.model.is_empty() { path.to_string() } else { m.model.clone() };
-                format!("machine '{name}' states no spindle body {missing}")
-            }
-            None => "no machine is mounted".to_owned(),
-        };
+        let Some(label) = crate::housing_gap::reason(&path, machine.as_ref()) else { continue };
         match by_machine.iter_mut().find(|(l, _)| *l == label) {
             Some((_, names)) => names.push(name),
             None => by_machine.push((label, vec![name])),

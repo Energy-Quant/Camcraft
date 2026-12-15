@@ -72,7 +72,9 @@ fn a_low_first_traverse_into_the_stock_fails_collision() {
 const TOOL: &str = "EM-0400-2FL";
 
 /// Two setups, each with one generated face, a document mill with stated
-/// X/Y/Z travel, and Setup2 deliberately without a machine when `split`.
+/// X/Y/Z travel and a stated spindle body (#7058: so its derived table is
+/// judged with the housing), and Setup2 deliberately without a machine
+/// when `split`.
 fn two_setups(split: bool) -> State {
     let mut state = State::new();
     let (w, hist) = (&state.world, &mut state.history);
@@ -81,7 +83,13 @@ fn two_setups(split: bool) -> State {
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
     let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-    let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
+    let mill = Machine {
+        kind: Some("mill".into()),
+        axes: vec![axis("X"), axis("Y"), axis("Z")],
+        spindle_d: Some(60.0),
+        spindle_len: Some(120.0),
+        ..Default::default()
+    };
     hist.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
     for i in 1..=2 {
         hist.execute(w, CreateSetup::new(w, None, None).expect("setup"));
