@@ -3,9 +3,14 @@
 //! re-opened and resized, every step one undo, every bad input a named
 //! tool error.
 //!
-//! Gate map (M4.4): covers app::mcp::vise_tools.
+//! Gate map (M4.4): covers app::mcp::vise_tools; #7025 app::mcp::fixture_tools
+//! and app::fixture_struck (the housing gaps of get_fixture_findings).
 
 use camcraft_app::mcp::Server;
+
+// #7025: the spindle housing check that get_fixture_findings did not run.
+#[path = "mcp_vise/housing_scope.rs"]
+mod housing_scope;
 
 use serde_json::{Value, json};
 
