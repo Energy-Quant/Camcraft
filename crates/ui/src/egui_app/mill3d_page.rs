@@ -159,7 +159,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, pass_start, picks: _,
+            chord_tolerance, stepdown, pass_start, picks: _,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -248,6 +248,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     let name = FINISH_PATTERNS.get(pat_idx).copied().unwrap_or("This pattern");
                     consequence(ui, &super::pass_start_row::finish3d_no_ring_order(name));
                 }
+                // #1531: under the pass-start note, so that note stays with its row.
+                super::finish3d_stepdown_row::stepdown_row(ui, u, *pattern, stepdown);
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
                     // The scallop law on the reference R3 ball -
                     // sqrt(8 r tol) - seeds the stated spacing.

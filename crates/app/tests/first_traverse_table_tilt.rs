@@ -24,7 +24,10 @@
 //! Gate map (#3100): covers post::dialect (turns_rotaries_first), app::operation (first_traverse_posed,
 //! generate), sim::verify (first_traverse_posed).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SelectPost, SetStock, SetWcsOrigin};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost, SetSetupWcsFromPivot,
+    SetStock, SetWcsOrigin,
+};
 use camcraft_app::geometry::{Point3, IDENTITY_Q};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
@@ -104,6 +107,9 @@ fn face_posted(rig: Rig, a_deg: f64, b_deg: f64, over: f64, post: Option<PostRef
         h.execute(&world, SelectPost::new(&world, p).expect("post"));
     }
     h.execute(&world, SetWcsOrigin::new(&world, Location { pos: Point3::ZERO, rot: IDENTITY_Q }).expect("G54 on the lines"));
+    // #5455: the setup states that G54 is on the rotary lines.
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     let at = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
     let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
@@ -114,6 +120,7 @@ fn face_posted(rig: Rig, a_deg: f64, b_deg: f64, over: f64, post: Option<PostRef
     }
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
     let p = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: Some(Tilt { basis_version: 1, a_deg, b_deg, origin: [0.0, 0.0, ORIGIN_Z] }),
         blend_turns: false,
@@ -210,6 +217,41 @@ fn a_post_that_turns_the_table_first_reads_the_plane_at_its_own_pose() {
     assert_eq!(status, OpStatus::Ok);
     assert_eq!(low(&warns), None, "{warns:?}");
     assert!(!notes.iter().any(|n| n.contains("rotariesBeforeTraverse")), "{notes:?}");
+}
+
+/// #5769: a script given at post time is judged in its own first-traverse
+/// order, not in the mounted post's. The Fanuc script sends X/Y before
+/// the rotary words, so the plane 16 over the origin is refused under a
+/// Fanuc mount AND under a Tormach PathPilot mount (which turns A first,
+/// so its own cache holds no posed verdict), with no regeneration.
+#[test]
+fn a_script_given_at_post_time_is_judged_in_its_own_order_under_each_mount() {
+    let fanuc = posting::builtin_post_text("Fanuc").expect("fanuc.cps");
+    let tormach = posting::builtin_post_text("Tormach PathPilot").expect("tormach.cps");
+    let dir = std::env::temp_dir().join(format!("camcraft_5769_explicit_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let refusal = "Face1: the first rapid (move 0) comes from an unknown position at the clearance height 36.000 mm, under the stock top at 38.735 mm (both measured along the tilted tool axis) - raise the clearance height by at least 2.735 mm";
+    for mount in ["Fanuc", "Tormach PathPilot"] {
+        let (world, status, warns, _) = face_posted(Rig::TableAClear, 30.0, 0.0, 16.0, Some(PostRef::Named(mount.into())));
+        assert_eq!(status, OpStatus::Ok, "{mount}");
+        assert_eq!(low(&warns).is_some(), mount == "Fanuc", "{mount}: the cache holds the mounted post's order: {warns:?}");
+        let out = dir.join(format!("{}.nc", mount.replace(' ', "_")));
+        let err = posting::post_script(&world, &out, fanuc).expect_err("the Fanuc script must not post this plane");
+        assert!(err.contains(refusal), "{mount} mounted, one file: {err}");
+        assert!(!out.exists(), "{mount}: a refused post writes nothing");
+        let err = posting::post_mounts_script(&world, &out, fanuc).map(|_| ()).expect_err("the Fanuc script must not post this plane per mount");
+        assert!(err.contains(refusal), "{mount} mounted, per mount: {err}");
+        let err = posting::post_per_op_script(&world, &dir, "explicit", fanuc).map(|_| ()).expect_err("the Fanuc script must not post this plane per operation");
+        assert!(err.contains(refusal), "{mount} mounted, per operation: {err}");
+        assert!(!out.exists(), "{mount}: a refused post writes nothing");
+        if mount != "Fanuc" {
+            // The control: the same document posts through the script
+            // that turns A at the safe Z first, mounted or given.
+            posting::post_setup_unwritten(&world).expect("the Tormach mount posts its own order");
+            posting::post_script(&world, &out, tormach).expect("the Tormach script given at post time posts");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

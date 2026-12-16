@@ -89,6 +89,11 @@ pub(super) fn req_pick_target(env: &Env, name: &str) -> Result<Entity, String> {
 
 /// One `{model, id}` pick, checked to be on a part model.
 pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
+    pick_on(env, v, req_model)
+}
+
+/// One `{model, id}` pick whose entity passes `target`.
+pub(super) fn pick_on(env: &Env, v: &Value, target: fn(&Env, &str) -> Result<Entity, String>) -> Result<GeoSel, String> {
     let Value::Object(m) = v else {
         return Err(format!("a pick is an object {{\"model\", \"id\"}}, got {v}"));
     };
@@ -96,7 +101,7 @@ pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
         return Err(format!("a pick has \"model\" and \"id\" only, not \"{k}\""));
     }
     let entity = req_str(m, "model")?;
-    req_model(env, entity)?;
+    target(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let pick = GeoSel { entity: entity.to_owned(), feature };
     // #692: the one pick rule - an id is taken only if a click could land on it.
@@ -153,8 +158,23 @@ fn contour_pick_of(env: &Env, v: &Value) -> Result<ContourPick, String> {
 
 /// A pick list: a non-empty array of `{model, id}`.
 pub(super) fn picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
+    picks_on(env, v, key, req_model)
+}
+
+/// An include / exclude boundary's pick list (#5605): model features, or
+/// the sketch chains and layers of a placed DXF profile.
+pub(super) fn boundary_picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
+    picks_on(env, v, key, req_pick_target)
+}
+
+fn picks_on(
+    env: &Env,
+    v: Option<&Value>,
+    key: &str,
+    target: fn(&Env, &str) -> Result<Entity, String>,
+) -> Result<Vec<GeoSel>, String> {
     match v {
-        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_of(env, p)).collect(),
+        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_on(env, p, target)).collect(),
         Some(Value::Array(_)) => Err(format!("\"{key}\" needs at least one pick")),
         None | Some(Value::Null) => Err(format!("\"{key}\" is required")),
         Some(other) => Err(format!("\"{key}\" must be an array of picks, got {other}")),
@@ -180,7 +200,7 @@ pub(super) fn picks_view(w: &World, items: &[GeoSel]) -> Vec<Value> {
 /// said at the pick instead, before anything lands in the History.
 pub(super) fn kind_door(w: &World, label: &str, params: &OpParams, items: &[GeoSel]) -> Result<(), String> {
     let first = |pred: fn(&FeatureSel) -> bool| items.iter().find(|g| pred(&g.feature));
-    if matches!(params, OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. }) {
+    if matches!(params, OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
         // Their picks ARE the path: curves only (selection's
         // drive_chains) - the contour's chains machine where they
         // stand, and the flow band's chains span the band.
@@ -231,11 +251,11 @@ pub(super) fn set_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> R
     let e = model::find_by_name(&env.world, &key).ok_or_else(|| format!("no operation named '{key}'"))?;
     let op = model::operation_of(&env.world, &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     kind_door(&env.world, op.params.kind().info().label, &op.params, &items)?;
-    let cmd = if matches!(op.params, OpParams::Contour { .. }) {
+    let cmd = if matches!(op.params, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
         SetOperationGeometry::with_chain_overrides(&env.world, &key, items, overrides)
     } else if !overrides.is_empty() {
         return Err(format!(
-            "per-chain overrides apply to 2D Contour only, not {}",
+            "per-chain overrides apply to 2D Contour and Plasma Profile only, not {}",
             op.params.kind()
         ));
     } else {
@@ -265,20 +285,19 @@ pub(super) fn geometry_view(env: &Env, key: &str) -> Result<Value, String> {
             operation::selection_notes(w, op.setup.as_deref(), items, &op.params),
         ),
     };
-    let chain_overrides: Vec<Value> = match &op.params {
-        OpParams::Contour { chain_overrides, .. } => chain_overrides
-            .iter()
-            .map(|o| {
-                json!({
-                    "model": o.entity,
-                    "chain": o.chain.to_string(),
-                    "side": o.side.map(ChainSide::word),
-                    "reverse": o.reverse,
-                })
+    let chain_overrides: Vec<Value> = op
+        .params
+        .chain_overrides()
+        .iter()
+        .map(|o| {
+            json!({
+                "model": o.entity,
+                "chain": o.chain.to_string(),
+                "side": o.side.map(ChainSide::word),
+                "reverse": o.reverse,
             })
-            .collect(),
-        _ => Vec::new(),
-    };
+        })
+        .collect();
     Ok(json!({
         "operation": key,
         "kind": op.params.kind().info().label,

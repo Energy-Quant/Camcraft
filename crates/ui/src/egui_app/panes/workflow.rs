@@ -11,7 +11,7 @@ use super::cmd::{Cmd, Group};
 use super::table;
 
 /// The group names of the workflow tabs that the command table has no
-/// anchor for. Captions draw them in capitals.
+/// anchor for. The kit row draws them as written (#5889, sentence case).
 pub(in crate::egui_app) const CREATE: &str = "Create";
 pub(in crate::egui_app) const TOOLPATH: &str = "Toolpath";
 pub(in crate::egui_app) const OUTPUT: &str = "Output";
@@ -52,7 +52,7 @@ pub(in crate::egui_app) fn tab_plan(tab: WorkTab, machine: Kind, pinned: &[usize
             cells.extend(kinds.iter().copied().filter(|i| !pinned.contains(i)).map(Cmd::Create));
             vec![
                 Group { title: CREATE, cells, section: Some(section) },
-                fixed(TOOLPATH, &[Cmd::Run, Cmd::Delete]),
+                fixed(TOOLPATH, &[Cmd::Run, Cmd::RegenerateStale, Cmd::RegenerateAll, Cmd::Delete]),
                 fixed(table::INSPECT, &[Cmd::Paths, Cmd::Simulate, Cmd::Frame]),
                 fixed(OUTPUT, &[Cmd::Post]),
             ]

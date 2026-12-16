@@ -10,7 +10,7 @@ use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
 use super::contour_comp;
-use super::contour_params::{ContourParams, Side};
+use super::contour_params::{stock_to_leave_refusal, ContourParams, Side, MAX_STOCK_TO_LEAVE_MM};
 use super::contour_region::{emit_planned, plan_ring_band};
 use super::contour_whole_fence::room;
 use super::face::{GenError, MAX_PASSES};
@@ -43,6 +43,15 @@ impl ContourFinish {
         }
         if !(stock_to_leave + a).is_finite() {
             return Some(format!("stock to leave {stock_to_leave} plus finish allowance {a} is not a finite offset"));
+        }
+        if let Some(why) = stock_to_leave_refusal(stock_to_leave) {
+            return Some(why);
+        }
+        if stock_to_leave + a > MAX_STOCK_TO_LEAVE_MM {
+            return Some(format!(
+                "stock_to_leave plus finish allowance must be at most {MAX_STOCK_TO_LEAVE_MM} mm (got {})",
+                stock_to_leave + a
+            ));
         }
         if !(1..=MAX_FINISH_PASSES).contains(&self.passes) {
             return Some(format!("finishing passes must be 1 to {MAX_FINISH_PASSES}, not {}", self.passes));
@@ -125,6 +134,40 @@ pub fn contour_finish_bands(
     finish: &ContourFinish,
     finish_feed: Option<f64>,
 ) -> Result<Toolpath, GenError> {
+    rings_and_runs(region, part, p, finish, finish_feed, None)
+}
+
+/// Contour `region` and a set of open runs once for each radial band of
+/// `finish` (#4308): band by band, the rings of the band as
+/// [`contour_finish_bands`] cuts them, then every run of the band through
+/// `cut_runs` at the same allowance and feed. So no band starts before the
+/// rings and runs of the band before it are cut. Rings and runs of one
+/// band, and two bands, are joined at the clearance plane. A band whose
+/// rings or runs cannot be cut refuses the operation, by band, after the
+/// moves before it.
+pub fn contour_finish_rings_runs(
+    region: &Region,
+    part: Option<PickedPart<'_>>,
+    p: &ContourParams,
+    finish: &ContourFinish,
+    finish_feed: Option<f64>,
+    mut cut_runs: impl FnMut(&ContourParams) -> Result<Toolpath, GenError>,
+) -> Result<Toolpath, GenError> {
+    rings_and_runs(region, part, p, finish, finish_feed, Some(&mut cut_runs))
+}
+
+/// The cutter of the open runs of one band, as the shared body takes it.
+type RunCutter<'a> = &'a mut dyn FnMut(&ContourParams) -> Result<Toolpath, GenError>;
+
+/// The shared body: `cut_runs` is `None` for rings alone.
+fn rings_and_runs(
+    region: &Region,
+    part: Option<PickedPart<'_>>,
+    p: &ContourParams,
+    finish: &ContourFinish,
+    finish_feed: Option<f64>,
+    mut cut_runs: Option<RunCutter<'_>>,
+) -> Result<Toolpath, GenError> {
     p.validate()?;
     if let Some(why) = finish_feed_refusal(finish_feed) {
         return Err(GenError::Invalid(why));
@@ -132,6 +175,11 @@ pub fn contour_finish_bands(
     let bands = finish_schedule(p.stock_to_leave, finish)?;
     let levels = p.ring_levels()?.len();
     if let Some(why) = finish.work_refusal(levels) {
+        return Err(GenError::Invalid(why));
+    }
+    if cut_runs.is_some()
+        && let Some(why) = finish.work_refusal(p.levels()?.len())
+    {
         return Err(GenError::Invalid(why));
     }
     contour_comp::door(p)?;
@@ -162,6 +210,14 @@ pub fn contour_finish_bands(
         pl.band.room = room;
         let next = emit_planned(&pl, bp, notes).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
         append_band(&mut path, next, p.clearance_z);
+        if let Some(cut) = cut_runs.as_deref_mut() {
+            let runs = cut(bp).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
+            if !runs.moves.iter().any(|m| m.kind == MoveKind::Feed) {
+                let why = GenError::Invalid("the open runs of the band have no cutting move".into());
+                return Err(in_band(why, k + 1, count, &bands[k]));
+            }
+            append_band(&mut path, runs, p.clearance_z);
+        }
     }
     Ok(path)
 }

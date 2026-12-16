@@ -18,6 +18,9 @@ pub struct DetectedHoles {
     /// One sentence per hole kept but drilled undersize: wider than the
     /// Drill op.s drill (#2496). A pilot drill is valid, so they stay.
     pub undersize: Vec<String>,
+    /// One sentence per counterbore ring a Bore op took as its own hole
+    /// (#6535): the ring's diameter, depth and the hole it sits over.
+    pub counterbores: Vec<String>,
 }
 
 /// A Bore op's freshly detected list, cut to the holes its ring plan

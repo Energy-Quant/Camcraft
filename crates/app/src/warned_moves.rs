@@ -26,8 +26,11 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
         | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
+        | Warning::RapidNotJudged { at }
+        | Warning::CenterCutPlunge { at }
         | Warning::RapidInPart { at }
         | Warning::UndercutLift { at }
         | Warning::FirstTraverseLow { at, .. }
@@ -37,6 +40,8 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         | Warning::HolderHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
+        // #1531: the cutting move nearest the worst unformed rest.
+        | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
@@ -51,10 +56,17 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #3884: the plunge is the user's entry; its first cut.
         | Warning::PlungeIntoStock { at }
         // #3849: clean-up pass above the engagement limit.
-        | Warning::EngagementExceeded { at, .. } => [Some(*at), None],
+        | Warning::EngagementExceeded { at, .. }
+        // #3696: rest material held back where no pass holds the load.
+        | Warning::RestMaterialLeft { at, .. } => [Some(*at), None],
         // #3035: the fallback names areas in the notes, not one move;
-        // #3884: so do the stand-in entries.
-        Warning::RestUnjudged { .. } | Warning::StrategyFallback { .. } | Warning::EntryStandIn { .. } => [None, None],
+        // #3884: so do the stand-in entries; #5730: and the stand-in dives.
+        Warning::RestUnjudged { .. }
+        // #7036: an unjudged envelope measured nothing to locate.
+        | Warning::EnvelopeUnjudged { .. }
+        | Warning::StrategyFallback { .. }
+        | Warning::EntryStandIn { .. }
+        | Warning::StandInDive { .. } => [None, None],
     }
 }
 
@@ -116,6 +128,8 @@ mod tests {
         assert_eq!(moves_named(&Warning::HolderHit { at: 11, part: true, short_mm: 0.4 }), [Some(11), None]);
         assert_eq!(first_move(&Warning::Envelope { at: 7, gouge_mm: 0.1, rest_mm: 0.0 }), Some(7));
         assert_eq!(moves_named(&Warning::RestUnjudged { at: 0, cells: 1, claims: 1 }), [None, None]);
+        // #7036: the unjudged envelope measured nothing to locate.
+        assert_eq!(moves_named(&Warning::EnvelopeUnjudged { at: 2, why: crate::verify::EnvelopeUnjudgedWhy::NoModel }), [None, None]);
     }
 
     #[test]

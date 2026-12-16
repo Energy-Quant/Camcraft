@@ -58,4 +58,12 @@ fn field_problem(params: &OpParams) -> Option<String> {
                     .map(|v| format!("{key} must be 0 or more (got {v})"))
             })
         })
+        .or_else(|| window_problem(params))
+}
+
+/// #6462: the Rotary Guided window, by its key: a finite From before To.
+fn window_problem(params: &OpParams) -> Option<String> {
+    let OpParams::RotaryGuided { axial_window: Some([a, b]), .. } = params else { return None };
+    (!crate::operation::rotary_guided_window_sane(Some([*a, *b])))
+        .then(|| format!("axial_window: From must come before To, both finite (got [{a}, {b}])"))
 }

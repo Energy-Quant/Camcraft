@@ -24,7 +24,13 @@ use super::fields::{button, check_row, field, hint, int_range_row, list_row, num
 /// (one recognize pass per click; the list it finds lands as a command).
 /// Switching between holes and bosses empties the draft's list: a hole
 /// is not a boss, and the other kind is read from the model again.
-pub(super) fn geometry_rows(ui: &mut Ui, u: Unit, features: &mut Vec<Hole>, external: &mut bool) -> bool {
+pub(super) fn geometry_rows(
+    ui: &mut Ui,
+    u: Unit,
+    features: &mut Vec<Hole>,
+    external: &mut bool,
+    remove_hole: &mut Option<usize>,
+) -> bool {
     let was = *external;
     check_row(ui, "External thread (on a boss)", external);
     if *external != was {
@@ -52,7 +58,6 @@ pub(super) fn geometry_rows(ui: &mut Ui, u: Unit, features: &mut Vec<Hole>, exte
     // One row per feature, each with its own remove button: detection
     // lists every round wall (a round base is a boss too), and the
     // thread is cut only on the ones left in the list.
-    let mut drop = None;
     for (i, h) in features.iter().enumerate() {
         let foot = match (*external, h.through) {
             (true, _) => format!("shoulder {}", units::len(h.floor_z, u, 3)),
@@ -73,12 +78,9 @@ pub(super) fn geometry_rows(ui: &mut Ui, u: Unit, features: &mut Vec<Hole>, exte
                 ),
             );
             if small_button(ui, format!("Remove {}", i + 1)).clicked() {
-                drop = Some(i);
+                *remove_hole = Some(i);
             }
         });
-    }
-    if let Some(i) = drop.filter(|i| *i < features.len()) {
-        features.remove(i);
     }
     let clicked = button(ui, button_label).clicked();
     hint(ui, note);
@@ -107,7 +109,7 @@ pub(super) fn thread_rows(ui: &mut Ui, u: Unit, pitch: &mut Option<f64>, hand: &
         (false, _) => *pitch = None,
     }
     hint(ui, "unstated reads a multi-form thread mill's own pitch; a single-form mill needs the pitch stated, inside its range");
-    // The row lays right to left: Left first reads "Right hand  Left hand".
+    // `radio_pair` puts its first choice on the right: Left first reads "Right hand  Left hand".
     prop_row(ui, "Hand", |ui| {
         radio_pair(ui, hand, (ThreadHand::Left, "Left hand"), (ThreadHand::Right, "Right hand"));
     });

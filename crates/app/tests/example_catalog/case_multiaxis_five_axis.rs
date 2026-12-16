@@ -46,12 +46,17 @@ mod catalog_multiaxis_five_axis {
         assert!(model::facets_of(&w, &part).is_some_and(|facets| !facets.is_empty()));
     }
 
+    // Both full-case checks spend their time in the three five-axis
+    // generators (#6250). The heavy lane keeps them under the 60 s budget;
+    // the test above pins the committed program in debug.
     #[test]
+    #[ignore = "heavy lane (#6250 multiaxis/five-axis): ~13 s idle / 42-50 s on a slow host / over 60 s under load in debug, over its 60 s budget - run with --release -- --ignored"]
     fn regenerates() {
         run_case("multiaxis", "five-axis", "regenerates", regenerate);
     }
 
     #[test]
+    #[ignore = "heavy lane (#6250 multiaxis/five-axis): ~13 s idle / 42-50 s on a slow host / over 60 s under load in debug, over its 60 s budget - run with --release -- --ignored"]
     fn rebuilds() {
         run_case("multiaxis", "five-axis", "rebuilds", rebuild);
     }

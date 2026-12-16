@@ -372,7 +372,8 @@ fn named_setup_vertex_origin_uses_its_pose_when_inactive() {
     c.ok("activate_setup", json!({"name": "Setup1"}));
     let active = c.ok("place_setup_origin", args);
     assert_eq!(inactive, active, "the named setup's pose must not depend on the active setup");
-    for (got, expected) in inactive["origin"].as_array().expect("origin").iter().zip([35.0, 35.0, 60.0]) {
+    // The picked cylinder stays centred at (0, 0, 5), independently of the block.
+    for (got, expected) in inactive["origin"].as_array().expect("origin").iter().zip([45.0, 30.0, 55.0]) {
         assert!((got.as_f64().expect("coordinate") - expected).abs() < 1e-8, "origin: {inactive}");
     }
 }
@@ -395,3 +396,5 @@ fn turn_part_turns_to_and_by_angles_in_one_undo_step_and_refuses_by_name() {
     c.refused("turn_part", json!({"deg": [0.0, 0.0, 0.0], "pivot": "corner"}), "wcs_origin or part_centre");
     c.refused("turn_part", json!({"setup": "missing", "deg": [0.0, 0.0, 0.0]}), "missing");
 }
+#[path = "mcp_orient_dropdowns/cylinder_pivot.rs"]
+mod cylinder_pivot;

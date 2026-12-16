@@ -36,7 +36,7 @@ while IFS= read -r line; do
         say '{"jsonrpc":"2.0","method":"notifications/message","params":{}}'
         say '{"jsonrpc":"2.0","id":"ask-1","method":"ping"}'
         say '{"jsonrpc":"2.0","id":"ask-2","method":"roots/list"}'
-        answer "$id" '{"tools":[{"name":"echo","description":"Echo.","inputSchema":{"type":"object"}}],"nextCursor":"page2"}'
+        answer "$id" '{"tools":[{"name":"echo","description":"Echo.","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object"}}],"nextCursor":"page2"}'
         ;;
     *'"method":"tools/call"'*)
         case "$mode" in

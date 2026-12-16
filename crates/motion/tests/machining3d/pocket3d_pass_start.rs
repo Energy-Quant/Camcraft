@@ -197,3 +197,7 @@ fn zigzag_plunge_restarts_feed_only_from_the_plunge_height() {
 // #3329: the start and exit points of the 3D Pocket seat these levels.
 #[path = "pocket3d_pass_start/picks.rs"]
 mod picks;
+
+// #3754: the Adaptive ring fallback takes the level's start side.
+#[path = "pocket3d_pass_start/adaptive_fallback.rs"]
+mod adaptive_fallback;

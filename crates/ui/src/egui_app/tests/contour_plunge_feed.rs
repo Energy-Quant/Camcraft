@@ -43,7 +43,7 @@ fn assert_native_plunge_feed(unit: Unit, entered: &str, expected_mm_per_min: f64
     h.run();
     assert_eq!(h.state().state.units(), unit);
 
-    h.get_by_label("Feeds").click();
+    h.get_by_label("Tool and cutting data").click(); // #5502: the group
     h.run();
     h.get_by_role_and_label(Role::SpinButton, FIELD)
         .scroll_to_me();
@@ -162,7 +162,11 @@ fn assert_untouched_field_keeps_bits(
         h.run();
         let original = read(&live_params(&h)).to_bits();
 
-        h.get_by_label(tab).click();
+        // #5502: open only the field's group (the Contour folds the rest).
+        let sec = if tab == "Passes" { super::super::op_tabs::SEC_PASSES } else { super::super::op_tabs::SEC_FEEDS };
+        let st = &mut h.state_mut().state;
+        st.op_groups.show_only(camcraft_app::operation::OpType::Contour, sec);
+        st.op_tab = sec;
         h.run();
         h.get_by_role_and_label(Role::SpinButton, field)
             .scroll_to_me();
@@ -179,15 +183,20 @@ fn assert_untouched_field_keeps_bits(
             Leave::Tab => h.key_press(Key::Tab),
             Leave::Enter => h.key_press(Key::Enter),
             Leave::Escape => h.key_press(Key::Escape),
-            Leave::ClickAway => h.get_by_label(tab).click(),
+            // A click on another group's header: the field's own header
+            // would fold its group. Scroll it clear of the sticky footer first.
+            Leave::ClickAway => {
+                h.get_by_label("Accuracy and output").scroll_to_me();
+                h.run();
+                h.get_by_label("Accuracy and output").click();
+            }
         }
         h.run_steps(3);
         let case = format!("{unit:?} {field} {leave:?}");
-        assert!(
-            !h.get_by_role_and_label(Role::SpinButton, field)
-                .is_focused(),
-            "{case}: the field is left"
-        );
+        // A click on another group may scroll the field out of the pane (#5889).
+        let field_node = h.query_by_role_and_label(Role::SpinButton, field);
+        let left = if matches!(leave, Leave::ClickAway) { field_node.is_none_or(|n| !n.is_focused()) } else { field_node.is_some_and(|n| !n.is_focused()) };
+        assert!(left, "{case}: the field is left");
         assert_eq!(
             read(&h.state().state.op_ui.params).to_bits(),
             original,
@@ -204,12 +213,12 @@ fn assert_untouched_field_keeps_bits(
 
 #[test]
 fn untouched_contour_plunge_feed_keeps_its_bits_metric() {
-    assert_untouched_field_keeps_bits(Unit::Millimeters, "Feeds", FIELD, plunge_feed);
+    assert_untouched_field_keeps_bits(Unit::Millimeters, "Tool and cutting data", FIELD, plunge_feed);
 }
 
 #[test]
 fn untouched_contour_plunge_feed_keeps_its_bits_imperial() {
-    assert_untouched_field_keeps_bits(Unit::Inches, "Feeds", FIELD, plunge_feed);
+    assert_untouched_field_keeps_bits(Unit::Inches, "Tool and cutting data", FIELD, plunge_feed);
 }
 
 #[test]

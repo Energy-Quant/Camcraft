@@ -76,6 +76,7 @@ fn jet() -> WaterjetParams {
         model_excess: 0.0,
         voice: Voice::WATERJET,
         finish: Default::default(),
+        leads: Default::default(),
     }
 }
 

@@ -93,7 +93,8 @@ fn the_stack_shows_the_resolved_gauge_diameter_and_corner_or_the_refusal() {
     // Without its insert the stack has no cutter: the group says why.
     click_window_button(&mut h, stack::REMOVE);
     let e = ta::derive(A, &current, &links[..2], &table).err().unwrap_or_else(|| panic!("a stack without a cutter is refused"));
-    assert!(shows(&h, &format!("The stack does not resolve: {e}")), "the refusal is shown by name: {e}");
+    assert!(shows(&h, stack::DOES_NOT_RESOLVE) && !shows(&h, &format!("The stack does not resolve: {e}")), "the page shows the state word only");
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, &format!("The stack does not resolve: {e}")), "the refusal is the hover text: {e}");
 }
 
 #[test]

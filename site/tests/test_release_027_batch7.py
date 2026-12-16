@@ -167,7 +167,7 @@ class Release027Batch7(unittest.TestCase):
         self.facts(
             contour,
             "**In control (G41/G42)** or **Wear (G41/G42)**",
-            "**Lead in / Lead out > Cutter compensation > Compensation**",
+            "**Accuracy and output > Cutter compensation > Compensation**",
             "**Entry > Type**",
             "**Linking > Level to level**",
             "compensation does not ride a",

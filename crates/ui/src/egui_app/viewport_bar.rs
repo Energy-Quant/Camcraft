@@ -11,9 +11,9 @@
 //! Provenance: the floating button ribbon of interactive 3D CAD viewports,
 //! written from published CAD practice - no vendor material.
 //!
-//! Layout is pure arithmetic on the pane rect, like `viewcube::Hud`, so the
+//! Layout is pure arithmetic on the pane rect, like `viewport_hud::Hud`, so the
 //! pointer layer and the paint pass agree on every pixel. The buttons' act
-//! and their glyphs live here; the cube stays in `viewcube`. Each button
+//! and their glyphs live here; the compass stays in `viewport_hud`. Each button
 //! keeps its old effect: `Frame` is a queued command, the toggles are direct
 //! view-state writes (the camera's immediate-mode exemption).
 
@@ -38,10 +38,11 @@ pub(crate) const DISPLAY_WORD: &str = "Display";
 /// The pill's two widths (#5497). Full: the Display button and revD's four
 /// view buttons (`PILL_NAVS`). Compact: the Display button alone; the four
 /// buttons are rows of its menu then. The pill never goes away.
-pub(crate) const FULL_W: f32 = DISPLAY_W + 4.0 * NAV_PX + 4.0 * NAV_GAP + 2.0 * PAD;
+#[cfg(test)]
+pub(crate) const FULL_W: f32 = full_w_for(super::viewport_toolbar::DEFAULT.len());
 pub(crate) const COMPACT_W: f32 = DISPLAY_W + 2.0 * PAD;
 /// The pane width from which the pill is full: its own width and a side room.
-const FULL_ROOM: f32 = FULL_W + 48.0;
+const ROOM_BESIDE: f32 = 48.0;
 /// The Move / Rotate controls row is wider than the pill; the pill's
 /// extended panel grows to it (the pane's width is the limit).
 const CTRL_W: f32 = 340.0;
@@ -104,10 +105,24 @@ pub(crate) enum Nav {
     Pan,
     /// Latch the drag onto the zoom tool whatever the button.
     Zoom,
+    /// #5892: the six standard views, looking at the model from that side
+    /// (`viewport_toolbar::view_dir`): front, back, left, right, top, bottom.
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+    Bottom,
+    /// #5892: job commands a person may put on the bar: each one is the
+    /// ribbon's command (Generate, Simulate, Post).
+    Generate,
+    Simulate,
+    Post,
 }
 
 /// The pill, left to right (#5497, revD): Display, fit all, toolpaths, iso
 /// view and the shaded / wireframe switch.
+#[cfg(test)]
 pub(crate) const PILL_NAVS: [Nav; 5] = [Nav::Display, Nav::Frame, Nav::Paths, Nav::Iso, Nav::Wire];
 /// The other toggles live in the Display menu (`display_menu`): rows of
 /// its "Tools" group. World axes and projection are menu rows already.
@@ -116,7 +131,7 @@ pub(crate) const MENU_TOOLS: [Nav; 6] =
 
 /// Every button kind, with its act and glyph. `NAV_COUNT` is its length.
 #[cfg(test)]
-pub(crate) const NAV_COUNT: usize = 13;
+pub(crate) const NAV_COUNT: usize = 22;
 #[cfg(test)]
 pub(crate) const NAVS: [Nav; NAV_COUNT] = [
     Nav::Frame,
@@ -132,74 +147,16 @@ pub(crate) const NAVS: [Nav; NAV_COUNT] = [
     Nav::Orbit,
     Nav::Pan,
     Nav::Zoom,
+    Nav::Front,
+    Nav::Back,
+    Nav::Left,
+    Nav::Right,
+    Nav::Top,
+    Nav::Bottom,
+    Nav::Generate,
+    Nav::Simulate,
+    Nav::Post,
 ];
-
-/// The pill's width for a pane width: full when it fits with a side room,
-/// else compact. Pure arithmetic, so it never depends on how the host
-/// computes the view's room (#5497).
-#[must_use]
-pub(crate) fn bar_width(pane_w: f32) -> f32 {
-    if pane_w >= FULL_ROOM { FULL_W } else { COMPACT_W }
-}
-
-/// True when the pill has shrunk to the Display button: the four view
-/// buttons are rows of the Display menu then.
-#[must_use]
-pub(crate) fn is_compact(pane: egui::Rect) -> bool {
-    bar_width(pane.width()) < FULL_W
-}
-
-/// The ribbon: centred on the pane's width, resting on its bottom edge at
-/// the same margin as before. Floats over the 3D view (#1198, maintainer:
-/// "bottom-center floating ontop of the 3D viewer").
-#[must_use]
-pub(crate) fn bar_rect(pane: egui::Rect) -> egui::Rect {
-    let w = bar_width(pane.width());
-    let min = egui::pos2(pane.center().x - w * 0.5, pane.max.y - BOTTOM_MARGIN - BAR_H);
-    egui::Rect::from_min_size(min, egui::vec2(w, BAR_H))
-}
-
-/// The full rounded overlay rect: `bar_rect(pane)` at rest, extended
-/// upward by the Move / Rotate controls row when either mode is active.
-#[must_use]
-pub(crate) fn panel_rect(pane: egui::Rect, expanded: bool) -> egui::Rect {
-    let base = bar_rect(pane);
-    if !expanded {
-        return base;
-    }
-    // The controls row is wider than the pill: the panel grows to it,
-    // centred, and never past the pane.
-    let w = CTRL_W.min(pane.width() - 2.0 * PAD).max(base.width());
-    let (x0, x1) = (base.center().x - w * 0.5, base.center().x + w * 0.5);
-    egui::Rect::from_min_max(egui::pos2(x0, base.min.y - CTRL_H - ROW_GAP), egui::pos2(x1, base.max.y))
-}
-
-/// The inner strip inside an expanded bar that holds the axis, typed
-/// value and snap step controls.
-#[must_use]
-pub(crate) fn controls_rect(panel: egui::Rect) -> egui::Rect {
-    egui::Rect::from_min_size(
-        egui::pos2(panel.min.x + PAD, panel.min.y + PAD),
-        egui::vec2((panel.width() - 2.0 * PAD).max(1.0), CTRL_H),
-    )
-}
-
-/// Each shown button's rect inside the ribbon, left to right: the five
-/// of `PILL_NAVS`, or the Display button alone on a compact pill.
-#[must_use]
-pub(crate) fn buttons(bar: egui::Rect) -> Vec<(Nav, egui::Rect)> {
-    let mut x = bar.min.x + PAD;
-    let shown: &[Nav] = if bar.width() >= FULL_W - 1e-3 { &PILL_NAVS } else { &PILL_NAVS[..1] };
-    shown
-        .iter()
-        .map(|&kind| {
-            let w = if kind == Nav::Display { DISPLAY_W } else { NAV_PX };
-            let r = egui::Rect::from_min_size(egui::pos2(x, bar.min.y + PAD), egui::vec2(w, NAV_PX));
-            x += w + NAV_GAP;
-            (kind, r)
-        })
-        .collect()
-}
 
 /// The buttons' effects, once each. `FrameAll` is a queued command like the
 /// F key's; the toggles are direct view-state writes exactly as panes.rs
@@ -220,7 +177,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
         Nav::Axes => state.show_world_axes = !state.show_world_axes,
         Nav::PickThrough => {
             state.pick_through = !state.pick_through;
-            state.status = pick_through_label(state.pick_through).to_string();
+            *state.status = pick_through_label(state.pick_through).to_string();
         }
         Nav::Move => {
             state.move_handles = !state.move_handles;
@@ -229,7 +186,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             crate::move_drag::cancel(state);
             crate::turn_drag::cancel(state);
             state.rotate_handles = state.move_handles;
-            state.status = move_label(state.move_handles).to_string();
+            *state.status = move_label(state.move_handles).to_string();
         }
         Nav::Rotate => {
             if state.move_handles {
@@ -241,15 +198,22 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             crate::move_drag::cancel(state);
             crate::turn_drag::cancel(state);
             state.move_handles &= !state.rotate_handles;
-            state.status = rotate_label(state.rotate_handles).to_string();
+            *state.status = rotate_label(state.rotate_handles).to_string();
         }
         Nav::Projection => {
             state.cam.projection = match state.cam.projection {
                 ProjectionMode::Perspective => ProjectionMode::Orthographic,
                 ProjectionMode::Orthographic => ProjectionMode::Perspective,
             };
-            state.status = projection_label(state.cam.projection).to_string();
+            *state.status = projection_label(state.cam.projection).to_string();
         }
+        Nav::Front | Nav::Back | Nav::Left | Nav::Right | Nav::Top | Nav::Bottom => {
+            if let Some(d) = super::viewport_toolbar::view_dir(kind) {
+                actions::orient_view(state, d);
+            }
+        }
+        // The ribbon's own command (`viewport_toolbar::press` is the door).
+        Nav::Generate | Nav::Simulate | Nav::Post => super::viewport_toolbar::press(state, kind),
         Nav::Orbit | Nav::Pan | Nav::Zoom => {
             let wanted = match kind {
                 Nav::Orbit => DragMode::Orbit,
@@ -261,7 +225,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             } else {
                 Some(wanted)
             };
-            state.status = state
+            *state.status = state
                 .nav_tool
                 .map_or_else(|| NAV_TOOL_CLEAR.to_string(), |t| nav_tool_label(t).to_string());
         }
@@ -273,7 +237,9 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
 #[must_use]
 pub(crate) fn is_active(state: &State, kind: Nav) -> bool {
     match kind {
-        Nav::Frame | Nav::Iso => false,
+        Nav::Frame | Nav::Iso | Nav::Generate | Nav::Post => false,
+        Nav::Front | Nav::Back | Nav::Left | Nav::Right | Nav::Top | Nav::Bottom => false,
+        Nav::Simulate => state.sim.is_some(),
         Nav::Wire => state.display.is_wireframe(),
         Nav::Display => state.display_menu_open,
         Nav::Paths => state.show_all_paths,
@@ -323,7 +289,10 @@ pub(crate) fn draw(
             // The light ground outlines the button like a kit control.
             ui.painter().rect_stroke(r, 5.0, stroke, egui::StrokeKind::Inside);
         }
-        let s = egui::Stroke::new(1.4, if active { ink.glyph_on } else { ink.glyph_off });
+        let tone = if active { ink.glyph_on } else { ink.glyph_off };
+        // A command that the ribbon would grey out stands dim here too.
+        let tone = if super::viewport_toolbar::live(state, kind) { tone } else { tone.gamma_multiply(0.45) };
+        let s = egui::Stroke::new(1.4, tone);
         let icon = egui::Rect::from_min_size(r.min, egui::vec2(NAV_PX, NAV_PX));
         glyphs::draw(ui, kind, icon, s, ink.triad, state.cam.projection);
         if kind == Nav::Display {
@@ -350,6 +319,11 @@ mod tests;
 
 #[path = "viewport_bar_glyphs.rs"]
 mod glyphs;
+
+#[path = "viewport_bar_layout.rs"]
+mod layout;
+
+pub(crate) use layout::*;
 
 #[path = "viewport_bar_controls.rs"]
 pub(crate) mod controls;

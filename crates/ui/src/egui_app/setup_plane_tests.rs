@@ -218,3 +218,27 @@ fn the_pick_status_counts_the_face_and_never_shows_an_id() {
     assert!(!h.state().status.contains("0x"), "no id on the status line: {}", h.state().status);
     assert!(h.query_all_by_label_contains("0x").next().is_none(), "no id on the row");
 }
+
+/// #6302: the Face plane dropdown writes the plane the face is laid on.
+/// Choosing the G19 row (not the default G17) must lay the wall on YZ,
+/// facing down onto -X; a row mapped to a different plane goes red.
+#[test]
+fn the_face_plane_dropdown_lays_the_face_on_the_plane_it_names() {
+    let mut h = Harness::builder().with_size(Vec2::new(700.0, 300.0)).build_ui_state(frame, with_part());
+    h.run();
+    h.get_by_label("Pick a face").click();
+    h.run();
+    let wall = front_wall(h.state());
+    crate::plane_pick::take(h.state_mut(), wall);
+    h.run();
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("G17 (XY)")).click();
+    h.run();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("G19 (YZ)")).click();
+    h.run();
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some("G19 (YZ)"));
+    h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Apply face")).click();
+    h.run();
+    let n = wall_normal(h.state()).expect("Setup1 holds the part laid");
+    assert!((n[0] + 1.0).abs() < 1e-9, "the wall faces down onto -X for G19: {n:?}");
+    assert!(h.state().status.contains("laid on G19 (YZ)"), "{}", h.state().status);
+}

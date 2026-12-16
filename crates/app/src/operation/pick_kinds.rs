@@ -123,10 +123,10 @@ impl KindInfo {
             OpType::Trace | OpType::Engrave | OpType::Chamfer2D => PickCapability::Chain,
             // #3329 slice 3: the descent place of each level's first
             // pass, and the end of the last pass.
-            OpType::Pocket3D => PickCapability::Region,
+            // #3325: the 2D Offset seats its first and last rings.
+            OpType::Pocket3D | OpType::Offset2D => PickCapability::Region,
             OpType::Pocket
             | OpType::Adaptive2D
-            | OpType::Offset2D
             | OpType::Circular
             | OpType::MultiAxisDeburr
             | OpType::Swarf
@@ -145,6 +145,9 @@ impl KindInfo {
             // #2826: the flow band's own start and exit ride its
             // picked chains' own ends, the planner's choice.
             | OpType::RotaryFlow
+            // #6462: the guided passes start and exit where the kernel
+            // plans them; user start and exit picks are #3330.
+            | OpType::RotaryGuided
             | OpType::VCarve => PickCapability::NotTaken(PICK_OWED),
         }
     }
@@ -203,7 +206,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::Transfer(_) | OpParams::CenterPunch(_) => None,
         }
     }
@@ -262,7 +265,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&mut p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::Transfer(_) | OpParams::CenterPunch(_) => None,
         }
     }
@@ -300,6 +303,7 @@ impl OpParams {
                 OpParams::Trace { tilt: Some(_), .. } => Some("trace"),
                 OpParams::Engrave { tilt: Some(_), .. } => Some("engrave"),
                 OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
+                OpParams::Offset2D { tilt: Some(_), .. } => Some("2D Offset"),
                 _ => None,
             };
             if let Some(kind_word) = tilted_what {

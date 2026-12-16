@@ -22,7 +22,8 @@
 use super::*;
 use super::boundary::{Family, OpenGeom, pick_side_left};
 use super::boundary_turn::sides_of_chain;
-use crate::machining2d::{ContourParams, contour_along_chain};
+use crate::links::Compensation;
+use crate::machining2d::{ContourParams, contour_along_sided_chain, contour_along_sided_chain_avoid, open_wall_at_leave};
 use crate::units::Unit;
 
 /// Points closer than this (mm) are one point.
@@ -44,7 +45,15 @@ pub(super) fn open_pass(
         return Err(unreached("contour open boundary"));
     };
     let c = &ctx.controls;
-    let (run, d) = open_run(base, ctx, cp.stock_to_leave)?;
+    let comp = cp.links.approach.compensation;
+    let open = open_run_with_wall(base, ctx, cp.stock_to_leave, comp == Compensation::Control)?;
+    let (run, d, wall) = (open.ride, open.offset, open.wall);
+    if comp.in_control() && d < TOL {
+        return Err(GenError::Invalid(format!(
+            "{} compensation needs an offset open boundary - this boundary sits on the centerline; choose In computer or Outside containment",
+            comp.label()
+        )));
+    }
     if let Some(q) = cp.picks.start.first().map(|k| k.xy) {
         return Err(GenError::Invalid(format!(
             "start point ({:.3}, {:.3}): the offset or extended open boundary has no proved source endpoint mapping; \
@@ -53,8 +62,8 @@ pub(super) fn open_pass(
         )));
     }
     let mut path = match avoid.filter(|s| !s.is_empty()) {
-        Some(spec) => crate::machining2d::contour_along_chain_avoid(&run, cp, spec)?,
-        None => contour_along_chain(&run, cp)?,
+        Some(spec) => contour_along_sided_chain_avoid(&run, wall.as_deref(), cp, spec)?,
+        None => contour_along_sided_chain(&run, wall.as_deref(), cp)?,
     };
     path.notes.push(format!(
         "contour: rides the open boundary {d:.3} mm to its {} side (tool centre), {} entering and leaving past its ends",
@@ -93,7 +102,23 @@ pub(super) fn open_band(
 /// the chosen side by the containment's placement, the Boundary offset
 /// and the stock to leave, ordered with the material on its right (the
 /// climb order, #1555). Every refusal of the pass is named here.
+struct OpenRun {
+    ride: Vec<Point2>,
+    offset: f64,
+    wall: Option<Vec<Point2>>,
+}
+
 pub(super) fn open_run(base: &Region, ctx: &AreaCtx, stock_to_leave: f64) -> Result<(Vec<Point2>, f64), GenError> {
+    let open = open_run_with_wall(base, ctx, stock_to_leave, false)?;
+    Ok((open.ride, open.offset))
+}
+
+fn open_run_with_wall(
+    base: &Region,
+    ctx: &AreaCtx,
+    stock_to_leave: f64,
+    want_wall: bool,
+) -> Result<OpenRun, GenError> {
     let Some((geom, side)) = &ctx.open else {
         return Err(unreached("contour open boundary"));
     };
@@ -165,11 +190,23 @@ pub(super) fn open_run(base: &Region, ctx: &AreaCtx, stock_to_leave: f64) -> Res
     // offset comes back along the CCW tube, the chain - the material's
     // side - on its left, so it turns round; a run on the chain itself
     // keeps the chain's order when the tool stands left of it.
-    let mut run = if d < TOL { ext } else { offset_run(&ext, d, tool_left, ctx.unit)? };
+    let mut run = if d < TOL { ext.clone() } else { offset_run(&ext, d, tool_left, ctx.unit)? };
     if d >= TOL || !tool_left {
         run.reverse();
     }
-    Ok((run, d))
+    let wall = if want_wall && d >= TOL {
+        let diff = d - r;
+        Some(if diff.abs() <= 1e-9 {
+            open_wall_at_leave(&ext, 0.0, tool_left)?
+        } else if diff > 0.0 {
+            open_wall_at_leave(&ext, diff, tool_left)?
+        } else {
+            offset_run(&ext, -diff, !tool_left, ctx.unit)?
+        })
+    } else {
+        None
+    };
+    Ok(OpenRun { ride: run, offset: d, wall })
 }
 
 /// Repeated points out, oriented from the lexicographically lower end

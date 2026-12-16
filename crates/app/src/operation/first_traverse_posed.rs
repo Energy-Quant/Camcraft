@@ -168,12 +168,23 @@ pub(super) fn post_order(world: &flecs_ecs::prelude::World, setup: Option<&str>,
     PostOrder { first, custom: first && matches!(post, crate::schema::PostRef::File(_)) }
 }
 
+/// [`post_order`] for a program that the script `text` writes, not the
+/// setup's mounted post (#5769: a script given at post time). The live
+/// recheck reads that script's own declaration, so a mount that turns the
+/// rotaries first never clears a verdict for a script that does not.
+pub(super) fn post_order_through(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams, text: &str) -> PostOrder {
+    if !reads(world, setup, params) {
+        return PostOrder::default();
+    }
+    PostOrder { first: declares_first(text), custom: false }
+}
+
 /// The most script texts [`declares_first`] keeps.
 const SEEN_MAX: usize = 32;
 
 /// The declaration of one script text, loaded once per text: the stamp
 /// asks for it on every read, and a script load runs the whole script.
-fn declares_first(text: &str) -> bool {
+pub(super) fn declares_first(text: &str) -> bool {
     use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
     use std::sync::{Mutex, OnceLock};

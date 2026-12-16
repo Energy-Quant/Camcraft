@@ -59,7 +59,7 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
         Some(Toggled::True)
     );
     // The workflow tabs are AccessKit tabs; the selected one says so.
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     assert_eq!(h.get_by_role_and_label(Role::Tab, "Simulate").accesskit_node().is_selected(), Some(true));
@@ -70,15 +70,10 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
 
 #[test]
 fn section_dropdown_rows_expose_menu_items() {
-    // #5500: a 2D tab too narrow for its kinds folds the tail behind "More".
+    // #5889: on a 2D tab too narrow for its kinds, the Create group's
+    // label opens the list of all of them.
     let mut h = on_tab(600.0, crate::ribbon_tabs::WorkTab::Ops(camcraft_app::operation::Section::Mill2D), ShellUi::seeded());
-    // The application bar has its own overflow "More" at this width: the
-    // ribbon's door is the one under the bar.
-    let bar = panes::menu_bar_h(&theme::current());
-    h.get_all_by_role_and_label(Role::Button, panes::MORE_DOOR)
-        .find(|n| n.rect().top() > bar)
-        .expect("the 2D tab's door")
-        .click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     h.run_steps(2);
     let pocket = h.get_by_role_and_label(Role::MenuItem, "2D Pocket");
     assert!(!pocket.accesskit_node().is_disabled());
@@ -102,7 +97,7 @@ fn multiaxis_dropdown_lists_and_creates_rotary_flow() {
         .history
         .execute(&st.state.world, camcraft_app::commands::AddTool::new(&st.state.world, "BN-0600", ball).expect("tool"));
     h.run();
-    h.get_by_role_and_label(Role::Button, panes::MORE_DOOR).click();
+    h.get_by_role_and_label(Role::Button, &panes::group_name(panes::CREATE)).click();
     h.run_steps(2);
     let flow = h.get_by_role_and_label(Role::MenuItem, "Rotary Flow");
     assert!(!flow.accesskit_node().is_disabled(), "the Multi-axis group lists Rotary Flow enabled");
@@ -131,20 +126,17 @@ fn view_dropdown_rows_expose_menu_items() {
 }
 
 #[test]
-fn theme_dropdown_rows_expose_menu_items() {
+fn theme_dropdown_rows_expose_their_state() {
     let mut h = shell_harness();
     h.run();
     h.get_by_role_and_label(Role::Button, "Theme").click();
-    h.run_steps(2);
-    assert_eq!(
-        h.get_by_role_and_label(Role::MenuItem, "Dark  (current)")
-            .accesskit_node()
-            .toggled(),
-        Some(Toggled::True)
-    );
-    h.get_by_role_and_label(Role::MenuItem, "Light");
-    h.get_by_role_and_label(Role::MenuItem, "Deuteranopia");
-    h.get_by_role_and_label(Role::MenuItem, "Browse...");
+    assert!(super::menu_acts::run_until(&mut h, |h| h.query_by_role_and_label(Role::CheckBox, "Dark").is_some()));
+    // #5957: the kit's rows are check boxes (the current one on); the
+    // door's "(current)" text is the check now.
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Dark").accesskit_node().toggled(), Some(Toggled::True));
+    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Light").accesskit_node().toggled(), Some(Toggled::False));
+    h.get_by_role_and_label(Role::CheckBox, "Deuteranopia");
+    h.get_by_role_and_label(Role::Button, "Browse\u{2026}");
 }
 
 #[test]
@@ -161,9 +153,11 @@ fn recent_dropdown_rows_expose_menu_items() {
     h.run();
     h.get_by_role_and_label(Role::Button, "Open").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::MenuItem, "kept.camproj");
-    h.get_by_role_and_label(Role::MenuItem, "Clear recent");
-    h.get_by_role_and_label(Role::MenuItem, "Browse…");
+    // #5959: the list is the kit's menu popup; its rows are kit menu rows
+    // (AccessKit role Button).
+    h.get_by_role_and_label(Role::Button, "kept.camproj");
+    h.get_by_role_and_label(Role::Button, "Clear recent");
+    h.get_by_role_and_label(Role::Button, "Browse…");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -176,6 +170,13 @@ fn workspace_tabs_expose_button_accesskit_nodes_and_switch() {
     assert_eq!(h.get_by_role_and_label(Role::MenuItem, "Milling").accesskit_node().toggled(), Some(Toggled::True));
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
     h.run_steps(2);
+    // #5489: the seeded Contour1 exists, so the tab asks first.
+    assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Mill);
+    h.get_by_label("Switch machine mode");
+    h.get_by_label("1 operation does not fit this machine: Contour1");
+    h.get_by_label("Switch").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Switch machine mode").is_none(), "the prompt closes on its answer");
     assert_eq!(
         camcraft_app::machine::kind_of(&h.state().state.world),
         camcraft_app::machine::Kind::Lathe

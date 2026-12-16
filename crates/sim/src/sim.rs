@@ -324,6 +324,8 @@ pub struct Script {
     /// sum past any finite time (#5675), the build stops; the UI must
     /// say so. The segments kept are the finite prefix.
     pub truncated: bool,
+    /// #5741: ascending `segs` indices of the connector rapids (air, no move).
+    pub connectors: Vec<usize>,
 }
 
 /// The overlay vertex budget's sibling: a pathological cache (millions
@@ -665,9 +667,17 @@ fn move_dwells(t: &Toolpath) -> Vec<f64> {
 /// document order (the caller has walked the tree; hidden and
 /// never-generated ones are already left out).
 #[must_use]
-pub fn script<'a>(
+pub fn script<'a>(ops: impl IntoIterator<Item = (&'a str, &'a Toolpath)>, tr: &Traverse) -> Script {
+    script_capped(ops, tr, MAX_SIM_SEGS)
+}
+
+/// [`script`] with its segment cap named, so a test reaches the cap
+/// without a million moves (#5741).
+#[must_use]
+pub(crate) fn script_capped<'a>(
     ops: impl IntoIterator<Item = (&'a str, &'a Toolpath)>,
     tr: &Traverse,
+    cap: usize,
 ) -> Script {
     let mut sc = Script::default();
     let mut cum: f64 = 0.0;
@@ -701,7 +711,7 @@ pub fn script<'a>(
             tracing::warn!("sim: {name} starts nowhere finite and is left out");
             continue;
         }
-        if sc.segs.len() >= MAX_SIM_SEGS {
+        if sc.segs.len() >= cap {
             sc.truncated = true;
             break;
         }
@@ -721,6 +731,7 @@ pub fn script<'a>(
                 stop_unbounded(&mut sc, name, first_seg);
                 break 'ops;
             };
+            sc.connectors.push(sc.segs.len());
             sc.segs.push(Seg {
                 from: prev,
                 to: path_start,
@@ -749,7 +760,7 @@ pub fn script<'a>(
         let mut warned_refusal = false;
         let mut here = path_start;
         for (k, m) in t.moves.iter().enumerate() {
-            if sc.segs.len() >= MAX_SIM_SEGS {
+            if sc.segs.len() >= cap {
                 sc.truncated = true;
                 break;
             }

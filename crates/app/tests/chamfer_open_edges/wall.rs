@@ -121,6 +121,40 @@ fn an_open_chamfer_run_clear_of_the_wall_still_generates() {
     );
 }
 
+/// [`params`] with Top Z 2 mm over the shelf edge (#5621).
+fn lifted() -> OpParams {
+    let mut p = params();
+    if let OpParams::Chamfer2D { top_z, .. } = &mut p {
+        *top_z = Height::fixed(12.0);
+    }
+    p
+}
+
+#[test]
+fn a_lifted_open_chamfer_run_that_ends_at_a_wall_still_refuses() {
+    // #5621: the wall of a lifted run is read under its picked edge. The
+    // tip then rides at Z11, in the riser's band, and the tool is read
+    // from the edge up: the run into the riser must not generate.
+    let w = world();
+    let front = rim_edge(&w, |q| q[1].abs() < 1e-9 && q[0] < 20.0 + 1e-9);
+    let mut o = op(sel("part", front), lifted(), AreaControls::default());
+    o.tool = CONE.into();
+    let why = match operation::generate(&w, &o, "") {
+        Ok((path, _)) => panic!("the lifted run into the wall generated {} move(s); it must refuse", path.moves.len()),
+        Err(why) => why.to_string(),
+    };
+    assert!(why.contains("ends at a wall"), "{why}");
+    // The left shelf edge is 20 mm from the riser: lifted, it generates.
+    let left = rim_edge(&w, |q| q[0].abs() < 1e-9);
+    let mut o = op(sel("part", left), lifted(), AreaControls::default());
+    o.tool = CONE.into();
+    let (path, _) = operation::generate(&w, &o, "").expect("the lifted run in air generates");
+    assert!(
+        path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 11.0).abs() < 1e-9),
+        "the cone rides 2 mm higher"
+    );
+}
+
 #[test]
 fn a_parallel_riser_at_two_mm_refuses_with_the_full_tool_radius() {
     let w = world_with_mesh(parallel_riser(2.0));

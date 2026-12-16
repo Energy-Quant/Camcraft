@@ -85,24 +85,62 @@ impl MillingCutter {
         HolderProfile::from_bands(kept).enclose(&tool).ok_or_else(why)
     }
 
-    /// The index of the mounted insert, after the check that it and its
-    /// parent are the very components this cutter was derived from.
+    /// The index of the first mounted insert, after checking that every
+    /// mounted insert sits on this cutter's body and matches the exact
+    /// effective seat inserts this cutter was derived from.
     fn mounted(&self, nodes: &[AssemblyNode]) -> Result<usize, MillingError> {
         let no = |why: String| MillingError::Mismatch { name: self.name.clone(), why };
-        let Some(cut) = nodes.iter().position(|n| n.component.insert().is_some()) else {
+        let cuts: Vec<usize> = nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.component.insert().is_some())
+            .map(|(i, _)| i)
+            .collect();
+        let Some(&first) = cuts.first() else {
             return Err(no("the assembly cuts with no insert".to_owned()));
         };
-        let n = &nodes[cut];
-        if n.component != self.insert {
-            let (got, want) = (n.component.name(), self.insert.name());
-            return Err(no(format!("it mounts the insert '{got}', but the cutter was derived from '{want}'")));
+        for &idx in &cuts {
+            let parent = nodes[idx].mount.as_ref().and_then(|m| nodes.get(m.parent)).map(|p| &p.component);
+            if parent != Some(&self.body) {
+                let got = parent.map_or("nothing", |p| p.name());
+                return Err(no(format!("the insert sits on '{got}', not on the cutter body it was derived from")));
+            }
         }
-        let parent = n.mount.as_ref().and_then(|m| nodes.get(m.parent)).map(|p| &p.component);
-        if parent != Some(&self.body) {
-            let got = parent.map_or("nothing", |p| p.name());
-            return Err(no(format!("the insert sits on '{got}', not on the cutter body it was derived from")));
+        if cuts.len() == 1 {
+            let got = &nodes[first].component;
+            if let Some((_, want)) = self.seat_inserts.iter().find(|(_, ins)| ins != got) {
+                return Err(no(format!(
+                    "it mounts the insert '{}', but the cutter was derived from '{}'",
+                    got.name(),
+                    want.name()
+                )));
+            }
+            return Ok(first);
         }
-        Ok(cut)
+        if cuts.len() != self.seat_inserts.len() {
+            return Err(no(format!(
+                "it mounts {} inserts, but the cutter has {} seats",
+                cuts.len(),
+                self.seat_inserts.len()
+            )));
+        }
+        for (seat_label, want) in &self.seat_inserts {
+            let matched = cuts.iter().find(|&&idx| {
+                nodes[idx].mount.as_ref().and_then(|m| m.port.as_deref()) == Some(seat_label.as_str())
+            });
+            let Some(&idx) = matched else {
+                return Err(no(format!("seat '{seat_label}' has no mounted insert")));
+            };
+            let got = &nodes[idx].component;
+            if got != want {
+                return Err(no(format!(
+                    "seat '{seat_label}' mounts '{}', but the cutter was derived from '{}'",
+                    got.name(),
+                    want.name()
+                )));
+            }
+        }
+        Ok(first)
     }
 
     /// Every seat port of the body against the mounted seat: on `DC`,

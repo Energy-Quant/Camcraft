@@ -131,44 +131,33 @@ fn the_old_dock_engine_is_gone_from_the_build() {
     assert!(stray.is_empty(), "the old dock is named outside the converter:\n{}", stray.join("\n"));
 }
 
-/// #4483: at the plan's 1366 x 768, both side panes folded: each shows as
-/// a pill and takes no room, and the viewport takes the room.
+/// #4483 on #5888: at the plan's 1366 x 768, both side panes folded: each
+/// stays at its own place as its header strip, as SolidCraft's panel host
+/// draws a collapsed card, and the view takes the columns under the strips.
 #[test]
 fn layout_shell_folded() {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
+    let open: Vec<egui::Rect> =
+        [Tab::Browser, Tab::Properties].iter().map(|t| super::layout::leaf_rect(&h.state().dock, t).expect("open")).collect();
     for tab in [Tab::Browser, Tab::Properties] {
         assert!(h.state_mut().dock.fold(&tab));
     }
     h.run_steps(4);
-    // #5229: a card folded to its pill is out of the workspace: no rect.
     let d = &h.state().dock;
     let v = super::layout::leaf_rect(d, &Tab::Viewport).expect("the view");
-    let width = |t: &Tab| super::layout::leaf_rect(d, t).map_or(0.0, |r| r.width());
-    let (bw, pw) = (width(&Tab::Browser), width(&Tab::Properties));
-    let chip = camcraft_ui_kit::fold::CHIP_WIDTH;
-    assert!(v.width() > 1366.0 - 4.0 * chip, "the viewport takes the room: {v:?}");
-    // The window is 1366 wide and the workspace starts 16 in from each
-    // edge: nothing else stands at the edges.
-    assert!(v.left() < 16.0 + 1.0 && v.right() > 1366.0 - 16.0 - 1.0, "the view takes the room: {v:?}");
-    // revD: no "Viewport" tab bar (#5229: the view never has one).
-    let (body, card) = (h.state().dock.body_of(&Tab::Viewport), h.state().dock.rect_of(&Tab::Viewport));
-    let (Some(body), Some(card)) = (body, card) else { panic!("laid out") };
-    assert!((body.top() - card.top()).abs() < 1.0, "no tab bar height above the view: {body:?} in {card:?}");
-    assert!(bw < 2.0 && pw < 2.0, "no strip is left at either edge (revD): {bw} {pw}");
-    // #5230: each folded pane is a pill at its own top corner of the view,
-    // the Properties pill under the view cube.
-    let cube = hud(h.state()).cube;
-    for (title, left) in [("Browser", true), ("Properties", false)] {
-        let label = camcraft_ui_kit::fold::chip_label(title);
-        let c = h.get_by_role_and_label(egui::accesskit::Role::Button, &label).rect();
-        assert!(v.contains(c.center()), "{title}: pill {c:?} on the view {v:?}");
-        assert!(c.height() < 40.0 && c.width() > c.height(), "{title}: a pill, not a pane-high chip: {c:?}");
-        assert!(c.center().y < v.center().y, "{title}: pill {c:?} in the top half of {v:?}");
-        let at_side = if left { c.right() < v.center().x } else { c.left() > v.center().x };
-        assert!(at_side, "{title}: pill {c:?} at its own side of {v:?}");
-        assert!(!c.intersects(cube), "{title}: pill {c:?} clear of the cube {cube:?}");
+    // #6191: the "16 px from each edge", "strip under 40 px" and "no tab
+    // bar height" pixel pins left. The view takes the columns under the
+    // strips: it reaches past both open cards' inner edges.
+    assert!(v.left() < open[0].right() && v.right() > open[1].left(), "the view takes the room: {v:?}");
+    let cube = hud(h.state()).compass;
+    for (tab, was) in [Tab::Browser, Tab::Properties].iter().zip(&open) {
+        let strip = super::layout::leaf_rect(d, tab).expect("the strip");
+        let title = tab.title();
+        assert!((strip.left_top() - was.left_top()).length() < 2.0, "{title}: at its own place {was:?}: {strip:?}");
+        assert!(strip.bottom() <= v.top(), "{title}: the strip {strip:?} stands above the view {v:?}");
+        assert!(!strip.intersects(cube), "{title}: the strip {strip:?} is clear of the cube {cube:?}");
     }
 }

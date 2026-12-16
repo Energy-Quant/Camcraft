@@ -4,8 +4,9 @@
 # no reason to skip (#5684): the script asks GitHub nothing.
 # Provenance: our own AGENTS.md "The post-merge gate"; git's public docs.
 # Docs-only rule (#4054): on a push, a commit whose diff against its first
-# parent touches only docs or process paths changes no code, so the run of the
-# commit before it covers this code. Site files are gate inputs because
+# parent touches only docs or process paths changes no code, so there is
+# nothing to test. The skipped run is not a green run for the commits before it
+# (#6117, post-merge-hold.sh). Site files are gate inputs because
 # `site_step::INPUTS` covers `site/`. EVENT_NAME=push turns the rule on; a
 # workflow_dispatch (any other value, or none) always runs. A commit with no
 # readable parent (a shallow clone of one commit) runs.
@@ -31,7 +32,7 @@ docs_only() {
 }
 
 if [ "${EVENT_NAME:-}" = push ] && docs_only; then
-  echo "no code changed - the previous run covers this code"
+  echo "no code changed - this run tests nothing; read the earlier run for the code"
   exit 0
 fi
 

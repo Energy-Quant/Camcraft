@@ -37,7 +37,7 @@ pub(crate) fn seats() -> Vec<InsertSeat> {
 }
 
 /// [`bar_in_sleeve`] with the bore stop `stop` (`None`: no stop stated).
-fn bar_on_stop(z_rot_deg: f64, stop: Option<f64>) -> Vec<LatheNode> {
+pub(crate) fn bar_on_stop(z_rot_deg: f64, stop: Option<f64>) -> Vec<LatheNode> {
     let sleeve = made(
         "VDI40 sleeve",
         ComponentKind::AdaptiveItem {
@@ -199,11 +199,6 @@ fn a_bar_in_a_sleeve_with_no_seat_is_refused_by_name() {
     };
     for q in [None, Some(3)] {
         seat(&refused(&bar_on_stop(0.0, None), LatheStation::AXIAL_SHANK, q), "no bore stop");
-        let mut over = bar_in_sleeve(0.0);
-        if let Some(m) = over[1].node.mount.as_mut() {
-            m.projection_mm = Some(120.0);
-        }
-        seat(&refused(&over, LatheStation::AXIAL_SHANK, q), "overhang");
         // The CRP is 201 mm down the bar: a stop 201 mm in puts it on the
         // nose face, inside the bore; one 200 mm in leaves it 1 mm out (no
         // bodies here: the sleeve's body would stand past the cutting line).

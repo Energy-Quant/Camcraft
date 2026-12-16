@@ -113,6 +113,8 @@ pub fn run_program_with(
     let input = super::machine_installation::checked_input(mch).map_err(PostError::Refused)?;
     let mch = input.as_ref();
     let records = super::normalize_program_order(cnc::parse(stream)?);
+    // #5614: a tool above the machine's tool table, for every post, before the script loads.
+    super::tool_number::machine_refusal(&records, mch)?;
     let operation = records.iter().find_map(|record| match record {
         Record::Param { name, value } if name == "OperationName" => value.as_str(),
         _ => None,
@@ -159,7 +161,8 @@ pub fn run_program_with(
     // #374: an inverted machine axis - the one place the stream is
     // mirrored into the controller's frame, or refused by name.
     let records = super::invert::apply(records, mch, &s)?;
-    let (records, trunnion) = super::trunnion_ik::apply(records, mch, &mut s)?; // #3590 non-RTCP AC
+    let (records, trunnion, came) = super::trunnion_ik::apply(records, mch, &mut s)?; // #3590 non-RTCP AC
+    let stream_record = |i: usize| came.get(i).copied().unwrap_or(i); // the pass drops, splits, adds: name the STREAM record
     // #3477: a section that opens upright after a tilted section, on a
     // script that does not declare the return - refused by name below.
     let upright = super::upright_after_tilt::refusal(&mut s, &records)?;
@@ -176,6 +179,7 @@ pub fn run_program_with(
         .is_some_and(|w| w.iter().any(|k| crate::machine::Kind::from_word(k) == Some(crate::machine::Kind::SinkerEdm)));
     // #4076: which sections engage the control's offset, before `onOpen`.
     s.eval_src(&format!("var programOffsets = {};", super::wire_offset::sections(&records)))?;
+    s.eval_src(&format!("var programFirstSectionTilted = {};", super::upright_after_tilt::first_section_tilted(&records)))?; // #3364
     s.set_program(id)?;
     let tools_src = super::options::program_tools_js(&records)?;
     s.eval_src(&tools_src)?;
@@ -215,9 +219,13 @@ pub fn run_program_with(
     // #1882: the waterjet header in force and the open contour.
     let mut jet = super::cnc_jet::JetLaw::default();
 
+    let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
         let before = s.out_len()?;
         let mut swallow = false;
+        if !matches!(r, Record::Move(_)) {
+            written.clear(); // #3454
+        }
         match r {
             Record::Param { name, value } => 'param: {
                 // #931: the work offset reaches the script as its number
@@ -437,6 +445,7 @@ pub fn run_program_with(
                     if k == 0 && is_false(&s.call("onCommand", &cmd.to_string())?) {
                         swallowed += 1;
                         swallow = true;
+                        written.clear();
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -448,7 +457,12 @@ pub fn run_program_with(
                     } else {
                         "onLinear"
                     };
-                    s.call(hook, "")?;
+                    let extra = trunnion.get(i);
+                    if !written.repeats(piece, extra) {
+                        let lines = s.out_len()?;
+                        s.call(hook, "")?;
+                        written.saw(piece, extra, s.out_len()? > lines);
+                    }
                     at = (piece.x, piece.y, piece.z);
                 }
                 pos = (m.x, m.y, m.z);
@@ -471,12 +485,6 @@ pub fn run_program_with(
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
-                let chain: Vec<_> = records[i + 1..].iter()
-                    .take_while(|r| !matches!(r, Record::Cycle(_) | Record::Section { begin: false }))
-                    .filter_map(|r| match r {
-                        Record::Move(m) if m.kind != MoveKind::Rapid => Some(m),
-                        _ => None,
-                    }).collect();
                 let mut props = c.props();
                 if c.kind == crate::cl::CycleKind::FineBore {
                     // #1445: refused for a script without `fineBoring`;
@@ -484,8 +492,7 @@ pub fn run_program_with(
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     super::fine_bore::voice(s.voices_fine_boring(), c, &records[i + 1..], op, &mut props, &mut warnings);
                 }
-                props.insert("ChainFeedRate".into(), json!(chain.first().and_then(|m| m.feed)));
-                props.insert("ChainBottomZ".into(), json!(chain.iter().map(|m| m.z).reduce(f64::min)));
+                super::fine_bore::chain_props(c, &records[i + 1..], &mut props); // ChainFeedRate, ChainBottomZ, HopZ (#6547)
                 s.set_properties(&merged(&base, &props, pos))?;
                 s.set_current(pos.0, pos.1, pos.2)?;
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {
@@ -678,7 +685,7 @@ pub fn run_program_with(
         }
         let after = s.out_len()?;
         for line in before..after {
-            line_map.push(LineInfo { line, record: Some(i) });
+            line_map.push(LineInfo { line, record: Some(stream_record(i)) });
         }
         // A swallowed motion record writes nothing, and the trace
         // still shows it - the loss is the story.
@@ -687,7 +694,7 @@ pub fn run_program_with(
             if after == before {
                 label.push_str(" (no output)");
             }
-            blocks.push(TraceBlock { record: Some(i), label, first: before, last: after });
+            blocks.push(TraceBlock { record: Some(stream_record(i)), label, first: before, last: after });
         }
     }
 

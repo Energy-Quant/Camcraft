@@ -140,7 +140,7 @@ impl<'a> Interpreter<'a> {
 }
 
 /// The work offset that `P` names, or a refusal by name.
-fn offset_of_p(line: usize, p: f64) -> Result<WorkOffset, GcodeError> {
+pub(crate) fn offset_of_p(line: usize, p: f64) -> Result<WorkOffset, GcodeError> {
     if !p.is_finite() || p.fract() != 0.0 {
         return Err(GcodeError::Syntax {
             line,

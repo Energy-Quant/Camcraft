@@ -270,7 +270,7 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
         }
         let body = read_body(def, &tool, name)?;
         let cutter = read_cutter(def, &tool, name)?;
-        let (assembly, body) = assembly::read_assembly(def, name, &table, version, body)?;
+        let (assembly, body) = assembly::read_assembly(def, name, tool.kind, &table, version, body)?;
         out.push(LibraryTool { name: name.to_owned(), tool, body, number: None, cutter, assembly });
     }
     if out.is_empty() {

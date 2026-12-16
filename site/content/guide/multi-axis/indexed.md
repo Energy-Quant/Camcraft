@@ -44,7 +44,10 @@ setup frame, and the indexed post turns the table about the rotary's
 centreline. `tormach.cps` and `haas.cps` write their tilted path in the
 indexed frame, so the work offset's Y0 and Z0 must lie on the A centreline;
 each says so in a note at the first index. The index swing check makes the same assumption: the
-WCS origin sits on the rotary's line.
+WCS origin sits on the rotary's line. A setup whose WCS origin is somewhere
+else (a first side with its work zero on the stock top) states how far the
+origin is from the pivot, and the check measures from there
+([Index swing](@/guide/multi-axis/checks.md#index-swing)).
 
 How an index posts depends on the post:
 

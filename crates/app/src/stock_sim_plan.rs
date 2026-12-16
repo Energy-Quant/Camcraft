@@ -167,7 +167,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
                 }
             }
             crate::tools::ToolKind::Drill => {
-                if (tool.tip_angle - 180.0).abs() <= 1e-9 {
+                if tool.is_flat_drill() {
                     (None, false)
                 } else {
                     let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
@@ -214,7 +214,12 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         let radius = match (lathe, &electrode) {
             (Some(plan), _) => plan.feature(),
             (None, Some(e)) => e.half[0].min(e.half[1]),
-            (None, None) => crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?,
+            (None, None) => {
+                let r = crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?;
+                // #6125: a tap drill paired with its thread sweeps inside the
+                // thread's minor band, as its verify reads it.
+                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
+            }
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
         let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)

@@ -18,14 +18,20 @@ pub mod feature_arc;
 pub mod feature_graph;
 pub mod feature_pick;
 pub mod feature_sel;
+// #6582: the graph caches, keyed by the facets and their source faces.
+pub mod graph_cache;
 // #561: face / point datums for the fixture locate mates.
 pub mod mate;
+// #5176: the Measure tool's readings of one or two picks.
+pub mod measure;
 pub mod model_plane;
 pub mod names;
 pub mod plane;
 pub mod points;
 pub mod roles;
 pub mod sketch_pick;
+// #6582: each facet's source face, from the STEP or SolidCraft record.
+pub mod source_partition;
 pub mod wall_fit;
 pub mod winding;
 
@@ -42,14 +48,17 @@ pub use face::{FaceOrigin, face_origin, facets_centroid};
 pub use roles::{Role, align_roles};
 pub use feature_arc::ArcCentre;
 pub use feature_graph::{
-    FeatureGraph, FeaturePoint, PointKind, WeldedFace, feature_graph, feature_graph_cached, feature_graph_shared,
+    FeatureGraph, FeaturePoint, PointKind, WeldedFace, feature_graph, feature_graph_cached, feature_graph_cached_in,
+    feature_graph_in, feature_graph_shared, feature_graph_shared_in,
 };
+pub use source_partition::{SourcePartition, source_partition};
 pub use feature_pick::{
     FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies, pick_bodies_of,
     pick_feature,
 };
 pub use feature_sel::{
-    EdgeUnit, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of,
+    EdgeUnit, all_pickable, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of,
+    tangent_selection,
 };
 pub use mate::{MateDatum, mate_datum};
 pub use names::{

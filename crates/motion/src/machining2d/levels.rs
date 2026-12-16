@@ -179,6 +179,8 @@ pub(super) struct Motion {
     /// #3746: a start-side ladder's air round the stock box; its Arc
     /// entry plunges there and arcs onto the first ring.
     pub(super) air: Option<super::air_entry::AirRoom>,
+    /// #6482: known stock footprint in XY (`None`: every plunge is over stock).
+    pub(super) stock_footprint: Option<Region>,
 }
 
 impl Motion {
@@ -210,6 +212,7 @@ impl Motion {
             cleared_links: false,
             ring_links: None,
             air: None,
+            stock_footprint: None,
         }
     }
 
@@ -248,6 +251,25 @@ impl Motion {
     pub(super) fn with_microlift(mut self, joins: Vec<Option<super::adaptive::Return>>) -> Self {
         self.micro = joins;
         self
+    }
+
+    /// Known stock footprint in XY (`None`: treat all XY as stock).
+    pub(super) fn with_stock_footprint(mut self, footprint: Option<Region>) -> Self {
+        self.stock_footprint = footprint.filter(|r| !r.is_empty());
+        self
+    }
+
+    /// True when the tool disc at `xy` overlaps known stock, `xy` is non-finite,
+    /// or no stock footprint is known.
+    pub(super) fn over_stock(&self, xy: Point2) -> bool {
+        if !xy.x.is_finite() || !xy.y.is_finite() {
+            return true;
+        }
+        crate::plunge_law::Solid {
+            top: self.top_z,
+            footprint: self.stock_footprint.as_ref().filter(|r| !r.is_empty()),
+        }
+        .under(xy, self.tool_r())
     }
 
     /// The tool radius the centre-cutting plunge law reads (`plunge_law`):
@@ -327,7 +349,7 @@ pub(super) struct WalkState {
     first: bool,
     pub(super) last_cut_z: Option<f64>,
     above: f64,
-    st: LinkState,
+    pub(super) st: LinkState,
 }
 
 impl WalkState {

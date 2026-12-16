@@ -302,32 +302,72 @@ const _: () = assert!(
     "the model group step of #4596 must stand above every other conditional step"
 );
 
-/// v95 (#4599), conditional: a setup states the work spindle it runs on
+/// v97 (#5455), conditional: a setup states its WCS origin from its
+/// rotary pivot (`wcs_from_pivot`). Older readers must refuse these files
+/// rather than discard the figure and judge the index swing about the
+/// WCS origin, which can pass a turn that strikes the tool. Files without
+/// the figure keep the version they had. A v97 file has the current
+/// PROJECT_VERSION shape plus the key, and may also hold the v89, v90,
+/// v91, v93, v94, v95 and v96 records (`apply.rs`). The step stands above
+/// v96 so that each reader of an earlier step, the shared-geometry reader
+/// included, refuses it. v95 is #4670's coarse-cause step and v96 is
+/// #5985's shared geometry step on main.
+pub use super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
+pub const WCS_FROM_PIVOT_PROJECT_VERSION: u32 = 97;
+const _: () = assert!(
+    WCS_FROM_PIVOT_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > CONTOUR_FINISH_PROJECT_VERSION
+        && WCS_FROM_PIVOT_PROJECT_VERSION > TRUNNION_MOUNT_PROJECT_VERSION,
+    "the WCS-from-pivot step of #5455 must stand above every other conditional step"
+);
+// v97 is not the next ladder number either. If PROJECT_VERSION moves, a v97
+// file (the v88 shape plus the key) would read as the new version and skip
+// its migrations. Stop the build so that a person maps v97 again.
+const _: () = assert!(
+    PROJECT_VERSION == 88,
+    "v97 (#5455) reads as the v88 shape: map the WCS-from-pivot step againwhen PROJECT_VERSION moves"
+);
+
+/// v104 (#4599), conditional: a setup states the work spindle it runs on
 /// (`spindle`; absent is the first work spindle, what every older file
 /// ran on), or the file holds a Transfer operation (`transfer`, with its
 /// optional part-off cut `part_off`). Older readers must refuse these
 /// files rather than drop the key and post a sub-spindle setup on the
 /// main spindle, or drop the hand-off between the setups. Files without
-/// these keys keep the version they would write without them. A v95 file
+/// these keys keep the version they would write without them. A v104 file
 /// is the `PROJECT_VERSION` shape plus these keys (and any of the v86,
-/// v89, v90, v91, v93 and v94 records it holds), so this build reads it
-/// as that version (`apply.rs`), and an older reader refuses it. A save
-/// writes the highest step a file holds, so the step stands above every
-/// other conditional step: a reader whose newest step is v93 or v94 then
-/// refuses a sub-spindle file that also holds a retract feed or asks
-/// "pre-drilled only", rather than read it and drop the spindle. It was
-/// v87, v88, v89, v92 and v94 until the ladder and main's #3592, #4303,
-/// #4596, #4719 and #1449 steps took or passed those numbers.
-pub const SUB_SPINDLE_PROJECT_VERSION: u32 = 95;
+/// v89, v90, v91, v93, v94, v95, v96, v97, v98, v99, v100 and v101
+/// records it holds), so this build reads it as that version (`apply.rs`),
+/// and an older reader refuses it. A save writes the highest step a file
+/// holds, so the step stands above every other conditional step: a reader
+/// whose newest step is v103 or lower then refuses a sub-spindle file that
+/// also holds one of those records, rather than read it and drop the
+/// spindle. It was v87, v88, v89, v92, v94 and v95 until the ladder and
+/// main's #3592, #4303, #4596, #4719, #1449, #4670, #5985, #5455, #4718,
+/// #6132, #6509 and #5172 steps took or passed those numbers. v102 and
+/// v103 are the recorded steps of #5626 and #6792; this step stands above
+/// them so that the three merges keep unique numbers in any order.
+pub const SUB_SPINDLE_PROJECT_VERSION: u32 = 104;
 const _: () = assert!(
     SUB_SPINDLE_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
         && SUB_SPINDLE_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
-        && SUB_SPINDLE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
+        && SUB_SPINDLE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > DOC_WORK_OFFSET_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION
+        && SUB_SPINDLE_PROJECT_VERSION > super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION,
     "the sub-spindle step of #4599 must stand above every other conditional step"
 );
 const _: () = assert!(
     PROJECT_VERSION < SUB_SPINDLE_PROJECT_VERSION,
-    "v95 is the sub-spindle step of #4599: step it past PROJECT_VERSION, or fold the sub-spindle keys into the unconditional ladder"
+    "v104 is the sub-spindle step of #4599: step it past PROJECT_VERSION, or fold the sub-spindle keys into the unconditional ladder"
 );
 
 /// v93 (#4719), conditional: a 2D Pocket states an explicit vertical retract
@@ -337,7 +377,7 @@ const _: () = assert!(
 /// PROJECT_VERSION shape plus the key, and may also hold #3592's trunnion
 /// keys, #4303's finish records and #4596's group rows (`apply.rs`). The
 /// step stands above v91 so that a v89, v90 or v91 reader refuses a
-/// retract-feed file. It skips v92, which open PRs already use.
+/// retract-feed file. It skips v92, which no release wrote.
 pub const RETRACT_FEED_PROJECT_VERSION: u32 = 93;
 const _: () = assert!(
     RETRACT_FEED_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -365,6 +405,13 @@ const _: () = assert!(
 /// reader included, refuses it. v92 is not a version of this build: no
 /// release wrote it, and a v92 file is refused.
 pub const PREDRILLED_ONLY_PROJECT_VERSION: u32 = 94;
+/// #4670 (v95): conditional version when an entity carries a non-default
+/// `coarse_cause` (`EvalCap` or `Unmeasured`).
+pub const COARSE_CAUSE_PROJECT_VERSION: u32 = 95;
+const _: () = assert!(
+    COARSE_CAUSE_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION,
+    "the coarse_cause step of #4670 must stand above v94"
+);
 const _: () = assert!(
     PREDRILLED_ONLY_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
         && PREDRILLED_ONLY_PROJECT_VERSION > MODEL_GROUP_PROJECT_VERSION
@@ -403,7 +450,11 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let group = if MODEL_GROUP_PROJECT_VERSION > finish { MODEL_GROUP_PROJECT_VERSION } else { finish };
     let retract = if RETRACT_FEED_PROJECT_VERSION > group { RETRACT_FEED_PROJECT_VERSION } else { group };
     let predrilled = if PREDRILLED_ONLY_PROJECT_VERSION > retract { PREDRILLED_ONLY_PROJECT_VERSION } else { retract };
-    if SUB_SPINDLE_PROJECT_VERSION > predrilled { SUB_SPINDLE_PROJECT_VERSION } else { predrilled }
+    let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
+    let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
+    let geometry = if shared > coarse { shared } else { coarse };
+    let newest = super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry));
+    if SUB_SPINDLE_PROJECT_VERSION > newest { SUB_SPINDLE_PROJECT_VERSION } else { newest }
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -485,6 +536,11 @@ pub struct ProjectFile {
     /// falling back (`script_source`'s law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<PostDto>,
+    /// #6542: who chose the document's post (`machine`, `user` or `default`). Written only
+    /// when it differs from what a file without the key reads as, so an older file saves
+    /// as it was; an older reader ignores the key and keeps the post.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// The post options (issue #34): absent is every default - what
     /// every earlier document means - so the default writes no key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -536,59 +592,16 @@ pub struct ProjectFile {
     /// each id (`component_wire`). Absent is no table - every older file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub components: Vec<super::component_wire::ComponentDto>,
+    /// #6132 (v99): the document's work offset when no setup is declared.
+    /// Absent is offset 1 (every older file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_offset: Option<String>,
     pub entities: Vec<EntityDto>,
 }
 
-/// The file mirror of the `ProgramInfo` singleton (#258): each value
-/// absent when not stated. A loaded value is checked by the same rules
-/// `SetProgramInfo` runs; one they refuse is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct ProgramDto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comment: Option<String>,
-}
-
-/// The file mirror of the `PostOptions` singleton (issue #34): each
-/// choice spelled by its word, absent when it is the default.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct PostOptionsDto {
-    /// `"g76"` for the cycle; absent is the G32 passes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub threading: Option<String>,
-    /// `"inch"` / `"mm"`: the unit the program ends in (#596), additive
-    /// (no version step); absent leaves the program's unit modal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_units: Option<String>,
-    /// What the post does between setups (#1532): `"optional-stop"`,
-    /// `"continue"` or `"file-per-setup"`; absent is the default pause
-    /// (M0), additive (no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub between_setups: Option<String>,
-    /// How a Z-rotated work offset posts (#760): `"control"`; absent is
-    /// the default `"bake"` (additive, no version step).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wcs_rotation: Option<String>,
-    /// Per-post declared script option overrides keyed by `post_key` (#258),
-    /// additive (no version step); absent leaves all script defaults intact.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub script: std::collections::BTreeMap<
-        String,
-        std::collections::BTreeMap<String, crate::post::options::OptionValue>,
-    >,
-}
-
-/// The file mirror of the `PostRef` singleton (M3.3): exactly the two
-/// choices a document can carry beyond the default, each spelled for
-/// what it is - a registry name or a path, never one string standing
-/// ambiguously for both.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum PostDto {
-    Named(String),
-    File(String),
-}
+#[path = "post_dto.rs"]
+mod post_dto;
+pub use post_dto::{PostOptionsDto, ProgramDto};
 
 /// The file mirror of the `MachineDef` singleton: the parsed machine
 /// and the `.mch` path it came from, kept for display so opening a
@@ -620,6 +633,8 @@ pub enum EntityKind {
     ModelGroup,
     /// A DXF profile placed on a setup's stock (#1862).
     Sketch,
+    /// A shared geometry: a named pick list (#5985).
+    Geometry,
 }
 
 /// The file mirror of `StockShape`, kept separate so the domain enum can
@@ -678,6 +693,13 @@ pub struct ToolDto {
     /// inert 0.0 both fields were behaviorally equal to before.
     #[serde(default)]
     pub tip_angle: f64,
+    /// #987 addition, additive (no version step): a thread mill's form.
+    /// Absent from every older file and written only when it is not the
+    /// ISO 60-degree form; absent is that form. A word with no depth law
+    /// is refused at the read, by name. An older build reads a Whitworth
+    /// mill as a 55-degree ISO record and refuses its Thread operation.
+    #[serde(default, skip_serializing_if = "camcraft_tools::thread_form::ThreadForm::is_iso60")]
+    pub thread_form: camcraft_tools::thread_form::ThreadForm,
     #[serde(default)]
     pub pitch: f64,
     /// #894 addition, additive (no version step): a single-form thread
@@ -805,6 +827,9 @@ pub struct ToolDto {
     /// so no version step is needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<camcraft_tools::form_mill::FormSpec>,
+    /// #6120: indexable milling cutter facts (additive; absent on solid tools).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indexable: Option<camcraft_tools::milling_cutter::IndexableFacts>,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -940,6 +965,7 @@ impl ToolDto {
             diameter: t.diameter,
             corner_r: t.corner_r,
             tip_angle: t.tip_angle,
+            thread_form: t.thread_form,
             pitch: t.pitch,
             // Written only when set, as before #3662 (0 is absent).
             pitch_min: (t.pitch_min != 0.0).then_some(t.pitch_min),
@@ -977,6 +1003,7 @@ impl ToolDto {
             tip_form: t.tip_form,
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
+            indexable: t.indexable.clone(),
             assembly: None,
         }
     }
@@ -1031,6 +1058,7 @@ impl ToolDto {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,
@@ -1067,59 +1095,7 @@ impl ToolDto {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
+            indexable: self.indexable.clone(),
         }
     }
-}
-
-/// The file mirror of `operation::SrcRef` (names, like everywhere else).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum SrcDto {
-    Stock,
-    Entity { name: String },
-    Selection { items: Vec<GeoSelDto> },
-}
-
-/// The file mirror of `operation::GeoSel`: a named entity and one of its
-/// feature ids. Ids are geometry hashes (stable ids), not positions, so a
-/// saved pick survives save/load and facet reorder.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct GeoSelDto {
-    pub entity: String,
-    pub feature: FeatureSelDto,
-}
-
-/// #1864: 32-digit lowercase hex encoding of [`sketch_chains::ChainId`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChainIdDto(pub crate::geometry::sketch_chains::ChainId);
-
-impl Serialize for ChainIdDto {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for ChainIdDto {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
-        crate::geometry::sketch_chains::parse_chain_id_hex(&s)
-            .map(ChainIdDto)
-            .ok_or_else(|| serde::de::Error::custom(format!("invalid sketch chain id '{s}' - expected 32 lowercase hex digits")))
-    }
-}
-
-/// The file mirror of `operation::FeatureSel`.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum FeatureSelDto {
-    Face { id: u64 },
-    Chain { id: u64 },
-    Patch { id: u64 },
-    /// M13.4: additive - files written before it never carry the tag,
-    /// so they load unchanged.
-    Vertex { id: u64 },
-    /// #1864: canonical 32-digit hex `ChainId` on a DXF sketch entity.
-    SketchChain { id: ChainIdDto },
-    /// #1864: named layer on a DXF sketch entity.
-    SketchLayer { layer: String },
 }

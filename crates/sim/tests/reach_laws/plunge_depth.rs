@@ -5,6 +5,8 @@
 //! A dive exactly one stepdown deep, a dive in the kerf of the level
 //! above (the reporter's workaround, 2.7 mm), and a pecked dive stay
 //! clean. `plunge_stepdown: None` keeps the law silent.
+//! A named dive stands as the floor for the cuts after it (#3722,
+//! `docs/decisions/3722-dive-floor.md`).
 //!
 //! Provenance: our own fixtures, specced from the reporter's program of
 //! #3453 (18 mm sheet, stepdown 4.5, four tabs) and the shop rule "one
@@ -62,7 +64,7 @@ fn square(m: &mut Vec<Move>, cx: f64, cy: f64, h: f64, z: f64) {
 
 /// `moves` on a flat tool of radius 3 over a stock box whose top is Z 0.
 fn judge(moves: Vec<Move>, stepdown: Option<f64>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None };
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
     let region = rect(40.0);
     let tool = ToolGeom {
         radius: 3.0,
@@ -400,4 +402,35 @@ fn cycle_reach_keeps_the_full_limit_for_a_tool_in_a_prior_hole() {
         assert!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -18.0).is_empty(), "{kind:?}");
         assert_eq!(judge_cycle_of(kind, &tap, None, 0.0, 0.0, -25.0), [CYCLE_HIT], "{kind:?}");
     }
+}
+
+/// #3722 (decision `docs/decisions/3722-dive-floor.md`): a named
+/// over-deep dive stands as a proven floor for the cuts after it. The
+/// rest model holds what was removed, unsafe or not, so the mid-level
+/// re-entry through the dive's own column takes no more than it bites
+/// and is clean; the dive itself is named. Control: the same re-entry
+/// with no dive before it is named, so the clean reading comes from the
+/// dive's column, not from the re-entry's depth.
+#[test]
+fn a_named_dive_stands_as_the_floor_for_a_later_re_entry() {
+    let program = tabbed_program();
+    let reentry = program
+        .iter()
+        .position(|m| m.kind == MoveKind::Plunge && (m.to.z + 13.5).abs() < 1e-9)
+        .expect("the mid-level re-entry plunge");
+    assert!(reentry > DIVE, "the re-entry comes after the dive");
+    let w = judge(program.clone(), Some(STEP));
+    assert!(w.contains(&Warning::PlungeTooDeep { at: DIVE, mm: 18.0, limit_mm: STEP }), "the dive is named: {w:?}");
+    assert!(
+        !w.iter().any(|x| matches!(x, Warning::PlungeTooDeep { at, .. } if *at == reentry)),
+        "the re-entry reads the dive's column as cleared: {w:?}"
+    );
+    // The control: the same re-entry at the same station, with no dive
+    // and no bottom level before it.
+    let control = vec![
+        at(MoveKind::Rapid, (0.0, 0.0, 25.0), (0.0, 0.0, 12.0)),
+        at(MoveKind::Plunge, (0.0, 0.0, 12.0), (0.0, 0.0, -13.5)),
+    ];
+    let w = judge(control, Some(STEP));
+    assert_eq!(w, vec![Warning::PlungeTooDeep { at: 1, mm: 13.5, limit_mm: STEP }], "without the dive the re-entry is named: {w:?}");
 }

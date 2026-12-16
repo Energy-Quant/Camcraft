@@ -41,7 +41,9 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// The 1-based lines where `text` starts an `egui::Window` or `egui::Modal`
 /// itself. Whitespace and comments are ignored, so a call split over lines
-/// (`Window\n    ::new(`) is still found. A `ViewportWindow` is not one.
+/// (`Window\n    ::new(`) is still found. A `ViewportWindow` is not one, and
+/// neither is the kit's `solidcraft_ui_kit::Window` (#5958): it is the
+/// SolidCraft window that replaces the shared component.
 fn stray_builders(text: &str) -> Vec<usize> {
     let needles = [["Window", "::new("].concat(), ["Modal", "::new("].concat()];
     let mut flat = String::new();
@@ -56,7 +58,7 @@ fn stray_builders(text: &str) -> Vec<usize> {
     let mut hits = Vec::new();
     for needle in &needles {
         for (at, _) in flat.match_indices(needle.as_str()) {
-            if !flat[..at].ends_with("Viewport") {
+            if !flat[..at].ends_with("Viewport") && !flat[..at].ends_with("ui_kit::") {
                 hits.push(lines[at]);
             }
         }
@@ -76,6 +78,7 @@ fn the_window_scan_is_whitespace_tolerant() {
     assert_eq!(stray_builders("let m = Modal :: new (id);\n"), vec![1]);
     assert!(stray_builders("// Window::new(\"x\") is banned\n").is_empty());
     assert!(stray_builders("let w = ViewportWindow::new(1);\n").is_empty());
+    assert!(stray_builders("let w = solidcraft_ui_kit::Window::new(id, \"i\", \"t\");\n").is_empty());
 }
 
 /// No code outside `window_chrome.rs` starts an `egui::Window` or

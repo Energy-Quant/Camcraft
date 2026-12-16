@@ -39,10 +39,10 @@ fn rows_with_facts(h: &mut H) {
     let link = Some(LibraryRef { id: "user:body:Shop".into(), content_hash: "0".into() });
     let st = &mut h.state_mut().state;
     let (c, g) = fly("fly-25", 12.5);
-    let milling = MillingBody { dc: 26.0, kapr_deg: 90.0, apmx: 8.0, center_cutting: false, seat_count: Some(1) };
+    let milling = MillingBody::new(26.0, 90.0, 8.0, false, Some(1));
     let body = DocumentComponent { milling: Some(milling), library_ref: link.clone(), ..DocumentComponent::new(c, g) };
     let (c, g) = insert("CCMT09T304");
-    let running = InsertRunning { tool_material: Some(ToolMaterial::Carbide), cutting: Vec::new() };
+    let running = InsertRunning { tool_material: Some(ToolMaterial::Carbide), insert_grade: None, cutting: Vec::new() };
     let ins = DocumentComponent { running: Some(running), library_ref: link.clone(), ..DocumentComponent::new(c, g) };
     let (c, g) = fly("turn-holder", 0.0);
     let boxes = [BodyBox { lo: [-10.0, -10.0, -60.0], hi: [10.0, 10.0, 0.0] }];

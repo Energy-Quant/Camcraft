@@ -80,3 +80,5 @@ pub struct Lit {
 
 #[cfg(test)]
 mod corner_tests;
+#[cfg(test)]
+mod lead_tests;

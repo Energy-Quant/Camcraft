@@ -8,6 +8,10 @@
 //! (`from_rgb(r, g, b)`) converts a colour chosen elsewhere and does not
 //! count. Comments (`//` to the line end, `/* */`) do not count; the text
 //! of a string or char literal is kept as it is.
+//!
+//! A plain-number colour array (#4209) is a binding or const declared as
+//! `[f32; 3|4]` or `[u8; 3|4]` and set to numbers in place
+//! (`count_arrays`).
 //! Provenance: our own scanner, specced from the Rust reference's lexical
 //! rules for comments, strings and char literals.
 
@@ -213,6 +217,62 @@ pub(super) fn count(text: &str) -> usize {
                 .count()
         })
         .sum()
+}
+
+/// The declared types of a colour array (#4209): display floats for the
+/// GPU and 0..255 bytes, with or without alpha. `[f64; 3]` is a point or
+/// a vector, not a colour, and does not count.
+const ARRAY_TYPES: &[&str] = &[":[f32;3]=[", ":[f32;4]=[", ":[u8;3]=[", ":[u8;4]=["];
+
+/// The plain-number colour arrays of one file (#4209): a binding or a
+/// const declared as a colour array type and set to numbers written in
+/// place (`const X: [f32; 3] = [0.1, 0.2, 0.3];` or the repeat form
+/// `[0.5; 3]`). A row of a table (`LineInks::DARK_GROUND.region`) is not a
+/// literal. A comment does not count. Whitespace does not change the
+/// result.
+pub(super) fn count_arrays(text: &str) -> usize {
+    let code: String = strip_comments(text)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    ARRAY_TYPES
+        .iter()
+        .map(|pat| {
+            code.match_indices(pat)
+                .filter(|(i, _)| {
+                    let body = &code[i + pat.len()..];
+                    body.find(']').is_some_and(|end| {
+                        let items: Vec<&str> = body[..end]
+                            .split([',', ';'])
+                            .filter(|a| !a.is_empty())
+                            .collect();
+                        !items.is_empty() && items.iter().all(|a| is_number(a))
+                    })
+                })
+                .count()
+        })
+        .sum()
+}
+
+#[test]
+fn the_array_counter_sees_a_typed_colour_array_only() {
+    let text = "const A: [f32; 3] = [0.1, 0.2, 0.3];\n\
+                pub(crate) const B: [u8; 3] = [\n    184,\n    112,\n    219,\n];\n\
+                let c: [f32; 4] = [1.0, 0.5, 0.0, 1.0];\n\
+                // const D: [f32; 3] = [0.9, 0.9, 0.9];\n\
+                const E: [f32; 3] = LineInks::DARK_GROUND.region;\n\
+                const F: [f64; 3] = [1.0, 2.0, 3.0];\n\
+                let g: [f32; 3] = [r, g, b];\n\
+                let h = [0.70, 0.35, 0.00];\n\
+                const I: [f32; 3] = [0.5; 3];\n\
+                const J: [u8; 4] = [255; 4];\n\
+                let k: [f32; 3] = [v; 3];\n";
+    assert_eq!(
+        count_arrays(text),
+        5,
+        "the f32 const, the split u8 const, the f32 alpha binding and the two repeat forms; \
+         not the comment, a table row, an f64 point, variables or an untyped array"
+    );
 }
 
 #[test]

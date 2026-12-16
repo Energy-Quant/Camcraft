@@ -38,7 +38,7 @@ pub fn colours(t: &Tokens) -> Vec<(&'static str, Color32)> {
         tree_glyph_px: _, tree_inset_x: _, tree_indent: _,
         tree_eye_reserve: _, tree_pad_x: _, tree_pad_y: _,
         tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
-        menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
+        menu_width: _, menu_gap: _, menu_pad_x: _,
     } = *t;
     vec![
         ("ink", ink), ("ink_alt", ink_alt), ("well", well), ("text", text),
@@ -91,7 +91,7 @@ pub fn geometry(t: &Tokens) -> Vec<(&'static str, f32)> {
         op_tab_bottom_gap, op_tab_icon_px, op_tab_icon_gap, op_tab_radius,
         font_op_tab, tree_glyph_px, tree_inset_x, tree_indent,
         tree_eye_reserve, tree_pad_x, tree_pad_y, tree_suffix_gap,
-        tree_header_boost, highlight_stroke_px, menu_width, recent_width,
+        tree_header_boost, highlight_stroke_px, menu_width,
         menu_gap, menu_pad_x,
     } = *t;
     vec![
@@ -116,7 +116,7 @@ pub fn geometry(t: &Tokens) -> Vec<(&'static str, f32)> {
         ("tree_eye_reserve", tree_eye_reserve), ("tree_pad_x", tree_pad_x),
         ("tree_pad_y", tree_pad_y), ("tree_suffix_gap", tree_suffix_gap),
         ("tree_header_boost", tree_header_boost), ("highlight_stroke_px", highlight_stroke_px),
-        ("menu_width", menu_width), ("recent_width", recent_width),
+        ("menu_width", menu_width),
         ("menu_gap", menu_gap), ("menu_pad_x", menu_pad_x),
     ]
 }

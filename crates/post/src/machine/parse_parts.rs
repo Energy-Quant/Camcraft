@@ -238,6 +238,14 @@ pub(super) fn read(
         let scale_v = if *rotary { 1.0 } else { f };
         let travel = super::stated_travel::stated_travel(name, part.get("travel"), scale_v)?;
         let resolution = scale(rate(part.get("resolution")), scale_v);
+        let stroke = if *rotary {
+            if part.get("stroke").is_some_and(|v| !v.is_null()) {
+                return Err(format!("machine file: axis {name} is a rotary, a stroke is for a linear slide (use travel, in degrees)"));
+            }
+            None
+        } else {
+            super::stated_travel::stated_stroke(name, part.get("stroke"), scale_v)?
+        };
         // A rotary's stated rotation direction (stage D): three
         // finite numbers or a refusal that names the axis - a
         // garbled tilt vector must never quietly become "no
@@ -277,6 +285,7 @@ pub(super) fn read(
             feed: scale(rate(c.and_then(|c| c.get("max_normal_speed"))), scale_v),
             rapid: scale(rate(c.and_then(|c| c.get("max_rapid_speed"))), scale_v),
             travel,
+            stroke,
             resolution,
             axis,
             direction,

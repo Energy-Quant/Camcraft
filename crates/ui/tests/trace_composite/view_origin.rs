@@ -24,7 +24,7 @@ fn target_rgba(dev: &wgpu::Device, q: &wgpu::Queue, w: u32, h: u32, origin: (u32
     let mut view = View3D::new(dev, FORMAT, w, h);
     // The plan draws the trace only when the document has a stock mesh;
     // this one sits far behind the camera, so its sheet paints nothing.
-    let far = GpuPart { verts: verts(p(0.0, 0.0, 900.0), p(1.0, 1.0, 901.0)), selected: false, stock: true, fill: false, classes: Vec::new() };
+    let far = GpuPart { source: None, verts: verts(p(0.0, 0.0, 900.0), p(1.0, 1.0, 901.0)), selected: false, stock: true, fill: false, classes: Vec::new() };
     view.set_document(dev, q, &[far]);
     let cam = Camera { target: [0.0, 0.0, 4.0], yaw: 0.9, pitch: 0.9, dist: 30.0, ..Camera::default() };
     let mvp = cam.mvp(f64::from(W) / f64::from(H));

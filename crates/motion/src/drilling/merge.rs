@@ -2,6 +2,7 @@
 
 use super::chain::split;
 use super::cylinder::{cmp64, hypot};
+use super::counterbore::{wider, Counterbore, Wide};
 use super::hole::{CrossHole, Hole};
 use super::recognize::{Found, FIT_TOL, MERGE_DXY};
 use crate::cl::lattice;
@@ -15,9 +16,10 @@ pub(super) fn collect(
     tris: &[Triangle],
     found: [Vec<Found>; 3],
     mesh_min_z: f64,
-) -> (Vec<Hole>, Vec<CrossHole>) {
+) -> (Vec<Hole>, Vec<CrossHole>, Vec<Counterbore>) {
     let mut holes = Vec::new();
     let mut cross = Vec::new();
+    let mut rings = Vec::new();
     let z = found[0]
         .iter()
         .map(|f| Hole {
@@ -29,7 +31,7 @@ pub(super) fn collect(
             stepped: false,
         })
         .collect();
-    for (mut hole, air) in merge_z(z, mesh_min_z) {
+    for (mut hole, air, wide) in merge_z(z, mesh_min_z) {
         let f = Found {
             cu: hole.xy.x,
             cv: hole.xy.y,
@@ -45,6 +47,9 @@ pub(super) fn collect(
             cross.push(directed(f, (2, 0, 1), true, through));
         } else {
             hole.through = through;
+            if let Some(w) = wide {
+                rings.push(Counterbore::new(&hole, w));
+            }
             holes.push(hole);
         }
     }
@@ -62,7 +67,7 @@ pub(super) fn collect(
             .then(cmp64(a.origin.x, b.origin.x))
             .then(cmp64(a.radius, b.radius))
     });
-    (holes, cross)
+    (holes, cross, rings)
 }
 
 /// The mouth and through verdict of one run, or `None` when no
@@ -120,7 +125,7 @@ fn directed(
 /// pre-F2 fold, run on the snapped Holes exactly as it ran then.
 /// Only components of one run fold (`chain::split`); an enclosed
 /// cavity wall folds into nothing and is dropped.
-fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool))> {
+fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool), Option<Wide>)> {
     let spans: Vec<Found> = holes
         .iter()
         .map(|h| Found {
@@ -133,7 +138,7 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool))> {
         })
         .collect();
     let runs = split(&spans);
-    let mut merged: Vec<(Hole, (bool, bool))> = Vec::new();
+    let mut merged: Vec<(Hole, (bool, bool), Option<Wide>)> = Vec::new();
     let mut used = vec![false; holes.len()];
     for i in 0..holes.len() {
         let Some(run) = runs.id[i] else {
@@ -144,6 +149,8 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool))> {
         }
         used[i] = true;
         let mut h = holes[i];
+        // The widest member seen: the counterbore ring the fold drops.
+        let mut wide = Wide::of(&holes[i]);
         loop {
             let mut grew = false;
             for j in 0..holes.len() {
@@ -154,6 +161,9 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool))> {
                     && holes[j].floor_z <= h.entry_z + 1e-6
                 {
                     used[j] = true;
+                    if wider(&wide, &Wide::of(&holes[j])) {
+                        wide = Wide::of(&holes[j]);
+                    }
                     h = Hole {
                         xy: Point2::new(
                             lattice(h.xy.x.min(holes[j].xy.x)),
@@ -180,9 +190,10 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool))> {
                 break;
             }
         }
-        merged.push((h, runs.air.get(run).copied().unwrap_or((false, false))));
+        let ring = (wide.radius - h.radius > FIT_TOL).then_some(wide);
+        merged.push((h, runs.air.get(run).copied().unwrap_or((false, false)), ring));
     }
-    merged.sort_by(|(a, _), (b, _)| {
+    merged.sort_by(|(a, _, _), (b, _, _)| {
         cmp64(a.xy.y, b.xy.y)
             .then(cmp64(a.xy.x, b.xy.x))
             .then(cmp64(a.radius, b.radius))

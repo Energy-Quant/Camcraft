@@ -86,6 +86,9 @@ struct Def {
     corner_r: f64,
     #[serde(default)]
     tip_angle: f64,
+    /// #987: a thread mill's form; absent is the ISO 60-degree form.
+    #[serde(default)]
+    thread_form: crate::thread_form::ThreadForm,
     #[serde(default)]
     pitch: f64,
     /// A single-form thread mill's finest pitch (#894). #3662: absent on
@@ -173,6 +176,7 @@ impl Def {
             diameter: self.diameter,
             corner_r: self.corner_r,
             tip_angle: self.tip_angle,
+            thread_form: self.thread_form,
             pitch: self.pitch,
             pitch_min: self.pitch_min.unwrap_or(0.0),
             thread_hand: self.thread_hand,
@@ -201,6 +205,7 @@ impl Def {
             tip_form: self.tip_form,
             tip_diameter: self.tip_diameter,
             form: self.form,
+            indexable: None,
         }
     }
 }

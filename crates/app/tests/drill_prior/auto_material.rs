@@ -71,6 +71,7 @@ fn drill() -> OpParams {
 
 fn face_to_the_plate_top(world: &World, h: &mut History) {
     let face = OpParams::Face {
+        floor_stock: 0.0,
         holes: camcraft_app::machining2d::FaceHoles::CutAir,
         tilt: None,
         blend_turns: false,

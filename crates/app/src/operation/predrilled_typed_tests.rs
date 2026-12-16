@@ -31,7 +31,7 @@ fn square() -> Region {
 fn run(h: TypedHole, posed: bool) -> Result<(Vec<PreHole>, Vec<String>), String> {
     // No drill ahead: the proof gives no hole and its "no drill" note.
     let (holes, notes) = proved_holes(&[], 2.0, None, posed);
-    with_typed(holes, notes, &approach(h), 4.0, &square(), posed)
+    with_typed(holes, notes, &approach(h), 4.0, &square(), posed, None)
 }
 
 #[test]
@@ -62,9 +62,9 @@ fn a_hole_too_narrow_outside_or_posed_refuses_the_operation() {
 fn with_pre_drilled_entry_off_or_no_point_nothing_changes() {
     let off = Approach { predrilled: false, ..approach(TypedHole { exists: false, ..hole() }) };
     let kept = vec!["entry: a note".to_string()];
-    assert_eq!(with_typed(vec![], kept.clone(), &off, 4.0, &square(), false), Ok((vec![], kept.clone())));
+    assert_eq!(with_typed(vec![], kept.clone(), &off, 4.0, &square(), false, None), Ok((vec![], kept.clone())));
     let none = Approach { predrilled: true, ..Approach::DEFAULT };
-    assert_eq!(with_typed(vec![], kept.clone(), &none, 4.0, &square(), true), Ok((vec![], kept)));
+    assert_eq!(with_typed(vec![], kept.clone(), &none, 4.0, &square(), true, None), Ok((vec![], kept)));
     assert_eq!(deep_enough(&none, &Toolpath::default()), Ok(()));
 }
 

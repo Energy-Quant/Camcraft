@@ -23,7 +23,9 @@ fn registry_len() -> usize {
 fn the_kit_registry_does_not_grow_over_frames() {
     let mut h = shell_harness();
     h.run();
-    h.get_by_label("Feeds").click();
+    h.get_by_label("Tool and cutting data").click();
+    // #5955: no status toast, whose close would go with its lifetime.
+    h.state_mut().state.status.clear();
     h.run_steps(3);
     let first = registry_len();
     let widgets = solidcraft_ui_registry::rects("dialog:widget:").len();
@@ -43,7 +45,7 @@ fn spindle_speed_shows_a_command_change_after_the_field_is_left() {
     for leave in [Leave::Tab, Leave::Escape] {
         let mut h = shell_harness();
         h.run();
-        h.get_by_label("Feeds").click();
+        h.get_by_label("Tool and cutting data").click();
         h.run_steps(3);
         let name = h.state().state.op_ui.tool.clone();
         click_in_and_out(&mut h, "Spindle speed", 0, leave, "");

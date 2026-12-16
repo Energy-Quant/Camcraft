@@ -1,18 +1,22 @@
 //! #2597 pins for whole-model 2D Contour: an outline that grows below Top Z
 //! is cut from Top Z down in steps no deeper than the stepdown - never with a
 //! first pass buried at the level where the outline appeared. Each test reads
-//! the Z of every cutting pass, outline by outline.
+//! the Z of every cutting pass, outline by outline. The #2672 pins read the
+//! note for stock that stays between the sweeps of two outlines.
 //!
-//! Gate map: covers camcraft_motion::machining2d (contour_whole, contour_whole_reach, contour_whole_fence).
+//! Gate map: covers camcraft_motion::machining2d (contour_whole, contour_whole_reach, contour_whole_fence, contour_whole_gap).
 //!
 //! Provenance: our own extruded manifold test meshes; no vendor material.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::Region;
 use camcraft_motion::geometry::{Point3, Triangle, slice};
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies};
+use camcraft_motion::machining2d::{
+    ContourFinish, ContourParams, Lead, Side, contour_finish_whole, contour_whole_bodies,
+    contour_whole_bodies_with_avoid,
+};
 use camcraft_motion::machining3d::Entry3D;
-use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter, Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn quad(f: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) {
     f.push(Triangle::new(a, b, c));
@@ -262,4 +266,103 @@ fn an_outline_that_does_not_grow_is_not_walked_again_above() {
     let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
     let path = contour_whole_bodies(&top_reg, &f, &[], &params(top, step, 2.0 * r)).expect("whole contour");
     assert_eq!(ring_levels(&path, 20.0, r), vec![15.0, 10.0, 5.0, 0.0]);
+}
+
+/// The notes that name stock between the sweeps of two outlines (#2672).
+fn gap_notes(path: &Toolpath) -> Vec<&String> {
+    path.notes.iter().filter(|n| n.contains("stock stays") && n.contains("between the sweeps of two outlines")).collect()
+}
+
+/// The XY named by a gap note, as the largest of |x| and |y|.
+fn gap_reach(note: &str) -> f64 {
+    let at = note.split_once('(').and_then(|(_, t)| t.split_once(')')).expect("a point").0;
+    at.split(',').map(|v| v.trim().parse::<f64>().expect("a number").abs()).fold(0.0, f64::max)
+}
+
+#[test]
+fn stock_left_between_two_sweeps_is_named_once() {
+    // #2672 on the #2597 part: the boss sweep covers 15..25 and the base
+    // sweep 30..40, so a 5 mm wall stands over the shoulder from 25 to 30.
+    let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
+    let (top, step, r) = (25.0, 5.0, 5.0);
+    let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
+    for leave in [0.0, 0.5] {
+        let mut p = params(top, step, 2.0 * r);
+        p.stock_to_leave = leave;
+        let path = contour_whole_bodies(&top_reg, &f, &[], &p).expect("whole contour");
+        let notes = gap_notes(&path);
+        assert_eq!(notes.len(), 1, "leave {leave}: {:?}", path.notes);
+        assert!(notes[0].contains("up to Top Z 25.000"), "{}", notes[0]);
+        let reach = gap_reach(notes[0]);
+        assert!(reach > 25.0 + leave - 0.1 && reach <= 30.0 + 0.1, "leave {leave}: the point is in the wall: {}", notes[0]);
+    }
+}
+
+#[test]
+fn a_shoulder_inside_the_sweeps_has_no_gap_note() {
+    // The base grows 6 mm out of the boss: the 10 mm sweep of the boss ring
+    // cuts the whole shoulder, its corners too (8.49 mm on the diagonal). A
+    // plain block has one outline.
+    for (steps, top) in [(&[(21.0, 10.0), (15.0, 25.0)][..], 25.0), (&[(20.0, 20.0)][..], 20.0)] {
+        let f = stepped(steps);
+        let top_reg = slice::slice(&f, top - 1e-3).expect("top slice");
+        for leave in [0.0, 1.0] {
+            let mut p = params(top, 5.0, 10.0);
+            p.stock_to_leave = leave;
+            let path = contour_whole_bodies(&top_reg, &f, &[], &p).expect("whole contour");
+            assert!(gap_notes(&path).is_empty(), "leave {leave}: {:?}", path.notes);
+        }
+    }
+}
+
+#[test]
+fn a_corner_column_outside_the_rounded_sweep_is_named() {
+    // The base grows 8 mm out of the boss: the sides are inside the 10 mm
+    // sweep of the boss ring, but each square corner is 11.31 mm away on the
+    // diagonal, so a thin column of stock stands there.
+    let f = stepped(&[(23.0, 10.0), (15.0, 25.0)]);
+    let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
+    let path = contour_whole_bodies(&top_reg, &f, &[], &params(25.0, 5.0, 10.0)).expect("whole contour");
+    let notes = gap_notes(&path);
+    assert_eq!(notes.len(), 1, "{:?}", path.notes);
+    assert!(gap_reach(notes[0]) > 22.0, "the point is at a corner: {}", notes[0]);
+}
+
+#[test]
+fn the_finish_sequence_names_the_left_stock_once() {
+    let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
+    let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
+    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 1 };
+    let (path, _) = contour_finish_whole(&top_reg, &f, &[], &params(25.0, 5.0, 10.0), &finish, None, &mut Ok)
+        .expect("finish sequence");
+    assert_eq!(gap_notes(&path).len(), 1, "{:?}", path.notes);
+}
+
+#[test]
+fn the_protected_contour_names_the_left_stock_too() {
+    // "Do not touch" takes its own planner: a protected face far from the
+    // part leaves the same wall over the shoulder.
+    let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
+    let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
+    let far = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let spec = AvoidSpec {
+        items: vec![AvoidItem {
+            label: "far face".into(),
+            tris: vec![Triangle::new(far(200.0, 200.0), far(210.0, 200.0), far(200.0, 210.0))],
+            edges: vec![],
+        }],
+        cutter: Cutter::flat(&ToolGeom {
+            radius: 5.0,
+            nose_radius: 0.0,
+            flute_len: 30.0,
+            shank_radius: 5.0,
+            shank_len: 40.0,
+            holder_radius: 20.0,
+            holder_len: 60.0,
+        }),
+        clearance: 1.0,
+    };
+    let (path, _) = contour_whole_bodies_with_avoid(&top_reg, &f, &[], &params(25.0, 5.0, 10.0), &spec, &mut Ok)
+        .expect("protected contour");
+    assert_eq!(gap_notes(&path).len(), 1, "{:?}", path.notes);
 }

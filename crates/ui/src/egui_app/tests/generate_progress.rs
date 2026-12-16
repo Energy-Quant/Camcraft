@@ -8,7 +8,7 @@
 //! "Regenerate all stale" runs on the same worker, in rounds
 //! (`ui::gen_batch`), so a large job does not freeze the window.
 //!
-//! Gate map: covers ui::gen_worker, ui::gen_batch, ui::egui_app::gen_overlay, ui::state.
+//! Gate map: covers ui::gen_worker, ui::gen_batch, ui::egui_app::view_notices, ui::state.
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use std::sync::mpsc;
@@ -16,13 +16,14 @@ use std::sync::mpsc;
 use camcraft_app::commands::{CommandError, GenerateOperation};
 use camcraft_app::operation;
 
-use super::super::gen_overlay::CANCEL;
+use super::super::view_notices::CANCEL;
 use super::structural::painted;
 use super::*;
 use crate::gen_worker::{GenProgress, overlay_text};
 
 fn overlay(h: &Harness<'static, ShellUi>) -> Option<(String, egui::Pos2)> {
-    painted(h).into_iter().find(|(t, _)| t.starts_with("Generating "))
+    // The card's row ends in its seconds; the op page's line does not.
+    painted(h).into_iter().find(|(t, _)| t.starts_with("Generating ") && t.ends_with(" s"))
 }
 
 fn ready(h: &Harness<'static, ShellUi>) -> GenerateOperation {
@@ -67,7 +68,8 @@ fn a_refusal_ends_the_overlay_and_keeps_its_message() {
     h.run_steps(2);
     assert!(overlay(&h).is_none(), "a refusal ends the overlay");
     let said = status(&h);
-    assert!(said.starts_with("generate failed:") && said.contains("Contour1: the test refuses it"), "{said}");
+    // #5887: a stored failure is told in the Issues card; the bar points there.
+    assert!(said.contains("Contour1 failed - see Issues") && !said.contains("the test refuses it"), "{said}");
 }
 
 #[test]
@@ -132,7 +134,7 @@ fn background_generation_lands_the_same_toolpath() {
 }
 
 /// Make the seed's Contour1 Stale: a stepdown edit after its generation.
-fn stale_contour(st: &mut crate::state::State) {
+pub(super) fn stale_contour(st: &mut crate::state::State) {
     let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
     let mut params = model::operation_of(&st.world, &e).expect("op").params.clone();
     if let OpParams::Contour { stepdown, .. } = &mut params {
@@ -162,7 +164,7 @@ fn regenerate_all_runs_on_the_worker_and_the_click_returns_at_once() {
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the world is untouched meanwhile");
     let progress = st.gen_progress().expect("the overlay shows the batch");
-    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 s");
+    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 finished, round 1 - 0 s");
     st.settle();
     assert!(!st.gen_jobs.busy(), "settle waits for the batch");
     assert_eq!(st.history.done_len(), before + 1, "the batch lands as one undo step");

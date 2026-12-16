@@ -37,7 +37,8 @@ pub fn op_stated(params: &OpParams) -> Option<[f64; 3]> {
         OpParams::RotaryContour { stated_axis, .. }
         | OpParams::RotaryParallel { stated_axis, .. }
         | OpParams::RotaryOffset { stated_axis, .. }
-        | OpParams::RotaryFlow { stated_axis, .. } => *stated_axis,
+        | OpParams::RotaryFlow { stated_axis, .. }
+        | OpParams::RotaryGuided { stated_axis, .. } => *stated_axis,
         _ => None,
     }
 }
@@ -156,7 +157,8 @@ pub(crate) fn resolve_axis(
     // facet, so a freeform with a stated axis resolves here and the
     // verify frame reads the same line the generator turned about.
     // Every other rotary kind keeps the whole-model revolution gate.
-    let flow = matches!(params, OpParams::RotaryFlow { .. });
+    // #6462: Rotary Guided judges through the same scoped law.
+    let flow = matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. });
     let (line, source) = match axis_lines(world, setup, params).transpose().ok()? {
         Some(lines) => {
             let axes: Vec<_> = lines.iter().map(|(_, line)| *line).collect();
@@ -198,7 +200,7 @@ pub fn preview_axis_of(
                         && matches!(item.feature, FeatureSel::Face(_) | FeatureSel::Patch(_))
                 })
             }) => {}
-        (OpType::RotaryFlow, SrcRef::Selection(items))
+        (OpType::RotaryFlow | OpType::RotaryGuided, SrcRef::Selection(items))
             if !items.is_empty() && items.iter().all(|item| matches!(item.feature, FeatureSel::Chain(_))) => {}
         _ => return None,
     }

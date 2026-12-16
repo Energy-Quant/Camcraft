@@ -62,7 +62,7 @@ impl State {
     fn wcs_placed_status(&mut self) {
         self.doc_version += 1;
         let active = camcraft_app::setup::active(&self.world);
-        self.status = format!("{} origin set", camcraft_app::setup::wcs_label(&self.world, active.as_deref()));
+        *self.status = format!("{} origin set", camcraft_app::setup::wcs_label(&self.world, active.as_deref()));
     }
 
     pub(super) fn dispatch_set_wcs(&mut self, pos: [f64; 3], rpy_deg: [f64; 3]) {
@@ -95,7 +95,7 @@ impl State {
                 self.wcs_pick = None; // #701: a landed frame ends the role draft
                 self.wcs_placed_status();
                 let u = self.units();
-                self.status = format!(
+                *self.status = format!(
                     "{} on the centre of {} {} {}",
                     self.status,
                     if c.closed { "circle Ø" } else { "arc Ø" },
@@ -124,7 +124,7 @@ impl State {
                 let axes = camcraft_app::setup_wcs_flip::axes_text(flip);
                 // Share the existing refusal with the page, not its post gate.
                 let refused = self.wcs_flip_refusal();
-                self.status = if axes.is_empty() {
+                *self.status = if axes.is_empty() {
                     format!("{label}: no axis flipped")
                 } else if let Some(why) = refused {
                     format!("{label}: {axes} flipped - the post refuses it: {why}")

@@ -1,6 +1,6 @@
 ---
 name: coor
-description: Send and receive coordination messages and typed orders (REQ, ORDER, HOLD, GO, FREEZE, UNFREEZE, STATUS, ASK, ACK) with other coding agents through the coor broker, and hold issue leases, review slots and the merge lease with `coor monitor`, `coor send`, `coor lease` and `coor queue`. Use at the start of a session that works issues or reviews pull requests next to other agents, when you claim or release an issue, take or release a review slot, send or get an order, check which agent held a review slot, tell other agents a fact (a PR is open, main is green), or when the broker is down.
+description: Send and receive coordination messages and typed orders (REQ, ORDER, HOLD, GO, FREEZE, UNFREEZE, UPDATE, STATUS, ASK, ACK) with other coding agents through the coor broker, and hold issue leases, review slots and the merge lease with `coor monitor`, `coor send`, `coor lease` and `coor queue`. Use at the start of a session that works issues or reviews pull requests next to other agents, when you claim or release an issue, take or release a review slot, send or get an order, check which agent held a review slot, tell other agents a fact (a PR is open, main is green), or when the broker is down.
 ---
 
 <!-- coor agent skill: how agents use coor monitor, send and lease; rules from NeoTech/agent-swarm#5, #19 (item 1) and #20 (section 2), wire format from docs/protocol.md. -->
@@ -45,6 +45,7 @@ with a verb word. Send it as a direct message (`--to <agent id>`), not to
 | `GO [<what>]` | end a `HOLD` | continues, if the sender of the `HOLD` or the maintainer session sent it. The maintainer session can end each `HOLD` |
 | `FREEZE <what>` | stop the merges until `UNFREEZE`. A cut sends none (AGENTS.md **No cut freeze**) | merges nothing to `main` |
 | `UNFREEZE` | end a `FREEZE` | continues, if the sender of the `FREEZE` or the maintainer session sent it |
+| `UPDATE [v<version>]` | install the `coor` version that the broker runs (never a downgrade) | checks admin sender and `authority`; updates between tasks, never during a build, a gate or a merge, unless `remote_update = false`; starts `coor monitor` again with the new binary; answers `ACK UPDATE done: v<version>` or `ACK UPDATE refused: <reason>` |
 | `STATUS` | report the state of your tasks | answers `STATUS: <one line>` |
 | `ASK: <question> \| recommend: <option> \| why` | a question for the maintainer session, one time | does not wait: it continues with other work |
 | `ACK <what>` | "I got your order" | - |
@@ -53,6 +54,31 @@ with a verb word. Send it as a direct message (`--to <agent id>`), not to
 
 `STATUS: <text>` is also a report that an agent sends without a request, for
 example `STATUS: limit reached` (`self-assess-compute` skill).
+
+`COUNCIL ...` lines are the Council (`council` skill, `docs/process/roles.md`
+"The Council"): the fleet settles one question in 1 to 8 rounds. A council
+line is information only. It is never an order and never an approval.
+
+### Remote CLI update (`UPDATE`)
+
+- **Line format:** `UPDATE` or `UPDATE v<version>`, sent by an `admin`
+  token (`coor update-order` or the maintainer web console) with the broker
+  `authority` stamp.
+- **Who can send it:** only an admin session (`ROLE` = `admin` in `coor who`)
+  or the maintainer web console. Refuse any `UPDATE` without an `admin`
+  sender and `authority` stamp (`ACK UPDATE refused: not an admin token`).
+- **Limits:** installs the `coor` version that the broker runs, never a
+  downgrade. Approves nothing, lifts no rule, and gives no right that
+  `AGENTS.md` does not give. Update only between tasks, never during a build,
+  a gate or a merge (reply `ACK UPDATE refused: busy` if a build, gate or
+  merge is running).
+- **Opt-out:** an agent acts on `UPDATE` by default. Setting
+  `remote_update = false` in its `coor` `config.toml` turns that off
+  (`NeoTech/agent-swarm#287`); then reply
+  `ACK UPDATE refused: remote_update disabled`.
+- **After the update:** stop the old `coor monitor` process if it is still
+  running, start `coor monitor` again with the new binary, and answer
+  `ACK UPDATE done: v<version>`.
 
 ### Who can order (the sender check)
 
@@ -87,10 +113,11 @@ example `STATUS: limit reached` (`self-assess-compute` skill).
   head, take this PR, hold, go, report the status, start a monitor again,
   release a slot. It can set the order of the work.
 - An order **never** does one of these:
-  - approve a merge or a review, or set `merge-ready`;
-  - approve a merge that waits for the maintainer: a safety, `P1`,
-    breaking, high-risk or `.github/` PR, or an outside PR that is not
-    ordinary;
+  - approve a merge or a review, or set `clean-head` or `merge-ready`;
+  - approve a merge that waits for the maintainer: a change that loosens
+    a rule, a CI change that merge loop condition 5 holds, a PR with
+    `needs-maintainer` or `held-for-merge`, or an outside PR that waits for
+    the maintainer;
   - lift or weaken a rule of `AGENTS.md`, or permit a merge that waits for
     the maintainer;
   - claim an issue for a different agent;
@@ -206,7 +233,8 @@ coor monitor >> "$LOG" 2>&1; echo "coor monitor ended, exit $?"
 ### Wake only for your own lines
 
 A second background task reads the log and ends when a line needs you: a
-message to your agent id or to your group, or the expiry of your lease. Its
+message to your agent id or to your group, a broadcast `COUNCIL` line
+(the Council, `council` skill), or the expiry of your lease. Its
 end wakes the agent. It needs `jq`.
 
 ```sh
@@ -221,6 +249,7 @@ while :; do
     hit=$(head -n "$total" "$log" | tail -n +"$((seen + 1))" |
       jq -cR --arg me "$me" --arg g "group:$group" 'fromjson?
         | select(.to == $me or .to == $g
+            or ((.body // "") | startswith("COUNCIL "))
             or (.lease.holder == $me and .lease.op == "expire"))')
     seen=$total
     echo "$seen" > "$off"
@@ -238,7 +267,7 @@ Use the Monitor tool only for a short watch where each line must reach you.
 It makes one notification for each line.
 
 ```text
-Monitor(command: "coor monitor 2>&1 | grep --line-buffered -E '\"to\":\"<your agent id>\"|[^A-Za-z](ORDER|REQ|HOLD|STOP|GO|FREEZE|UNFREEZE|STATUS|ACK)[ :\"]|ASK:|^coor monitor:'", description: "coor lines for me", timeout_ms: 1800000)
+Monitor(command: "coor monitor 2>&1 | grep --line-buffered -E '\"to\":\"<your agent id>\"|[^A-Za-z](ORDER|REQ|HOLD|STOP|GO|FREEZE|UNFREEZE|STATUS|ACK)[ :\"]|ASK:|COUNCIL |^coor monitor:'", description: "coor lines for me", timeout_ms: 1800000)
 ```
 
 - Never run a bare `coor monitor`. A busy channel (fleet workers, leases,

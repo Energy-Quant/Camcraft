@@ -254,6 +254,39 @@ fn comments_are_ascii_parentheses_and_active_flood_stops() {
     assert_eq!(b[end..], ["M05", "M9", "M30", "%"], "{}", out.program);
 }
 
+/// #4291: the flood code is compared as a number. A machine that states
+/// `M08` (or `m008`) posts flood as `M8`; another number is still refused.
+#[test]
+fn a_leading_zero_flood_code_posts_as_m8() {
+    let script = read("assets/posts/richauto.cps");
+    let stream = program(CUT).replace("Coolant off", "Coolant flood");
+    for code in ["M08", "m008", " M8 "] {
+        let out = engine::run(
+            &script,
+            &json!({"spindleMax": 24000, "coolants": [{"name": "Flood", "mCode": code}]}),
+            &stream,
+        )
+        .expect("post");
+        clean(&out);
+        let b = bodies(&out.program);
+        assert!(b.contains(&"M8"), "{code}: {}", out.program);
+        assert!(!out.program.contains("M08"), "{code}: {}", out.program);
+    }
+    for code in ["M80", "M0", "M8A", "8"] {
+        let out = engine::run(
+            &script,
+            &json!({"spindleMax": 24000, "coolants": [{"name": "Flood", "mCode": code}]}),
+            &stream,
+        )
+        .expect("post");
+        assert!(
+            out.warnings.iter().any(|w| w.contains("requires M8, got")),
+            "{code}: {:?}",
+            out.warnings
+        );
+    }
+}
+
 /// #3442 / #3474 (review of PR #3294): an arc under the three-decimal
 /// output step is no arc block. The A11 reads a block whose written end is
 /// its written start as a full circle. Two flat arcs post no block, the

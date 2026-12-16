@@ -17,7 +17,7 @@ use solidcore::Vec3 as EvalVec3;
 use solidcore::eval::plan::EvalSurface;
 use solidcore::kernel::CancelToken;
 use solidcore_record::Vec3;
-use solidcore_record::brep::Surface;
+use solidcore_record::brep::{Curve, Surface};
 use solidcore_tess::{FacePlan, MeshTolerance, TessPlan};
 
 const TOL: f64 = 0.005;
@@ -52,15 +52,25 @@ fn plane_eval(origin: [f64; 3], du: [f64; 3], dv: [f64; 3], u: f64, v: f64) -> [
     [0, 1, 2].map(|i| origin[i] + du[i] * u + dv[i] * v)
 }
 
-/// Pin (Item 2): clean-room STEP fixture with a RationalSpline top dome and a
+/// Pin (Item 2): clean-room STEP fixture with a spline top dome and a
 /// PlacedRevolution outer wall imports cleanly and meshes within tolerance.
+/// #6304: from solidcore 3e0426aa the reader keeps the dome exact, as the
+/// revolution of its spline profile. The earlier reader made it a
+/// RationalSpline surface. Both curved faces are now revolutions of spline
+/// profiles.
 #[test]
 fn spline_and_revolved_step_fixture_meshes_within_tolerance() {
     let s = solid("spline_revolved.step");
-    let has_spline = s.record.faces.iter().any(|f| matches!(f.surface, Surface::Spline { .. } | Surface::RationalSpline { .. }));
-    let has_rev = s.record.faces.iter().any(|f| matches!(f.surface, Surface::PlacedRevolution { .. }));
-    assert!(has_spline, "fixture must contain a Spline or RationalSpline face");
-    assert!(has_rev, "fixture must contain a PlacedRevolution face");
+    let spline_revolutions = s
+        .record
+        .faces
+        .iter()
+        .filter(|f| {
+            matches!(&f.surface, Surface::PlacedRevolution { profile, .. }
+                if matches!(**profile, Curve::Spline { .. } | Curve::RationalSpline { .. }))
+        })
+        .count();
+    assert_eq!(spline_revolutions, 2, "the dome and the outer wall are revolutions of spline profiles");
 
     let m = machining_mesh(&s, TOL, &CancelToken::new())
         .expect("spline_revolved.step must mesh within 0.005 mm");
@@ -255,7 +265,10 @@ fn the_parallel_sweep_of_a_multi_face_fixture_is_the_serial_verdict() {
     // The golden: the parallel sweep's figures, recorded. A change here
     // is a changed verdict or a changed plan - re-triage before editing.
     println!("spline_revolved @ {TOL}: samples={} gated={:.17e} worst_face={:?}", par.samples, par.gated, par.worst_face);
-    assert_eq!(par.samples, 101841, "samples golden");
+    // #6304: 101841 before solidcore 3e0426aa, which reads the dome as a
+    // revolution of its spline profile. The gated figure and the worst
+    // face did not move.
+    assert_eq!(par.samples, 102300, "samples golden");
     assert_eq!(par.worst_face, Some(2), "worst_face golden");
     // A relative tolerance, not an exact equality: the figure crosses
     // trigonometric evaluations, whose last bits can differ between

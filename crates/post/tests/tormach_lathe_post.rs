@@ -13,6 +13,18 @@ const CPS: &str = include_str!("../../../assets/posts/tormach-lathe.cps");
 const MACHINE_JSON: &str = include_str!("../../../assets/machines/tormach-8l.mch");
 const STREAM: &str = include_str!("recorded/streams/empty_section.cnc");
 
+/// The machine as the static mirror that these tests edit. The shipped file
+/// states `tooling.max_tool_number` (#5749); a stated installation fact makes
+/// the engine read the whole file form, where the name is fixed and the
+/// spindle limits warn. These tests judge the comment guard, not the limits.
+fn static_machine() -> Value {
+    let mut mch: Value = serde_json::from_str(MACHINE_JSON).expect("mch json");
+    if let Some(tooling) = mch["tooling"].as_object_mut() {
+        tooling.remove("max_tool_number");
+    }
+    mch
+}
+
 #[test]
 fn active_comment_guard_protects_machine_name_on_lathe() {
     for (name, expected) in [
@@ -25,7 +37,7 @@ fn active_comment_guard_protects_machine_name_on_lathe() {
         ("Tormach 8L", "(Tormach 8L)"),
         ("CAMCRAFT", "(CAMCRAFT)"),
     ] {
-        let mut mch: Value = serde_json::from_str(MACHINE_JSON).expect("mch json");
+        let mut mch = static_machine();
         mch["name"] = json!(name);
         let out = engine::run(CPS, &mch, STREAM).expect("runs");
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
@@ -39,7 +51,7 @@ fn active_comment_guard_protects_machine_name_on_lathe() {
 
 #[test]
 fn active_comment_guard_protects_user_comment_on_lathe() {
-    let mch: Value = serde_json::from_str(MACHINE_JSON).expect("mch json");
+    let mch = static_machine();
     let id = ProgramId {
         notes: vec!["MSG, operator pause".into(), "DEBUG, check tool offset".into()],
         ..Default::default()

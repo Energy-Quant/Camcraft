@@ -53,7 +53,10 @@ mod circular_levels;
 use circular_levels::{ring_levels, stock_top};
 
 #[path = "circular_flat.rs"]
-mod circular_flat;
+pub(super) mod circular_flat;
+
+#[path = "circular_exit.rs"]
+mod circular_exit;
 
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a
@@ -146,6 +149,9 @@ impl CircularParams {
             return Err(GenError::Invalid("retract plane sits inside the material".into()));
         }
         self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
+        if let Some(why) = circular_exit::refusal(self) {
+            return Err(GenError::Invalid(why));
+        }
         // #4704: the one helix law - radius 0 was accepted here.
         let cap = Some(self.tool_diameter * 0.5);
         if let Some(why) = helix_radius_refusal(self.entry, &self.links, self.helix_radius, cap) {
@@ -197,12 +203,20 @@ fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize) -> Vec<Point2>
     let n = ring_chords(rho, ARC_FIT_TOL);
     let mut pts: Vec<Point2> = Vec::with_capacity(n + 1);
     for k in phase..phase.saturating_add(n) {
-        let t = if climb {
-            PI * 2.0 * k as f64 / n as f64
+        let j = k % n;
+        let (cs, sn) = if j == 0 {
+            (1.0, 0.0)
+        } else if j * 2 == n {
+            (-1.0, 0.0)
         } else {
-            -PI * 2.0 * k as f64 / n as f64
+            let t = if climb {
+                PI * 2.0 * j as f64 / n as f64
+            } else {
+                -PI * 2.0 * j as f64 / n as f64
+            };
+            (t.cos(), t.sin())
         };
-        pts.push(Point2::new(center.x + rho * t.cos(), center.y + rho * t.sin()));
+        pts.push(Point2::new(center.x + rho * cs, center.y + rho * sn));
     }
     if let Some(&s) = pts.first() {
         pts.push(s);

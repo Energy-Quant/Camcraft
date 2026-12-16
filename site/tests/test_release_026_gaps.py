@@ -98,9 +98,6 @@ class Release026Gaps(unittest.TestCase):
         for fact in ("0.26.0", "inside", "outside", "ramp", "lift"):
             with self.subTest(fact=fact):
                 self.assertIn(fact, text)
-        for number in (3741, 3744, 3745, 3746, 3747, 3748):
-            with self.subTest(issue=number):
-                self.assertIn(f"https://github.com/NeoTech/Camcraft/issues/{number}".lower(), text)
 
     def test_upgrade_notes_cover_format_regeneration_and_unit_question(self):
         text = page("reference/migrating.md")

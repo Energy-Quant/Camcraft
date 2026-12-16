@@ -16,7 +16,7 @@ use camcraft_app::commands::{
     SetPatternInstanceEnabled, SetStock, TagFixture,
 };
 use camcraft_app::geometry::{Point3, Triangle};
-use camcraft_app::machine::{AxisLimits, Machine};
+use camcraft_app::machine::{AxisLimits, Extent, Machine};
 use camcraft_app::operation::{AfterOperation, SrcRef};
 use camcraft_app::pattern_folder::pattern_of;
 use camcraft_app::schema::PatternOrder;
@@ -229,4 +229,50 @@ fn a_copy_outside_the_machine_travel_blocks_the_post_until_it_is_off() {
     h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 3, false).expect("copy 3 off"));
     let gate = posting::verification_gate(&world);
     assert!(gate.is_empty(), "copy 3 is off: the program is inside the travel: {gate:?}");
+}
+
+/// The X length that the three operations reach, with no copy.
+fn program_x_span(world: &World) -> f64 {
+    let mut extent = Extent::new();
+    for name in ["Face1", "Face2", "Face3"] {
+        let e = model::find_by_name(world, name).expect("op");
+        // #5903: the tool length lifts Z only; this reads the X span.
+        let tool = model::operation_of(world, &e).expect("operation").tool;
+        extent.add_path(&model::toolpath_of(world, &e).expect("generated").path, &tool, 1.0);
+    }
+    extent.span(0).expect("the program reaches X")
+}
+
+/// A machine with a wide X travel whose X slide is `stroke` long.
+fn x_slide(world: &World, h: &mut History, stroke: f64) {
+    let axis = |name: &str, stroke| AxisLimits { name: name.into(), travel: Some((-500.0, 500.0)), stroke, ..Default::default() };
+    let machine =
+        Machine { model: "Short slide".into(), axes: vec![axis("X", Some(stroke)), axis("Y", None), axis("Z", None)], ..Default::default() };
+    h.execute(world, LoadMachine::new(world, "short-slide.mch".into(), Some(machine)).expect("machine"));
+}
+
+#[test]
+fn copies_that_together_span_more_than_the_slide_block_the_post() {
+    // #5817: each copy is inside the travel; the program and its copies
+    // together reach 80 mm more in X than the program alone.
+    let (world, mut h) = three_faces();
+    let own = program_x_span(&world);
+    folder(&world, &mut h, &linear(3), PatternOrder::ByTool, &["Face1"]);
+    x_slide(&world, &mut h, own + 50.0);
+    let gate = posting::verification_gate(&world);
+    let slide = format!("in X, the slide is {:.3} mm long", own + 50.0);
+    let found: Vec<&String> = gate.iter().filter(|p| p.contains("with its pattern copies: the program spans")).collect();
+    assert!(found.len() == 1 && found[0].contains(&slide), "{slide}: {gate:?}");
+    assert!(copy_problems(&world).is_empty(), "each copy is inside the travel: {gate:?}");
+    let err = post_refusal(&world, "pattern-span");
+    assert!(err.contains("with its pattern copies") && err.contains("spans"), "{err}");
+    // Copy 3 off: the program and copy 2 reach 40 mm more, inside the slide.
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 3, false).expect("copy 3 off"));
+    let gate = posting::verification_gate(&world);
+    assert!(gate.is_empty(), "the program and copy 2 fit the slide: {gate:?}");
+    // All three copies on a slide long enough for them.
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 3, true).expect("copy 3 on"));
+    x_slide(&world, &mut h, own + 81.0);
+    let gate = posting::verification_gate(&world);
+    assert!(gate.is_empty(), "the slide holds the program and its copies: {gate:?}");
 }

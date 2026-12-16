@@ -5,17 +5,24 @@
 //!
 //! The load law: the table is read whole first (`component_wire`), and
 //! each stack must name rows of that table and resolve with the #3643
-//! resolver, or the file is refused by the tool's name. The derived
+//! resolver, or the file is refused by the tool's name. A lathe-held
+//! tool's stack is judged by the spindle chain with each bar overhang
+//! cleared (`lathe_assembly::without_bar_overhangs`; the same input as
+//! before for every stack with none, so every file that opened still
+//! opens), and a stack that states a bar overhang must also resolve with
+//! the lathe resolver (#3643). The derived
 //! `ToolDef` and `ToolBody` stay as the file states them: they are what
 //! the document judged and posted when it was saved, so an open never
 //! shifts a posted program. The next component edit derives them again.
 
 use serde::{Deserialize, Serialize};
 
+use camcraft_tools::lathe_assembly::without_bar_overhangs;
 use camcraft_tools::tool_assembly::{resolve, AssemblyBody, AssemblyNode, Mount};
 
 use crate::schema::{AssemblyLink, DocumentComponent, ToolAssembly, ToolBody};
-use crate::tool_body::BodyFrame;
+use crate::tool_body::{BodyFrame, LATHE_HELD};
+use crate::tools::ToolKind;
 
 /// A stack read from file and the body its resolver judges.
 pub(super) type ReadStack = (ToolAssembly, Option<AssemblyBody>);
@@ -64,11 +71,16 @@ pub fn assembly_to_dto(a: &ToolAssembly) -> Vec<LinkDto> {
         .collect()
 }
 
-/// The stack of tool `tool` from `links`, checked against `table`:
-/// each id names a row, and the stack resolves. Refused by the tool's
-/// name and the resolver's reason.
-pub fn assembly_from_dto(tool: &str, links: &[LinkDto], table: &[DocumentComponent]) -> Result<ToolAssembly, String> {
-    read_stack(tool, links, table).map(|(a, _)| a)
+/// The stack of tool `tool` (of the kind `kind`) from `links`, checked
+/// against `table`: each id names a row, and the stack resolves. Refused
+/// by the tool's name and the resolver's reason.
+pub fn assembly_from_dto(
+    tool: &str,
+    kind: ToolKind,
+    links: &[LinkDto],
+    table: &[DocumentComponent],
+) -> Result<ToolAssembly, String> {
+    read_stack(tool, kind, links, table).map(|(a, _)| a)
 }
 
 /// #3645: a `.camtools` tool's stack over the file's `table`, and its
@@ -76,15 +88,16 @@ pub fn assembly_from_dto(tool: &str, links: &[LinkDto], table: &[DocumentCompone
 /// imported assembled tool is the same as the one a project opens.
 pub fn stack_from_dto(
     tool: &str,
+    kind: ToolKind,
     links: &[LinkDto],
     table: &[DocumentComponent],
     body: Option<ToolBody>,
 ) -> Result<(ToolAssembly, Option<ToolBody>), String> {
-    let (a, resolved) = read_stack(tool, links, table)?;
+    let (a, resolved) = read_stack(tool, kind, links, table)?;
     Ok((a, body.map(|b| as_derived(b, resolved.as_ref()))))
 }
 
-fn read_stack(tool: &str, links: &[LinkDto], table: &[DocumentComponent]) -> Result<ReadStack, String> {
+fn read_stack(tool: &str, kind: ToolKind, links: &[LinkDto], table: &[DocumentComponent]) -> Result<ReadStack, String> {
     let mut out = Vec::with_capacity(links.len());
     let mut nodes = Vec::with_capacity(links.len());
     for l in links {
@@ -103,8 +116,14 @@ fn read_stack(tool: &str, links: &[LinkDto], table: &[DocumentComponent]) -> Res
         nodes.push(AssemblyNode { component: row.component.clone(), geometry: row.geometry.clone(), mount: mount.clone() });
         out.push(AssemblyLink { component: id.to_owned(), mount });
     }
-    let r = resolve(&nodes).map_err(|e| format!("tool '{tool}': its assembly is refused: {e}"))?;
-    Ok((ToolAssembly(out), r.body))
+    let (judged, overhung) = if LATHE_HELD.contains(&kind) { without_bar_overhangs(&nodes) } else { (nodes, false) };
+    let r = resolve(&judged).map_err(|e| format!("tool '{tool}': its assembly is refused: {e}"))?;
+    let stack = ToolAssembly(out);
+    if overhung {
+        // A class no file held before #3643: strict, by the tool's name.
+        crate::tool_assembly::lathe_resolved(tool, kind, &stack.0, table)?;
+    }
+    Ok((stack, r.body))
 }
 
 /// The file's body of an assembled tool as `tool_assembly::derive` lands
@@ -133,8 +152,10 @@ pub(super) fn read_all(
     let table = super::component_wire::components_from_dtos(&file.components)?;
     let mut stacks = std::collections::HashMap::new();
     for dto in &file.entities {
-        if let Some(links) = dto.tool.as_ref().and_then(|t| t.assembly.as_ref()) {
-            stacks.insert(dto.name.clone(), read_stack(&dto.name, links, &table)?);
+        if let Some(t) = dto.tool.as_ref()
+            && let Some(links) = t.assembly.as_ref()
+        {
+            stacks.insert(dto.name.clone(), read_stack(&dto.name, t.to_tool().kind, links, &table)?);
         }
     }
     Ok((table, stacks))

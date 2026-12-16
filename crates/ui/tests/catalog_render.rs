@@ -90,6 +90,7 @@ fn scene_parts(state: &State) -> Vec<GpuPart> {
         .into_iter()
         .filter(|(name, _)| !state.hidden_models.iter().any(|h| h == name))
         .map(|(_, entity)| GpuPart {
+            source: None,
             verts: soup(state, &entity),
             selected: false,
             stock: false,
@@ -102,6 +103,7 @@ fn scene_parts(state: &State) -> Vec<GpuPart> {
         && model::is_stock(&state.world, &entity)
     {
         parts.push(GpuPart {
+            source: None,
             verts: soup(state, &entity),
             selected: false,
             stock: true,

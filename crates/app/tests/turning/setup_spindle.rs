@@ -1,11 +1,11 @@
 //! #4599 part b1: a setup states the work spindle it runs on. `SetSetupSpindle` writes it as
 //! one undo step and refuses a spindle the setup's machine does not state; the program gate
 //! refuses an operation whose setup names a spindle its machine lacks; the project file keeps
-//! the field (the conditional v95 step: only a file that states a spindle says 95) and refuses
+//! the field (the conditional v104 step: only a file that states a spindle says 104) and refuses
 //! an empty id as corrupt.
 //!
 //! Gate map (#4599): covers camcraft_app::commands (setup_spindle), camcraft_app::setup_spindle,
-//! camcraft_app::machine (check_ops), camcraft_app::project (setup spindle, v95).
+//! camcraft_app::machine (check_ops), camcraft_app::project (setup spindle, v104).
 
 use camcraft_app::commands::{CreateSetup, History, LoadMachine, SetSetupSpindle};
 use camcraft_app::machine::Machine;
@@ -85,7 +85,7 @@ fn the_project_file_keeps_the_spindle_and_refuses_an_empty_id() {
     let text = project::save_text(&world).expect("save");
     assert!(text.contains("\"spindle\": \"sub\""), "the setup row writes the spindle");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["version"], serde_json::json!(95), "a stated spindle is the conditional v95 step");
+    assert_eq!(v["version"], serde_json::json!(104), "a stated spindle is the conditional v104 step");
     let dir = std::env::temp_dir().join(format!("camcraft-4599-b1-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("sub.camproj");
@@ -103,16 +103,16 @@ fn the_project_file_keeps_the_spindle_and_refuses_an_empty_id() {
 
 #[test]
 fn a_file_that_states_no_spindle_keeps_the_ordinary_version() {
-    // Two work spindles on the machine, but no setup states one and no Transfer: no v95 step.
+    // Two work spindles on the machine, but no setup states one and no Transfer: no v104 step.
     let (world, mut h) = doc(&["main", "sub"]);
     let text = project::save_text(&world).expect("save");
     assert!(!text.contains("\"spindle\""), "no setup writes the key");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
     assert_eq!(v["version"], serde_json::json!(project::PROJECT_VERSION), "the unconditional version");
-    // Stating one steps the file to v95; clearing it steps it back.
+    // Stating one steps the file to v104; clearing it steps it back.
     h.execute(&world, SetSetupSpindle::new(&world, "Sub", Some("sub".into())).expect("set"));
     let v: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save")).expect("json");
-    assert_eq!(v["version"], serde_json::json!(95));
+    assert_eq!(v["version"], serde_json::json!(104));
     h.undo(&world);
     let v: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save")).expect("json");
     assert_eq!(v["version"], serde_json::json!(project::PROJECT_VERSION), "back to the unconditional version");
@@ -124,9 +124,9 @@ fn a_spindle_file_reads_here_and_a_newer_version_stays_refused() {
     h.execute(&world, SetSetupSpindle::new(&world, "Sub", Some("sub".into())).expect("set"));
     let text = project::save_text(&world).expect("save");
     let back = camcraft_app::world::new_world();
-    project::open(&back, &text).expect("this build reads v95");
+    project::open(&back, &text).expect("this build reads v104");
     assert_eq!(spindle(&back, "Sub").as_deref(), Some("sub"));
-    // A reader without the step (v94 is the newest before it) refuses a v95 file by its
+    // A reader without the step (v101 is the newest before it) refuses a v104 file by its
     // version; this build refuses anything past its own newest step the same way.
     let mut newer: serde_json::Value = serde_json::from_str(&text).expect("json");
     newer["version"] = serde_json::json!(project::NEWEST_PROJECT_VERSION + 1);
@@ -135,7 +135,7 @@ fn a_spindle_file_reads_here_and_a_newer_version_stays_refused() {
         matches!(err, project::ProjectError::UnsupportedVersion(v) if v == project::NEWEST_PROJECT_VERSION + 1),
         "{err}"
     );
-    assert_eq!(project::NEWEST_PROJECT_VERSION, 95, "v95 is the newest step this build reads");
+    assert_eq!(project::NEWEST_PROJECT_VERSION, 104, "v104 is the newest step this build reads");
 }
 
 /// A 2D Pocket with an explicit retract feed (#4719's conditional step).

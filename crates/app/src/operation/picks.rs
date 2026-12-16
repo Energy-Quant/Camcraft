@@ -114,10 +114,18 @@ pub fn selection_refusal(
     if !(pocket_family(params) || facing_face) || items.is_empty() {
         return None;
     }
-    selection_geometry_impl(world, setup, items, params, None)
+    let refusal = selection_geometry_impl(world, setup, items, params, None)
         .err()
         .and_then(|err| door_refusal(params, err))
-        .filter(|msg| !stitched_collapse(msg))
+        .filter(|msg| !stitched_collapse(msg));
+    // #5640: under a 3+2 index this walk judges the picks along world Z,
+    // not the tool axis, so the collapse it names may not be there. The
+    // pick is refused all the same - generation refuses any tilted
+    // selection - but by the generator's own words.
+    match refusal {
+        Some(_) if params.tilt().is_some() => Some(TILTED_SELECTION.to_owned()),
+        other => other,
+    }
 }
 
 /// #1726: whether a door refusal is the collapse of a ring that only the

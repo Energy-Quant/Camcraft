@@ -44,8 +44,8 @@ fork, `upstream` is NeoTech/Camcraft and `origin` is the fork).
   `.claude/worktrees/` with its own `target/` (the worktree default, no `CARGO_TARGET_DIR` env var - it defeats the shared compile cache); remove both when done.
 - Build cache: Prefer `cargo xtask gate ...` (it turns the compile cache on); for a direct cargo call set `RUSTC_WRAPPER=sccache` only when `sccache` is on PATH (cargo fails if the wrapper is missing), and never export `CARGO_TARGET_DIR`.
 - A push to a ready PR moves its head, so the earlier review and the
-  `merge-ready` label do not count for the new head (AGENTS.md "Every PR
-  opens as a draft", #3727). A conflicting PR has already lost `merge-ready`
+  `clean-head` label do not count for the new head (AGENTS.md "Every PR
+  opens as a draft", #3727). A conflicting PR has already lost `clean-head`
   (the label is `conflicts`), so pushing a merge to it is allowed. An orange
   `conflicts` verdict makes the PR a draft: if the PR is still marked ready
   (ours or a contributor's), run `gh pr ready <N> --undo` before pushing and
@@ -169,7 +169,7 @@ reports `CONFLICTING` without the label - add the label to those):
 1. Re-read `mergeable` (retry while `UNKNOWN`).
 2. **Still `CONFLICTING`:** keep `conflicts` and leave the PR alone. Ask the
    author only when the PR is in the batch the merger is about to
-   merge (`cargo xtask merge-plan --label merge-ready` puts it in wave 2);
+   merge (`cargo xtask merge-plan --label clean-head` puts it in wave 2);
    otherwise say nothing, and never ask for a refresh of a PR that is not
    about to merge (AGENTS.md "Refresh only at merge time"). When asked, and
    no comment since the label was set already asks the author to merge main,
@@ -184,17 +184,19 @@ reports `CONFLICTING` without the label - add the label to those):
    Run `cargo xtask merge-plan --delta <PR> --reviewed <sha>`, where the sha
    is the last reviewed head: the one in the `<!-- pr-reviewer: ... -->`
    marker of the last counted review (AGENTS.md "Only collaborators' reviews
-   count": a collaborator posted it and it has the `Agent:` line; a marker
-   alone does not count).
+   count", condition 1: an account posted it and it has the `Agent:` line; a
+   marker alone does not count).
    - **SAME** (head unchanged, or only merges of main with an empty
      remerge-diff - AGENTS.md "A clean merge of main keeps its review"): the
-     tree is what merging the reviewed head would give. Restore `merge-ready`
+     tree is what merging the reviewed head would give. Restore `clean-head`
      with no agent and no delta review.
    - **MECHANICAL** (hand edits only in rule-settled files: `.claude/
      PROCESS_VERSION`, `CHANGELOG.md`, `RECOMMENDED.md`, `Cargo.lock`, PNGs
      taken from main; `PROCESS_VERSION` stays listed for branches opened before
      #1153 that still edit it): the merger reads `git show --remerge-diff
-     <merge>` itself, and restores `merge-ready` when it is right.
+     <merge>` itself, and restores `clean-head` when it is right. Only
+     the merger sets `merge-ready` again, after it read each merge loop
+     condition (AGENTS.md **Merge ready means all conditions**).
    - **DELTA** (a conflict was resolved by hand): a **delta review** - a
      reviewer checks only the remerge-diff of those merges (both sides kept,
      nothing from main dropped, targeted tests; rebuild only if logic was
@@ -205,11 +207,12 @@ reports `CONFLICTING` without the label - add the label to those):
      release on completion, skip or failure. Contributor pre-checks use no
      reviewer ownership. Its labels follow
      the review-prs table (step 2b):
-     `needs-rework` if the resolution is wrong (remove `merge-ready` in the
+     `needs-rework` if the resolution is wrong (remove `clean-head` and `merge-ready` in the
      same `gh pr edit` call: the two labels are never on one PR, AGENTS.md
      "Labels", #3382), `conflicts` if main moved
      again, `needs-maintainer` if the merge brought in a dependency,
-     `build.rs`, scripts or `.github` change the reviewer only reads.
+     `build.rs` or scripts change, or in an outside PR a `.github` change,
+     that the reviewer only reads.
    - **NEW CODE** or **Rewritten** (new code commits, or the history was
      rewritten): a full review via `/review-prs`.
 4. Report one line per PR: still conflicting (author asked), clean again

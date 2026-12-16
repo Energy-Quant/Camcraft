@@ -14,6 +14,10 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Link, Links};
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 
+/// #3685: the tab-to-tab hop height (`tab_top + 1`), in its own file for
+/// the 400-line law.
+mod hop;
+
 const D: f64 = 6.0;
 const R: f64 = D / 2.0;
 const TOP: f64 = 0.0;

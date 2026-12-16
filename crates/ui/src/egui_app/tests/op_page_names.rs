@@ -70,6 +70,9 @@ fn every_operation_page_tab_names_every_input() {
         let cur = harness.state().state.op_ui.params.clone();
         let retyped = crate::operations::retype(&cur, ki);
         let kind = retyped.kind();
+        if crate::op_groups::plan_b(kind) {
+            continue; // #5502: every_input_of_the_six_groups_has_one_name
+        }
         harness.state_mut().state.op_ui.params = retyped;
         for (si, sname) in secs.iter().enumerate() {
             if !super::super::op_tabs::has_section(kind, si) {
@@ -88,10 +91,31 @@ fn every_operation_page_tab_names_every_input() {
     assert!(bad.is_empty(), "{} operation page inputs have no single name:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// #5502: the plan-B Contour page with all six groups open names every
+/// input once (the walk above skips plan-B kinds).
+#[test]
+fn every_input_of_the_six_groups_has_one_name() {
+    let mut harness = shell_harness();
+    harness.run();
+    let kind = harness.state().state.op_ui.params.kind();
+    assert!(crate::op_groups::plan_b(kind), "the seed's operation is the Contour pilot");
+    for (sec, _) in super::super::op_page::GROUPS {
+        harness.state_mut().state.op_groups.set_open(kind, sec, true);
+    }
+    harness.run();
+    harness.run();
+    let (bad, seen) = unnamed_in_properties(&harness);
+    assert!(seen > 20, "the walk reached only {seen} inputs");
+    assert!(bad.is_empty(), "{} Contour inputs have no single name:\n{}", bad.len(), bad.join("\n"));
+}
+
 #[test]
 fn the_rename_field_is_named_by_its_name_row() {
     // #1119: the rename field takes the "Name" line above it as its name.
     let mut harness = shell_harness();
+    harness.run();
+    // #5502: Rename is in the Contour page's more-menu.
+    harness.get_by_label(super::super::op_page::MENU_NAME).click();
     harness.run();
     harness.get_by_label("Rename").click();
     harness.run();
@@ -102,4 +126,37 @@ fn the_rename_field_is_named_by_its_name_row() {
         .filter(|n| n.accesskit_node().labelled_by().any(|l| l.value().is_some_and(|v| v == "Name")))
         .count();
     assert_eq!(named, 1, "one text field is named by the Name row");
+}
+
+/// #5962 slice 2: every tab of every operation page draws its fields last
+/// in their rows, so each field fills the rest of the control column and no
+/// row is kept at the old width (a row with controls after a field is
+/// clipped on its first frame).
+#[test]
+fn no_operation_page_row_has_controls_after_a_field() {
+    let mut harness = shell_harness();
+    harness.run();
+    let secs = super::super::op_tabs::SECTIONS;
+    let mut bad: Vec<String> = Vec::new();
+    let mut tabs = 0;
+    for (ki, k) in camcraft_app::operation::KindInfo::ALL.iter().enumerate() {
+        let cur = harness.state().state.op_ui.params.clone();
+        let retyped = crate::operations::retype(&cur, ki);
+        let kind = retyped.kind();
+        harness.state_mut().state.op_ui.params = retyped;
+        for (si, sname) in secs.iter().enumerate() {
+            if !super::super::op_tabs::has_section(kind, si) {
+                continue;
+            }
+            harness.state_mut().state.op_tab = si;
+            harness.run();
+            tabs += 1;
+            let kept = super::super::layout::fill_book_len(&harness.ctx);
+            if kept > 0 {
+                bad.push(format!("{} / {sname}: {kept} row(s)", k.label));
+            }
+        }
+    }
+    assert!(tabs > 50, "the walk reached only {tabs} tabs");
+    assert!(bad.is_empty(), "rows with controls after a field:\n{}", bad.join("\n"));
 }

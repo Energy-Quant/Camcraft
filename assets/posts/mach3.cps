@@ -277,7 +277,7 @@ function centerWords(p) {
 // mark and ; opens a line comment, so all three become spaces; printable
 // ASCII only, capped at 40 characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -303,6 +303,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -313,9 +316,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -472,6 +477,8 @@ function startPreamble() {
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
   if (toolWait) {
     toolNote();
     retract();
@@ -479,11 +486,13 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
     block(["T" + ni(tNo), "M6"]);
+    // #574 / #6552: a probe states its spindle stopped right after the
+    // change - a user-written M6 macro may leave it turning - before G43
+    // and any move.
+    if (touchProbe) block(["M5"]);
     block(["G43", "H" + ni(tNo)]);
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;

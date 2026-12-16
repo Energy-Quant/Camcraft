@@ -58,9 +58,15 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("RichAuto DSP A11", AssetFile("richauto.cps")),
     // #2482: Mach3 Mill, 3-axis - canned cycles with G98, T M6 + G43 H, dwell unit by option.
     ("Mach3", AssetFile("mach3.cps")),
+    // #6316: Centroid CNC12 / Acorn Mill, 3-axis (drafted; not yet verified on a machine).
+    ("Centroid CNC12 Mill", AssetFile("centroid-mill.cps")),
     ("Heidenhain Klartext", AssetFile("heidenhain-klartext.cps")),
     ("Fanuc Lathe", AssetFile("fanuc-lathe.cps")),
+    // #6330: Haas classic and NGC lathe post (drafted; requires air cut report before supported).
+    ("Haas Lathe", AssetFile("haas-lathe.cps")),
     ("Tormach PathPilot Lathe", AssetFile("tormach-lathe.cps")),
+    // #6316: Centroid CNC12 / Acorn Lathe, 2-axis turning (drafted; not yet verified on a machine).
+    ("Centroid CNC12 Lathe", AssetFile("centroid-lathe.cps")),
     // #671: the plasma dialect, from UM10720 §6-7 and the PathPilot
     // post guidelines; it serves plasma tables only (`PLASMA_POSTS`).
     ("Tormach PathPilot Plasma", AssetFile("tormach-plasma.cps")),
@@ -106,6 +112,8 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("Tormach 770MX (ML)", AssetFile("tormach-770mx-ml.mch")),
     // #785: the 770MX with Tormach's microARC 4 (TD10749) as an A about X.
     ("Tormach 770MX + microARC 4", AssetFile("tormach-770mx-microarc4.mch")),
+    // #5666: the same unit on the right side of the table; `axis` [-1, 0, 0].
+    ("Tormach 770MX + microARC 4 (right side)", AssetFile("tormach-770mx-microarc4-right.mch")),
     ("Tormach 770M", AssetFile("tormach-770m.mch")),
     ("Tormach 1100MX", AssetFile("tormach-1100mx.mch")),
     ("Tormach 1500MX", AssetFile("tormach-1500mx.mch")),
@@ -128,6 +136,8 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #2303: a generic LinuxCNC mill; pairs with the "LinuxCNC" post. It states no
     // safe_retract and no rigid_tapping: the user states them for the real machine.
     ("LinuxCNC 3-axis", AssetFile("linuxcnc-3axis.mch")),
+    // #6743: the same generic mill with an A rotary about X (an EXAMPLE template).
+    ("LinuxCNC 4-axis", AssetFile("linuxcnc-4axis.mch")),
     // #3244: Mikron WF3 DCM 3-axis mill (LinuxCNC EtherCAT retrofit; paulsvc/linuxcnc-mill2-config).
     ("Mikron WF3 DCM (LinuxCNC)", AssetFile("mikron-wf3-dcm-linuxcnc.mch")),
     // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
@@ -325,13 +335,15 @@ fn cached(cell: &'static Cell, kind: &'static str, file: AssetFile) -> Result<&'
     cell.get_or_init(|| read(kind, file)).as_deref().map_err(Clone::clone)
 }
 
-/// The text of a shipped post script by its registry name, read once. A
-/// name not in the registry, a missing directory or a missing file is a
-/// refusal by name.
+/// Read a shipped post by registry name. Refuse an unknown name or missing asset.
 pub fn builtin_post_text(name: &str) -> Result<&'static str, String> {
-    let i = BUILTINS
-        .iter()
-        .position(|(n, _)| *n == name)
+    #[cfg(test)]
+    if let Some(script) = crate::posting_readback::fixture_builtin_post(name) { return Ok(script); }
+    registered_post_text(name)
+}
+
+fn registered_post_text(name: &str) -> Result<&'static str, String> {
+    let i = BUILTINS.iter().position(|(n, _)| *n == name)
         .ok_or_else(|| format!("built-in post {name} is not in the registry"))?;
     let (cell, (_, file)) = POST_TEXT.get(i).zip(BUILTINS.get(i)).ok_or_else(|| format!("built-in post {name}: no slot"))?;
     cached(cell, "posts", *file).map_err(|why| format!("built-in post {name}: {why}"))
@@ -367,12 +379,10 @@ pub fn default_mch_text() -> Result<String, String> {
     read("machines", DEFAULT_MCH_FILE).map_err(|why| format!("default machine: {why}"))
 }
 
-/// Every shipped post as (registry name, text), in registry order - or
-/// the first that does not read. For tools and tests that walk the
-/// registry; held in static storage, built once.
+/// Cache the shipped posts in registry order. Return the first read error.
 pub fn shipped_posts() -> Result<&'static [(&'static str, &'static str)], String> {
     static ALL: OnceLock<Result<Vec<(&'static str, &'static str)>, String>> = OnceLock::new();
-    ALL.get_or_init(|| BUILTINS.iter().map(|(n, _)| builtin_post_text(n).map(|t| (*n, t))).collect())
+    ALL.get_or_init(|| BUILTINS.iter().map(|(n, _)| registered_post_text(n).map(|t| (*n, t))).collect())
         .as_deref()
         .map_err(Clone::clone)
 }
@@ -407,8 +417,11 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "mach4.cps") => Some(include_str!("../../../assets/posts/mach4.cps")),
         ("posts", "richauto.cps") => Some(include_str!("../../../assets/posts/richauto.cps")),
         ("posts", "mach3.cps") => Some(include_str!("../../../assets/posts/mach3.cps")),
+        ("posts", "centroid-mill.cps") => Some(include_str!("../../../assets/posts/centroid-mill.cps")),
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
+        ("posts", "haas-lathe.cps") => Some(include_str!("../../../assets/posts/haas-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),
+        ("posts", "centroid-lathe.cps") => Some(include_str!("../../../assets/posts/centroid-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
         ("posts", "wire-iso.cps") => Some(include_str!("../../../assets/posts/wire-iso.cps")),
         ("posts", "agie-native.cps") => Some(include_str!("../../../assets/posts/agie-native.cps")),
@@ -425,6 +438,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "tormach-770mx.mch") => Some(include_str!("../../../assets/machines/tormach-770mx.mch")),
         ("machines", "tormach-770mx-ml.mch") => Some(include_str!("../../../assets/machines/tormach-770mx-ml.mch")),
         ("machines", "tormach-770mx-microarc4.mch") => Some(include_str!("../../../assets/machines/tormach-770mx-microarc4.mch")),
+        ("machines", "tormach-770mx-microarc4-right.mch") => Some(include_str!("../../../assets/machines/tormach-770mx-microarc4-right.mch")),
         ("machines", "tormach-770m.mch") => Some(include_str!("../../../assets/machines/tormach-770m.mch")),
         ("machines", "tormach-1100mx.mch") => Some(include_str!("../../../assets/machines/tormach-1100mx.mch")),
         ("machines", "tormach-1500mx.mch") => Some(include_str!("../../../assets/machines/tormach-1500mx.mch")),
@@ -441,6 +455,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "grblhal-4axis.mch") => Some(include_str!("../../../assets/machines/grblhal-4axis.mch")),
         ("machines", "tinyg-3axis.mch") => Some(include_str!("../../../assets/machines/tinyg-3axis.mch")),
         ("machines", "linuxcnc-3axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-3axis.mch")),
+        ("machines", "linuxcnc-4axis.mch") => Some(include_str!("../../../assets/machines/linuxcnc-4axis.mch")),
         ("machines", "mikron-wf3-dcm-linuxcnc.mch") => Some(include_str!("../../../assets/machines/mikron-wf3-dcm-linuxcnc.mch")),
         ("machines", "grbl-3axis.mch") => Some(include_str!("../../../assets/machines/grbl-3axis.mch")),
         ("machines", "fluidnc-3040.mch") => Some(include_str!("../../../assets/machines/fluidnc-3040.mch")),

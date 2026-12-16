@@ -211,15 +211,50 @@ fn raw_and_mirrored_machine_inputs_release_the_same_program() {
 }
 
 #[test]
-fn successive_sections_with_the_same_tool_recheck_transfer_without_another_exchange() {
+fn successive_sections_with_the_same_tool_write_one_exchange_and_one_tip_height_stop() {
+    // #6547: the tool is in the spindle already: the second section writes no
+    // TOOL CALL, no stop, no spindle or coolant toggle; only the retract stays.
     let nc = post(MCH, &format!("{STREAM}{STREAM}"), &Value::Null).unwrap();
     assert_eq!(nc.matches("INSTALL TOOL 2").count(), 1, "{nc}");
-    let calls: Vec<_> = nc.split("TOOL CALL 2 ").skip(1).collect();
-    assert_eq!(calls.len(), 2, "{nc}");
-    for call in calls {
-        let (_, transfer) = call.split_once("M140 MB MAX").expect("post-call retract");
-        let (stationary, _) = transfer.split_once("L X").expect("first XY traverse");
-        assert!(stationary.split_whitespace().any(|w| w == "M0"), "{nc}");
+    assert_eq!(nc.matches("TOOL CALL 2 ").count(), 1, "{nc}");
+    let (_, call) = nc.split_once("TOOL CALL 2 ").unwrap();
+    let (_, transfer) = call.split_once("M140 MB MAX").expect("post-call retract");
+    let (stationary, _) = transfer.split_once("L X").expect("first XY traverse");
+    assert!(stationary.split_whitespace().any(|w| w == "M0"), "{nc}");
+    let (_, second) = nc.rsplit_once("; OPERATION").expect("the second section");
+    let words: Vec<&str> = second.lines().skip(1).map(|l| l.split_once(' ').map_or("", |(_, w)| w)).collect();
+    assert_eq!(words[0], "L M140 MB MAX", "{nc}");
+    assert!(!words.iter().take_while(|w| !w.starts_with("L X")).any(|w| *w == "M0" || *w == "M3" || *w == "M5"), "{nc}");
+}
+
+/// #5769: the manifest declares `traverseAtAxisTop`, and each section
+/// writes that order: the retract to the top of the tool axis, the stop,
+/// the X/Y traverse with no Z word, then the descent. A script that
+/// declares nothing reads as the strict order.
+#[test]
+fn the_manifest_declares_the_axis_top_traverse_that_each_section_writes() {
+    use camcraft_post::post::dialect::traverses_at_axis_top;
+    let posts = recorded::repo().join("assets/posts");
+    let script = std::fs::read_to_string(posts.join(SCRIPT)).unwrap();
+    assert_eq!(traverses_at_axis_top(&script).map_err(|e| e.to_string()), Ok(true));
+    let undeclared = script.replace("traverseAtAxisTop = true;", "");
+    assert_eq!(traverses_at_axis_top(&undeclared).map_err(|e| e.to_string()), Ok(false));
+    let fanuc = std::fs::read_to_string(posts.join("fanuc.cps")).unwrap();
+    assert_eq!(traverses_at_axis_top(&fanuc).map_err(|e| e.to_string()), Ok(false));
+
+    // Two tools (#6547: a call of the tool that runs again writes no tool call).
+    let second = STREAM.replacen("TOOL 2 ", "TOOL 3 ", 1);
+    assert_ne!(second, STREAM);
+    let nc = post(MCH, &format!("{STREAM}{second}"), &Value::Null).unwrap();
+    let sections: Vec<_> = nc.split("TOOL CALL ").skip(1).collect();
+    assert_eq!(sections.len(), 2, "{nc}");
+    for section in sections {
+        let words: Vec<&str> = section.lines().skip(1).map(|l| l.split_once(' ').map_or("", |(_, w)| w)).filter(|w| !w.starts_with(';')).collect();
+        let xy = words.iter().position(|w| w.starts_with("L X")).expect("the first X/Y traverse");
+        assert_eq!(words[0], "L M140 MB MAX", "{nc}");
+        assert_eq!(words[1], "M0", "{nc}");
+        assert!(!words[..=xy].iter().any(|w| w.starts_with("L Z") || w.contains(" Z")), "no Z word up to the first X/Y traverse:\n{nc}");
+        assert!(words[xy + 1].starts_with("L Z"), "then the descent:\n{nc}");
     }
 }
 
@@ -238,11 +273,20 @@ mod helix_tests;
 #[path = "../klartext/manual_change_tests.rs"]
 mod manual_change_tests;
 
+#[path = "../klartext/plate_review_tests.rs"]
+mod plate_review_tests;
+
 #[path = "../klartext/refusal_tests.rs"]
 mod refusal_tests;
+
+#[path = "../klartext/setup_change_tests.rs"]
+mod setup_change_tests;
 
 #[path = "../klartext/smoothing_tests.rs"]
 mod smoothing_tests;
 
 #[path = "../klartext/tnc640_tests.rs"]
 mod tnc640_tests;
+
+#[path = "../klartext/turned_setup_tests.rs"]
+mod turned_setup_tests;

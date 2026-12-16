@@ -37,6 +37,9 @@ use super::*;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, component_edit, components, holders, stack};
 use crate::state::{ComponentAction, CommandKind, ToolSource};
 
+// #6294: the "Delete from My library" decision prompt.
+mod delete_prompt;
+
 pub(super) const A: &str = "Fly25";
 pub(super) const B: &str = "Fly32";
 pub(super) const INSERT: &str = "insert-cc";
@@ -190,6 +193,8 @@ fn my_library_lists_built_ins_and_the_user_file() {
     pick(&mut h, "user:holder:Mine");
     let before = done(&h);
     click_window_button(&mut h, components::DELETE_LIB);
+    h.get_by_label("Delete My BT40 holder").click();
+    h.run_steps(3);
     let left = store::load(&lib_file(&dir)).unwrap_or_else(|e| panic!("library file: {e}"));
     assert!(left.is_empty(), "the file no longer holds the component: {left:?}");
     assert!(!shows(&h, "My BT40 holder"), "the list reads the file again");

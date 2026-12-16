@@ -129,9 +129,9 @@ pub(super) fn validate_plan(plan: &SketchContourPlan, control_comp: bool, comp_n
         if let Some(why) = &item.open_side_err {
             return Err(GenError::Invalid(why.clone()));
         }
-        if !item.closed && control_comp {
+        if !item.closed && item.open_side.is_none() && control_comp {
             return Err(GenError::Invalid(format!(
-                "{comp_name} compensation does not ride open sketch chain {} - choose In computer",
+                "{comp_name} compensation does not ride open sketch chain {} without a Left/Right side - choose In computer or set a chain side",
                 item.label
             )));
         }
@@ -218,7 +218,8 @@ pub(super) fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::
         )
 }
 
-/// Generate the `2D Contour` toolpath for a validated `SketchContourPlan` and its verification region.
+/// The `2D Contour` toolpath of a validated `SketchContourPlan`, its verification region, its carried top, and whether
+/// its closed chains cut a tab, read from the path before the open chains join it (`tab_stock::cuts_tabs`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn generate_plan(
     plan: SketchContourPlan,
@@ -230,7 +231,7 @@ pub(super) fn generate_plan(
     comp_name: &str,
     avoid: Option<&crate::verify::AvoidSpec>,
     carried_top: &mut dyn FnMut(&Region, &Toolpath) -> Option<f64>,
-) -> Result<(Region, Toolpath, Option<f64>), GenError> {
+) -> Result<(Region, Toolpath, Option<f64>, bool), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
     if !cp.picks.start.is_empty() && plan.items.iter().any(|item| !item.closed) && plan.items.len() != 1 {
@@ -272,13 +273,6 @@ pub(super) fn generate_plan(
     let multi_items = plan.items.len() > 1;
     append_notes(&mut path.notes, plan.notes.clone());
 
-    let run_closed = |reg: &Region, p: &ContourParams| -> Result<Toolpath, GenError> {
-        match spec_opt {
-            Some(spec) => machining2d::contour_avoid(reg, p, spec),
-            None => machining2d::contour(reg, p),
-        }
-    };
-
     if !closed_items.is_empty() {
         if can_group_natural(&closed_items, op_climb) {
             let mut g_cp = cp.clone();
@@ -289,12 +283,12 @@ pub(super) fn generate_plan(
                 c.contour_side(false);
             }
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
-            match run_closed(&reg, &g_cp) {
+            match machining2d::closed_contour(&reg, &g_cp, spec_opt) {
                 Ok(mut sub) => {
                     if let Some(m) = carried_top(&super::top_stock::contour_reach(&reg, false, d), &sub) {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                        sub = run_closed(&reg, &g_cp)?;
+                        sub = machining2d::closed_contour(&reg, &g_cp, spec_opt)?;
                     }
                     let only = closed_items.first().copied().filter(|_| closed_items.len() == 1);
                     super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
@@ -319,21 +313,13 @@ pub(super) fn generate_plan(
             let mut ordered = closed_items;
             ordered.sort_by_key(|c| usize::from(c.eff_side != Some(Side::Inside)));
             let area_ctx = area.take();
-            for item in ordered {
-                let eff_side = item.eff_side.unwrap_or(match op_side {
-                    Side::Inside => Side::Inside,
-                    _ => Side::Outside,
-                });
-                let single_raw = Region::new(vec![Loop::new(item.pts.clone())?])?;
-                let mut local_ctx = area_ctx.clone();
-                if let Some(c) = &mut local_ctx {
-                    c.contour_side(eff_side == Side::Inside);
-                }
-                let reg = apply_area_controls(single_raw, local_ctx.as_ref())?;
-                let mut c_cp = cp.clone();
-                c_cp.side = eff_side;
-                c_cp.climb = item.eff_climb;
-                match run_closed(&reg, &c_cp) {
+            let sides: Vec<Side> = ordered.iter().map(|i| i.eff_side.unwrap_or(match op_side { Side::Inside => Side::Inside, _ => Side::Outside })).collect();
+            let chains: Vec<machining2d::ClosedChain<'_>> = ordered.iter().zip(&sides).map(|(i, &side)| machining2d::ClosedChain { pts: &i.pts, side, climb: i.eff_climb }).collect();
+            let area_of = |raw: Region, side: Side| apply_area_controls(raw, area_ctx.clone().map(|mut c| { c.contour_side(side == Side::Inside); c }).as_ref());
+            let passes = machining2d::closed_first_passes(&chains, cp, spec_opt, area_of)?;
+            for ((item, eff_side), pass) in ordered.into_iter().zip(sides).zip(passes) {
+                let machining2d::FirstPass { region: reg, params: mut c_cp, first } = pass?;
+                match first {
                     Ok(mut sub) => {
                         if let Some(m) = carried_top(
                             &super::top_stock::contour_reach(&reg, eff_side == Side::Inside, d),
@@ -341,7 +327,7 @@ pub(super) fn generate_plan(
                         ) {
                             c_cp.links.approach.material_top = Some(m);
                             max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
-                            sub = run_closed(&reg, &c_cp)?;
+                            sub = machining2d::closed_contour(&reg, &c_cp, spec_opt)?;
                         }
                         super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
                             .map_err(|error| error.after_moves(&path.moves))?;
@@ -364,6 +350,7 @@ pub(super) fn generate_plan(
         }
     }
 
+    let cut_tabs = super::tab_stock::cuts_tabs(&path, cp);
     for item in plan.items.iter().filter(|i| !i.closed) {
         let res = super::contour_sketch_open::generate(item, cp, op_climb, spec_opt, &walls);
         match res {
@@ -405,5 +392,5 @@ pub(super) fn generate_plan(
         append_notes(&mut path.notes, rnotes);
     }
 
-    Ok((verify_region, path, max_carried))
+    Ok((verify_region, path, max_carried, cut_tabs))
 }

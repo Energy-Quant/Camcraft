@@ -162,7 +162,7 @@ fn conflicting_definitions_of_one_tool_preserve_the_cli_destination() {
 
 #[test]
 fn milling_cutter_kinds_are_explicit_and_incompatible_tools_refuse_the_cli_save() {
-    for kind in ["flat end mill", "ball-nose", "bull-nose", "chamfer mill"] {
+    for kind in ["flat end mill", "ball-nose", "bull-nose", "chamfer mill", "thread mill"] {
         let stream = STREAM.replace("Flat end mill", kind);
         assert!(post(MCH, &stream, &Value::Null).is_ok(), "{kind}");
     }
@@ -170,6 +170,9 @@ fn milling_cutter_kinds_are_explicit_and_incompatible_tools_refuse_the_cli_save(
         let stream = STREAM.replace("Flat end mill", kind);
         assert_cli_keeps_destination("non-mill", &stream, "unsupported tool kind");
     }
+    // #6567: the probe refusal names the missing probing cycles.
+    let probe = STREAM.replace("Flat end mill", "touch probe");
+    assert_cli_keeps_destination("probe", &probe, "writes no TCH PROBE cycles");
     // #4227: a drill or a tap is a tool of this post, but only in a drilling cycle.
     for kind in ["drill", "tap"] {
         let stream = STREAM.replace("Flat end mill", kind);
@@ -217,4 +220,36 @@ fn only_explicit_single_spindle_xyz_geometry_and_a_confirmed_change_can_post() {
     let below_minimum = STREAM.replace("PARAM SpindleSpeed 3500", "PARAM SpindleSpeed 30");
     let why = post(MCH, &below_minimum, &Value::Null).expect_err("below 50 rpm");
     assert!(why.contains("minimum"), "{why}");
+}
+
+#[test]
+fn contour_feed_above_picomax_maximum_is_refused_and_at_limit_posts() {
+    let at_limit = STREAM.replace("F 220000", "F 11000000");
+    let nc = post(MCH, &at_limit, &Value::Null).expect("11,000 mm/min posts on Picomax");
+    assert!(nc.contains("L X+15 Y+0 Z+4 R0 F11000"), "{nc}");
+
+    for over in ["F 11001000", "F 20000000"] {
+        let stream = STREAM.replace("F 220000", over);
+        let why = post(MCH, &stream, &Value::Null)
+            .expect_err("feed above 11,000 mm/min must be refused");
+        assert!(why.contains("within the machine maximum"), "{over}: {why}");
+    }
+
+    assert_cli_keeps_destination(
+        "feed-over-max",
+        &STREAM.replace("F 220000", "F 20000000"),
+        "within the machine maximum",
+    );
+}
+
+#[test]
+fn a_tip_formed_tool_is_refused_by_name() {
+    // #3372: this post's TOOL DEF states one diameter and corner radius,
+    // so the tip data of a flat or ball tipped chamfer mill or a form
+    // mill refuses the program by name instead of riding as a plain cutter.
+    for param in ["PARAM ToolTipForm flat", "PARAM ToolTipDiameter 2", "PARAM ToolFormPreset Roundover"] {
+        let stream = STREAM.replace("PARAM ToolDiameter 6\n", &format!("PARAM ToolDiameter 6\n{param}\n"));
+        let err = post(MCH, &stream, &Value::Null).unwrap_err();
+        assert!(err.contains("tip-formed tool") && err.contains("TOOL DEF"), "{param}: {err}");
+    }
 }

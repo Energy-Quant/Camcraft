@@ -74,11 +74,14 @@ impl ImportFixture {
                 UpdateModel::new(world, &name, import.mesh)?
                     .with_fidelity(import.coarse_mm)
                     .with_file_tolerance(import.file_tolerance)
+                    .with_coarse_cause(import.coarse_cause)
                     .with_hole(import.hole.clone())
                     .with_budget(import.facet_budget)
                     .with_step_source(import.step_source.clone())
                     .with_source(import.source.clone())
-                    .with_source_faces(import.source_faces.clone()),
+                    .with_source_faces(import.source_faces.clone())
+                    .with_brep_faces(import.brep_faces.clone())
+                    .with_threads(import.threads.clone()),
             )),
             None => Landing::Fresh(Box::new(import)),
         };

@@ -36,10 +36,8 @@ fn plane_labels_are_short_and_do_not_overlap_at_both_window_sizes() {
         // The card and the operation form can also paint a plane name.
         let plane_colors: Vec<_> = crate::interact::height_planes(&harness.state().state)
             .iter()
-            .map(|plane| {
-                let [r, g, b] = plane.rgb.map(|v| (v * 255.0).clamp(0.0, 255.0) as u8);
-                Color32::from_rgb(r, g, b)
-            })
+            // #5545: a plane label is text on the view, so it wears the text ink.
+            .map(|plane| crate::egui_app::ground_ink::text_ink(plane.rgb))
             .collect();
         let mut labels = Vec::new();
         for painted in &harness.output().shapes {

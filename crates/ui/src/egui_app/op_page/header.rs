@@ -4,10 +4,18 @@ use egui::Ui;
 use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State};
 use super::super::fields::combo_owned;
-use super::super::layout::{list_row, named_by};
+use super::super::layout::{list_row, named_by, prop_grid};
 
-/// Tool, Source and Setup as label | control rows of the header grid.
+/// Tool, Coolant, Source and Setup as label | control rows, in two grids:
+/// the tool half and the link half (#5502: the plan-B page puts each half
+/// in its own fold group).
 pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
+    prop_grid(ui, "op_header_tool", |ui| tool_rows(ui, state, target, live, exists));
+    prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live, exists));
+}
+
+/// The Tool and Coolant rows (call inside a property grid).
+pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
     // #535: a kind that mounts no library tool (the wire EDM's) has no
     // Tool row - and must not adopt the rack's first tool into its draft.
     let toolless = !state.op_ui.params.kind().info().mounts_tool();
@@ -53,7 +61,10 @@ pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Op
     if state.op_ui.params.kind().info().family() != camcraft_app::operation::Family::WireEdm {
         coolant_row(ui, state, target, live);
     }
+}
 
+/// The Source and Setup rows (call inside a property grid).
+pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
     // Source: the stock, one of the user's parts, or (for 2D milling,
     // plasma and wire EDM via `sketch_model::admits`) a placed DXF
     // profile in this operation's setup - never a work offset, setup or
@@ -80,9 +91,17 @@ pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Op
     } else {
         0
     };
+    // #7195: Engrave's list ends with "New text…", which opens the text
+    // form under this row and leaves the Source as it is.
+    let text_entry = super::super::engrave_text::offers_text(&state.op_ui.params).then(|| {
+        src_items.push(super::super::engrave_text::NEW_TEXT.to_owned());
+        src_items.len() - 1
+    });
     let before = s_idx;
     named_by(ui, source_label.id, |ui| combo_owned(ui, "op_src", &mut s_idx, &src_items));
-    if s_idx != before {
+    if s_idx != before && Some(s_idx) == text_entry {
+        state.start_engrave_text(target, op_setup.clone());
+    } else if s_idx != before {
         match s_idx.checked_sub(1).and_then(|i| models.get(i)) {
             None => {
                 state.op_ui.src_kind = 0;

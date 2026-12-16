@@ -40,7 +40,7 @@ fn press_escape(h: &mut Harness<'static, ShellUi>) {
 pub(super) fn turning_block() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
     h.run();
-    press_nav(&mut h, viewcube::Nav::Move);
+    press_nav(&mut h, viewport_hud::Nav::Move);
     assert!(h.state().state.rotate_handles && h.state().state.move_handles, "Move shows rings and arrows together");
     assert!(h.state().state.pending.is_empty(), "a mode toggle is view state, not a command");
     let c = vp_center(h.state());
@@ -86,7 +86,7 @@ fn rings_show_only_in_rotate_mode_at_a_constant_size() {
     let c = vp_center(h.state());
     click_viewport(&mut h, c);
     assert!(turn_drag::rings_px(&h.state().state).is_empty(), "Rotate off: no rings");
-    press_nav(&mut h, viewcube::Nav::Rotate);
+    press_nav(&mut h, viewport_hud::Nav::Rotate);
     let rings = turn_drag::rings_px(&h.state().state);
     assert_eq!(rings.iter().map(|r| r.0).collect::<Vec<_>>(), vec![0, 1, 2], "a ring per axis");
     assert!(move_drag::arms_px(&h.state().state).is_empty(), "no move balls in Rotate mode");
@@ -102,7 +102,7 @@ fn rings_show_only_in_rotate_mode_at_a_constant_size() {
     h.run();
     let far = span(&turn_drag::rings_px(&h.state().state));
     assert!((far - near).abs() < 4.0, "constant size: {far} vs {near}");
-    press_nav(&mut h, viewcube::Nav::Rotate);
+    press_nav(&mut h, viewport_hud::Nav::Rotate);
     assert!(turn_drag::rings_px(&h.state().state).is_empty(), "Rotate off again: gone");
 }
 
@@ -214,7 +214,7 @@ fn a_turn_that_ends_at_its_start_adds_nothing() {
     let mut h = turning_block();
     let before = block(h.state());
     let from = z_ring(&h, FRAC_PI_4);
-    h.state_mut().state.status = "before".into();
+    *h.state_mut().state.status = "before".into();
     set_pos(&mut h, from);
     button_at(&mut h, egui::PointerButton::Primary, from, true);
     button_at(&mut h, egui::PointerButton::Primary, from, false);

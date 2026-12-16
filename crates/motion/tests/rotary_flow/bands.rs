@@ -358,7 +358,9 @@ fn reversing_only_the_middle_pick_preserves_the_cut_directions() {
         picks[1].reverse();
         let mixed = rotary_flow(&picks, &facets, &stated_axis(), &q, &AxisControl::default())
             .unwrap();
-        let want = if climb { TAU } else { -TAU };
+        // The cut-sense law (#6288): this +v band cuts climb winding
+        // -theta, conventional winding +theta.
+        let want = if climb { -TAU } else { TAU };
         for (name, path) in [("aligned", &aligned), ("mixed", &mixed)] {
             no_gouge(path, &facets, 1.0);
             if name == "mixed" {

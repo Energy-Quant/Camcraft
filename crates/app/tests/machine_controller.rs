@@ -58,6 +58,19 @@ fn mounting_saving_and_reopening_the_picomax_preserves_its_installation() {
         (travel("X"), travel("Y"), travel("Z")),
         (Some((-500.0, 500.0)), Some((-255.0, 255.0)), Some((-147.0, 147.0)))
     );
+    let feed = |n: &str| m.axes.iter().find(|a| a.name == n).and_then(|a| a.feed);
+    assert_eq!(
+        (feed("X"), feed("Y"), feed("Z")),
+        (Some(11_000.0), Some(11_000.0), Some(6_000.0))
+    );
+    assert_eq!(
+        (
+            m.feed_ceiling([1.0, 0.0, 0.0]),
+            m.feed_ceiling([0.0, 1.0, 0.0]),
+            m.feed_ceiling([0.0, 0.0, -1.0]),
+        ),
+        (Some(11_000.0), Some(11_000.0), Some(6_000.0))
+    );
     assert_eq!(
         (m.spindle_min, m.spindle_max, m.spindles),
         (Some(50.0), Some(9000.0), Some(1))
@@ -162,6 +175,7 @@ fn a_face_wider_than_the_picomax_x_stroke_is_refused_naming_the_op_and_the_strok
         ),
     );
     let op = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
         top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,

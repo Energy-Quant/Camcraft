@@ -1923,7 +1923,7 @@ fn rectangular_pocket_stays_zigzag_under_auto() {
 
 // ---- slot and trace -----------------------------------------------------
 
-fn sp() -> SlotParams {
+pub(super) fn sp() -> SlotParams {
     SlotParams {
         links: camcraft_motion::links::Links::PLANAR,
         tool_diameter: 10.0,
@@ -2222,26 +2222,6 @@ fn slot_ramp_walks_down_the_certified_channel() {
 }
 
 #[test]
-fn slot_full_width_admits_no_arm_and_says_so() {
-    // sp() is the full-width channel: h = 0, a line, no area a descent
-    // could stand in. The law substitutes the axial dive it always
-    // posted - byte for byte - and refuses by name.
-    let (a, b) = (Point2::new(0.0, 0.0), Point2::new(40.0, 0.0));
-    let base = slot(a, b, &sp()).expect("valid");
-    assert!(base.notes.is_empty(), "Plunge default says nothing: {:?}", base.notes);
-    for entry in [Entry3D::Ramp, Entry3D::Helix] {
-        let t = slot(a, b, &SlotParams { entry, ..sp() }).expect("valid");
-        assert_eq!(t.notes.len(), 1, "{entry:?} substituted once: {:?}", t.notes);
-        assert!(
-            t.notes[0].contains("no room the descent could stand in"),
-            "refused without naming it: {:?}",
-            t.notes
-        );
-        assert_eq!(t.moves, base.moves, "{entry:?} in a channelless slot must post the old dive");
-    }
-}
-
-#[test]
 fn contour_tabs_stand_down_the_entry_arms() {
     // A bore held by two 2-high tabs: below -4 the tab is material
     // INSIDE the certified region - no arm may descend through it.
@@ -2290,11 +2270,9 @@ fn contour_tabs_stand_down_the_entry_arms() {
 }
 
 #[test]
-fn contour_hop_rides_the_tall_tab_top() {
-    // A tab taller than the hop plane: between windows the tool must
-    // cross ABOVE the tab, or it drags its shank through the tab it was
-    // left to hold the part. (tab_height past top_z is a pathological
-    // but legal file; the law is the max, not a clamp.)
+fn contour_hop_stays_on_the_retract_plane_with_tabs() {
+    // #5978: a tab taller than the cut is refused, so a window hop never
+    // follows a tab above the retract or the clearance plane.
     // #2480: two 4 mm tabs fit the 40 mm centre ring with the 10 mm tool.
     let mk = |tab_height: f64| {
         let mut p = cp();
@@ -2305,24 +2283,20 @@ fn contour_hop_rides_the_tall_tab_top() {
         p.tab_count = 2;
         p.tab_width = 4.0;
         p.tab_height = tab_height;
-        contour(&rect(0.0, 0.0, 20.0, 20.0), &p).expect("valid")
+        contour(&rect(0.0, 0.0, 20.0, 20.0), &p)
     };
-    let tall = mk(12.0); // tab top at +6, above the 3.0 hop plane
-    assert!(tall.notes.is_empty(), "plunge-shaped deferral: {:?}", tall.notes);
-    assert!(
-        tall.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 6.0 && m.to.z == 6.0),
-        "no window-hop ever rode the tab top"
-    );
-    let sane = mk(2.0); // tab top at -4, below the hop plane: the raise is a no-op
+    // Tab top at +6, above the clearance plane at 5.
+    let why = mk(12.0).expect_err("a tab taller than the cut").to_string();
+    assert!(why.contains("tab height 12 mm is more than the cut depth 6 mm"), "{why}");
+    let sane = mk(2.0).expect("valid"); // tab top at -4
     assert!(
         sane.moves
             .iter()
-            .all(|m| m.kind != MoveKind::Rapid || m.from.z != 6.0 || m.to.z != 6.0),
-        "the hop plane moved on a sane tab file"
+            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0),
+        "no window-hop on the retract plane"
     );
-    assert!(sane.is_chained() && tall.is_chained());
+    assert!(sane.moves.iter().all(|m| m.from.z <= 5.0 && m.to.z <= 5.0));
+    assert!(sane.is_chained());
 }
 
 #[test]
@@ -2460,34 +2434,39 @@ fn offset_rings_are_the_engagement_law_on_the_plane() {
 
 #[test]
 fn a_ramp_down_the_plane_feeds_in_one_diagonal() {
-    // The 3-D ladder's ramp on a planar pocket: every level shares one
-    // center area, so a chord that clears it is legal at every plane
-    // the diagonal crosses. The first level (-3, #2004: no air level at
-    // Top Z 0) takes the arm too (M8.1): home
-    // stands outside the center, so its chord is unproven - the arm
-    // substitutes the axial dive at the floor's room and SAYS so,
-    // while the -6.0 level, entering from cut floor, rides the slope.
+    // The ramp on a planar pocket with no ramp angle set. #5612: the
+    // first level (-3, #2004: no air level at Top Z 0) has no proved
+    // chord from home, and it once substituted an axial dive into solid
+    // (said only in a note); now every level rides the default ramp
+    // angle along its first cut - no plunge, no chord steeper than it.
     let region = rect(0.0, 0.0, 30.0, 30.0);
     let mut p = pp();
     p.entry = Entry3D::Ramp;
     let t = pocket(&region, &p).expect("ramp valid");
-    let first_plunge = t.moves.iter().find(|m| m.to.z == -3.0).expect("level -3 cut");
-    assert_eq!(first_plunge.kind, MoveKind::Plunge, "the substituted dive");
-    assert!(
-        t.notes.iter().any(|n| n.contains("ramp's chord is blocked")),
-        "the first level's substitution must be said, got {:?}",
-        t.notes
-    );
-    assert!(
-        t.moves.iter().any(|m| {
-            m.kind == MoveKind::Feed
-                && (m.from.x != m.to.x || m.from.y != m.to.y)
-                && m.from.z != m.to.z
-                && m.from.z > -6.0
-                && m.to.z == -6.0
-        }),
-        "the -6.0 level is entered on a ramp"
-    );
+    // Every descent before a level's first cut (its entry into solid)
+    // has a run and holds the default angle.
+    for level in [-3.0, -6.0] {
+        let first_cut = t
+            .moves
+            .iter()
+            .position(|m| m.kind == MoveKind::Feed && m.from.z == level && m.to.z == level)
+            .expect("the level is cut");
+        for m in t.moves[..first_cut].iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && m.to.z < level + 3.0) {
+            let run: f64 = m.chords(FLATTEN_TOL).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
+            assert!(run > 1e-9, "level {level}: an axial entry into solid {m:?}; {:?}", t.notes);
+            let deg = ((m.from.z - m.to.z) / run).atan().to_degrees();
+            assert!(deg <= camcraft_motion::links::DEFAULT_RAMP_ANGLE + 1e-6, "level {level}: {deg} deg; {:?}", t.notes);
+        }
+    }
+    assert!(!t.notes.iter().any(|n| n.contains("chord is blocked") || n.contains("axial dive")), "{:?}", t.notes);
+    for level in [-3.0, -6.0] {
+        assert!(
+            t.moves.iter().any(|m| {
+                m.kind == MoveKind::Feed && (m.from.x != m.to.x || m.from.y != m.to.y) && m.from.z > level && m.to.z == level
+            }),
+            "the {level} level is entered on a ramp"
+        );
+    }
     assert!(t.is_chained() && t.all_finite());
 }
 

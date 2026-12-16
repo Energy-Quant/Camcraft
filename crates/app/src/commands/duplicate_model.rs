@@ -9,6 +9,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
+use crate::geometry::brep_faces::BrepFaces;
 use crate::geometry::source_faces::SourceFaces;
 use crate::model;
 use crate::schema::{FidelityVouched, Location, ModelSource};
@@ -23,11 +24,15 @@ pub struct DuplicateModel {
     facets: Option<Arc<[Triangle]>>,
     coarse_mm: Option<f64>,
     file_tolerance: bool,
+    coarse_cause: crate::schema::CoarseCause,
     facet_budget: Option<u64>,
     hole: Option<String>,
     step_source: Option<String>,
+    /// #6374: the copy has the same B-rep, so it has the same finds.
+    threads: Option<crate::modeled_threads::Copied>,
     model_source: Option<ModelSource>,
     source_faces: Option<Arc<SourceFaces>>,
+    brep_faces: Option<Arc<BrepFaces>>,
     solids: Vec<std::ops::Range<usize>>,
     vouch: Option<FidelityVouched>,
 }
@@ -55,11 +60,14 @@ impl DuplicateModel {
             facets: model::facets_of(world, &entity),
             coarse_mm: crate::model_fidelity::chord_of(world, &entity),
             file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
+            coarse_cause: crate::model_fidelity::cause_of(world, &entity),
             facet_budget: crate::model_fidelity::budget_of(world, &entity),
             hole: crate::mesh_open::hole_of(world, &entity),
             step_source: crate::step_source::of(world, &entity),
+            threads: crate::modeled_threads::copied(world, &entity),
             model_source: crate::model_source::of(world, &entity),
             source_faces: crate::source_faces::of(world, &entity),
+            brep_faces: crate::brep_faces::of(world, &entity),
             solids: crate::mesh_solids::of(world, &entity),
             // Only a live vouch speaks for these facet bytes. A copied
             // record names the copy's first revision, not the source's.
@@ -140,12 +148,14 @@ impl Command for DuplicateModel {
         }
         model::set_rev(world, &entity, 1);
         crate::mesh_solids::set(world, &entity, &self.solids);
-        crate::model_fidelity::set_with_cause(world, &entity, self.coarse_mm, self.file_tolerance);
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());
+        crate::modeled_threads::put_copied(world, &entity, self.threads.as_ref());
         crate::model_source::set(world, &entity, self.model_source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
         crate::model_vouch::set(world, &entity, self.vouch.clone());
     }
 

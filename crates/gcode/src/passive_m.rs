@@ -74,8 +74,12 @@ pub fn apply_passive_m(
 }
 
 impl Interpreter<'_> {
-    /// Keep each listed passive M code of the block as an event. It moves nothing.
-    pub(crate) fn record_passive_m(&mut self, b: &DecodedBlock) {
+    /// Keep each listed passive M code of the block as an event. It moves nothing. Refused while cutter
+    /// compensation holds moves ([`Self::refuse_while_held`]).
+    pub(crate) fn record_passive_m(&mut self, b: &DecodedBlock) -> Result<(), GcodeError> {
+        if let Some(m) = b.passive_m.first() {
+            self.refuse_while_held(b.line, &format!("a passive M code (M{m})"))?;
+        }
         let after_move = self.current.builder.moves_len().checked_sub(1);
         for &code in &b.passive_m {
             self.passive_m.push(PassiveMEvent {
@@ -85,5 +89,6 @@ impl Interpreter<'_> {
                 after_move,
             });
         }
+        Ok(())
     }
 }

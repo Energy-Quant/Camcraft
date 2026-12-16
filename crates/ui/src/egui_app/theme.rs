@@ -15,6 +15,10 @@ pub use live::{current, set_current};
 // shell's colour-vision types, so they stay in this crate, not the kit.
 mod verdict;
 
+// The viewport line inks on each ground (#4209): GPU floats that stay ours.
+mod line_inks;
+pub use line_inks::LineInks;
+
 /// Install the live theme. Called per Context (windowed); the switcher
 /// re-calls it on change (M6.1 C).
 pub fn apply(ctx: &egui::Context) {

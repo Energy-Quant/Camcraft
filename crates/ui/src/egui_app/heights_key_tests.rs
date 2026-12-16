@@ -5,7 +5,7 @@
 //! Gate map: covers ui::egui_app::heights_key.
 
 use super::*;
-use crate::egui_app::{viewcube, viewport_bar};
+use crate::egui_app::{viewport_hud, viewport_bar};
 
 fn pane(w: f32, h: f32) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w, h))
@@ -13,9 +13,9 @@ fn pane(w: f32, h: f32) -> egui::Rect {
 
 #[test]
 fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
-    for (w, h) in [(1366.0_f32, 768.0_f32), (900.0, 600.0), (viewcube::min_width(), 260.0)] {
+    for (w, h) in [(1366.0_f32, 768.0_f32), (900.0, 600.0), (viewport_hud::min_width(), 260.0)] {
         let p = pane(w, h);
-        let cube = viewcube::Hud::new(p).map(|hud| hud.cube);
+        let cube = viewport_hud::Hud::new(p).map(|hud| hud.compass);
         let pill = viewport_bar::bar_rect(p);
         let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 3];
         let card = card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, cube, pill);
@@ -87,27 +87,26 @@ fn the_card_is_wide_enough_for_name_and_value() {
     assert!(card.width() >= 60.0 + 50.0 + 2.0 * PAD + SWATCH, "{card:?}");
 }
 
-/// Slice 4 + 5: with no left pill the card starts at revD's 20 px; with the
-/// Browser pill shown it starts `PILL_GAP` under that pill's bottom edge.
+/// Slice 4 + 5 on #5888: the card starts at revD's 20 px under the view's
+/// top edge. A folded side card is its header strip above the view, not a
+/// pill on it, so nothing moves the card further down.
 #[test]
-fn the_card_starts_at_the_revd_inset_when_no_left_pill_is_shown() {
-    use crate::egui_app::workspace::fold_pill::below_left_pill;
+fn the_card_starts_at_the_revd_inset() {
     let p = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(900.0, 600.0));
-    assert_eq!(below_left_pill(p, TOP_INSET, None), 50.0 + TOP_INSET);
+    let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 2];
+    let card = card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room");
+    assert_eq!(card.top(), 50.0 + TOP_INSET);
+    assert_eq!(card.left(), 100.0 + INSET, "at the view's left edge, inset");
 }
 
+/// #5888: a view that starts lower (under a folded card's header strip)
+/// carries the card down with it: the inset is from the view's own top.
 #[test]
-fn the_card_starts_below_the_left_pill_when_one_is_shown() {
-    use crate::egui_app::workspace::fold_pill::below_left_pill;
-    use camcraft_ui_kit::fold::FoldSide;
-    use camcraft_ui_kit::pill::{PILL_GAP, pill_rect};
-    let p = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(900.0, 600.0));
-    // The kit's own pill geometry for the first left pill.
-    let pill = pill_rect(p, FoldSide::Left, p.top() + camcraft_ui_kit::pill::PILL_INSET, 120.0).expect("room");
-    let top = below_left_pill(p, TOP_INSET, Some(pill.bottom()));
-    assert_eq!(top, pill.bottom() + PILL_GAP);
-    assert!(top > p.top() + TOP_INSET, "lower than revD's inset");
+fn the_card_follows_the_top_of_a_lower_view() {
     let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 2];
-    let card = card_rect(p, top, egui::vec2(110.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room");
-    assert!(!card.intersects(pill), "the card {card:?} clears the pill {pill:?}");
+    let at = |top: f32| {
+        let p = egui::Rect::from_min_size(egui::pos2(0.0, top), egui::vec2(900.0, 600.0));
+        card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room")
+    };
+    assert_eq!(at(84.0).top() - at(50.0).top(), 34.0, "the card moves with the view's top edge");
 }

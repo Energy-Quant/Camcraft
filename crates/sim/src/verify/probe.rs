@@ -6,6 +6,7 @@
 //! design; no vendor source.
 
 use camcraft_tools::holder_profile::HolderStack;
+use camcraft_tools::tool_sanity::is_flat_drill_angle;
 use camcraft_tools::undercut::{Head, Undercut};
 
 use super::body_bands::{BodyBands, NeckBands};
@@ -102,7 +103,7 @@ impl Cutter {
         match t.kind {
             ToolKind::BallNose => c.corner_r = c.radius,
             ToolKind::BullNose => c.corner_r = t.corner_r,
-            ToolKind::Drill | ToolKind::Taper => c.tip_angle = t.tip_angle,
+            ToolKind::Drill | ToolKind::Taper if !t.is_flat_drill() => c.tip_angle = t.tip_angle,
             _ => {}
         }
         c.undercut = Undercut::of(t);
@@ -207,7 +208,12 @@ impl Cutter {
                 }
             }
             z = fl;
-        } else if self.tip_angle > 0.0 && tan_half.is_finite() && tan_half > 0.0 {
+        } else if self.tip_angle > 0.0
+            && self.tip_angle < 180.0
+            && !is_flat_drill_angle(self.tip_angle)
+            && tan_half.is_finite()
+            && tan_half > 0.0
+        {
             let top = (r / tan_half).min(fl);
             if top > 0.0 {
                 v.push(Atom { z0: 0.0, z1: top, prof: Prof::Cone { k: tan_half, r }, cap: false });

@@ -1,24 +1,29 @@
 //! The f32 cut twin (#2626, GPU stock sim S1) against the f64 field
-//! cut: one-sided parity on the same moves, the order-preserving key,
-//! the move-order law and the refusals.
+//! cut: the shared block, programs and the one-sided parity law, the
+//! order-preserving key, the move-order law, the work list and the
+//! refusals. Split by seam (AGENTS.md 400-line files): the tools and
+//! arcs in `tools`, the GPU kernel fixtures in `gpu_fixtures`, the
+//! layer playback (#2629, S3b) in `playback`.
 //! Provenance: this codebase's own f64 field cut (`SdfField::
 //! subtract_batch`, `preview::pack_cut`) as the reference; nothing
 //! from vendor binaries.
-//!
-//! The layer playback (#2629, S3b) at the end: seeks, keyframes and the
-//! move in flight against the one-batch twin.
 //!
 //! Gate map: covers camcraft_sim::stock_sim::cut_twin,
 //! camcraft_sim::stock_sim::cut_twin_work and
 //! camcraft_sim::stock_sim::layer_play.
 
-use camcraft_sim::cl::{Move, MoveKind};
+use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind};
+use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{cube, Point3};
 use camcraft_sim::stock_sim::preview::{pack_cut, pack_field, LatticeMeta};
 use camcraft_sim::stock_sim::{
     cpu_layer_cutter, from_ordered_bits, layer_tool, merge_max, ordered_bits, partial_move, run_twin, run_twin_items_onto,
-    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError,
+    twin_cut, twin_items, twin_work, LayerPlay, LayerSpan, SdfField, SdfTool, SimOp, Stock, StockError, ARC_TWIN_SAG_CELLS,
 };
+
+mod gpu_fixtures;
+mod playback;
+mod tools;
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -50,8 +55,30 @@ fn program() -> Vec<Move> {
     ]
 }
 
+/// An XY arc feed about `(cx, cy)`.
+fn arc(from: Point3, to: Point3, cx: f64, cy: f64, ccw: bool) -> Move {
+    Move { arc: Some(ArcMove { center: Point2::new(cx, cy), ccw, plane: ArcPlane::Xy }), ..feed(from, to) }
+}
+
+/// XY arcs about the block's middle (#2628): a level CCW quarter, a
+/// level CW half, a CCW helix that drops 3 mm and a CW helix that
+/// drops 1.5 mm, so both the level and the helical pieces are read.
+fn arc_program() -> Vec<Move> {
+    vec![
+        arc(p(12.0, 8.0, 5.0), p(8.0, 12.0, 5.0), 8.0, 8.0, true),
+        arc(p(3.0, 8.0, 4.5), p(13.0, 8.0, 4.5), 8.0, 8.0, false),
+        arc(p(14.0, 8.0, 6.0), p(2.0, 8.0, 3.0), 8.0, 8.0, true),
+        arc(p(8.0, 2.0, 7.0), p(8.0, 14.0, 5.5), 8.0, 8.0, false),
+    ]
+}
+
 const BALL: SdfTool = SdfTool::Ball { r: 2.5 };
 const FLAT: SdfTool = SdfTool::Flat { r: 3.0, flank: 10.0 };
+// #2628: the other tools of revolution and the shanked ball
+const TAPER: SdfTool = SdfTool::Taper { r: 6.0, cot: 0.5 }; // a wide (127 degree) V-bit: enough deep cells
+const DRILL: SdfTool = SdfTool::Drill { r: 2.5, cot: 0.6, flank: 10.0 }; // about 118 degrees
+const BULL: SdfTool = SdfTool::BullNose { r: 3.0, corner: 1.0, flank: 10.0 };
+const SHANKED: SdfTool = SdfTool::Shanked { r: 2.5, shank: 10.0 };
 
 /// The f64 reference: the field's own cut, packed (f64 -> f32 rounds
 /// to nearest, which keeps order, so the one-sided bound stays exact).
@@ -62,9 +89,14 @@ fn reference(tool: &SdfTool, moves: &[Move]) -> (Vec<f32>, LatticeMeta) {
 }
 
 fn parity(tool: SdfTool) {
-    let moves = program();
-    let (want, meta) = reference(&tool, &moves);
-    let got = twin_cut(&moves, &tool, &meta).expect("the twin cuts");
+    parity_on(tool, &program(), 0.0);
+}
+
+/// The one-sided law on `moves`: never more removal than the f64 cut,
+/// and a lag of at most the f32 tolerance plus `slack`.
+fn parity_on(tool: SdfTool, moves: &[Move], slack: f32) {
+    let (want, meta) = reference(&tool, moves);
+    let got = twin_cut(moves, &tool, &meta).expect("the twin cuts");
     assert_eq!(got.len(), want.len());
     // A cut below -cap never shows: the mesh layer is at least -cap,
     // and the march reads max(mesh, cut). Both sides clamp there, so a
@@ -77,7 +109,7 @@ fn parity(tool: SdfTool) {
     // twice it. 96 eps * 64 mm covers that with room. The flat's
     // golden-section path adds 1e-6 of its length (under 20 mm) to the
     // margin: 1e-4 covers twice that.
-    let tol = 96.0 * f32::EPSILON * 64.0 + 1e-4;
+    let tol = 96.0 * f32::EPSILON * 64.0 + 1e-4 + slack;
     let (mut claimed, mut deep) = (0, 0);
     for (n, (g, w)) in got.iter().zip(want.iter()).enumerate() {
         assert!(g.is_finite() && w.is_finite(), "texel {n}: {g} / {w}");
@@ -95,16 +127,6 @@ fn parity(tool: SdfTool) {
     // lie more than 1 mm inside the swept solid (the ball's 2.5 mm
     // radius never reaches the 2.8 mm cap, so "full" is no test here)
     assert!(claimed > 200 && deep > 200, "{tool:?}: {claimed} claimed and {deep} deep texels");
-}
-
-#[test]
-fn the_ball_twin_never_removes_more_than_the_f64_cut() {
-    parity(BALL);
-}
-
-#[test]
-fn the_flat_twin_never_removes_more_than_the_f64_cut() {
-    parity(FLAT);
 }
 
 #[test]
@@ -184,76 +206,6 @@ fn the_work_list_covers_every_claimed_cell_inside_its_bricks() {
     }
 }
 
-/// The text of the GPU kernel's parity fixture (#2627): the kernel
-/// items of the twin, the twin's layer and the f64 layer, as f32 bit
-/// patterns, sparse (only texels off the `-4 cap` floor).
-fn gpu_fixture(tool: SdfTool, name: &str) -> String {
-    // the level feed, the ramp and the plunge: the three flat paths
-    let moves = program()[..3].to_vec();
-    let (want, meta) = reference(&tool, &moves);
-    let work = twin_work(&moves, &tool, &meta).expect("the work list");
-    let items = twin_items(&work, &meta).expect("the kernel items");
-    let twin = run_twin(&work, &meta).expect("the twin cuts");
-    let h = |v: f32| format!("{:08x}", v.to_bits());
-    // FNV-1a over the twin layer's bits, in slot order
-    let fnv = twin.iter().flat_map(|v| v.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
-        (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
-    let mut s = format!(
-        "# {name}: the f32 cut twin (#2626) on the block and the first three moves\n\
-         # of crates/sim/tests/stock_engines/stock_cut_twin.rs, for the GPU kernel parity of #2627.\n\
-         # Written by the_gpu_kernel_fixtures_match_the_twin; CAMCRAFT_BLESS=1 writes it again.\n\
-         # f32 values are hex bit patterns. grid: dims cell cap. item: a b r flank margin\n\
-         # ball base lo hi. twin: FNV-1a 64 of the twin layer's bits (slot order, LE).\n\
-         # t: slot step from the last t line, f64 reference (texels off the floor).\n"
-    );
-    let [dx, dy, dz] = meta.dims;
-    s += &format!("grid {dx} {dy} {dz} {} {}\n", h(meta.cell as f32), h(meta.cap as f32));
-    for it in &items {
-        let t = &it.tile;
-        let v3 = |p: [f32; 3]| format!("{} {} {}", h(p[0]), h(p[1]), h(p[2]));
-        let i3 = |p: [i64; 3]| format!("{} {} {}", p[0], p[1], p[2]);
-        s += &format!(
-            "item {} {} {} {} {} {} {} {} {}\n",
-            v3(t.a),
-            v3(t.b),
-            h(t.r),
-            h(t.flank),
-            h(t.margin),
-            u8::from(t.ball),
-            i3(it.base.map(i64::from)),
-            i3(it.lo.map(i64::from)),
-            i3(it.hi.map(i64::from)),
-        );
-    }
-    s += &format!("twin {fnv:016x}\n");
-    let floor = (-4.0 * meta.cap) as f32;
-    let mut last = 0;
-    for (n, w) in want.iter().enumerate() {
-        if w.to_bits() != floor.to_bits() {
-            s += &format!("t {} {}\n", n - last, h(*w));
-            last = n;
-        }
-    }
-    s
-}
-
-/// The fixtures that `crates/gpu/tests/cut_parity.rs` reads are the
-/// twin's current output (the `facet_grid_2619` pattern of #2620).
-#[test]
-fn the_gpu_kernel_fixtures_match_the_twin() {
-    for (tool, name) in [(BALL, "cut_twin_ball_2627"), (FLAT, "cut_twin_flat_2627")] {
-        let path = format!("{}/../gpu/tests/fixtures/{name}.txt", env!("CARGO_MANIFEST_DIR"));
-        let text = gpu_fixture(tool, name);
-        if std::env::var("CAMCRAFT_BLESS").is_ok_and(|v| v == "1") {
-            std::fs::write(&path, &text).expect("write the fixture");
-            continue;
-        }
-        let have = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
-        assert!(have == text, "{path} is stale or missing; CAMCRAFT_BLESS=1 writes it again");
-    }
-}
-
 fn refusal(moves: &[Move], tool: &SdfTool, needle: &str) {
     let (_, meta) = block();
     match twin_cut(moves, tool, &meta) {
@@ -274,101 +226,19 @@ fn degenerate_input_refuses_with_a_clean_error() {
     let mut tilted = ok[0];
     tilted.axis = Some([0.0, 0.6, 0.8]);
     refusal(&[tilted], &BALL, "upright");
+    // #2628: an XZ arc keeps its refusal; an arc with its centre on
+    // its ends has no radius
+    let mut xz = arc(p(4.0, 8.0, 5.0), p(12.0, 8.0, 5.0), 8.0, 8.0, true);
+    xz.arc = xz.arc.map(|a| ArcMove { plane: ArcPlane::Xz, ..a });
+    refusal(&[xz], &BALL, "XZ or YZ arc");
+    refusal(&[arc(p(4.0, 8.0, 5.0), p(4.0, 8.0, 3.0), 4.0, 8.0, true)], &FLAT, "degenerate arc");
 }
 
 #[test]
 fn every_other_tool_refuses_by_name() {
     let ok = [feed(p(2.0, 2.0, 5.0), p(9.0, 2.0, 5.0))];
-    refusal(&ok, &SdfTool::Shanked { r: 2.0, shank: 10.0 }, "shanked ball");
-    refusal(&ok, &SdfTool::Taper { r: 2.0, cot: 1.0 }, "taper");
-    refusal(&ok, &SdfTool::Drill { r: 2.0, cot: 0.6, flank: 10.0 }, "drill");
-    refusal(&ok, &SdfTool::BullNose { r: 3.0, corner: 1.0, flank: 10.0 }, "bull nose");
+    // #2628: an undercut, whose nearest pose on a level move is not the
+    // XY foot; the lathe is the field's own sweep
+    refusal(&ok, &SdfTool::Dovetail { r: 3.0, cot: 0.5, corner: 0.5, flank: 6.0 }, "dovetail");
 }
 
-/// The one-batch twin of the moves before `k` of each span, merged: the
-/// layer that the playback must show at `k`.
-fn one_batch(spans: &[LayerSpan<'_>], k: usize, meta: &LatticeMeta) -> Vec<f32> {
-    let n = meta.dims.iter().map(|d| *d as usize).product();
-    let mut out = vec![(-4.0 * meta.cap) as f32; n];
-    for s in spans {
-        let upto = k.saturating_sub(s.start).min(s.moves.len());
-        if upto > 0 {
-            merge_max(&mut out, &twin_cut(&s.moves[..upto], s.tool, meta).expect("the twin")).expect("same lattice");
-        }
-    }
-    out
-}
-
-fn bits(v: &[f32]) -> Vec<u32> {
-    v.iter().map(|x| x.to_bits()).collect()
-}
-
-#[test]
-fn the_layer_playback_is_the_one_batch_twin_at_every_seek() {
-    let (_, meta) = block();
-    let moves = program();
-    let spans = [
-        LayerSpan { start: 0, moves: &moves, tool: &BALL },
-        LayerSpan { start: moves.len(), moves: &moves, tool: &FLAT },
-    ];
-    let total = 2 * moves.len();
-    let mut play = LayerPlay::new(meta.clone(), cpu_layer_cutter(), 2).expect("the layer");
-    // forward, a jump, backward past keyframes, the end, and back to 0
-    for k in [1, 2, 3, 7, total, 4, 9, 0, total, 5] {
-        play.seek(k, &spans).expect("the seek");
-        assert_eq!(play.at(), k);
-        let got = play.frame(k, 0.0, &spans).expect("the frame");
-        assert_eq!(bits(&got), bits(&one_batch(&spans, k, &meta)), "the layer at {k}");
-    }
-    assert!(play.keyframes() > 2, "the seeks keep keyframes: {}", play.keyframes());
-}
-
-#[test]
-fn the_layer_frame_shows_the_travelled_part_of_the_move_in_flight() {
-    let (_, meta) = block();
-    let moves = program();
-    let spans = [LayerSpan { start: 0, moves: &moves, tool: &FLAT }];
-    let mut play = LayerPlay::new(meta.clone(), cpu_layer_cutter(), 3).expect("the layer");
-    let k = 3; // the second ramp, a golden-section move
-    let half = play.frame(k, 0.5, &spans).expect("the half frame");
-    let sub = partial_move(&moves[k], 0.5).expect("a travelled part");
-    let mut with = moves[..k].to_vec();
-    with.push(sub);
-    let want = twin_cut(&with, &FLAT, &meta).expect("the twin");
-    assert_eq!(bits(&half), bits(&want), "the move in flight");
-    let whole = play.frame(k, 0.0, &spans).expect("the whole frame");
-    assert_eq!(bits(&whole), bits(&one_batch(&spans, k, &meta)), "the partial cut is on a copy");
-    assert_ne!(bits(&half), bits(&whole), "the fixture's half move cuts something");
-}
-
-#[test]
-fn an_op_without_a_twin_stays_on_the_field_by_name() {
-    let (f, _) = block();
-    let stock = Stock::Field(f);
-    let moves = program();
-    let ball = SimOp { moves: &moves, radius: 2.5, ball: true, cone: None, corner: None };
-    assert!(matches!(layer_tool(&ball, &stock), Ok(SdfTool::Ball { .. })));
-    let flat = SimOp { ball: false, ..ball };
-    assert!(matches!(layer_tool(&flat, &stock), Ok(SdfTool::Flat { .. })));
-    let bull = SimOp { corner: Some(0.5), ..flat };
-    let err = layer_tool(&bull, &stock).expect_err("a bull nose").to_string();
-    assert!(err.contains("bull nose"), "{err}");
-    let mut arc = moves.clone();
-    arc[0].arc = Some(camcraft_sim::cl::ArcMove { center: camcraft_sim::geo2d::Point2::new(8.0, 8.0), ccw: false, plane: Default::default() });
-    let err = layer_tool(&SimOp { moves: &arc, ..ball }, &stock).expect_err("an arc").to_string();
-    assert!(err.contains("arc"), "{err}");
-}
-
-#[test]
-fn a_bad_base_layer_is_refused_by_name() {
-    let (_, meta) = block();
-    let work = twin_work(&program(), &BALL, &meta).expect("the work");
-    let items = twin_items(&work, &meta).expect("the items");
-    let n: usize = meta.dims.iter().map(|d| *d as usize).product();
-    let err = run_twin_items_onto(&items, &meta, &vec![0.0; n - 1]).expect_err("a short base").to_string();
-    assert!(err.contains("base layer has"), "{err}");
-    let mut nan = vec![-1.0; n];
-    nan[3] = f32::NAN;
-    let err = run_twin_items_onto(&items, &meta, &nan).expect_err("a NaN").to_string();
-    assert!(err.contains("not finite"), "{err}");
-}

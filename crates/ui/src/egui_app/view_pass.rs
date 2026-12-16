@@ -24,16 +24,14 @@ pub(crate) fn sync_scene(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     scene: &world::Scene,
-    scene_digest: &mut u64,
+    gate: &mut super::scene_gate::SceneGate,
 ) {
-    let d = scene.digest();
-    if d != *scene_digest {
+    if gate.changed(scene) {
         view.set_document(device, queue, &scene.parts);
         view.set_shade(device, queue, &scene.shade);
         view.set_overlay(device, queue, &scene.overlay.flat());
         view.set_arrows(device, queue, &scene.arrows.flat());
         view.set_marks(device, queue, &scene.marks.flat());
-        *scene_digest = d;
     }
 }
 
@@ -190,7 +188,7 @@ pub(crate) fn encode(
         }
     }
     // M13.4: both verdict painters wear the viewer's palette.
-    let pal = super::colorvision::palette_of(&state.world);
+    let pal = super::colorvision::palette_of(&state.session_prefs);
     view.set_palette(pal);
     view.set_effects(state.effects());
     if let Some(se) = stock_eye.as_mut() {
@@ -226,6 +224,20 @@ pub(crate) fn redraw_delay(
         delay = delay.min(Duration::from_millis(16));
     }
     (delay != Duration::MAX).then_some(delay)
+}
+
+/// The browser shell's frame timer: `state_redraw_delay` with eframe's own
+/// timer left to eframe (`Duration::MAX`), plus an immediate frame while the
+/// stock eye's CPU march is pending (#5867), so the march finishes without
+/// waiting for input.
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn browser_redraw_delay(state: &State, cpu_pending: bool) -> Option<std::time::Duration> {
+    let doc = state_redraw_delay(state, std::time::Duration::MAX, false);
+    if cpu_pending {
+        Some(std::time::Duration::ZERO)
+    } else {
+        doc
+    }
 }
 
 /// What the document asks of the frame timer, whatever egui itself wants:
@@ -322,6 +334,19 @@ mod tests {
         let mut view = crate::viewport::View3D::new(&gpu.device, super::VIEW3D_FORMAT, 64, 48);
         assert!(super::fit_target(&mut view, &gpu.device, (limit + 1, 16)));
         assert_eq!(view.extent(), (limit, 16));
+    }
+
+    #[test]
+    fn a_browser_frame_repaints_while_cpu_stock_work_is_pending() {
+        // #5867: the browser shell must schedule a frame for pending stock
+        // work, and may sleep when nothing else asks for one.
+        let mut state = crate::state::State::default();
+        assert_eq!(super::browser_redraw_delay(&state, true), Some(Duration::ZERO));
+        assert_eq!(super::browser_redraw_delay(&state, false), None);
+        // Nothing pending on the stock eye, but the document has a queued
+        // command: the browser still follows `state_redraw_delay`.
+        state.pending.push_back(crate::state::CommandKind::NewDocument);
+        assert_eq!(super::browser_redraw_delay(&state, false), Some(Duration::ZERO));
     }
 
     #[test]

@@ -13,6 +13,9 @@ pub(super) use flecs_ecs::prelude::World;
 
 #[path = "fields_numeric.rs"]
 pub(super) mod numeric;
+#[path = "fields_chain_overrides.rs"]
+mod chain_overrides;
+pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_overrides_ui};
 
 pub(super) use camcraft_app::machining2d::{ARC_FIT_TOL, FaceHoles, Lead, PocketStrategy, Side};
 pub(super) use camcraft_app::model;
@@ -33,7 +36,7 @@ pub(super) use super::layout::{
     hint, list_row, list_row_truncated, prop_row, radio_pair, small_button, small_button_enabled, text_row,
 };
 pub(super) use super::lead_page;
-pub(super) use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
+pub(super) use super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
 pub(super) use super::params_page::Cx;
 
 /// Lead in/out combo items - the whole `Lead` vocabulary, index order
@@ -122,6 +125,8 @@ fn ring(ui: &Ui, r: egui::Response) -> egui::Response {
 }
 
 fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width: f32) -> egui::Response {
+    // #5962 slice 2: in a kit row the field fills its share of the column.
+    let width = super::layout::field_width(ui, width);
     let h = ui.spacing().interact_size.y;
     // Long values must overflow forward; add_sized centers overflow and moves the window's origin.
     let layout = egui::Layout::centered_and_justified(ui.layout().main_dir())
@@ -160,8 +165,8 @@ pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
-    let h = ui.spacing().interact_size.y;
-    let field = numeric::Field { size: Some([CTRL_W, h].into()), ..numeric::Field::new(0.1) };
+    let size = [super::layout::field_width(ui, CTRL_W), ui.spacing().interact_size.y].into();
+    let field = numeric::Field { size: Some(size), ..numeric::Field::new(0.1) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     super::layout::name_by_row(ui, ring(ui, r))
 }
@@ -228,8 +233,10 @@ pub(crate) fn int_range_row<N: egui::emath::Numeric>(
     v: &mut N,
     range: std::ops::RangeInclusive<N>,
 ) {
-    // egui's whole-number drag speed (a quarter step per point).
-    let r = numeric::add(ui, v, range, numeric::Field::new(0.25));
+    // egui's whole-number drag speed (a quarter step per point); the
+    // field fills its share of a kit row's column (#5962).
+    let size = [super::layout::field_width(ui, ui.spacing().interact_size.x), ui.spacing().interact_size.y].into();
+    let r = numeric::add(ui, v, range, numeric::Field { size: Some(size), ..numeric::Field::new(0.25) });
     super::layout::name_by_row(ui, ring(ui, r));
 }
 
@@ -314,77 +321,4 @@ pub(crate) use super::fields_search::{search_combo, search_combo_owned};
 pub(crate) fn combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) -> egui::Response {
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     combo(ui, id, idx, &refs)
-}
-
-/// #1864: Per-chain side and direction overrides for DXF sketch contours.
-pub(super) fn sketch_chain_overrides_ui(
-    ui: &mut Ui,
-    world: &World,
-    src: &SrcRef,
-    overrides: &mut Vec<ChainOverride>,
-) {
-    let infos = crate::frame_cost::time("ui/properties.op.fields.sketch_chain_overrides", || {
-        operation::sketch_chain_infos(world, src)
-    });
-    if infos.is_empty() {
-        return;
-    }
-    group(ui, "Per-chain overrides", None, |ui| {
-        hint(ui, "Closed: Auto/Inside/Outside. Open: Centerline/Left/Right after Reverse.");
-        for (i, info) in infos.iter().enumerate() {
-            let existing = overrides
-                .iter()
-                .position(|o| o.entity == info.entity && o.chain == info.chain);
-            let mut side = existing.and_then(|k| overrides[k].side);
-            let mut reverse = existing.is_some_and(|k| overrides[k].reverse);
-            let auto_tag = if !info.closed {
-                "Centerline"
-            } else {
-                match info.auto_side {
-                    Some(Side::Inside) => "Auto: Inside",
-                    Some(Side::Outside) => "Auto: Outside",
-                    _ => "Auto",
-                }
-            };
-            ui.horizontal(|ui| {
-                // #1119: the chain's line names its side combo.
-                let lab = ui.label(format!("{} · {} ({auto_tag})", info.label, info.layer));
-                let (mut choices, mut names) = if info.closed {
-                    (vec![None, Some(ChainSide::Inside), Some(ChainSide::Outside)],
-                     vec!["Auto".to_owned(), "Inside".to_owned(), "Outside".to_owned()])
-                } else {
-                    (vec![None, Some(ChainSide::Left), Some(ChainSide::Right)],
-                     vec!["Centerline".to_owned(), "Left".to_owned(), "Right".to_owned()])
-                };
-                // A bad loaded draft stays visible until the operator changes it.
-                if !choices.contains(&side) {
-                    choices.push(side);
-                    names.push(format!("Invalid: {}", side.map(ChainSide::word).unwrap_or("unset")));
-                }
-                let mut idx = choices.iter().position(|value| *value == side).unwrap_or(0);
-                super::layout::named_by(ui, lab.id, |ui| combo_owned(ui, &format!("c_ov_side_{i}"), &mut idx, &names));
-                side = choices.get(idx).copied().flatten();
-                ui.checkbox(&mut reverse, "Reverse");
-            });
-            match (existing, side, reverse) {
-                (Some(k), None, false) => {
-                    overrides.remove(k);
-                }
-                (Some(k), s, rev) => {
-                    overrides[k].side = s;
-                    overrides[k].reverse = rev;
-                }
-                (None, s, rev) => {
-                    if s.is_some() || rev {
-                        overrides.push(ChainOverride {
-                            entity: info.entity.clone(),
-                            chain: info.chain,
-                            side: s,
-                            reverse: rev,
-                        });
-                    }
-                }
-            }
-        }
-    });
 }

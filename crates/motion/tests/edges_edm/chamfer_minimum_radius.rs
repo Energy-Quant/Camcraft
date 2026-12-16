@@ -169,7 +169,7 @@ fn minimum_radius_refuses_invalid_and_collapsed_offsets_by_name() {
 }
 
 #[test]
-fn a_partial_branch_collapse_is_refused_even_with_one_surviving_loop() {
+fn a_partial_branch_collapse_skips_the_branch_and_names_it() {
     for height in [20.5, 30.0] {
         let boundary = Region::new(vec![
             Loop::new(vec![
@@ -186,16 +186,35 @@ fn a_partial_branch_collapse_is_refused_even_with_one_surviving_loop() {
         ])
         .expect("region");
         assert_eq!(boundary.offset(-3.0).expect("offset").loops().len(), 1);
-        let why = refusal(chamfer(&boundary, &params(3.0, Side::Inside)));
-        assert!(
-            why.contains("tip offset") && why.contains("boundary span"),
-            "{why}"
-        );
+        // #5621: the ride keeps the square, the break skips the branch
+        // walls it cannot reach. A 0.5 mm branch top stands 3 mm over the
+        // ride and keeps part of its break; a tall branch keeps none of its
+        // walls above the reach of the cone.
+        let path = chamfer(&boundary, &params(3.0, Side::Inside)).expect("partial ride");
+        assert_skipped(&path, |q| q.y > 22.0);
     }
 }
 
+/// A partial ride declares no break where `skipped` holds and names each
+/// skipped stretch in a note; the break keeps its authored depth.
+fn assert_skipped(path: &camcraft_motion::cl::Toolpath, skipped: impl Fn(Point2) -> bool) {
+    assert!(!path.breaks.is_empty(), "the kept stretches carry the break");
+    for b in &path.breaks {
+        assert!((b.depth - 1.0).abs() < 1e-9);
+        for q in &b.edge {
+            assert!(!skipped(Point2::new(q.x, q.y)), "no break on a skipped span: {q:?}");
+        }
+    }
+    assert!(
+        !path.notes.is_empty()
+            && path.notes.iter().all(|n| n.contains("tip offset of 3 mm skips")),
+        "{:?}",
+        path.notes
+    );
+}
+
 #[test]
-fn a_partial_inlet_collapse_is_refused_even_with_one_surviving_loop() {
+fn a_partial_inlet_collapse_skips_the_inlet_and_names_it() {
     let boundary = Region::new(vec![
         Loop::new(vec![
             Point2::new(0.0, 0.0),
@@ -211,11 +230,9 @@ fn a_partial_inlet_collapse_is_refused_even_with_one_surviving_loop() {
     ])
     .expect("region");
     assert_eq!(boundary.offset(3.0).expect("offset").loops().len(), 1);
-    let why = refusal(chamfer(&boundary, &params(3.0, Side::Outside)));
-    assert!(
-        why.contains("tip offset") && why.contains("boundary span"),
-        "{why}"
-    );
+    // #5621: the ride bridges the inlet, the break skips its walls.
+    let path = chamfer(&boundary, &params(3.0, Side::Outside)).expect("partial ride");
+    assert_skipped(&path, |q| q.x > 7.99 && q.x < 12.01 && q.y > 9.99 && q.y < 19.9);
 }
 
 // Captured by running the generator at 2fbe6f2fbb33d3be8181ae6097766f2b1415c94e

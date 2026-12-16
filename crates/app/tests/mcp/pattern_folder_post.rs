@@ -202,3 +202,48 @@ fn mcp_tools_create_edit_reorder_undo_save_and_open_a_folder() {
     c.ok("undo", json!({}));
     assert_eq!(job_folder(&mut c), full);
 }
+
+/// #5768: the document preview discloses the same incomplete stock coverage
+/// as the normal post, while keeping the same NC program.
+#[test]
+fn document_preview_keeps_pattern_copy_coverage_warning() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 20.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-1000-4FL", "name": "F1" }));
+    c.ok(
+        "create_pattern_folder",
+        json!({ "pattern": { "type": "linear", "dir": [1, 0], "count": 2, "spacing": 40 }, "members": ["F1"] }),
+    );
+    c.ok("generate", json!({}));
+    let dir = tempfile::tempdir().expect("temp dir");
+    let output = dir.path().join("pattern.nc");
+    let posted = c.ok("post", json!({ "output": output, "post": "Fanuc" }));
+    let source = posting::builtin_post_text("Fanuc").expect("Fanuc post");
+    let preview = c.ok("preview_post", json!({ "source": source }));
+    assert_eq!(preview["ok"], json!(true), "{preview}");
+    let expected = posted["not_judged"].as_str().expect("normal post reports incomplete coverage");
+    assert!(expected.contains("pattern copies (Pattern1)"), "{posted}");
+    assert!(preview["warnings"].as_array().is_some_and(|warnings| warnings.iter().any(|w| w == expected)),
+        "preview must report the normal post coverage warning: {preview}; normal post: {posted}");
+    let program = std::fs::read_to_string(output).expect("posted file");
+    assert_eq!(preview["program"].as_str().expect("preview program"), program);
+}
+
+#[test]
+fn document_preview_has_no_coverage_warning_for_a_checked_face() {
+    let mut c = Client::new();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let block = dir.path().join("block.stl");
+    super::write_box_stl(&block);
+    c.ok("import_model", json!({ "path": block }));
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
+    c.ok("generate", json!({}));
+    let source = posting::builtin_post_text("Fanuc").expect("Fanuc post");
+    let preview = c.ok("preview_post", json!({ "source": source }));
+    assert_eq!(preview["ok"], json!(true), "{preview}");
+    assert_eq!(preview["warnings"], json!([]), "{preview}");
+    assert!(preview["program"].as_str().is_some_and(|program| !program.is_empty()), "{preview}");
+}

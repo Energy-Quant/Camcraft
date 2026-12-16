@@ -26,6 +26,19 @@ pub(super) fn stated_travel(who: &str, t: Option<&Value>, scale: f64) -> Result<
     Ok(Some((lo * scale, hi * scale)))
 }
 
+/// `stroke` of one linear axis (#5767): the physical slide length. Missing
+/// or not a number reads `None`. A finite number above zero reads `Some`
+/// (scaled to mm). Zero, a negative or a non-finite number is a refusal that
+/// names `who`: a stated limit that the checks skip would pass a program
+/// that the slide cannot reach.
+pub(super) fn stated_stroke(who: &str, s: Option<&Value>, scale: f64) -> Result<Option<f64>, String> {
+    let Some(v) = s.filter(|v| !v.is_null()) else { return Ok(None) };
+    match v.as_f64() {
+        Some(x) if x.is_finite() && x > 0.0 => Ok(Some(x * scale)),
+        _ => Err(format!("machine file: axis {who} stroke {v} must be a number above zero")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,5 +81,16 @@ mod tests {
     fn the_part_tree_reader_refuses_the_same_travel() {
         let e = crate::machine::tree::parse_mch_tree(&flat(0.0, 0.0)).expect_err("tree reader must refuse");
         assert!(e.contains("axis x") && e.contains("not a range"), "{e}");
+    }
+
+    #[test]
+    fn a_stroke_reads_scaled_and_a_bad_one_is_refused_by_axis_name() {
+        assert_eq!(stated_stroke("X", None, 1.0), Ok(None));
+        assert_eq!(stated_stroke("X", Some(&json!(null)), 1.0), Ok(None));
+        assert_eq!(stated_stroke("X", Some(&json!(20.0)), 25.4), Ok(Some(508.0)));
+        for bad in [json!(0.0), json!(-5.0), json!("long")] {
+            let e = stated_stroke("Y", Some(&bad), 1.0).expect_err("a bad stroke must be refused");
+            assert!(e.contains("axis Y") && e.contains("stroke"), "{bad}: {e}");
+        }
     }
 }

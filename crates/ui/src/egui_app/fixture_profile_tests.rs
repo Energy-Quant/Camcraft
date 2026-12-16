@@ -21,8 +21,16 @@ use crate::state::{CommandKind, FixtureLibDialog, ProfileKindChoice, State};
 use super::fixture_library_dialog::window;
 
 fn dialog(state: State) -> Harness<'static, State> {
+    // The vertex tables are kit grids: they need the kit's fonts, which
+    // take effect from the second frame (#5960).
+    let mut themed = false;
     Harness::builder().with_size(Vec2::new(900.0, 1000.0)).build_ui_state(
-        |ui, st: &mut State| {
+        move |ui, st: &mut State| {
+            if !themed {
+                super::theme::apply(ui.ctx());
+                themed = true;
+                return;
+            }
             st.drain_actions();
             window(ui.ctx(), st);
         },
@@ -31,8 +39,14 @@ fn dialog(state: State) -> Harness<'static, State> {
 }
 
 fn page_harness(state: State) -> Harness<'static, State> {
+    let mut themed = false;
     Harness::builder().with_size(Vec2::new(700.0, 1200.0)).build_ui_state(
-        |ui, st: &mut State| {
+        move |ui, st: &mut State| {
+            if !themed {
+                super::theme::apply(ui.ctx());
+                themed = true;
+                return;
+            }
             st.drain_actions();
             egui::ScrollArea::vertical().show(ui, |ui| super::pages::fixtures_section(ui, st, None));
         },

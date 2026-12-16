@@ -4,6 +4,8 @@
 //! Provenance: our own modification of box.step, ISO 10303-21 and -42.
 //! The #3252 pins state a tolerance of 0.001 mm, so the vertex gap limit is
 //! the default 0.001 mm. The #5119 pins state other tolerances and units.
+//! The #6655 pins hold two bodies, each in a context that states its own
+//! tolerance (module `two_contexts`).
 //! Gate map (M4.4): covers camcraft_kernel::solidcore_step (import_step,
 //! build_record), camcraft_kernel::step_vertex_gap (VertexGapLimit) and
 //! camcraft_kernel::solidcore_import (vertex_gaps).
@@ -15,6 +17,9 @@ use solidcore::kernel::CancelToken;
 
 const SPLIT_X: f64 = 0.0007;
 const BOX: &str = include_str!("../../../testdata/models/box.step");
+
+#[path = "step_short_edge/two_contexts.rs"]
+mod two_contexts;
 
 /// Offset the two topological vertices normal to the split edge. Keep the
 /// adjoining curves closed at their geometric endpoints. Use a bounded

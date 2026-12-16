@@ -39,7 +39,7 @@ pub fn arm(state: &mut State, setup: &str) {
         }
     }
     state.geo_pick = GeoPick::Vertex;
-    state.status = format!("{setup}: pick a vertex for the WCS origin");
+    *state.status = format!("{setup}: pick a vertex for the WCS origin");
 }
 
 /// Stop collecting; the draft is dropped.
@@ -66,7 +66,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(draft) = state.origin_pick.as_mut().filter(|d| d.picking) else { return };
     let setup = draft.setup.clone();
-    state.status = match &pick.feature {
+    *state.status = match &pick.feature {
         FeatureSel::Vertex(_) => {
             draft.pick = Some(pick);
             format!("{setup}: {what} picked for the origin - Apply places the WCS")

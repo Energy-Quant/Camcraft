@@ -11,7 +11,7 @@
 //! Gate map (#4599): covers camcraft_app::operation (transfer, the Transfer kind's generate
 //! arm), camcraft_app::commands (CreateOperation/EditOperationParams transfer door),
 //! camcraft_app::machine (check_ops), camcraft_app::posting (the transfer record),
-//! camcraft_app::project (the `transfer` params, v95).
+//! camcraft_app::project (the `transfer` params, v104).
 //! Lane shape: all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
@@ -324,7 +324,7 @@ fn a_transfer_round_trips_through_the_project_file() {
     create(&world, &mut h, "T2", OpParams::Transfer(no_phase.clone()));
     let text = camcraft_app::project::save_text(&world).expect("save");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["version"], serde_json::json!(95), "a Transfer is the conditional v95 step");
+    assert_eq!(v["version"], serde_json::json!(104), "a Transfer is the conditional v104 step");
     assert_eq!(text.matches("\"transfer\"").count(), 2, "both ops write the transfer tag");
     let dir = std::env::temp_dir().join(format!("camcraft-4599-b2-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
@@ -340,8 +340,8 @@ fn a_transfer_round_trips_through_the_project_file() {
 }
 
 #[test]
-fn a_transfer_alone_still_steps_the_file_to_v95() {
-    // The setups' stated spindles taken out of the file: the Transfer alone keeps the v95 step.
+fn a_transfer_alone_still_steps_the_file_to_v104() {
+    // The setups' stated spindles taken out of the file: the Transfer alone keeps the v104 step.
     let (world, mut h) = two_stage_world();
     create(&world, &mut h, "T1", OpParams::Transfer(transfer()));
     let mut v: serde_json::Value = serde_json::from_str(&camcraft_app::project::save_text(&world).expect("save")).expect("json");
@@ -355,7 +355,7 @@ fn a_transfer_alone_still_steps_the_file_to_v95() {
     let text = camcraft_app::project::save_text(&back).expect("save again");
     assert!(!text.contains("\"spindle\""), "no setup states a spindle");
     let again: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(again["version"], serde_json::json!(95), "the Transfer alone is the v95 step");
+    assert_eq!(again["version"], serde_json::json!(104), "the Transfer alone is the v104 step");
 }
 
 #[test]

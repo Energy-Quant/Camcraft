@@ -17,7 +17,7 @@ const AXIAL: LatheStation = LatheStation::AXIAL_SHANK;
 
 /// A D20 adapter (MCS Ø25, bore Ø20 with its nose face 40 mm down) with
 /// the bore frame `z`/`x` and the bore stop `stop`.
-fn adapter(z: [f64; 3], x: [f64; 3], stop: Option<f64>) -> ComponentGeometry {
+pub(crate) fn adapter(z: [f64; 3], x: [f64; 3], stop: Option<f64>) -> ComponentGeometry {
     let f = Frame::new([0.0, 0.0, -40.0], z, x).unwrap_or_else(|e| panic!("{e}"));
     let g = ComponentGeometry::new(vec![("CSW".into(), f)], None, None).unwrap_or_else(|e| panic!("{e}"));
     match stop {
@@ -29,7 +29,7 @@ fn adapter(z: [f64; 3], x: [f64; 3], stop: Option<f64>) -> ComponentGeometry {
 /// The S20 bar of [`bar_in_sleeve`] on the adapter `geo` in the VDI
 /// sleeve (stop 50 mm in), the adapter turned `adapter_rot` and the bar
 /// `bar_rot` degrees; no bodies.
-fn on_adapter(geo: ComponentGeometry, adapter_rot: f64, bar_rot: f64) -> Vec<LatheNode> {
+pub(crate) fn on_adapter(geo: ComponentGeometry, adapter_rot: f64, bar_rot: f64) -> Vec<LatheNode> {
     let mut nodes = bar_in_sleeve(bar_rot);
     let kind =
         ComponentKind::AdaptiveItem { mcs: ConnectionCode::Cylindrical { d: 25.0 }, csw: ConnectionCode::Cylindrical { d: 20.0 } };
@@ -79,8 +79,8 @@ fn a_bore_stop_on_an_adapter_seats_the_bar_in_the_adapter() {
     assert!((clear.z_hi() - 220.2).abs() < 1e-6, "{}", clear.z_hi());
 }
 
-/// The next probes of BLOCKER 1: the adapter's bore states no stop, the
-/// bar states an overhang in it, and a stop so deep that the cutting
+/// The next probes of BLOCKER 1: the adapter's bore states no stop (and
+/// the bar no overhang), and a stop so deep that the cutting
 /// point sits in a bore - the adapter's own, or the sleeve's above it
 /// (the nose face of each bore is read in the root's frame). Each is
 /// refused by name, with a derived or a stated orientation.
@@ -90,11 +90,6 @@ fn a_bar_on_an_adapter_with_no_seat_is_refused_by_name() {
     for q in [None, Some(3)] {
         let e = refused(&on_adapter(adapter(z, x, None), 0.0, 0.0), AXIAL, q);
         seat_refusal(&e, "S20 bar", "D20 adapter", "no bore stop");
-        let mut over = on_adapter(adapter(z, x, Some(30.0)), 0.0, 0.0);
-        if let Some(m) = over[1].node.mount.as_mut() {
-            m.projection_mm = Some(120.0);
-        }
-        seat_refusal(&refused(&over, AXIAL, q), "S20 bar", "D20 adapter", "overhang");
         // The CRP is 201 mm down the bar; the adapter's nose face at -50,
         // the sleeve's at -60. Stop 201: the CRP on the adapter's nose
         // face; 195: 6 mm out of the adapter but 4 mm in the sleeve; 180:

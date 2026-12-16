@@ -90,13 +90,19 @@ pub(super) fn peck_depths(
 }
 
 /// The floor with no cut under the disc, for a dive on level `rzi` of a
-/// ring whose levels are `rz`: the material's top, or one stepdown over
-/// the ring's first level where that is lower (a shelf band). `None` on
-/// the ring's first level: that dive never pecks.
+/// ring whose levels are `rz`: the material's top, or the band over the
+/// ring's first level where that is lower (a shelf band). The band is one
+/// stepdown, or under carried stock (#3926) the stock over the op's top
+/// where that is more: the levels then start on the top itself, and the
+/// material above it is real. `None` on the ring's first level: that dive
+/// never pecks.
 #[must_use]
 pub(super) fn uncut_floor(p: &ContourParams, rz: &[f64], rzi: usize) -> Option<f64> {
     let first = *rz.first()?;
-    (rzi > 0).then(|| p.entry_top().min(first + p.stepdown))
+    let top = p.entry_top();
+    let carried = top - p.top_z;
+    let band = if carried.is_finite() { p.stepdown.max(carried) } else { p.stepdown };
+    (rzi > 0).then(|| top.min(first + band))
 }
 
 /// Where the tool waits between pecks: the plunge height over the
@@ -207,6 +213,67 @@ mod tests {
             disc_floor(&[prior], Point2::new(0.0, 0.002), 3.0, 0.0),
             -18.0
         );
+    }
+
+    /// Top of the cut Z 10, stepdown 2, and `material_top` carried stock.
+    fn carried(material_top: Option<f64>) -> ContourParams {
+        let mut links = crate::links::Links::PLANAR;
+        links.approach.material_top = material_top;
+        ContourParams {
+            tool_diameter: 6.0,
+            stock_to_leave: 0.0,
+            clearance_z: 30.0,
+            retract_z: 25.0,
+            top_z: 10.0,
+            bottom_z: 0.0,
+            stepdown: 2.0,
+            feed: 500.0,
+            plunge_feed: 100.0,
+            climb: true,
+            side: super::super::Side::Auto,
+            lead: super::super::Lead::None,
+            tolerance: 0.01,
+            tab_count: 0,
+            tab_width: 0.0,
+            tab_height: 0.0,
+            entry: crate::entry::Entry3D::Plunge,
+            helix_radius: 1.0,
+            blend_turns: false,
+            blend_radius: None,
+            links,
+            picks: crate::path_picks::PathPicks::default(),
+            stock_footprint: None,
+        }
+    }
+
+    #[test]
+    fn the_uncut_floor_is_the_material_top_over_a_full_ring() {
+        // No carried stock: the levels start one stepdown under the top.
+        assert_eq!(uncut_floor(&carried(None), &[8.0, 6.0], 1), Some(10.0));
+        // Carried 4 mm (two stepdowns): the levels start on the top itself.
+        assert_eq!(uncut_floor(&carried(Some(14.0)), &[10.0, 8.0], 1), Some(14.0));
+        // Carried 1 mm (under one stepdown): still the carried stock top.
+        assert_eq!(uncut_floor(&carried(Some(11.0)), &[10.0, 8.0], 1), Some(11.0));
+        // A ring's first level never pecks.
+        assert_eq!(uncut_floor(&carried(Some(14.0)), &[10.0, 8.0], 0), None);
+    }
+
+    #[test]
+    fn a_shelf_ring_under_carried_stock_bites_at_most_one_stepdown() {
+        // A shelf ring starts at Z 4, far under the top Z 10, with 4 mm of
+        // stock carried above the top. Its band floor (Z 8) is above the
+        // one-stepdown band (Z 6): the pecks only start earlier.
+        let p = carried(Some(14.0));
+        let rz = [4.0, 2.0, 0.0];
+        let floor = uncut_floor(&p, &rz, 2);
+        assert_eq!(floor, Some(8.0));
+        let depths = peck_depths(&[], Point2::new(0.0, 0.0), 0.0, 3.0, p.stepdown, floor);
+        assert_eq!(depths, vec![6.0, 4.0, 2.0, 0.0]);
+        let mut previous = 8.0;
+        for d in depths {
+            assert!(previous - d <= p.stepdown + 1e-9, "bite {previous} -> {d} is over one stepdown");
+            previous = d;
+        }
     }
 
     #[test]

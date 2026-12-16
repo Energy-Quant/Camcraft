@@ -36,17 +36,24 @@ pub(crate) fn error_rich(ui: &mut Ui, text: RichText, plain: &str, sense_click: 
         label = label.sense(egui::Sense::click());
     }
     let resp = ui.add(label);
-    resp.context_menu(|ui| {
-        if ui.button(COPY_MENU_LABEL).clicked() {
-            ui.ctx().copy_text(plain.to_owned());
-            ui.close();
-        }
-    });
+    copy_menu(&resp, plain);
     if wants_button(plain) && ui.small_button(COPY_LABEL).clicked() {
         ui.ctx().copy_text(plain.to_owned());
     }
     resp
 }
+
+/// The right-click "Copy message" menu on the kit's menu (#5959): one
+/// item, the message goes to the clipboard.
+pub(crate) fn copy_menu(resp: &Response, plain: &str) {
+    let items = [solidcraft_ui_kit::Item::action(COPY_MENU_ID, COPY_MENU_LABEL, "")];
+    if solidcraft_ui_kit::Menu::context_items(resp, &items).is_some() {
+        resp.ctx.copy_text(plain.to_owned());
+    }
+}
+
+/// The id of the one item of [`copy_menu`].
+const COPY_MENU_ID: &str = "copy-message";
 
 #[cfg(test)]
 #[path = "error_text_tests.rs"]

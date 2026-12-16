@@ -10,6 +10,8 @@ mod corner_relief;
 mod crossing_buckets;
 mod crossing_retrace;
 mod crossing_touch;
+mod envelope_gouge_span;
+mod envelope_unjudged;
 mod model_excess;
 mod undercut_dovetail;
 mod undercut_laws;

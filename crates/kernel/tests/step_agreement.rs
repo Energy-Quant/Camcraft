@@ -14,6 +14,10 @@
 
 #[path = "step_agreement/rows.rs"]
 mod rows;
+#[path = "step_agreement/step_boundary_sheet.rs"]
+mod step_boundary_sheet;
+#[path = "step_agreement/step_face_order.rs"]
+mod step_face_order;
 mod step_util;
 #[path = "step_agreement/verdict.rs"]
 mod verdict;
@@ -36,8 +40,12 @@ fn models_dir() -> PathBuf {
 /// `hole_over_opening`), named by their path in ROWS.
 const BENCH_DIRS: &[&str] = &["edm", "hole_over_opening"];
 /// The subdirectories whose STEP files another bench pins: edge_gap is
-/// `step_edge_gap`'s (its files are made to stress one tolerance law).
-const OTHER_BENCH_DIRS: &[&str] = &["edge_gap"];
+/// `step_edge_gap`'s (its files are made to stress one tolerance law);
+/// sheet_gap is `machining_mesh_open`'s and geometry `step_sheet_inner_gap`'s
+/// (a surface model with a crack between two faces, #2909); plate is
+/// `feature_pick`'s (the planar-top pick fixture, #6366); step_assembly is
+/// `step_placement`'s (bodies that an assembly places, #6707).
+const OTHER_BENCH_DIRS: &[&str] = &["edge_gap", "sheet_gap", "plate", "step_assembly"];
 /// Single files of another bench's folder that this bench reads as well,
 /// named by their path in ROWS (#5175 review: a new STEP fixture has its
 /// row here; its tolerance law stays in `step_edge_gap`).
@@ -199,6 +207,7 @@ per_file! {
     step_box => "box.step",
     step_bspline_discontinuous => "bspline_discontinuous.step",
     step_bspline_dome => "bspline_dome.step",
+    step_drum_pocket => "drum_pocket.step",
     step_edge_gap_rim_0p009_inside_wall => "edge_gap/rim_0p009_inside_wall.step",
     step_edm_test_2axis => "edm/edm-test-2axis.step",
     step_edm_test_square => "edm/edm-test-square.step",
@@ -226,6 +235,7 @@ per_file! {
     step_tool_csys_none => "tool_csys_none.step",
     step_twisted_flank => "twisted_flank.step",
     step_twisted_flank_off => "twisted_flank_off.step",
+    step_twisted_rotor => "twisted_rotor.step",
 }
 
 /// Every STEP fixture has exactly one pinned row, and every row has a

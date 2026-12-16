@@ -340,3 +340,21 @@ fn a_second_ui_call_during_a_slow_call_reports_busy_and_exits_4() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+
+/// #3850: `--ui script` with no window exits 3 before the job runs: the
+/// job's `cam.save` never writes, and no headless run stands in.
+#[test]
+fn ui_script_with_no_window_exits_3_and_runs_nothing() {
+    let dir = fresh_dir("script-none");
+    let job = dir.join("job.js");
+    let target = dir.join("written.camproj");
+    std::fs::write(&job, format!("cam.save({});", json!(target.display().to_string()))).expect("write job");
+    assert!(!target.exists());
+    let o = cli_ui(&dir, &["script", &job.display().to_string()]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(3), "{err}");
+    assert!(err.contains("no running CamCraft window"), "{err}");
+    assert!(!target.exists(), "the job did not run headless");
+    assert!(o.stdout.is_empty(), "no headless answer on stdout");
+    let _ = std::fs::remove_dir_all(&dir);
+}

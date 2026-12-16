@@ -43,6 +43,7 @@ impl Machine {
             && rate_ok(self.spindle_d)
             && rate_ok(self.spindle_len)
             && rate_ok(self.arc_tolerance)
+            && rate_ok(self.path_tolerance)
             && self
                 .kind
                 .as_deref()

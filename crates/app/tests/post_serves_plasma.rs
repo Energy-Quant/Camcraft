@@ -60,6 +60,7 @@ fn plate_world() -> flecs_ecs::prelude::World {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        chain_overrides: Vec::new(),
         finish: Default::default(),
     };
     let src = SrcRef::Entity("plate".into());

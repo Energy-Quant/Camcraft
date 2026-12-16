@@ -27,7 +27,7 @@ pub(super) const TOOLS: &[Tool] = &[
     Tool { name: "remove_fixture", description: "Unmark a fixture: the model stays, the verifier stops checking against it.", schema: s_fixture_name, run: remove_fixture },
     Tool { name: "move_fixture", description: "Place a fixture: position [x, y, z] in mm and an optional unit quaternion rotation [x, y, z, w] (omitted keeps the current one).", schema: s_move_fixture, run: move_fixture },
     Tool { name: "locate_part", description: "Locate the part in a fixture (or, with move \"fixture\", the fixture on the part) by mates: each mate pairs a part face or vertex id (or, with body \"stock\", a face or vertex id of the setup's stock) with the fixture face or vertex it sits on (list_features prints the ids). One to three mates - floor, fixed jaw, stop (3-2-1) - then an optional offset [dx, dy, dz] mm and turn (degrees about the first face mate's normal). One undoable step; refusals and an interpenetration warning are said by name.", schema: s_locate_part, run: locate_part },
-    Tool { name: "get_fixture_findings", description: "The verifier's fixture check, live: every setup's fixtures and machine table with their boxes, and each collision of a toolpath with them (op, move index, struck part, message). Needs every operation generated.", schema: s_empty, run: get_fixture_findings },
+    Tool { name: "get_fixture_findings", description: "The verifier's fixture check, live: every setup's fixtures and machine table with their boxes, and each collision of a toolpath with them (op, move index, struck part, message). ok covers only the checks that ran (no hit, no unjudged operation). not_checked names each check that did not run, with its operations: the spindle housing beside workholding when the machine states no spindle body diameter or length, or no machine is mounted. complete is true only when judged and not_checked is empty: read complete for the whole scope. Needs every operation generated.", schema: s_empty, run: get_fixture_findings },
 ];
 
 fn add_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -120,6 +120,18 @@ fn bounds(min: [f64; 3], max: [f64; 3]) -> Value {
     json!({ "min": min.map(fnum), "max": max.map(fnum) })
 }
 
+/// #6539: the machine table as a readout. Its X/Y span and its top Z come
+/// from the machine file; its underside is a slab of `MAX_FIXTURE_DIM` that
+/// the collision law uses so nothing can pass below the table. That depth is
+/// no travel limit, so the readout says `null` for it: not stated.
+pub(super) fn table_view(b: &fixture::FixtureBox) -> Value {
+    json!({
+        "min": [fnum(b.min.x), fnum(b.min.y), Value::Null],
+        "max": [fnum(b.max.x), fnum(b.max.y), fnum(b.max.z)],
+        "underside": "not stated",
+    })
+}
+
 /// Every setup context's steel: the tagged models, then the table.
 fn workholding_view(env: &Env) -> Vec<Value> {
     let w = &env.world;
@@ -142,7 +154,7 @@ fn workholding_view(env: &Env) -> Vec<Value> {
                     })
                 })
                 .collect();
-            let table = fixture::table_box(w, d).map(|b| bounds([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]));
+            let table = fixture::table_box(w, d).map(|b| table_view(&b));
             let machine = crate::machine::of_setup(w, d).1.map(|m| m.model);
             json!({ "setup": s, "machine": machine, "fixtures": fixtures, "table": table })
         })
@@ -186,6 +198,16 @@ fn get_fixture_findings(env: &mut Env, _a: &Map<String, Value>) -> Result<Value,
             out["skipped"] = json!(reason);
         }
     }
+    // #7025: a check the walk did not run is said by name, also when
+    // every other check is clear - the same gap `verify` and the post
+    // name in their not-judged line (#5775). `ok` keeps its meaning (no
+    // hit, no unjudged op); `complete` is true only when nothing is unsaid.
+    let not_checked: Vec<Value> = crate::fixture_struck::housing_gaps(w)
+        .into_iter()
+        .map(|(reason, ops)| json!({ "check": "spindle housing", "reason": reason, "operations": ops }))
+        .collect();
+    out["complete"] = json!(out["judged"] == json!(true) && not_checked.is_empty());
+    out["not_checked"] = Value::Array(not_checked);
     Ok(out)
 }
 

@@ -148,6 +148,38 @@ fn a_degenerate_selection_is_refused_by_name() {
 }
 
 #[test]
+fn selected_segments_meet_within_the_kernel_distance() {
+    use camcraft_pathkernel::KERNEL_TOL;
+
+    let selection = |x, y| {
+        let first = Chain::open(vec![p(-1.0, 0.0), p(0.0, 0.0)]).unwrap();
+        let second = Chain::open(vec![p(x, y), p(1.0, y)]).unwrap();
+        Selection::new(vec![first, second])
+    };
+    // Both coordinates are within tolerance, but the diagonal gap is larger.
+    assert!(selection(KERNEL_TOL, KERNEL_TOL).is_ok());
+    assert_eq!(refused(selection(0.0, KERNEL_TOL)), CHAINS_CROSS);
+    assert_eq!(
+        refused(selection(0.5 * KERNEL_TOL, 0.5 * KERNEL_TOL)),
+        CHAINS_CROSS
+    );
+}
+
+#[test]
+fn a_touch_in_the_interior_of_a_selected_segment_is_refused() {
+    use camcraft_pathkernel::KERNEL_TOL;
+
+    let selection = |length, x, gap| {
+        let wall = Chain::open(vec![p(0.0, 0.0), p(length, 0.0)]).unwrap();
+        let end = Chain::open(vec![p(x, gap), p(x, 1.0)]).unwrap();
+        Selection::new(vec![wall, end])
+    };
+    assert_eq!(refused(selection(300.0, 155.0, KERNEL_TOL)), CHAINS_CROSS);
+    assert!(selection(300.0, 155.0, KERNEL_TOL.next_up()).is_ok());
+    assert_eq!(refused(selection(300e9, 155e9, 0.0)), CHAINS_CROSS);
+}
+
+#[test]
 fn a_region_that_cannot_hold_material_is_refused_by_name() {
     let sel = Selection::points(sq(0.0, 0.0, 20.0), true).unwrap();
     let t = tool(2.0, true);

@@ -177,7 +177,8 @@ fn the_display_strip_stays_in_a_narrow_view() {
         .unwrap_or_else(|| panic!("no Display strip in the {:.0} pt wide view {view:?}", view.width()))
         .rect();
     assert!(view.expand(0.5).contains_rect(pill), "the strip {pill:?} stands in the view {view:?}");
-    let shown: &[_] = if viewport_bar::is_compact(view) { &viewport_bar::PILL_NAVS[..1] } else { &viewport_bar::PILL_NAVS };
+    let all = crate::egui_app::viewport_toolbar::default_bar();
+    let shown: &[_] = if viewport_bar::is_compact(view) { &all[..1] } else { &all };
     for &kind in shown {
         let label = viewport_bar::label(kind);
         let b = h

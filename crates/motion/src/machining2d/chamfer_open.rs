@@ -6,20 +6,23 @@
 
 use crate::cl::{EdgeBreak, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
 
 use super::chamfer::ChamferParams;
 use super::chamfer_body::{BodyLevels, ChamferBody};
 use super::chamfer_side::boundary_inside;
+use super::chamfer_wall;
 use super::contour::air_side;
-use super::contour_run_side::{LIFT, SectionAt, Words, material_side, offset_run_side, simple};
+use super::contour_run_side::{SectionAt, offset_run_side, simple};
 use super::face::GenError;
 use super::levels::{Motion, run_levels};
 
-const CHAMFER_WORDS: Words = Words {
-    body: "selected model",
-    both: "a chamfer on that edge would meet material on both sides; pick a boundary edge with air on one side",
-};
+/// The picked edges under the runs (#5621): each run's own edge Z, and the
+/// model the tool stands over when Top of Part Z is above that edge.
+struct Edges<'a> {
+    z: &'a [Option<f64>],
+    facets: &'a [Triangle],
+}
 
 /// Chamfer joined open edge chains, one safe approach and exit per
 /// chain. At zero radius the pass stands on the selected wall. A positive
@@ -34,7 +37,7 @@ pub fn chamfer_open_runs(
     p: &ChamferParams,
     section: &SectionAt<'_>,
 ) -> Result<Toolpath, GenError> {
-    open_runs(runs, p, section, None)
+    open_runs(runs, p, section, None, None)
 }
 
 /// [`chamfer_open_runs`] with the tool's body known (#4735): a ride whose
@@ -46,7 +49,25 @@ pub fn chamfer_open_runs_with_body(
     section: &SectionAt<'_>,
     body: &ChamferBody,
 ) -> Result<Toolpath, GenError> {
-    open_runs(runs, p, section, Some(body))
+    open_runs(runs, p, section, Some(body), None)
+}
+
+/// [`chamfer_open_runs_with_body`] for picked model edges (#5621).
+/// `edge_z[i]` is the Z of the picked edge under `runs[i]`, or `None` when
+/// the run has no single level. A run whose Top of Part Z stands above
+/// its edge reads its wall just under the edge, and the tool of `radius`
+/// is held clear of `facets` from that edge up. A run with no wall under
+/// its edge is still refused by name.
+pub fn chamfer_open_runs_on_edges(
+    runs: &[Vec<Point2>],
+    edge_z: &[Option<f64>],
+    p: &ChamferParams,
+    section: &SectionAt<'_>,
+    facets: &[Triangle],
+    radius: f64,
+) -> Result<Toolpath, GenError> {
+    let body = ChamferBody::over(facets, p.top_z, radius);
+    open_runs(runs, p, section, Some(&body), Some(Edges { z: edge_z, facets }))
 }
 
 fn open_runs(
@@ -54,6 +75,7 @@ fn open_runs(
     p: &ChamferParams,
     section: &SectionAt<'_>,
     body: Option<&ChamferBody>,
+    edges: Option<Edges<'_>>,
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     if runs.is_empty() {
@@ -67,14 +89,12 @@ fn open_runs(
             "virtual cone tip left the finite horizon".into(),
         ));
     }
-    let corner_z = p.corner_z();
-    let depth = p.break_depth();
-    let probe = LIFT.min(depth * 0.25);
-    let body = body.map(|b| BodyLevels::read(b, p, section)).transpose()?;
+    let radius = body.map(|b| b.radius);
+    let over_top = body.map(|b| BodyLevels::read(b, p, section)).transpose()?;
     let mut passes: Vec<Vec<Point2>> = Vec::with_capacity(runs.len());
     let mut offset_rides: Vec<Vec<Point3>> = Vec::with_capacity(runs.len());
     let mut breaks: Vec<EdgeBreak> = Vec::with_capacity(runs.len());
-    for pts in runs {
+    for (index, pts) in runs.iter().enumerate() {
         let tangent = |a: Point2, b: Point2| -> Result<Point2, GenError> {
             let len = (b.x - a.x).hypot(b.y - a.y);
             if !len.is_finite() || len <= 1e-9 {
@@ -93,20 +113,19 @@ fn open_runs(
             }
             other => other,
         })?;
-        let mut levels = Vec::new();
-        for at in [corner_z + probe, p.top_z - probe] {
-            if let Some(region) = section(at)?
-                && !region.is_empty()
-            {
-                levels.push((at, region));
-            }
-        }
-        let material_left = material_side(&run, &levels, &CHAMFER_WORDS)?.ok_or_else(|| {
-            GenError::Invalid(
-                "the selected open chamfer edge has no model wall at the programmed chamfer depth - pick an edge on the part, or change Top of Part Z"
-                    .into(),
-            )
-        })?;
+        let edge_z = edges.as_ref().and_then(|e| e.z.get(index).copied().flatten());
+        let chamfer_wall::Wall { material_left, levels, under_edge } = chamfer_wall::read(&run, p, section, edge_z)?;
+        // #5621: a wall read under the picked edge leaves the whole tool
+        // over the model from that edge up, so its body is read from there.
+        let lifted = match (under_edge, &edges, radius) {
+            (Some(floor), Some(e), Some(radius)) => Some((ChamferBody::over(e.facets, floor, radius), floor)),
+            _ => None,
+        };
+        let over_edge = lifted
+            .as_ref()
+            .map(|(b, floor)| BodyLevels::read_above(b, p, section, *floor))
+            .transpose()?;
+        let body = over_edge.as_ref().or(over_top.as_ref());
         let mut original = run.clone();
         let pass = if p.minimum_cone_radius == 0.0 {
             let mut pass = run.clone();
@@ -184,14 +203,14 @@ fn open_runs(
                 }
             }
             let rides = offset_rides_for(&original, &pass, p)?;
-            if let Some(body) = &body {
+            if let Some(body) = body {
                 for ride in &rides {
                     body.clear_ride(ride)?;
                 }
             }
             offset_rides.extend(rides);
         } else {
-            if let Some(body) = &body {
+            if let Some(body) = body {
                 body.clear(&ride, z)?;
             }
             passes.push(ride);

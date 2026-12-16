@@ -281,7 +281,7 @@ mod tests {
             .collect();
         let mesh = Mesh::new(facets, &boxes);
         let ruled = vec![true; facets.len()];
-        let rl = Ruled { dir: p(1.0, 0.0, 0.0), ruled: &ruled, tol: 0.1 };
+        let rl = Ruled { dir: p(1.0, 0.0, 0.0), ruled: &ruled, twist: &[], tol: 0.1 };
         let feed = (kind != MoveKind::Rapid).then_some(500.0);
         let s = Station { kind, feed, from, to, mv: 0 };
         (rapid_rise(&s, &mesh, R, 0.1, rl, held), rise_kind(&s, &mesh, R, 0.1, rl, held))

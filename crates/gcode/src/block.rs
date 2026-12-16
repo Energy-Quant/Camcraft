@@ -1,7 +1,7 @@
 //! Block-level representation and word-conflict validation for parsed NC lines.
 //! Provenance: block modal-group container and duplicate-word checks from RS-274/NGC (NISTIR 6556 §3.6).
 
-use camcraft_cl::cl::ArcPlane;
+use camcraft_cl::cl::{ArcPlane, CompSide};
 use camcraft_geometry::geometry::units::Unit;
 
 use crate::block_codes::{apply_g, apply_m};
@@ -69,6 +69,8 @@ pub struct DecodedBlock {
     pub feed_mode: Option<FeedMode>,
     pub units: Option<Unit>,
     pub comp_off: bool,
+    /// `G41` (left) or `G42` (right) on the block (#2223).
+    pub comp_on: Option<CompSide>,
     pub length_op: Option<LengthOp>,
     pub work_offset: Option<WorkOffset>,
     pub cycle_return: Option<CycleReturnMode>,
@@ -103,6 +105,8 @@ pub struct DecodedBlock {
     pub t: Option<u32>,
     pub h: Option<u32>,
     pub l: Option<u32>,
+    /// The cutter radius register (`D`) of compensation.
+    pub d: Option<u32>,
 }
 
 impl DecodedBlock {
@@ -119,6 +123,7 @@ impl DecodedBlock {
             || self.feed_mode.is_some()
             || self.units.is_some()
             || self.comp_off
+            || self.comp_on.is_some()
             || self.length_op.is_some()
             || self.work_offset.is_some()
             || self.cycle_return.is_some()
@@ -151,6 +156,7 @@ impl DecodedBlock {
             || self.t.is_some()
             || self.h.is_some()
             || self.l.is_some()
+            || self.d.is_some()
     }
 }
 
@@ -196,13 +202,7 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
                     ),
                 });
             }
-            'D' => {
-                return Err(GcodeError::UnsupportedCode {
-                    line,
-                    code: w.raw.clone(),
-                    reason: "cutter compensation register word 'D' is not supported".to_string(),
-                });
-            }
+            'D' => set_unique_int(line, 'D', &mut b.d, w)?,
             _ => {
                 return Err(GcodeError::UnknownWord {
                     line,

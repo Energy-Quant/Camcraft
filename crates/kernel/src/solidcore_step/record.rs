@@ -12,6 +12,10 @@ use crate::solidcore_import::{EdgeEndpoint, vertex_gaps_with_edge};
 use crate::step_vertex_gap::VertexGapLimit;
 use crate::{Kernel, Measure};
 
+/// The note that solidcore-step gives a solid that it turned outward
+/// (its `assembly.rs`, at the commit pinned in Cargo.toml).
+const READER_TURNED_OUTWARD: &str = "solid turned outward: its shells faced inward";
+
 type Refusal = (&'static str, String);
 
 pub(crate) enum RecordSource {
@@ -202,6 +206,11 @@ pub(crate) fn build_record(
     if let Some(comparison) = recovered {
         notes.push(format!("Kept the original STEP edges. {comparison}."));
     }
+    // #6304: the reader turns an inside-out solid outward and notes it.
+    // The machining mesh says the turn, so the note is taken out here.
+    let before = notes.len();
+    notes.retain(|n| n != READER_TURNED_OUTWARD);
+    let turned_outward = notes.len() < before;
     Ok(StepSolid {
         item: match source {
             RecordSource::Step(item) => item,
@@ -214,5 +223,8 @@ pub(crate) fn build_record(
         area,
         vertex_gap: body.gap,
         notes,
+        turned_outward,
+        // Measured by the STEP import only (#6594): empty is not measured.
+        edge_gaps: Vec::new(),
     })
 }

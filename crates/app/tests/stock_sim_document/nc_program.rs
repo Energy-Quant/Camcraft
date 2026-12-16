@@ -15,7 +15,7 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machine::{AxisDirection, AxisLimits, Machine};
 use camcraft_app::nc_sim::{
-    frame_for, play_seed, simulate_nc, simulate_nc_text, unmapped_tools, NcFindingKind, NcSimError, NcSimOptions,
+    frame_for, map_tools, play_seed, simulate_nc, simulate_nc_text, unmapped_tools, NcFindingKind, NcSimError, NcSimOptions,
     NcToolSource,
 };
 use camcraft_app::schema::Location;
@@ -35,6 +35,10 @@ mod g10_frame;
 
 #[path = "nc_hole_kinds.rs"]
 mod hole_kinds;
+
+// #4784: the stated D reading of a G41 program.
+#[path = "nc_comp_reading.rs"]
+mod comp_reading;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -183,6 +187,36 @@ fn nc_tools_come_from_the_map_and_the_library() {
 }
 
 #[test]
+fn nc_tool_mapping_preserves_first_use_order_and_first_explicit_entry() {
+    let world = world();
+    let mut row = LibraryTool::bare("LIB-4", tool(TOOL));
+    row.number = Some(9);
+    let opts = NcSimOptions {
+        tool_map: vec![(7, "LIB-4".into()), (7, "missing".into()), (3, "missing".into())],
+        library: vec![row],
+        ..Default::default()
+    };
+    let map = map_tools(&world, &[9, 42, 7, 1, 42, 3, 9, 7, 3, 1], &opts).expect("maps");
+    let mapped: Vec<_> = map.tools.iter().map(|t| (t.number, t.name.as_str(), t.source)).collect();
+    assert_eq!(
+        mapped,
+        [
+            (9, "LIB-4", NcToolSource::Library),
+            (7, "LIB-4", NcToolSource::Explicit),
+            (1, TOOL, NcToolSource::Document),
+        ]
+    );
+    assert_eq!(map.unmapped, [42, 3]);
+    assert_eq!(
+        map.reasons,
+        [
+            "T42: no document tool, library row or map entry carries this number",
+            "T3: the tool map names 'missing', which is no document tool and no library row",
+        ]
+    );
+}
+
+#[test]
 fn nc_missing_stock_is_refused_by_name() {
     let world = world_with(false, Point3::new(0.0, 0.0, 0.0));
     let (text, _) = face(1, 18.0, [0.0; 3], false);
@@ -231,6 +265,33 @@ fn nc_machine_travel_feed_and_spindle_findings_have_lines() {
     assert!(machine.iter().any(|f| f.line == 6 && f.message.contains("stroke")), "X-34 is past -20: {machine:?}");
     assert!(machine.iter().any(|f| f.line == 7 && f.message.contains("600 mm/min")), "{machine:?}");
     assert!(machine.iter().all(|f| f.message.starts_with(&format!("line {}:", f.line))), "{machine:?}");
+}
+
+#[test]
+fn nc_span_past_the_slide_is_a_finding_on_the_first_line_of_the_set_up() {
+    // #5767: both ends are inside X -500..500, the program spans 600 mm of a 500 mm slide.
+    let world = world();
+    let slide = |stroke| {
+        let axis = |name: &str, stroke| AxisLimits {
+            name: name.into(),
+            travel: Some((-500.0, 500.0)),
+            stroke,
+            ..Default::default()
+        };
+        Machine { model: "NC span mill".into(), axes: vec![axis("X", stroke), axis("Y", None), axis("Z", None)], ..Default::default() }
+    };
+    let text = "G21 G90 G54\nT1 M6\nS3000 M3\nG0 X-300 Y0 Z40\nG1 X300 F300\nM30";
+    let findings = |m: Machine| {
+        let opts = NcSimOptions { machine: Some(m), ..Default::default() };
+        let r = run(&world, text, &opts).expect("simulates");
+        r.findings.into_iter().filter(|f| f.kind == NcFindingKind::Machine).collect::<Vec<_>>()
+    };
+    let machine = findings(slide(Some(500.0)));
+    assert!(
+        machine.iter().any(|f| f.message.contains("spans 600.000 mm in X") && f.message.starts_with(&format!("line {}:", f.line))),
+        "{machine:?}"
+    );
+    assert!(findings(slide(None)).is_empty(), "a file that states no stroke judges no span");
 }
 
 #[test]

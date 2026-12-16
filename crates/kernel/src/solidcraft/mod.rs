@@ -60,6 +60,13 @@ pub const CACHE_PRODUCER: &str = "solidcraft-truck-adapter/4";
 /// The kernel whose bodies are read.
 pub const CACHE_KERNEL: &str = "solidcore";
 
+/// The design units of SolidCraft (`document.units`: mm, cm, m, in, ft).
+/// A design unit is a display unit: SolidCraft keeps the bodies in
+/// millimetres for each one (#6575; SolidCraft's `docs/native-brep.md`,
+/// "Units and numbers"), so the final body is read as stored. Any other
+/// unit is refused by name, never guessed.
+pub const DESIGN_UNITS: [&str; 5] = ["mm", "cm", "m", "in", "ft"];
+
 /// A Solidcraft design's final body.
 #[derive(Debug)]
 pub struct SolidcraftImport {
@@ -67,7 +74,7 @@ pub struct SolidcraftImport {
     pub solid: StepSolid,
     /// The design's own name (`document.json` `name`), may be empty.
     pub design: String,
-    /// The document's length unit (always `"mm"`: others are refused).
+    /// The document's length unit, one of [`DESIGN_UNITS`]. The body is in millimetres for each.
     pub units: String,
     /// The Solidcraft version that wrote the cache (recorded, not compared).
     pub app: String,
@@ -164,10 +171,10 @@ fn import_guarded(
         )));
     }
     let units = document.get("units").and_then(Value::as_str).unwrap_or("");
-    if units != "mm" {
+    if !DESIGN_UNITS.contains(&units) {
         return Err(refused(format!(
-            "document units '{units}': only millimetre designs are read (the format does not \
-             say how a design in other units stores its bodies)"
+            "document units '{units}': not a SolidCraft design unit (mm, cm, m, in, ft), so the \
+             reader cannot say how the design stores its bodies"
         )));
     }
     if !archive.has(cache::MANIFEST) || !archive.has(cache::PAYLOAD) {

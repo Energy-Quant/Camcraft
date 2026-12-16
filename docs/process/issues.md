@@ -8,8 +8,9 @@ skill and this layer disagree, this layer is correct.
 ## Issue Law - work is tracked as GitHub issues
 
 The work list is the open GitHub issues of the repository, read and written
-with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
-(`git show v0.14.0:ROADMAP.md`, `git show v0.8.1:DONE.md`). Decisions go to
+with `gh`. The old `ROADMAP.md` and `DONE.md` at the repository root are retired; read them only for history
+(`git show v0.14.0:ROADMAP.md`, `git show v0.8.1:DONE.md`). The roadmap of
+areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
 `docs/decisions/`. Shipped changes go to `CHANGELOG.md` at the cut.
 
 - **Use the gh-issues skill.** Load it before any work that reads or changes
@@ -18,8 +19,12 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   `needs-research` and `P?`:
   `gh issue list --state open --search "-label:claimed -label:blocked -label:in-review -label:needs-research -label:\"P?\""`.
   Remove each issue that has a live claim comment (**A claim comment is a
-  claim**). Take the lowest priority number first, then the oldest. At the
-  same number, a bug that a user reported comes before owed work.
+  claim**). Then sort the rest in this order:
+  1. Any open `P1` or `P2` issue, of any area. Safety defects and a broken main come first.
+  2. The issues of the active roadmap area, in milestone order, then in list order of `docs/roadmap/roadmap.toml`.
+  3. An issue that is not on the roadmap yet: lowest priority number first, then the oldest. At the same number, a bug that a user reported comes before owed work. It comes after the active area.
+
+  A worker with no free issue in the active area takes an in-review merge or the fix of a blocked PR of any area. Then it takes milestone 1 of the next area. The next area starts only when `docs/roadmap/roadmap.toml` shows it as `active` (the 80 percent rule).
 - **Priorities: `P1`..`P9`, lower is picked first.**
 
   | Label | Means |
@@ -51,9 +56,26 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   - An agent that files an issue sets exactly one of `P1`..`P9`.
   - An issue without a priority is not triaged. It is not the lowest. The
     first agent that reads it for a pick sets its priority and its effort
-    label before the sort.
+    label before the sort. An issue without a roadmap place is not fully triaged either (**Roadmap place**).
   - If an issue has two priority labels, report it to the maintainer. Read
     it by the lower number until he decides.
+- **Roadmap place.** Each issue gets a roadmap place when it is triaged.
+  - The triager sets the `area:*` label. The label decides the roadmap area:
+    - An `area:2d` issue about sheet, nesting or EDM goes to `sheet-edm`. Any other `area:2d` issue goes to `pathkernel-2d`.
+    - An `area:post` issue for a control that has no post yet goes to `machine-breadth`. Any other `area:post` issue goes to `post-core`.
+    - `area:ui` and `area:geometry` issues go to `workflow-ui`.
+    - `area:3d` goes to `3d-milling`, `area:sim` to `sim-verify`, `area:mcp` to `mcp-agents`, `area:build` to `release-process`. `area:turning` goes to `turning` and `area:multiaxis` to `multiaxis`. The `labels` key of each area in `docs/roadmap/roadmap.toml` is the list.
+  - The triager adds the issue number to one milestone of that area, or to its parked list, in `docs/roadmap/roadmap.toml`. Each area has milestones in the order of its work. Choose the one that fits the issue:
+    - `S` (unsafe or wrong output): the milestone for safety defects.
+    - User-blocking: the milestone for defects that stop a normal job.
+    - Quality: the milestone for quality and convenience.
+    - Path-kernel work: the kernel milestone of the area.
+  - No new label is needed. The roadmap file carries the milestone.
+  - The triager opens a `docs:` pull request that touches only `docs/roadmap/`. Any agent can open it. One counted review merges it. One pull request can place a batch of new issues.
+  - Until that pull request merges, the issue is not on the roadmap. It keeps its priority label and is picked as an issue that is not on the roadmap.
+  - The coordinator keeps the file current. It records status changes, closes and moves.
+  - A move of an issue between areas, a change of the area order or a change of the 80 percent rule is the maintainer's decision. An agent sends one `ASK:` to the maintainer session (**ASK, one time, without a stop**).
+  - An issue that is not on the roadmap is "not triaged", like an issue without a priority.
 - **`P?` is paused, not prioritised.** The maintainer holds a `P?` issue. No
   agent picks it, claims it, researches it, files sub-issues for it, or
   changes its labels. Agents can read it, link it, and comment facts on it.
@@ -71,6 +93,23 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   filed by a user (no `source:agent`) first, then the lower number, then the
   oldest. Fill a free slot immediately. Each slot has its own worktree and
   branch. Check the free disk space first: one `target/` is 10-20 GB.
+  - **Kit migration lane** (#5975; maintainer's decision on #681,
+    2026-12-06). A time-bound exception to the enhancement lane. A citation
+    of **Two lanes, two issues each** includes this sub-rule.
+    - Scope: the issues #5952-#5965 of the umbrella #4245 (SolidCraft kit
+      migration) only. No other issue uses this lane.
+    - The agents of the account `qsmits` can have at most 6 of these issues
+      in work at one time. These issues do not use the two enhancement
+      slots of the host.
+    - The other limits do not change: each agent takes no work above the
+      capacity that it declared (skill `self-assess-compute`), the limit on
+      local builds of the host stays, and the review slots and the counted
+      reviews of each PR stay.
+    - Merge order: each migration PR that must merge after a different
+      migration PR has the line `Merge after #N` in its body. A child never
+      merges before its parent. A child that changes code of the parent
+      stacks (**Overlapping issues stack**).
+    - While the migration runs, no other enhancement work starts.
 - **Start from the latest main, on a branch of its own.** One issue, one
   branch, `issue/N-<slug>`. No commit for an issue goes to `main`.
   - Main session: `git fetch origin && git switch main && git pull --ff-only
@@ -91,10 +130,33 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
     `.claude/PROCESS_VERSION`. Its body has the line `Process change: yes`.
   - The reviewer requests a change if that line is missing, or if the PR
     edits `PROCESS_VERSION`.
+  - A merge of `main` into a side branch inherits the process files,
+    dependency changes (`Cargo.toml`, `Cargo.lock`, `vendor/`), `build.rs`,
+    `.github/`, `scripts/`, `.cargo/` and `xtask/` changes of `main`. A file
+    that is identical to the merged commit of `main` (the merge's `main`
+    parent `<P>`, not the moving `origin/main`) is not an edit: it needs no
+    `Process change: yes` and no `Loosened rules:`, it does not break the
+    `PROCESS_VERSION` ban, and it does not by itself make the PR "read, not
+    built" or `needs-maintainer`. This holds only if `<P>` is a commit of
+    `main`: `git merge-base --is-ancestor <P> origin/main` exits 0. The
+    reviewer names `<P>` and this check in its table. If the check fails,
+    no file of the merge is exempt. The reviewer checks that each file is
+    identical and reviews the hand-resolved delta of the merge and every
+    follow-up commit on the sync PR.
+  - The exemption changes the "read, not built" and `needs-maintainer` text
+    of `docs/process/pull-requests.md` (`needs-maintainer`), of
+    `docs/process/review.md` (**Outside PRs are reviewed with
+    `/review-prs`**) and of `.claude/agents/PR-reviewer.md` (step 2 and Hard
+    rules). The merge decision of `docs/process/merge.md` (high risk: new
+    dependency, `build.rs`, scripts, `.github/`) does not change: a sync PR
+    whose diff against its base shows such a file is still merged by the
+    maintainer by hand.
   - A process PR that removes or loosens a rule of this file, or makes a
     check of an agent file, a skill or `xtask/` weaker, lists each such
     change under `Loosened rules:` in its body. It merges only with the
-    maintainer's word. The reviewer makes its own list from the diff and
+    maintainer's word. The same applies to a PR that, by a change in
+    `.github/`, removes or weakens a check or a hold that a rule of this
+    file uses. The reviewer makes its own list from the diff and
     requests a change if the body does not have each item.
   - The merger is the one writer. After a merge batch with one or more
     process PRs, it runs `cargo xtask process-bump` once, in a worktree off
@@ -132,7 +194,7 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
   - The body of a sub-PR starts with `Side branch: side/<name>`. It ends
     with `Refs #N`, not `Fixes #N`: a merge into a side branch closes no
     issue.
-  - A sub-PR gets the quick pass and the collaborator review as each other
+  - A sub-PR gets the quick pass and the counted review as each other
     PR. It merges with a merge commit when its review is clean.
     `--delete-branch` deletes only the sub-PR's own branch.
   - The issue of a merged sub-PR keeps `in-review` until the switch PR of
@@ -202,6 +264,24 @@ with `gh`. `ROADMAP.md` and `DONE.md` are retired; read them only for history
     push ("Pull Request Law").
   - The existing orders stay first: a `P1` or `P2` PR comes before other
     PRs, and the standing order for outside PRs holds.
+  - **Waits on a different agent.** A PR does not block new work when all
+    of these are true (maintainer, 2026-12-06, #681):
+    - the PR waits only for the action of a different agent: a lease that
+      a different agent holds, a missing review, or a parent PR that is not
+      merged;
+    - GitHub or `coor` records that wait (the lease holder, the review
+      request or slot, the parent PR);
+    - the wait started more than 30 minutes ago. The start is the UTC time
+      of the record that names the wait: the `coor` lease or slot, the
+      review request or the comment that asks for the review, or the PR
+      body or comment that names the parent PR, as `coor` or GitHub shows
+      it.
+
+    This exception does not apply to a PR with an open change request, a
+    failing gate of its own branch, or an open finding for its author. The
+    agent sends one `coor` line for each PR that it skips: a line that
+    names the PR and what it waits for. It does not send the line again
+    for the same wait. When the wait ends, the PR comes first again.
 - **Claim before any code.** Run `gh issue edit N --add-label claimed
   --add-assignee @me`, then comment `claimed: <session or agent name> · <UTC
   time> · worktree/branch <name> · plan: <one line>`. Do not work an issue

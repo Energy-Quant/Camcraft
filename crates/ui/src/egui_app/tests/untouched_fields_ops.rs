@@ -56,7 +56,7 @@ fn spindle_speed_left_untouched_sends_no_command() {
         let mut h = shell_harness();
         h.run();
         h.state_mut().state.spindle_as_vc = as_vc;
-        h.get_by_label("Feeds").click();
+        h.get_by_label("Tool and cutting data").click();
         h.run_steps(3);
         pin(&mut h, "Spindle speed");
     }

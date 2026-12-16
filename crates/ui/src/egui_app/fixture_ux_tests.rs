@@ -2,7 +2,7 @@
 //! rows (Use / Stop using as fixture on a model row, Import fixture… on
 //! a setup's Fixtures node) queue the Fixtures page's own commands and
 //! undo through the history; each Fixtures child row says how the gate
-//! judges it (`mesh` / `box only: <reason>`); and a selected op whose
+//! judges it (`mesh` / `box only`); and a selected op whose
 //! warnings strike a fixture raises the viewport tint flag and names
 //! the fixture in its banner. No pixels: the snapshot lane is release.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
@@ -220,11 +220,39 @@ fn each_fixture_row_says_mesh_or_box_only_and_why() {
             .map(|(r, _)| r.suffix.clone())
     };
     assert_eq!(suffix("Closed").as_deref(), Some("mesh"));
-    assert_eq!(suffix("Open").as_deref(), Some("box only: open mesh"));
+    assert_eq!(suffix("Open").as_deref(), Some("box only"));
     state.hidden_models.push("Open".into());
     let (rows, leaves) = browser_rows(&state);
     let hidden = rows.iter().zip(&leaves).find(|(r, l)| **l == Leaf::Model("Open".into()) && r.depth == 2);
-    assert_eq!(hidden.map(|(r, _)| r.suffix.as_str()), Some("box only: open mesh (hidden)"));
+    assert_eq!(hidden.map(|(r, _)| r.suffix.as_str()), Some("box only (hidden)"));
+}
+
+/// #6185: the row says only "box only"; the reason is a row of the Issues
+/// card, with a fix that selects the fixture. A fixture with a closed mesh
+/// has no row.
+#[test]
+fn a_box_only_fixture_has_its_reason_in_the_issues_card() {
+    use super::issues_card::rows::{self, Fix, Level};
+    let mut state = State::new();
+    import(&mut state, "Closed", cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)));
+    let mut open = cube(p(20.0, 0.0, 0.0), p(30.0, 5.0, 20.0));
+    open.truncate(open.len() - 1);
+    import(&mut state, "Open", open);
+    mark(&mut state, "Closed");
+    mark(&mut state, "Open");
+    let detail = state.fixture_mesh_state("Open").map(|m| m.detail()).expect("a mesh state");
+    let found: Vec<_> = rows::collect(&state)
+        .into_iter()
+        .filter(|r| matches!(&r.fix, Fix::ShowFixture(_)))
+        .collect();
+    assert_eq!(found.len(), 1, "only the box-only fixture has a row: {found:?}");
+    assert_eq!(found[0].fix, Fix::ShowFixture("Open".into()));
+    assert_eq!(found[0].level, Level::Note);
+    assert!(found[0].cause.starts_with("Open is ") && found[0].cause.contains(&detail), "{}", found[0].cause);
+    // The row has none of it.
+    let (rows, leaves) = browser_rows(&state);
+    let row = rows.iter().zip(&leaves).find(|(r, l)| **l == Leaf::Model("Open".into()) && r.depth == 2).map(|(r, _)| r.suffix.clone());
+    assert_eq!(row.as_deref(), Some("box only"));
 }
 
 /// A face pass with one jaw reaching 1 mm into its low-y edge.
@@ -238,6 +266,7 @@ fn struck_world() -> State {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     state.history.execute(w, AddTool::new(w, "EM-0400-2FL", tool).expect("tool"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -302,7 +331,7 @@ fn an_unresolvable_hit_is_said_in_the_banner_not_guessed() {
 }
 
 #[test]
-fn the_fixtures_page_shows_the_refusal_text_without_logs() {
+fn the_fixtures_page_shows_the_state_word_and_the_card_the_reason() {
     use egui_kittest::kittest::Queryable;
     let mut state = State::new();
     let mut open = cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0));
@@ -313,5 +342,10 @@ fn the_fixtures_page_shows_the_refusal_text_without_logs() {
         .with_size(egui::Vec2::new(700.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), state);
     harness.run();
-    let _ = harness.get_by_label_contains("Collision: judged by its bounding box: the fixture mesh is not closed");
+    let reason = "the fixture mesh is not closed";
+    harness.get_by_label("Collision: box only");
+    assert!(harness.query_by_label_contains(reason).is_none(), "no reason on the page");
+    // #6185: no reason is lost: the Issues card has it.
+    let rows = super::issues_card::rows::collect(harness.state());
+    assert!(rows.iter().any(|r| r.cause.contains(reason)), "the card keeps the reason: {rows:?}");
 }

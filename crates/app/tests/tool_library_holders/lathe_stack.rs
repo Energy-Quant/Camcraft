@@ -102,7 +102,7 @@ pub(super) fn upsert(w: &World, h: &mut History, row: DocumentComponent) {
 }
 
 /// The closed revolve about world Z of `meridian` (r, z).
-fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
+pub(super) fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     let v = |j: usize, r: f64, z: f64| {
         let th = std::f64::consts::TAU * j as f64 / segs as f64;
         Point3::new(r * th.cos(), r * th.sin(), z)
@@ -125,7 +125,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     Mesh::from_facets(facets)
 }
 
-fn facing() -> OpParams {
+pub(super) fn facing() -> OpParams {
     OpParams::Facing {
         tolerance: 0.05,
         clearance_z: Height::fixed(25.0),

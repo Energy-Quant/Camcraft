@@ -247,9 +247,24 @@ pub(super) fn contour_leads_editor(
     });
     // #1448: the user's start and exit points, typed in model X/Y.
     super::start_exit_rows::start_exit_groups(ui, u, picks);
-    // M13.11: where the cutter radius comes off - the computer walks
-    // the centre (the simulation and every file before the option), the
-    // control offsets the part contour by its register.
+}
+
+/// The name of a compensation mode, as the combo shows it (#5502: the
+/// Accuracy and output group's folded summary).
+pub(super) fn compensation_name(c: Compensation) -> &'static str {
+    let i = match c {
+        Compensation::Computer => 0,
+        Compensation::Control => 1,
+        Compensation::Wear => 2,
+    };
+    COMPS.get(i).copied().unwrap_or("")
+}
+
+/// The "Cutter compensation" group (M13.11): where the cutter radius
+/// comes off - the computer walks the centre (the simulation and every
+/// file before the option), the control offsets the part contour by its
+/// register. On the Contour page it sits in "Accuracy and output" (#5502).
+pub(super) fn compensation_group(ui: &mut Ui, a: &mut Approach) {
     group(ui, "Cutter compensation", None, |ui| {
         let mut i = match a.compensation {
             Compensation::Computer => 0,
@@ -296,8 +311,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels a 3D Pocket skipped keep material: say so.
-        if n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) {
+        // #4739: the levels the level ladder skipped keep material: say so.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -348,6 +363,11 @@ mod top_stock_tests {
             camcraft_app::machining3d::SKIPPED_LEVELS
         );
         assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        // #4967: the same note with the name of a different operation.
+        for op in ["Multi-Axis Rough", "Rotary Offset"] {
+            let note = format!("{op} {}", camcraft_app::machining3d::SKIPPED_WORDS);
+            assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        }
     }
 
     /// #3884 pin 3: each stand-in entry that the ladder names is a warning

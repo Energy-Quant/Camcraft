@@ -55,6 +55,8 @@ the Tabler set below. (The exclusion lists here are the only record of
 which pixels are ours, so both headings name the same files.) The
 Rotary Flow glyph (`op-rotary-flow`, #2827) joins the same set: drawn
 original for #2826's flow band, on the same 24-unit grid, no vendor
+material. The Rotary Guided glyph (`op-rotary-guided`, #6463) joins it
+too: drawn original for the guided passes, on the same grid, no vendor
 material. The Transfer glyph (`op-transfer`, #4599) joins it the
 same way: drawn original for the sub-spindle hand-off.
 
@@ -125,7 +127,7 @@ Since #658 the egui crates (`egui`, `egui-winit`, `egui-wgpu`, `eframe`,
 0.37.0 from SolidCraft's patched `vendor/egui` tree, and `winit` is 0.30.13
 from its patched `vendor/winit` tree. Cargo takes them as git dependencies
 from SolidCraft (https://github.com/tangency-labs/solidcraft), rev
-93b055fe32389f43c3dcffe5593ed1097a174eed (`[patch.crates-io]` in the root
+feb7a6ceaafe7c436fd439ac3932cfeb60b3b636 (`[patch.crates-io]` in the root
 Cargo.toml), unchanged: no CamCraft commit is on that rev. SolidCraft marks
 each of its changes in the source and lists it in that tree's
 `vendor/README.md`. No source is copied into this repository. Decision:
@@ -201,9 +203,12 @@ the SMLib and SM_API components of NVIDIA's USD BRep, Apache-2.0. Linked as a
 dependency of camcraft-kernel only; no source copied into this repo. Since
 #916 it is taken as a git dependency at one commit of the owner's fork,
 https://github.com/NeoTech/solidcore, rev
-fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the fork's main, fast-forwarded
-to upstream tangency-labs/solidcore main on 2026-11-24, #3767); before that
-it was the crates.io release 1.0.1.
+3e0426aadbdd391394c86ea70d4c80a27c1cd22c (#6304). That commit is upstream
+tangency-labs/solidcore main of 2026-12-08, the solidcore tree that
+SolidCraft 0.59.0 ships, and the fork's URL serves it from its parent.
+Before #6304 the rev was fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the
+fork's main, fast-forwarded to upstream main on 2026-11-24, #3767); before
+that it was the crates.io release 1.0.1.
 
 The same commit supplies the other crates of that workspace camcraft-kernel
 links: `solidcore-step` (the STEP reader, written from ISO 10303-21 and
@@ -215,14 +220,19 @@ NOTICE file. `solidcore-step` and the Part 21 parser in `solidcore-record`
 say in their sources that they came from the SolidCraft project (MIT OR
 Apache-2.0) with their history, and `solidcore-tess` that its mesher was
 moved from SolidCraft; all are taken here under Apache-2.0, as the
-workspace licenses them.
+workspace licenses them. From #6304 `solidcore` links more crates of the
+same workspace, each Apache-2.0 by the workspace's licence and covered by
+the same LICENSE and NOTICE: `solidcore-kernel`, `solidcore-numerics`,
+`solidcore-sweep`, `solidcore-blend`, `solidcore-offset`,
+`solidcore-deform`, `solidcore-forms`, `solidcore-failure`, `cad-values`,
+`cad-geom`, `cad-mesh`, `cad-refusals` and `cad-nurbs`.
 
 Apache-2.0 section 4 asks that redistributions carry the License and
 the NOTICE file's attribution text: both follow, verbatim. The NOTICE and
 LICENSE files at the pinned commit are byte-identical to those of the
 published 1.0.1 crate (checked with `git diff solidcore-v1.0.1 55d0e763 --
-NOTICE LICENSE`: no difference; the blobs at fa67b3f5 are the same as at
-55d0e763).
+NOTICE LICENSE`: no difference; the blobs at fa67b3f5 and at 3e0426aa are
+the same as at 55d0e763).
 
 NOTICE (verbatim):
 
@@ -467,9 +477,9 @@ LICENSE (verbatim):
 
 `solidcraft-ui-kit`, `solidcraft-theme` and `solidcraft-look` come from
 SolidCraft (https://github.com/tangency-labs/solidcraft), rev
-93b055fe32389f43c3dcffe5593ed1097a174eed, unchanged, as a git dependency
+feb7a6ceaafe7c436fd439ac3932cfeb60b3b636, unchanged, as a git dependency
 (the same rev as the egui family above, #658). No source is copied into this
-repository. Decision: `docs/decisions/655-solidcraft-ui-kit.md`.
+repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
 
 Licence. At this rev the SolidCraft workspace `Cargo.toml` states
 `license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
@@ -492,8 +502,8 @@ each `Cargo.toml` states at the locked version:
 
 | Package(s) | Source | Licence |
 |---|---|---|
-| `solidcraft-ui-kit`, `solidcraft-theme`, `solidcraft-ui-registry`, `solidcraft-ui-text`, `solidcraft-color`, `solidcraft-icon-svg`, `solidcraft-panel-layout`, `solidcraft-space-mouse`, `solidcraft-window-gpu`, `solidcraft-viewport`, `solidcraft-viewport-egui`, `solidcraft-viewport-gpu` (0.53.0) | SolidCraft git, rev 93b055fe | MIT OR Apache-2.0 (workspace) |
-| `solidcore` 1.0.1, `solidcore-convert`, `solidcore-record`, `solidcore-tess` (0.1.0) | SolidCraft git, rev 93b055fe (vendored `solidcore/` workspace) | Apache-2.0 (workspace) |
+| `solidcraft-ui-kit`, `solidcraft-theme`, `solidcraft-ui-registry`, `solidcraft-ui-intent`, `solidcraft-ui-text`, `solidcraft-color`, `solidcraft-icon-svg`, `solidcraft-panel-layout`, `solidcraft-space-mouse`, `solidcraft-window-gpu`, `solidcraft-viewport`, `solidcraft-viewport-egui`, `solidcraft-viewport-gpu` (0.57.0) | SolidCraft git, rev feb7a6ce | MIT OR Apache-2.0 (workspace) |
+| `cad-mesh`, `cad-values` (0.1.0) | SolidCraft git, rev feb7a6ce (vendored `solidcore/` workspace) | Apache-2.0 (workspace) |
 | `accesskit_atspi_common` 0.21.1, `accesskit_ios` 0.2.2, `accesskit_macos` 0.27.2, `accesskit_unix` 0.24.1, `accesskit_windows` 0.35.2 | crates.io | MIT OR Apache-2.0 |
 | `accesskit_winit` 0.34.2 | crates.io | Apache-2.0 |
 | `atspi` 0.29.0, `atspi-common` 0.13.0, `atspi-proxies` 0.13.0, `muda` 0.21.2 | crates.io | Apache-2.0 OR MIT |
@@ -502,7 +512,7 @@ each `Cargo.toml` states at the locked version:
 | `schemars` / `schemars_derive` 1.2.3 | crates.io | MIT (copyright (c) 2019 Graham Esau) |
 | `zbus-lockstep` / `zbus-lockstep-macros` 0.5.2, `zbus_xml` 5.2.1 | crates.io | MIT |
 | `tiny-skia` / `tiny-skia-path` 0.12.0 | crates.io | BSD-3-Clause (text below) |
-| `solidcraft-look` 0.53.0 (the IBM Plex faces) | SolidCraft git, rev 93b055fe | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
+| `solidcraft-look` 0.57.0 (the IBM Plex faces) | SolidCraft git, rev feb7a6ce | (MIT OR Apache-2.0) AND LicenseRef-SolidCraft-Brand AND OFL-1.1 (text below) |
 | `toml_writer` 1.1.3 (through `solidcraft-look`) | crates.io | MIT OR Apache-2.0 |
 
 The same rev supplies the patched egui 0.37.0 family, `egui_kittest` and

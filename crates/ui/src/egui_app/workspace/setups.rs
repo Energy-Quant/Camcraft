@@ -92,7 +92,7 @@ pub(super) fn start_layout(state: &mut State) -> Option<Layout> {
         Err(why) => {
             let line = format!("panel setup '{name}' not restored: {why} - the default layout is in use");
             diag_warn!("{line}");
-            state.status = line;
+            *state.status = line;
             None
         }
     }
@@ -105,7 +105,7 @@ pub(super) fn start_layout(state: &mut State) -> Option<Layout> {
 pub(super) fn apply_ask(state: &mut State, ws: &mut Workspace, ask: PanelSetupAsk) {
     match ask {
         PanelSetupAsk::Save(raw) => {
-            state.status = match camcraft_app::prefs::setup_name(&raw) {
+            *state.status = match camcraft_app::prefs::setup_name(&raw) {
                 Err(why) => format!("panel setup not saved: {why}"),
                 Ok(name) => match encode_setup(ws) {
                     Err(why) => format!("panel setup not saved: {why}"),
@@ -118,7 +118,7 @@ pub(super) fn apply_ask(state: &mut State, ws: &mut Workspace, ask: PanelSetupAs
         }
         PanelSetupAsk::Load(name) => {
             let saved = state.panel_setups.find(&name).map(|s| s.dock.clone());
-            state.status = match saved {
+            *state.status = match saved {
                 Some(json) => match decode_setup(&json).and_then(|layout| ws.replace(layout)) {
                     Ok(()) => {
                         state.remember_setup(&name);
@@ -136,7 +136,7 @@ pub(super) fn apply_ask(state: &mut State, ws: &mut Workspace, ask: PanelSetupAs
             };
         }
         PanelSetupAsk::Delete(name) => {
-            state.status = if state.delete_panel_setup(&name) {
+            *state.status = if state.delete_panel_setup(&name) {
                 format!("panel setup '{name}' deleted")
             } else {
                 format!("panel setup '{name}' is not saved")

@@ -330,6 +330,7 @@ fn start_exit_marks_read_the_sketch_height_through_the_display_memo() {
     st.ui_target = UiTarget::Operation("Contour1".into());
     st.sync_ops_ui();
     st.op_tab = crate::egui_app::op_tabs::SEC_LEADS;
+    st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); // #5502
     st.properties_shown = true;
 
     let z_prime = operation::sketch_z_builds();

@@ -366,7 +366,11 @@ fn wire_compensation_shows_the_door_refusal() {
     }
     h.run_steps(3);
     let why = "wear compensation is stated with an open run";
-    assert!(h.query_by_label_contains(why).is_some(), "the page shows the refusal before Apply");
+    // #6300: the page shows a state word; the reason is an Issues row.
+    assert!(h.query_by_label_contains(why).is_none(), "the page prints no reason");
+    assert!(h.query_by_label_contains("Not allowed with these settings - see Issues").is_some(), "the page shows the state word before Apply");
+    let rows = crate::egui_app::issues_card::rows::collect(h.state());
+    assert!(rows.iter().any(|r| r.cause.contains(why)), "the Issues card holds the reason: {rows:?}");
     press(&mut h, "Apply");
     h.state_mut().drain_actions();
     h.run_steps(3);

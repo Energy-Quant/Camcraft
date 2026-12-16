@@ -33,11 +33,9 @@ fn click_apply_edits_operation_through_commands() {
     };
     assert!(staged_climb(&harness));
     assert!(live_climb(&harness));
-    // M1.4 sectioning (restored after M9.1 B): the checkbox lives on the
-    // Feeds tab, and a tab cell is the way in - navigation first, then the
-    // click law itself.
-    harness.get_by_label("Feeds").click();
-    harness.run();
+    // #5502: the checkbox lives in the Contour's Geometry group, which is
+    // open on first show.
+    assert!(harness.state().state.section_shown(crate::egui_app::op_tabs::SEC_GEO));
     let history_before = harness.state().state.history.done_len();
     let checkbox = harness.get_by_role_and_label(Role::CheckBox, "Climb milling");
     assert!(!checkbox.accesskit_node().is_disabled());

@@ -23,7 +23,8 @@
 //!
 //! Gate map (M4.4): covers app::stock_sim, sim::stock_sim (plan_program's rotary
 //! clause, stock_sim::rotary), app::stock_view, app::fixture, sim::fixture, and
-//! app::operation's RotaryFlow arm (the Flow fixture's generate).
+//! app::operation's RotaryFlow arm (the Flow fixture's generate) and
+//! its RotaryGuided arm (#6462, the Guided fixture's generate).
 
 mod common;
 #[path = "rotary_field_parity/radial_law.rs"]
@@ -213,6 +214,15 @@ fn the_flow_kind_reads_the_radial_law() {
     parity(Kind::Flow);
 }
 
+/// #6462: the guided passes' parity - end to end over the laid bar,
+/// steered by its axial seam, the same radial pose stream the flow
+/// band emits, chorded through the same pre-pass.
+#[test]
+#[ignore = "heavy lane (M13.1 rotary parity, #6462): Rotary Guided's passes at the verdict class, the law marched per column - run at milestone close with --release -- --ignored"]
+fn the_guided_kind_reads_the_radial_law() {
+    parity(Kind::Guided);
+}
+
 /// #2772 parts 1-2: the same Parallel parity about the microARC 4's
 /// STATED A line ([1, 0, 0] through the work offset origin), judged
 /// against the same facets and chorded by the same consumers
@@ -251,6 +261,12 @@ fn the_flow_kinds_eye_cost_is_measured() {
     eye_cost(Kind::Flow);
 }
 
+#[test]
+#[ignore = "heavy lane (M13.1 rotary parity, #6462): Rotary Guided's eye chord-class cost, measured - run at milestone close with --release -- --ignored"]
+fn the_guided_kinds_eye_cost_is_measured() {
+    eye_cost(Kind::Guided);
+}
+
 /// The column verdict never judges a rotary program (M13.1): a lifted
 /// kind refuses with the verdict's own words, an unmeasured kind with
 /// the plan's - by name either way, never an un-chorded posed cut. The
@@ -258,7 +274,7 @@ fn the_flow_kinds_eye_cost_is_measured() {
 /// refuses the picture with the same words, never a silent chord.
 #[test]
 fn the_column_verdict_refuses_every_rotary_kind_by_name() {
-    for kind in [Kind::Parallel, Kind::Contour, Kind::Offset, Kind::Flow] {
+    for kind in [Kind::Parallel, Kind::Contour, Kind::Offset, Kind::Flow, Kind::Guided] {
         let world = world_for(kind);
         let err = simulate_document(&world).expect_err("the column verdict does not judge a rotary program");
         let lift = rotary_kind_lift(&params(kind)).unwrap_or_else(|| panic!("{kind:?} is rotary"));
@@ -281,6 +297,13 @@ fn the_column_verdict_refuses_every_rotary_kind_by_name() {
 fn the_eye_draws_the_flow_kinds_band() {
     let world = world_for(Kind::Flow);
     field_view(&world).expect("the eye cuts the flow band");
+}
+
+/// #6462: the eye draws the lifted Guided kind the same way.
+#[test]
+fn the_eye_draws_the_guided_kinds_passes() {
+    let world = world_for(Kind::Guided);
+    field_view(&world).expect("the eye cuts the guided passes");
 }
 
 /// The eye draws the laid bar from its placed stock mesh (#2758).

@@ -33,13 +33,22 @@ pub enum LatheAssemblyError {
         port: String,
     },
     /// The bar or adapter `name` in the bore `port` of `holder` (a
-    /// sleeve or an adapter) has no seat (`why`): no stated bore stop, a
-    /// stated overhang, or a stop so deep that the cutting point sits in
-    /// the bore.
+    /// sleeve or an adapter) has no seat (`why`): no stated bore stop and
+    /// no stated overhang, or a seat so deep that the cutting point sits
+    /// in the bore.
     SleeveSeat {
         name: String,
         holder: String,
         port: String,
+        why: &'static str,
+    },
+    /// The stated overhang `overhang` mm of `name` in the bore `port` of
+    /// `holder` is refused (`why`).
+    BarOverhang {
+        name: String,
+        holder: String,
+        port: String,
+        overhang: f64,
         why: &'static str,
     },
     /// The insert's parent `name` does not run along the axis of the
@@ -108,6 +117,10 @@ impl core::fmt::Display for LatheAssemblyError {
             Self::SleeveSeat { name, holder, port, why } => {
                 write!(f, "'{name}' in the bore '{port}' of '{holder}' has no seat: {why}")
             }
+            Self::BarOverhang { name, holder, port, overhang, why } => write!(
+                f,
+                "the overhang {overhang:.3} mm of '{name}' in the bore '{port}' of '{holder}' is refused: {why}"
+            ),
             Self::OffAxisBar { name, root } => write!(
                 f,
                 "'{name}' does not run along the axis of '{root}' - a bar in a sleeve or a bore runs \

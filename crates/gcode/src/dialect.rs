@@ -5,6 +5,7 @@ use camcraft_cl::cl::ArcPlane;
 use camcraft_geometry::geometry::Point3;
 use camcraft_geometry::geometry::units::Unit;
 
+use crate::comp::CutterRadii;
 use crate::types::{
     ArcCenterMode, CoolantState, CycleReturnMode, DistanceMode, FeedMode, MotionMode,
     PathControlMode, SpindleDir, WorkOffset,
@@ -46,6 +47,13 @@ pub struct Dialect {
     /// #5072: `G84` states a bottom dwell `P` (the FANUC tapping cycle,
     /// `G84 X_ Y_ Z_ R_ P_ F_ K_`). False (RS-274/NGC): `P` on `G84` is refused.
     pub tap_dwell: bool,
+    /// #5365: `G74` is this control's left-hand tapping cycle, with the same words as `G84`
+    /// (`G74 X_ Y_ Z_ R_ F_` under the spindle turning counter-clockwise). True (Haas): the
+    /// Haas Mill NGC Operator's Manual 2025 gives G74 as the left-hand tap (G74 p. 371,
+    /// Tapping Cycles p. 224). False (RS-274/NGC, FANUC, LinuxCNC, Tormach, grblHAL, TinyG,
+    /// Carvera): the manual does not give `G74` as a tapping cycle, and on a lathe control
+    /// `G74` is a different cycle, so the word is refused by name, never read as `G84`.
+    pub g74_left_tap: bool,
     pub g4_dwell_unit: DwellUnit,
     pub arc_radius_tolerance_mm: f64,
     pub chip_break_retract_mm: f64,
@@ -81,6 +89,7 @@ impl Dialect {
             default_unit: None,
             cycle_dwell_unit: DwellUnit::Seconds,
             tap_dwell: false,
+            g74_left_tap: false,
             g4_dwell_unit: DwellUnit::Seconds,
             arc_radius_tolerance_mm: 0.02,
             chip_break_retract_mm: 1.0,
@@ -115,6 +124,7 @@ impl Dialect {
         Self {
             name: "haas".to_string(),
             cycle_dwell_unit: DwellUnit::PointSecondsElseMilliseconds,
+            g74_left_tap: true,
             g4_dwell_unit: DwellUnit::PointSecondsElseMilliseconds,
             g92_1_resets_offsets: false,
             ..Self::rs274()
@@ -241,6 +251,8 @@ pub struct ParseOptions {
     pub passive_m: Vec<u16>,
     pub dialect: Dialect,
     pub references: ReferencePositions,
+    /// The `D` register and tool radii that `G41`/`G42` read (#2223).
+    pub cutter_radii: CutterRadii,
 }
 
 /// Snapshot of modal groups tracked during parsing.

@@ -59,6 +59,9 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
     let mut draft = state.sketch_ui.drafts.get(name).copied().unwrap_or(placed);
     ui.separator();
     ui.label(RichText::new(name).strong());
+    if let Some(warning) = crate::off_stock_memo::off_stock_warning(&state.world, u, name) {
+        ui.colored_label(super::colorvision::text_inks(ui, &state.session_prefs).warn, warning);
+    }
     if let Some(recipe) = profile.recipe {
         super::stock_quick_op::recipe_fields(ui, state, name, entity.0, recipe);
     }
@@ -91,6 +94,13 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
             state.pending.push_back(CommandKind::DeleteByName(name.to_owned()));
         }
     });
+    // #4476: this profile's circles as the hole pattern's points.
+    let fill = ui
+        .button("Use circle centres")
+        .on_hover_text("Fill the Hole pattern form with the centres and the diameter of this profile's circles");
+    if fill.clicked() {
+        super::stock_quick_op::hole_pattern_run::fill_from_sketch(ui.ctx(), state, name);
+    }
     chain_edit(ui, state, name, &profile);
 }
 

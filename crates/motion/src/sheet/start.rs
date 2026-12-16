@@ -11,17 +11,16 @@
 
 use crate::cl::ContourRole;
 use crate::geo2d::{Point2, Region};
+use crate::machining2d::GenError;
 
 use super::lead::clear;
 use super::nest::Contour;
 use super::ring::{dist, nearest, unit};
+use super::Voice;
 
 /// The smallest turn (degrees) that counts as a corner: under it the
 /// vertex is a facet of a curve, and a pierce there hides nothing.
 pub const CORNER_MIN_TURN: f64 = 30.0;
-
-/// How far apart (mm) an edge-start lead is sampled for its room.
-const EDGE_STEP: f64 = 0.25;
 
 /// How much nearer than the kerf radius (mm) an edge-start pierce may
 /// stand to the plate edge: the offset's rounding, far under a kerf.
@@ -93,13 +92,7 @@ pub fn edge_lead(s: Point2, plate: &Region, forbidden: Option<&Region>, r: f64) 
     if !off(pierce) {
         return None;
     }
-    let len = dist(pierce, s);
-    let steps = (len / EDGE_STEP).ceil().clamp(1.0, 65536.0) as u32;
-    let line: Vec<Point2> = (0..=steps)
-        .map(|i| f64::from(i) / f64::from(steps))
-        .map(|f| Point2::new(pierce.x + (s.x - pierce.x) * f, pierce.y + (s.y - pierce.y) * f))
-        .collect();
-    clear(forbidden, &line).then_some(pierce)
+    clear(forbidden, &[pierce, s]).then_some(pierce)
 }
 
 /// The edge start of a whole ring: the vertex or edge middle of `ring`
@@ -120,4 +113,28 @@ pub fn edge_seat(ring: &[Point2], plate: &Region, forbidden: Option<&Region>, r:
         }
     }
     best.map(|(_, i, s, pierce)| (i, s, pierce))
+}
+
+/// The door of an open run under an edge start (#4586, shared by the
+/// jet and the beam in #5107): an edge start pierces no cut on the
+/// plate, and an open run has no lead to bring the cut in from the edge,
+/// so the run must start off the plate already - verified against the
+/// plate outline, never assumed. `s` is where the run starts, `name`
+/// names the run in the refusal.
+pub fn open_edge_door(s: Option<Point2>, plate: Option<&Region>, r: f64, name: &str, v: Voice) -> Result<(), GenError> {
+    let Some(plate) = plate else {
+        return Err(v.invalid(format!(
+            "{name}: an edge start needs the outline of the plate, and the setup gives no stock to read it from - define the stock, or clear the edge start"
+        )));
+    };
+    let Some(s) = s else {
+        return Err(v.invalid(format!("{name} has no points")));
+    };
+    if edge_lead(s, plate, None, r).is_some_and(|q| dist(q, s) <= 1e-9) {
+        return Ok(());
+    }
+    Err(v.invalid(format!(
+        "{name} starts on the plate at X{:.3} Y{:.3} - an edge start pierces no cut on the plate, and an open run has no lead in from the edge; start the run off the plate edge, cut it in an operation that pierces, or clear the edge start",
+        s.x, s.y
+    )))
 }

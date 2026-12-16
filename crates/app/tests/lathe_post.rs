@@ -200,7 +200,7 @@ fn facing_posts_to_the_lathe_golden() {
     assert!(text.contains("X-1.6 Z14. "), "the pass ends with the nose centre on the axis: {text}");
     assert!(!text.contains("Z14.8"), "a face at Z14 posts Z14, not the nose centre: {text}");
     assert!(text.contains("ORIENTATION 2"), "the tool note names the orientation: {text}");
-    assert!(!text.contains("Y"), "a lathe program has no Y word: {text}");
+    assert!(!text.lines().any(|l| !l.trim_start().starts_with('(') && l.contains('Y')), "a lathe program has no Y word: {text}");
     common::write_golden("nc/fanuc-lathe/facing.nc", &text);
 }
 

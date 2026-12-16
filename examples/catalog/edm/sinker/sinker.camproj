@@ -1,5 +1,5 @@
 {
-  "version": 85,
+  "version": 88,
   "machine": {
     "path": "built-in: Sinker EDM 3-axis (template)",
     "machine": {
@@ -140,7 +140,7 @@
             "cavity_y": 12.0
           }
         },
-        "stamp": 3026725752231239141,
+        "stamp": 16873092661099109659,
         "cache": {
           "moves": [
             {
@@ -238,7 +238,7 @@
             "undersize": 0.25
           }
         },
-        "stamp": 14221051149040304118,
+        "stamp": 12327732065900816432,
         "cache": {
           "moves": [
             {

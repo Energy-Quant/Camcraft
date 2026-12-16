@@ -15,8 +15,10 @@
 //! and Catalog rows have the same columns, with the Recipes count and, on
 //! a Catalog row, the "in document" mark. A click on a Document row's name
 //! opens the tool in the editor.
-//! Provenance: our own catalog and library controls; no HSMWorks material
-//! involved.
+//! #5960: the rows are the SolidCraft kit's table (`table_custom`, its
+//! heads, rows and cells); a head sorts the rows (`list_sort`).
+//! Provenance: our own catalog and library controls in the SolidCraft
+//! kit's table; no HSMWorks material involved.
 
 use super::super::browser_tree::kind_name;
 use super::super::tool_icons;
@@ -24,7 +26,12 @@ use crate::state::{CommandKind, State, ToolRow, ToolSource};
 use camcraft_app::tools::Tool;
 use camcraft_app::units::{self, Unit};
 use camcraft_app::model;
-use egui::{RichText, Ui};
+use egui::Ui;
+use solidcraft_ui_kit::{Button, Column, Text, TableRow, table_custom};
+use super::super::kit_table::revealed;
+
+#[path = "list_sort.rs"]
+mod sort;
 
 /// The text when no row matches the search and the category.
 pub(crate) const NO_MATCH: &str = "No tools match the filters.";
@@ -36,6 +43,15 @@ pub(crate) const IN_DOCUMENT: &str = "in document";
 pub(crate) const ADD: &str = "Add";
 /// The width of the category column.
 const CATEGORY_W: f32 = 140.0;
+/// The least width of a name, type or holder column when the width is short.
+const FLEX_FLOOR: f32 = 44.0;
+/// The kit table's id (its handles are `dialog:table:{id}:{tool name}`).
+const TABLE: &str = "tool_library_rows";
+/// The names of the two columns without a visible head.
+const DRAWING: &str = "Drawing";
+const MARK: &str = "Mark";
+/// The tooltip of a Document row's name.
+const EDIT_HINT: &str = "edit this tool in this window";
 
 /// The Gauge column's head in the document's unit.
 #[must_use]
@@ -110,23 +126,18 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         }
         ui.separator();
         ui.vertical(|ui| {
-            let shown: Vec<&ToolRow> = hits
+            let mut shown: Vec<&ToolRow> = hits
                 .hits
                 .iter()
                 .filter_map(|i| hits.rows.get(*i))
                 .filter(|r| super::categories::passes(category, &r.tool))
                 .collect();
+            sort::apply(&mut shown, sort::current(ui.ctx()));
             ui.weak(count_text(shown.len(), hits.rows.len()));
-            egui::ScrollArea::both()
+            egui::ScrollArea::vertical()
                 .id_salt("tool_library_rows")
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    if shown.is_empty() {
-                        ui.label(NO_MATCH);
-                    } else {
-                        rows(ui, state, source, &shown);
-                    }
-                });
+                .show(ui, |ui| rows(ui, state, source, &shown));
         });
     });
 }
@@ -143,71 +154,179 @@ pub(super) fn document_tools(state: &State) -> Vec<(String, Tool)> {
         .collect()
 }
 
+/// The kit table's columns (#5960): the drawing and the mark keep their
+/// names for automation and show no head; the name, the type and the
+/// holder share the width left by the number columns. #7023: when the
+/// columns do not fit the width, the three sharing columns give up room
+/// (not under [`FLEX_FLOOR`]) so the mark column, with Add, stays in view.
+fn columns<'a>(ui: &Ui, heads: &'a [String; 11], source: ToolSource) -> Vec<Column<'a>> {
+    let fixed = |i: usize, head: &str| match i {
+        // A Catalog or library row draws no thumbnail: its drawing column
+        // takes no room, which keeps the mark column in view (#7023).
+        0 if source != ToolSource::Document => 0.0,
+        0 => super::thumbs::CELL.x,
+        10 => mark_width(ui),
+        _ => head_width(ui, head),
+    };
+    let wanted = |i: usize| match i {
+        2 => 120.0,
+        3 => 70.0,
+        _ => 60.0,
+    };
+    let flex_ix = [2_usize, 3, 7];
+    let fixed_sum: f32 = heads.iter().enumerate().filter(|(i, _)| !flex_ix.contains(i)).map(|(i, h)| fixed(i, h)).sum();
+    // The kit's gaps between the columns (8 pt each and 2 at the edges), and
+    // room for the table's frame margins, the scroll bar and a spare.
+    let t = solidcraft_theme::Tokens::get();
+    let gaps = t.space_8 * (heads.len() + 1) as f32 + t.space_4 * 2.0;
+    let room = ui.available_width() - fixed_sum - gaps - t.space_14 * 5.0;
+    // A head keeps its whole text, so the floor is the head's own width.
+    let floor = |i: usize| head_width(ui, heads.get(i).map_or("", String::as_str)).max(FLEX_FLOOR);
+    let mins = flex_mins(room, flex_ix.map(floor), flex_ix.map(wanted));
+    let mut slots = [0.0_f32; 11];
+    for (i, m) in flex_ix.into_iter().zip(mins) {
+        if let Some(slot) = slots.get_mut(i) {
+            *slot = m;
+        }
+    }
+    let flex_min = |i: usize| slots.get(i).copied().unwrap_or(0.0);
+    heads
+        .iter()
+        .enumerate()
+        .map(|(i, head)| match i {
+            0 => Column::new(DRAWING, 0.0).icon_only().min_content_width(fixed(i, head)),
+            2 => Column::new(head, 2.0).flex().min_content_width(flex_min(i)),
+            3 => Column::new(head, 1.0).flex().min_content_width(flex_min(i)),
+            7 => Column::new(head, 1.5).flex().min_content_width(flex_min(i)),
+            10 => Column::new(MARK, 0.0).icon_only().min_content_width(fixed(i, head)),
+            _ => Column::new(head, 0.0).min_content_width(fixed(i, head)),
+        })
+        .collect()
+}
+
+/// The minimum widths of the name, type and holder columns (#7023): each
+/// is its floor (the head's own width) and never less, and the room above
+/// the floors goes to the name first, then the type, then the holder, up to
+/// the width each column wants. A floor above its wish stays the floor.
+#[must_use]
+pub(crate) fn flex_mins(room: f32, floors: [f32; 3], wanted: [f32; 3]) -> [f32; 3] {
+    let mut extra = (room - floors.iter().sum::<f32>()).max(0.0);
+    let mut out = floors;
+    for (m, w) in out.iter_mut().zip(wanted) {
+        let give = extra.min((w - *m).max(0.0));
+        *m += give;
+        extra -= give;
+    }
+    out
+}
+
+/// The room of the mark column: the "in document" text in the kit's cell
+/// face (the Add button is narrower).
+fn mark_width(ui: &Ui) -> f32 {
+    let t = solidcraft_theme::Tokens::get();
+    let font = egui::FontId::proportional(t.font_label);
+    (ui.painter().layout_no_wrap(IN_DOCUMENT.to_owned(), font, t.form_ink).size().x + t.space_4).ceil()
+}
+
+/// The room a sorting head needs: its text in the kit's heading face and
+/// the kit's sort chevron beside it, so the head is not cut.
+fn head_width(ui: &Ui, head: &str) -> f32 {
+    let t = solidcraft_theme::Tokens::get();
+    let font = solidcraft_ui_kit::type_face::semibold(t.font_small);
+    let text = ui.painter().layout_no_wrap(head.to_owned(), font, t.form_dim).size().x;
+    (text + t.space_14 + t.space_4 * 2.0).ceil()
+}
+
+/// One cell's text in the kit's cell style.
+fn text(ui: &mut Ui, value: &str) -> egui::Response {
+    solidcraft_ui_kit::text(ui, value, Text::Cell)
+}
+
 /// The rows. A Document row's name opens the tool in this window's editor
 /// (#3893: view state; the Properties subject and the selection do not
 /// change). A Catalog row ends with the "in document" mark or Add (the
-/// `AddTool` command).
+/// `AddTool` command). No rows: the kit table says `NO_MATCH`.
 fn rows(ui: &mut Ui, state: &mut State, source: ToolSource, rows: &[&ToolRow]) {
     let u = state.units();
-    let mut edit: Option<String> = None;
-    let mut add: Option<(String, Tool)> = None;
-    egui::Grid::new("tool_library_rows").spacing([8.0, 6.0]).show(ui, |ui| {
-        for h in heads(u) {
-            ui.label(RichText::new(h).weak());
-        }
-        ui.end_row();
+    let heads = heads(u);
+    let layout = columns(ui, &heads, source);
+    let mut picked = Picked::default();
+    // The kit table scrolls sideways; the list's area scrolls the rows.
+    table_custom(ui, TABLE, &layout, NO_MATCH, |ui, table| {
+        table.headers(ui, |ui, col| sort::header(ui, col, heads.get(col).map_or("", String::as_str)));
         for r in rows {
-            let t = &r.tool;
-            if source == ToolSource::Document {
-                super::thumbs::draw(ui, &r.name, t, r.holder.is_some());
-            } else {
-                ui.label("");
+            let row = table.row(ui, &r.name, false, |row| cells(row, r, source, u, &mut picked));
+            // The row itself takes the keyboard on Tab (it is the kit's
+            // row button); a cell asks through `revealed`.
+            if std::mem::take(&mut picked.reveal) || row.gained_focus() {
+                table.reveal_row(row.rect);
             }
-            ui.label(r.number.map_or_else(|| "-".to_owned(), |n| n.to_string()));
-            if source == ToolSource::Document {
-                if ui.selectable_label(false, r.name.as_str()).on_hover_text("edit this tool in this window").clicked() {
-                    edit = Some(r.name.clone());
-                }
-            } else {
-                // The kind's glyph and the name share one cell (#661).
-                ui.horizontal(|ui| {
-                    tool_icons::glyph(ui, tool_icons::catalog_row_icon(t));
-                    ui.label(r.name.as_str());
-                });
-            }
-            ui.label(kind_name(t.kind));
-            ui.label(compact(t.diameter, u));
-            ui.label(compact(t.flute_len, u));
-            ui.label(t.flutes.map_or_else(|| "-".to_owned(), |z| z.to_string()));
-            // #4456: "BT40 ER32 x 70", as the mock-up shows the holder.
-            ui.label(match (r.holder.as_deref(), r.gauge) {
-                (Some(h), Some(g)) => format!("{h} x {}", compact(g, u)),
-                (Some(h), None) => h.to_owned(),
-                (None, _) => "-".to_owned(),
-            });
-            ui.label(r.gauge.map_or_else(|| "-".to_owned(), |g| compact(g, u)))
-                .on_hover_text("the holder's gauge length plus the stick-out (a tool in a library holder only)");
-            ui.label(t.cutting.len().to_string()).on_hover_text("the cutting data rows: one for each workpiece material");
-            match source {
-                ToolSource::Catalog if r.in_document => {
-                    ui.weak(IN_DOCUMENT).on_hover_text("the document has a tool of this name");
-                }
-                ToolSource::Catalog => {
-                    if ui.small_button(ADD).on_hover_text("put this catalog tool into the document (one undo step)").clicked() {
-                        add = Some((r.name.clone(), t.clone()));
-                    }
-                }
-                _ => {
-                    ui.label("");
-                }
-            }
-            ui.end_row();
         }
     });
-    if let Some(name) = edit {
+    if let Some(name) = picked.edit {
         state.open_tool_in_library(&name);
     }
-    if let Some((name, tool)) = add {
-        state.pending.push_back(CommandKind::AddTool { name, tool });
+    if let Some((name, tool)) = picked.add {
+        state.pending.push_back(CommandKind::AddCatalogTool { name, tool });
     }
+}
+
+/// What a click in the rows asks for: open a tool, or add a catalog tool;
+/// and whether the row is to scroll into view.
+#[derive(Default)]
+struct Picked {
+    edit: Option<String>,
+    add: Option<(String, Tool)>,
+    reveal: bool,
+}
+
+fn cells(row: &mut TableRow<'_>, r: &ToolRow, source: ToolSource, u: Unit, picked: &mut Picked) {
+    let t = &r.tool;
+    row.cell(|ui| {
+        if source == ToolSource::Document {
+            super::thumbs::draw(ui, &r.name, t, r.holder.is_some());
+        }
+    });
+    row.cell(|ui| text(ui, &r.number.map_or_else(|| "-".to_owned(), |n| n.to_string())));
+    row.cell(|ui| {
+        if source == ToolSource::Document {
+            let name = revealed(ui, &mut picked.reveal, |ui| solidcraft_ui_kit::name_cell_with_hint(ui, &r.name, false, EDIT_HINT));
+            if name.clicked() {
+                picked.edit = Some(r.name.clone());
+            }
+        } else {
+            // The kind's glyph and the name share one cell (#661).
+            tool_icons::glyph(ui, tool_icons::catalog_row_icon(t));
+            revealed(ui, &mut picked.reveal, |ui| text(ui, &r.name));
+        }
+    });
+    row.cell(|ui| text(ui, kind_name(t.kind)));
+    row.cell(|ui| text(ui, &compact(t.diameter, u)));
+    row.cell(|ui| text(ui, &compact(t.flute_len, u)));
+    row.cell(|ui| text(ui, &t.flutes.map_or_else(|| "-".to_owned(), |z| z.to_string())));
+    // #4456: "BT40 ER32 x 70", as the mock-up shows the holder.
+    let holder = match (r.holder.as_deref(), r.gauge) {
+        (Some(h), Some(g)) => format!("{h} x {}", compact(g, u)),
+        (Some(h), None) => h.to_owned(),
+        (None, _) => "-".to_owned(),
+    };
+    row.cell(|ui| text(ui, &holder));
+    row.cell(|ui| {
+        text(ui, &r.gauge.map_or_else(|| "-".to_owned(), |g| compact(g, u)))
+            .on_hover_text("the holder's gauge length plus the stick-out (a tool in a library holder only)")
+    });
+    row.cell(|ui| text(ui, &t.cutting.len().to_string()).on_hover_text("the cutting data rows: one for each workpiece material"));
+    row.cell(|ui| match source {
+        ToolSource::Catalog if r.in_document => {
+            text(ui, IN_DOCUMENT).on_hover_text("the document has a tool of this name");
+        }
+        ToolSource::Catalog => {
+            let add = revealed(ui, &mut picked.reveal, |ui| solidcraft_ui_kit::button(ui, ADD, Button::Small))
+                .on_hover_text("put this catalog tool into the document (one undo step)");
+            if add.clicked() {
+                picked.add = Some((r.name.clone(), t.clone()));
+            }
+        }
+        _ => {}
+    });
 }

@@ -38,13 +38,16 @@ tests are in `crates/ui/tests/`; they start the real app through
   | quick | each patch, by the agent or gate-runner | ≤ 5 min | only the test binaries that the diff touches, one step for each binary; debug; no heavy lanes |
   | batch | before a batch is committed; each push to `main` | ≤ 20 min | one build for each crate, then one step for each debug test binary that is not slow (kernel and ui included), in parallel lanes; clippy |
   | release | only at a cut | - | one step for each debug test binary and the `--ignored` heavy lanes in release |
-- **The light lane** (#2569). `cargo xtask gate light` runs the light twins
-  of the heavy tests, in release, at review and merge time. A light twin is
-  next to its full test, on a smaller fixture or a reduced set. The full
-  test keeps its golden asserts and its pinned readings. A red light run is
-  a note on the PR. It does not block the PR by itself ("Heavy lanes at
-  review"). The full heavy steps of the red twins run at the cut, in the
-  cut gate. A local run never replaces the cut gate.
+- **The light lane** (#2569, #6194). `cargo xtask gate light` runs the light
+  twins of the heavy tests, in release. It is a tool: no review runs it, of
+  each level, and it is not a condition for "ready" or for a merge of a PR to
+  `main`. The gates of a side branch sub-PR do not change (**Side branch**).
+  A light
+  twin is next to its full test, on a smaller fixture or a reduced set. The
+  full test keeps its golden asserts and its pinned readings. An agent that
+  runs it and gets a red result writes a note on the PR. The full heavy
+  steps of the red twins run at the cut, in the cut gate. A local run never
+  replaces the cut gate.
   - A twin has the ignore reason `light lane: ...` and the name
     `<full test>_light`. The gate refuses a twin whose file has no
     `#[ignore]`d full test.
@@ -55,10 +58,22 @@ tests are in `crates/ui/tests/`; they start the real app through
   tests. It does not run the full heavy lanes.
   - At review a PR needs these test results on its final head, and no more:
     - its own pinning tests;
-    - the touched test binaries (the quick plan, `cargo xtask gate quick`);
+    - the touched test binaries (the quick plan, `cargo xtask gate quick`).
+      The author runs them. The reviewer reads the record and does not run
+      them again (**A review runs each test one time**);
     - the example catalog suites by name (`example_catalog*` of
-      `camcraft-app`), where a post or a toolpath changed;
-    - the light lane (`cargo xtask gate light`, **The light lane**).
+      `camcraft-app`), where a post or a toolpath changed.
+  - A result on a head that the final head follows in class SAME or
+    MECHANICAL counts for the final head. For class DELTA, the delta
+    review runs again on the final head the pinning tests of the PR, each
+    step of the quick plan for a binary of `SLOW_BINARIES` that the files
+    of the hand-resolved hunks map to, and each other run of this list
+    that those files call for. Under the safety floor (**The class follows
+    the diff**) that includes the targeted heavy step of a `P1` PR. For
+    the other binaries the quick gate of the earlier head counts.
+  - A train gets no suite. A safety train gets the pinning tests of its
+    riders and the targeted heavy step of each `P1` rider, one time, on the
+    train head (**Train check**).
   - The safety floor level of the **Review tier** adds evidence rows to
     these results: a named mutation, and the catalog suites in each case.
   - No PR gets the full heavy lanes. A diff that reaches a heavy lane is
@@ -167,7 +182,7 @@ tests are in `crates/ui/tests/`; they start the real app through
 - **The cut runner**, **The post-merge gate** and **The PR test runner**
   are self-hosted. The `runners` skill has their installation, labels and
   safety rules.
-  - `cut.yml` runs the release tier of a cut on `[self-hosted, camcraft-cut]`: only a runner given that label takes it (#3253). A runner with that label can also have the post-merge and PR-test labels. One cuts, the others serve `main` (#5684): the cut gate takes one runner, and the post-merge gate and the PR tests continue on the other runners (`runners` skill).
+  - `cut.yml` runs `guard`, `verdict`, and `tag` on `[self-hosted, camcraft-cut]`, and runs the `gate` stage in one job for each entry of `CUT_GATE_RUNNERS` (unset: `[self-hosted, camcraft-cut]` alone; #3253, #5153). Only the maintainer sets `CUT_GATE_RUNNERS`. Each lane may name only `[self-hosted, camcraft-cut]` or `[self-hosted, camcraft-post-merge]`, never `camcraft-pr-test` or a GitHub-hosted runner; `guard` refuses any other entry and more than 16 lanes. A runner with `camcraft-cut` can also have the post-merge and PR-test labels. When `CUT_GATE_RUNNERS` has one lane on `camcraft-cut`, one cuts and the others serve `main` (#5684); when it shards across `camcraft-post-merge`, those runners are held for the gate and `post-merge.yml` runs on `main` wait until they are free (`runners` skill).
   - `post-merge.yml` runs the batch tier on each push to `main`, on the
     runner label `camcraft-post-merge`.
   - `pr-test.yml` (`workflow_dispatch` only) builds and tests a PR for a

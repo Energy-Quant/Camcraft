@@ -8,7 +8,8 @@ aliases = ["guide/operations-multiaxis/"]
 This page is the reference for the kinds in the **Multi-axis** group of
 the [operations](@/guide/operations/_index.md) ribbon: 5-Axis Contour, 5-Axis
 Parallel, 5-Axis Flow, Multi-Axis Contour, Swarf, Advanced Swarf, Rotary
-Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Multi-Axis Rough and
+Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Rotary Guided,
+Multi-Axis Rough and
 Multi-Axis Deburr. For the
 tabs themselves and what a click picks, see that page; for what a refusal
 means in general, see [Reading a refusal](@/guide/reference/refusals.md).
@@ -42,6 +43,12 @@ The ball's centre does not move when the tool leans: the pose decides
 which way the spindle points, not where the cut lands. The ball-tool kinds
 verify their cuts against the model as a swept ball, within the kind's
 tolerance. Multi-Axis Deburr instead checks its cone, shank and holder.
+
+**Notes of the base plan.** 5-Axis Contour, 5-Axis Parallel, 5-Axis Flow,
+Swarf and Multi-Axis Rough first plan the cut points, then pose the tool
+on them. The posed path keeps the notes of that plan, first and in order,
+so a note such as a refused sample or an uncut steep flank shows on the
+status line and on the operation, and is not lost when the tool is posed.
 
 **Avoid shank collisions** (5-Axis Contour, 5-Axis Parallel, 5-Axis Flow,
 Multi-Axis Contour and Multi-Axis Rough; off by default). Where the posed
@@ -83,6 +90,15 @@ off the wall. Choose it over 3D Finish's waterline when the holder or
 shank would rub a deep wall at a vertical pose.
 
 **Picks:** none; it rings the whole model.
+
+It rides the outside of the model only. Where its Z band meets an inside
+wall that is open from above (a through window, a hole or a pocket), it
+would leave that wall uncut, so it refuses the level by name with the Z
+and the X Y of the opening: "5-Axis Contour rides the outside of the model
+only: at Z ... its band meets an inside wall ...". Move the band (Top Z and
+Bottom Z) out of the opening, or machine the inside wall with a 2D Contour
+or 2D Pocket. An opening that the tool cannot enter from above (a pocket
+open only from below) is not refused.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -272,7 +288,7 @@ an upright Z part axis and a horizontal X part axis.
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
-Parallel, Rotary Offset and Rotary Flow show **Resolved rotation axis**
+Parallel, Rotary Offset, Rotary Flow and Rotary Guided show **Resolved rotation axis**
 with its source (**Stated by operation**, **Stated by machine** or **Fitted
 from model**), the **Axis point (setup frame)** and the **Axis direction**.
 The rows read the current draft and use the same resolver as generation. They
@@ -290,6 +306,7 @@ along it: Rotary Parallel".
 <!-- catalog:examples:start -->
 **Example cases**
 
+- [multiaxis/wrap-right-inch](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrap-right-inch)
 - [multiaxis/wrapped](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrapped)
 <!-- catalog:examples:end -->
 
@@ -339,8 +356,16 @@ duplicate edges, so it does not cut the same seam line twice. A boundary
 that does not wrap the seam closes normally. Inspect the generated path;
 this does not change the Adaptive seam refusals below.
 
+The wrap opens the part along one seam. Where no seam angle passes clear
+of the part's features, for example on a stepped drum from a STEP file
+with a pocket wrapped into its skin, the wrap cuts its seam straight
+through a plain band of the outer skin or an end cap, in the middle of the
+widest such band, away from every feature. Only where a feature goes all
+the way round, so that every angle meets it, is the part refused.
+
 **Common refusals:** "the rotary wrap needs a closed solid, but the mesh
-is open: ... edges bound one facet only (a hole in the skin)"; "a feature
+is open: ... edges bound one facet only (a hole in the skin)"; "at every
+angle the seam could take (a feature all the way round), ..."; "a feature
 that is not turned (a flat, a keyway, a cross hole) crosses the rotary
 wrap's seam ..."; "the wrapped work has no radial extent to rough"; "the
 height window leaves no station of the work to rough".
@@ -396,15 +421,40 @@ valleys of a lobed part, and the swept-ball check still proves every emitted
 move against every facet. The other rotary kinds still refuse a part that is
 not a shape of revolution.
 
+**Lateral shift.** The ball can stand beside the axis instead of over it,
+so that its side cuts and not its tip. **Lateral shift** on the Passes tab
+moves it that far across the axis: a positive value is the front (machine
+-Y, on an A axis about +X), a negative value the back. The heights stay
+the radial part. 0, the default, keeps the ball over the axis. A shift
+needs a stated axis (the operation's own, or the machine's rotary); with a
+fitted axis it is refused, because a fitted axis has no front or back. A
+shift that is too large for the ball to reach the part is refused by name.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
 | Heights | Retract radius | off: links at the clearance radius |
 | Passes | Rotation axis | follows the machine |
+| Passes | Lateral shift | 0: the ball stands over the axis |
 | Passes | Stepover | Auto: by the scallop law; a stated value is the spacing at the outermost radius of the band |
+| Passes | Link style | Lift |
 | Passes | Lead / lag / max tilt | 0 / 0 / 90 |
 | Passes | Cusp height | 0.05: the scallop budget between passes |
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+**Link style.** **Lift**, the default, retracts every pass onto the link
+cylinder and steps over. **Spiral** keeps the tool in the cut. On a full
+band, where both edges are closed loops that meet within the stepover,
+the band is one continuous spiral: it enters on the first edge, turns one
+way only, advances one stepover each revolution, and leaves on the second
+edge. There is no seam, no link move and no wrap the long way round, so no
+sliver is left uncut at a seam. On an open pair, **Spiral** ramps across
+the band surface by one stepover each lap; where the surface cannot prove
+that crossing safe, the **Lift** hop stands there. **Spiral lap** keeps
+that lap-and-ramp pattern, also on a full band. When the band turns on a C
+axis whose travel is limited, both spiral styles are refused by name: they
+have no retract link at which to unwind the C axis. Use **Lift** there, or
+a machine whose C turns without limit.
 
 **Common refusals:** "Rotary Flow needs at least one picked guide chain;
 got 0 - pick one helical edge for a full revolution, or the two edges that
@@ -413,6 +463,74 @@ opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
 stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...".
+
+## Rotary Guided
+
+<!-- catalog:examples:start -->
+**Example cases**
+
+- [multiaxis/guided](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/guided)
+<!-- catalog:examples:end -->
+
+{{ <icon name="op-rotary-guided" /> }} ![View of passes that run the length of a turned bar, each bent like the picked guide edge that steers it.](../../../operation-paths.svg#RotaryGuided)
+
+**For:** finishing a twisted or fluted part on a continuous 4-axis
+rotary, such as a twist drill blank, a twisted bar or a screw whose lead
+changes, with passes that run the length of the part. Each pass follows
+the twist of the picked guides, so the tool cuts along the flutes, not
+across them. Choose it when Rotary Parallel's straight passes cross the
+twist at a bad angle, or when the twist changes hand along the part.
+
+**Picks:** one or more edge chains on the Geometry tab: the guides.
+Chains that share an end join into one guide, and the Geometry tab names
+them **Guide 1**, **Guide 2**, and so on. A face or a point is refused.
+
+**The guides steer; they do not bound.** Unlike Rotary Flow, the guides
+do not mark the edges of the area. The passes cover the whole part all
+the way round and from end to end along the axis. Between two guides the
+twist of each pass blends from one guide to the next. To machine only
+part of the length, state an **Axial window**.
+
+- Every pass runs one way along the axis and cuts climb (or
+  conventional) the same way. Between passes the tool lifts to the
+  retract radius (or the clearance radius) and returns to the start
+  side.
+- Where the twist changes hand, the passes follow it and the A axis
+  reverses there; the notes say at which station.
+- A guide that turns back along the axis is refused by name: a pass
+  cannot follow it end to end.
+
+**Rotation axis.** As for Rotary Flow: the operation's own stated axis,
+else the machine's rotary axis through the work offset, else the axis
+fitted to the model. A **Lateral shift** needs a stated axis.
+
+| Tab | Setting | Default |
+|---|---|---|
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Retract radius | off: links at the clearance radius |
+| Passes | Rotation axis | follows the machine |
+| Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stepover | Auto: by the scallop law; a stated value is the largest distance between neighbouring passes' ball centres, at every station (the passes are spaced unevenly) |
+| Passes | Cusp height | 0.05: the scallop budget between passes |
+| Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
+| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+The tool stands on the radial from the axis. Lead and lag are not
+available on this kind yet; a project that states them is refused by
+name, and the Passes tab then shows the two angles so you can set them
+to 0.
+
+**Common refusals:** "Rotary Guided machines picked edge chains - pick
+them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
+..."; "Rotary Guided:
+guide chain N turns back along the axis at point ... - pick a guide that
+advances one way along the axis"; "Rotary Guided: guide chains N and M
+disagree at axial station ... - pick guides that follow one flute, or
+guides at different stations"; "Rotary Guided: the ball would cross the
+rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:
+a lateral shift needs a stated rotation axis ...". On a machine with a
+limited rotary travel, a pass that turns past the travel is refused, and
+the post is blocked by name.
 
 ## Multi-Axis Rough
 
@@ -467,6 +585,12 @@ with the same edge filters and break size. The stock must be the source
 model itself, and the setup can hold no other part: the tilted tool is
 checked against this model only.
 
+A closed edge loop that turns toward the tool, such as the mouth of a
+window or the rim of a pocket, is cut all the way round in one piece. At
+each corner the tool turns where the tip lines of the two edges meet (the
+mitre), not at the vertex, so the corner and both ends of each straight
+edge get the break.
+
 **Tool:** a chamfer mill. Another tool kind is refused ("Multi-Axis Deburr
 lays a cone flank on the break - it needs a chamfer mill, ...").
 
@@ -490,4 +614,10 @@ range of the three fields.
 edge, and lead minus lag must stay inside it. An edge with no clear pose
 inside the max tilt is out of reach: **Skip with note** leaves it and
 breaks the others, **Refuse** stops the operation. The cone, shank and
-holder are checked against the part on every pose.
+holder are checked against the part on every pose. When edges are exposed
+but no pose reaches any of them, the operation is refused with "no pose
+reaches the picked edges" (or the exposed edges inside the programmed
+window). The message gives the max tilt, the number of segments outside it
+and the number blocked by the shank, holder or cone, each with its first
+place. Raise **Max tilt**, use Axis5, use a tool that reaches further from
+its holder, or break those edges in another setup.

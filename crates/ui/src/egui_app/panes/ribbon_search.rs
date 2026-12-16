@@ -9,6 +9,7 @@ use crate::ribbon_tabs::tabs_for;
 use crate::state::State;
 
 use super::cmd::{Cmd, text_of, tip_of};
+use super::op_field_search::{self, FieldRef};
 use super::gates::{browser_refusal, disabled_reason, enabled};
 use super::run::run_direct;
 use super::table;
@@ -30,6 +31,9 @@ pub(in crate::egui_app) struct Hit {
     /// The command can run now. A disabled row is listed with `why`.
     pub live: bool,
     pub why: Option<String>,
+    /// #6443: a field of the open operation. A pick opens its section and
+    /// focuses it; `cmd` then only names the operation's icon.
+    pub field: Option<FieldRef>,
 }
 
 /// One searchable command: its name and the words that find it.
@@ -47,7 +51,7 @@ struct Entry {
 /// Toggle projection, ...), with its menu path. A section door is a
 /// place, not a command, so it is not listed.
 fn entries(state: &State) -> Vec<Entry> {
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     let pins = camcraft_app::ribbon::pinned_of(&state.world);
     let mut out: Vec<Entry> = Vec::new();
     for tab in tabs_for(machine) {
@@ -136,16 +140,28 @@ pub(in crate::egui_app) fn hits(state: &State, query: &str) -> Vec<Hit> {
     if q.is_empty() {
         return Vec::new();
     }
+    // #6443: the open operation's fields come first.
+    let (kind, fields) = op_field_search::find(state, &q);
+    let field_hits = fields.into_iter().filter_map(|f| {
+        let ix = camcraft_app::operation::KindInfo::ALL.iter().position(|k| Some(k.ty) == kind)?;
+        Some(Hit {
+            cmd: Cmd::Create(ix),
+            name: f.label.to_owned(),
+            path: f.path(),
+            key: String::new(),
+            live: true,
+            why: None,
+            field: Some(f),
+        })
+    });
     let mut found: Vec<(u8, usize, Entry)> = entries(state)
         .into_iter()
         .enumerate()
         .filter_map(|(at, e)| rank(&e, &q).map(|r| (r, at, e)))
         .collect();
     found.sort_by_key(|(r, at, _)| (*r, *at));
-    found
-        .into_iter()
-        .take(MAX_HITS)
-        .map(|(_, _, e)| {
+    field_hits
+        .chain(found.into_iter().map(|(_, _, e)| e).map(|e| {
             let why = why_of(e.cmd, state);
             Hit {
                 cmd: e.cmd,
@@ -154,8 +170,10 @@ pub(in crate::egui_app) fn hits(state: &State, query: &str) -> Vec<Hit> {
                 why,
                 name: e.name,
                 path: e.path,
+                field: None,
             }
-        })
+        }))
+        .take(MAX_HITS)
         .collect()
 }
 
@@ -165,8 +183,13 @@ pub(in crate::egui_app) fn hits(state: &State, query: &str) -> Vec<Hit> {
 /// that cannot run now does not run: the status line names why. Returns
 /// whether the command ran.
 pub(in crate::egui_app) fn run(state: &mut State, hit: &Hit) -> bool {
+    // #6443: a field of the open operation: open its section, run nothing.
+    if let Some(f) = hit.field {
+        op_field_search::open_section(state, f);
+        return true;
+    }
     if let Some(why) = why_of(hit.cmd, state) {
-        state.status = format!("{}: {why}", hit.name);
+        *state.status = format!("{}: {why}", hit.name);
         return false;
     }
     run_direct(hit.cmd, state);

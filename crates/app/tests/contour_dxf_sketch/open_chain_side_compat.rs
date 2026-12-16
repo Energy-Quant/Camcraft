@@ -16,9 +16,11 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
     ] {
         let mut params = stock_contour_params();
         if let OpParams::Contour {
-            chain_overrides, ..
+            chain_overrides, links, ..
         } = &mut params
         {
+            // #6548: a file that states no link keeps Clearance; a new Contour starts on Auto.
+            *links = camcraft_app::links::Links::PLANAR;
             *chain_overrides = vec![ChainOverride {
                 entity: "plate".into(),
                 chain,
@@ -46,10 +48,13 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         let op = model::operation_of(&world, &entity).expect("operation");
         let stamp = op.stamp.expect("generated stamp").0;
         eprintln!("legacy cache stamp {name}={stamp}");
+        // Captured again at the #5781 bump of GENERATOR_OUTPUT_VERSION (3 -> 4),
+        // and at the #5640 bump (4 -> 5), and at the #6048 bump (5 -> 6),
+        // and at the #6138 bump (6 -> 7), and at the #7026 scoped salt.
         let baseline = match name {
-            "LegacyOpen" => 1_359_490_950_518_057_140,
-            "LegacyInside" => 14_969_933_616_176_724_473,
-            "LegacyOutside" => 12_168_882_069_589_921_469,
+            "LegacyOpen" => 16_856_632_595_897_751_587,
+            "LegacyInside" => 3_233_504_300_519_164_062,
+            "LegacyOutside" => 6_471_449_168_743_783_503,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };
         assert_eq!(

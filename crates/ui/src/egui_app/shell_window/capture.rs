@@ -248,7 +248,7 @@ impl Capture {
             && now.saturating_duration_since(since) > CAPTURE_TIMEOUT
         {
             diag_warn!("report capture (#1696): a read-back never completed; releasing it");
-            state.status = "Screenshot: CamCraft could not read the window - copy a picture in yourself".to_owned();
+            *state.status = "Screenshot: CamCraft could not read the window - copy a picture in yourself".to_owned();
             self.in_flight.store(false, Ordering::Release);
             self.shot_since = None;
             self.waiting.clear();
@@ -261,7 +261,7 @@ impl Capture {
             && now.saturating_duration_since(*oldest) > CAPTURE_TIMEOUT
         {
             diag_warn!("report capture (#1696): {} request(s) timed out unread", self.waiting.len());
-            state.status = "Screenshot: CamCraft could not read the window - copy a picture in yourself".to_owned();
+            *state.status = "Screenshot: CamCraft could not read the window - copy a picture in yourself".to_owned();
             self.waiting.clear();
             return false;
         }

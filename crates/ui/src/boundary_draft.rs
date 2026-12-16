@@ -53,6 +53,8 @@ pub struct Preview {
     /// #2246: the triangles of the fill (`footprint`, else `region`),
     /// made with the preview, so a still frame never triangulates.
     pub fill: Option<crate::boundary_viz::Fill>,
+    /// #6866: the draft's tilted plane the fill and marks stand on.
+    pub(crate) plane: Option<crate::region_plane::RegionPlane>,
 }
 
 fn key_of(doc: u64, what: &impl std::fmt::Debug) -> u64 {
@@ -266,7 +268,7 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
         }
     };
     let Some(current) = picks_mut(state, at).map(|p| p.clone()) else {
-        state.status = "that boundary is the stock outline or the silhouette - it takes no picks".into();
+        *state.status = "that boundary is the stock outline or the silhouette - it takes no picks".into();
         return;
     };
     let (next, verb) = if mods.close {
@@ -276,15 +278,27 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
             Err(_) => (with, "added (no face loop runs through these edges, so it stays open)"),
         }
     } else if mods.toggle {
-        let (n, removed) = operation::toggle_run(&state.world, &current, &pick);
-        (n, if removed { "removed" } else { "added" })
+        // #5890: a face and the tangent band that holds it never sit together.
+        let face_pick = matches!(pick.feature, operation::FeatureSel::Face(_) | operation::FeatureSel::Patch(_));
+        if face_pick && !current.contains(&pick) {
+            match crate::pick_overlap::fold(&state.world, current, &pick) {
+                Ok(n) => (n, "added"),
+                Err(why) => {
+                    *state.status = format!("{} {why}", camcraft_app::pick::geo_label(&state.world, &pick));
+                    return;
+                }
+            }
+        } else {
+            let (n, removed) = operation::toggle_run(&state.world, &current, &pick);
+            (n, if removed { "removed" } else { "added" })
+        }
     } else {
         (vec![pick.clone()], "picked")
     };
     let pick_name = camcraft_app::pick::geo_label(&state.world, &pick);
     if next.is_empty() {
         remove(state, at);
-        state.status = format!("{pick_name} removed - the boundary had no picks left, so it is gone");
+        *state.status = format!("{pick_name} removed - the boundary had no picks left, so it is gone");
         return;
     }
     if let Some(p) = picks_mut(state, at) {
@@ -300,12 +314,12 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
         Some(issue) => format!(" - {issue}"),
         None => " - Apply commits it".to_owned(),
     };
-    state.status = format!("{pick_name} {verb}: {n} is {what}{tail}");
+    *state.status = format!("{pick_name} {verb}: {n} is {what}{tail}");
 }
 
 fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
     if matches!(pick.feature, operation::FeatureSel::Vertex(_)) {
-        state.status = format!("{} of '{}' is a point - 'Do not touch' accepts faces or edges", pick.feature, pick.entity);
+        *state.status = format!("{} of '{}' is a point - 'Do not touch' accepts faces or edges", pick.feature, pick.entity);
         return;
     }
     let src = model::find_by_name(&state.world, &state.op_ui.name)
@@ -317,7 +331,7 @@ fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
         src.as_ref(),
         &state.op_ui.area,
     ) {
-        state.status = why;
+        *state.status = why;
         return;
     }
     let picks = &mut state.op_ui.area.do_not_touch.picks;
@@ -326,14 +340,23 @@ fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
             picks.remove(pos);
             "removed from"
         } else {
-            state.status = format!("{} of '{}' is already protected in Do not touch", pick.feature, pick.entity);
+            *state.status = format!("{} of '{}' is already protected in Do not touch", pick.feature, pick.entity);
             return;
         }
     } else {
-        picks.push(pick.clone());
-        "added to"
+        // #5890: a face and the tangent band that holds it never sit together.
+        match crate::pick_overlap::fold(&state.world, picks.clone(), &pick) {
+            Ok(items) => {
+                *picks = items;
+                "added to"
+            }
+            Err(why) => {
+                *state.status = format!("{} of '{}' {why} in Do not touch", pick.feature, pick.entity);
+                return;
+            }
+        }
     };
-    state.status = format!("{} of '{}' {verb} Do not touch - Apply commits it", pick.feature, pick.entity);
+    *state.status = format!("{} of '{}' {verb} Do not touch - Apply commits it", pick.feature, pick.entity);
 }
 
 /// Rebuild the machined-area preview when the draft or the document
@@ -360,6 +383,7 @@ pub fn refresh_preview(state: &mut State) {
         (region.is_none() && op.area.has_boundary_edits())
             .then(|| "the Boundary settings leave nothing to preview - Generate names the step".to_owned())
     });
-    let fill = z.and(footprint.as_ref().or(region.as_ref())).and_then(crate::boundary_viz::fill_of);
-    state.boundary_view.preview = z.map(|z| Preview { key, z, region, footprint, refusal, fill });
+    let plane = crate::region_plane::RegionPlane::of(state, &op);
+    let fill = plane.and(z).and(footprint.as_ref().or(region.as_ref())).and_then(crate::boundary_viz::fill_of);
+    state.boundary_view.preview = z.map(|z| Preview { key, z, region, footprint, refusal, fill, plane: plane.flatten() });
 }

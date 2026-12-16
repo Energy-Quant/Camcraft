@@ -29,9 +29,10 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
    the extra material you want faced off.
 2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
    pass width you want.
-3. Add **Face** on the **2D** tab. On **Heights**, set the top at the stock top
-   and the bottom at the depth to remove. On **Passes**, set **Stepover**
-   and **Stepdown**.
+3. Add **Face** on the **2D** tab. On **Heights**, set **Cut Z** at the depth
+   to remove. To face in several cuts, tick **Stage down to Cut Z** under
+   **Levels**, then set **Top Z (first cut level)** and **Stepdown**. On
+   **Passes**, set **Stepover (Y spacing)**.
 4. Click **Generate**, then **Simulate**: the tool must clear the whole top
    of the stock. **Deviate** shows any material left.
 
@@ -60,19 +61,30 @@ More: [Setups](@/guide/set-up/setups.md).
 1. Import the STEP model and set the stock as above.
 2. Add **Pocket** on the **2D** tab. On **Geometry**, pick the pocket's floor
    face or its loop in the viewport (a click picks the whole face).
-3. On **Heights** set the bottom at the pocket floor. On **Passes** set
-   **Stepover**, **Stepdown** and **Stock to leave** so the roughing leaves
-   material for a finish pass.
+3. On **Heights** set **Bottom Z** at the pocket floor, and set **Stepdown**
+   under **Levels**. On **Passes** set **Stepover** and **Stock to leave** so
+   the roughing leaves material for a finish pass.
 4. Click **Generate**. Add a second **Pocket** or a **Contour** on the same
    geometry with **Stock to leave** at zero for the finish pass, and
-   **Contour** around the outside the same way.
+   **Contour** around the outside the same way. For a single-tool wall
+   finish, you can also turn on **Finish in this operation** in **2D Contour**
+   (**Passes** -> **Finish allowance**, **Finishing passes**, and **Spring passes**)
+   instead of adding a second operation; keep a separate rough and finish
+   operation whenever you need a different tool, a different entry strategy,
+   or a separate **Pocket** finish pass.
 5. **Simulate** and **Deviate**; the **Frame gouge** and **Frame rest**
    buttons take the view to the worst spots.
 
 ## Drill and tap a hole pattern
 
 1. Add **Drill** on the **Drill** tab. Click **Detect holes** to find the holes in the
-   model, or pick the hole edges yourself.
+   model, or pick the holes yourself: click **Pick holes** on the Geometry
+   tab, then click a hole's wall or round edge in the view to add it, and
+   click a listed hole to take it out. Each pick is one undo step. The
+   clicks work in the default Models selection mode, and the second click
+   of a double-click does not take the hole out again. Click **Stop picking
+   holes** when you are done. Bore and Thread have the same button; over
+   MCP, `add_picked_hole` and `remove_picked_hole` do the same.
 2. Choose the cycle (**Cycle**): spot, drill, peck, deep or tap. For peck,
    set **Peck depth**.
 3. Add one operation per tool: a spot drill first, then the drill, then a

@@ -283,7 +283,9 @@ fn tilted_move_on_a_prismatic_machine_is_refused_by_name() {
     // prismatic motion (the same XYZ means different metal without
     // RTCP - reinterpretation would be the silent wrong answer).
     let cps = read("assets/posts/fanuc.cps");
+    // #6320: a stated clearance, so the only refusal is the tilt's.
     let stream = "\
+PARAM ClearancePlane 25
 TOOL 1 T1
 SECTION
 Rapid X 0 Y 0 Z 5 A 40000

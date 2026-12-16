@@ -51,8 +51,9 @@ pub(crate) const IMPORT_STEP: &str = "Import model (STEP)…";
 /// Why the outline buttons wait (#4390): a field draft and an outline
 /// edit never mix.
 pub(crate) const OUTLINE_DIRTY: &str = "Apply the changes or use Cancel to discard them before editing the outline.";
-pub(crate) const SWITCH_DIRTY: &str =
-    "Apply the changes or use Cancel to discard them before opening another holder or tool.";
+/// The state word of an unapplied holder draft (#6300); Apply or Cancel is
+/// the way on.
+pub(crate) const SWITCH_DIRTY: &str = "Unapplied changes";
 const FIELDS_W: f32 = 380.0;
 const DRAWING_MIN_W: f32 = 200.0;
 const WELDON: &str = "Weldon side lock";
@@ -203,9 +204,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if !clean {
         ui.weak(SWITCH_DIRTY);
     }
-    if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
-    }
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
     let h = ui.available_height().min(ui.ctx().viewport_rect().height() * 0.7 - 140.0).max(200.0);
     let rail_width = super::rail_w(ui.available_width());
     let checked = check(&s);
@@ -224,8 +223,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
                 if !outline::draw(ui, state, &row) {
                     fields(ui, &mut d.name, &mut s, largest_d);
+                    // The whole-draft check is the word's hover text (#6300).
                     if let Err(why) = &checked {
-                        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, why);
+                        state.post_tool_reason(true, "holder-form", format!("holder not applied: {why}"));
+                        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
                     }
                     outline_buttons(ui, state, &row, clean);
                 }

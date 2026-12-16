@@ -81,7 +81,7 @@ fn stock_shape_change_preserves_operation_feedback() {
     h.run_steps(2);
     let message = "operation generation refused";
     h.state_mut().state.feedback = Some((ErrorScope::Operation, message.into()));
-    h.state_mut().state.status = message.into();
+    *h.state_mut().state.status = message.into();
     h.state_mut().state.feedback_at = Some([1.0, 2.0, 3.0]);
     h.get_by_label("Cylinder").click();
     h.run_steps(2);
@@ -105,7 +105,7 @@ fn stock_shape_change_preserves_newer_status() {
     h.run_steps(2);
     assert!(h.state().state.error_for(ErrorScope::Setup).is_some());
     let newer = "newer status after the fit refusal";
-    h.state_mut().state.status = newer.into();
+    *h.state_mut().state.status = newer.into();
     h.get_by_label("Box").click();
     h.run_steps(2);
     let state = &h.state().state;

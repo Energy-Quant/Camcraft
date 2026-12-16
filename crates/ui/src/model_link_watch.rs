@@ -6,6 +6,11 @@
 //! operations only go Stale. Nothing here regenerates or posts. A file
 //! that is missing or cannot be read leaves the model as it is and is said
 //! on the status line one time, by name.
+//! #6721: with the per-user preference "Regenerate toolpaths when a linked
+//! model changes" on, a changed file is imported only once it is unchanged
+//! for one check, no import starts while a generation runs, and the
+//! landed update regenerates the operations it left Stale (`regen`).
+//! With the preference off, all of this is as before.
 //! Provenance: our own code over our own commands; std file metadata.
 
 use std::collections::{HashMap, HashSet};
@@ -20,6 +25,12 @@ use flecs_ecs::prelude::World;
 
 use crate::state::{CommandKind, State};
 
+#[path = "model_link_regen.rs"]
+mod regen;
+
+/// A file's size and modified time.
+type Stamp = (u64, Option<SystemTime>);
+
 /// How often the linked files are checked.
 pub const INTERVAL: Duration = Duration::from_secs(1);
 
@@ -29,7 +40,15 @@ pub struct LinkWatch {
     next: Option<Instant>,
     /// The size and time of each file when its digest was last read, so an
     /// unchanged file is not read again every second.
-    seen: HashMap<String, (u64, Option<SystemTime>)>,
+    seen: HashMap<String, Stamp>,
+    /// #6721: the stamp a changed file showed at the last check. It is
+    /// read only when the next check finds the same stamp (settled).
+    moving: HashMap<String, Stamp>,
+    /// #6721: the file this check queued for import, and the model it
+    /// changed, until that import lands (or is dropped).
+    queued: Option<(PathBuf, String)>,
+    /// #6721: a landed link update whose regeneration has not started.
+    due: Option<regen::Due>,
     /// The models whose file problem the status line already said.
     said: HashSet<String>,
     /// The digest each model was last imported again for. An undo of that
@@ -60,6 +79,8 @@ pub(crate) fn wants_ticks(state: &State) -> bool {
 
 /// Check the linked files if `now` is due. Queues at most one import.
 pub(crate) fn check(state: &mut State, now: Instant) {
+    // #6721: a landed update that waited for a running generation.
+    regen::start_due(state);
     if state.link_watch.next.is_some_and(|t| now < t) {
         return;
     }
@@ -67,10 +88,16 @@ pub(crate) fn check(state: &mut State, now: Instant) {
     if state.import_in_progress() || !state.pending.is_empty() {
         return;
     }
+    // #6721: a regeneration is one undo unit; an update under it would
+    // discard it. The change is imported after it ends.
+    let settle = state.regenerate_linked;
+    if settle && (state.gen_jobs.busy() || state.link_watch.due.is_some()) {
+        return;
+    }
     let project = state.project_path.clone();
     for (name, link) in linked(&state.world) {
         let path = resolve(&link, project.as_deref());
-        match now_digest(&mut state.link_watch, &name, &path) {
+        match now_digest(&mut state.link_watch, &name, &path, settle) {
             Ok(digest) => {
                 state.link_watch.said.remove(&name);
                 let Some(digest) = digest else { continue };
@@ -99,7 +126,8 @@ pub(crate) fn check(state: &mut State, now: Instant) {
                         .acted
                         .insert(linked_name, digest.clone());
                 }
-                state.status = format!("{name}: its file changed - importing it again");
+                *state.status = format!("{name}: its file changed - importing it again");
+                state.link_watch.queued = Some((path.clone(), name));
                 state.pending.push_back(CommandKind::ImportFile(path));
                 return;
             }
@@ -113,16 +141,24 @@ pub(crate) fn check(state: &mut State, now: Instant) {
 }
 
 /// The digest of the file at `path` when its size or time moved since it
-/// was last read (`None`: unchanged, not read again).
-fn now_digest(watch: &mut LinkWatch, name: &str, path: &Path) -> Result<Option<String>, String> {
+/// was last read (`None`: unchanged, not read again). With `settle`
+/// (#6721) a moved stamp is read only when this check finds the stamp of
+/// the last one: a CAD program that writes a save in several steps gives
+/// one import.
+fn now_digest(watch: &mut LinkWatch, name: &str, path: &Path, settle: bool) -> Result<Option<String>, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{} cannot be read ({e})", path.display()))?;
     if !meta.is_file() {
         return Err(format!("{} is not a file", path.display()));
     }
     let stamp = (meta.len(), meta.modified().ok());
     if watch.seen.get(name) == Some(&stamp) {
+        watch.moving.remove(name);
         return Ok(None);
     }
+    if settle && watch.moving.insert(name.to_string(), stamp) != Some(stamp) {
+        return Ok(None);
+    }
+    watch.moving.remove(name);
     let now = camcraft_app::model_source::read(path)?;
     watch.seen.insert(name.to_string(), stamp);
     Ok(Some(now.sha256))

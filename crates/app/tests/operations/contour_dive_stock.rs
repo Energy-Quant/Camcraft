@@ -77,6 +77,7 @@ fn add_face_mill(world: &World, h: &mut History) {
 
 pub(super) fn contour_params(lead: Lead, entry: Entry3D) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.3,
         clearance_z: Height::fixed(118.0),
         retract_z: Height::fixed(113.0),
@@ -116,6 +117,7 @@ fn generate(world: &World, lead: Lead, entry: Entry3D) -> Result<Toolpath, Strin
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     match operation::generate(world, &op, "contour") {
         Ok((t, w)) => {
@@ -217,6 +219,7 @@ fn declared_stock_as_operation_source_keeps_air_entry() {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     let (path, warnings) = operation::generate(&world, &op, "contour")
         .expect("declared stock used as material still supplies the stock cover");
@@ -290,6 +293,7 @@ fn true_cylinder_rim_between_mesh_chords_refuses_non_centre_cutting_dive() {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     let err = operation::generate(&world, &op, "contour")
         .expect_err("a tool over true round stock cannot plunge through the mesh chord gap");
@@ -362,6 +366,7 @@ fn thin_stock_flange_between_projection_samples_refuses_non_centre_cutting_dive(
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     let err = operation::generate(&world, &op, "contour").expect_err(
         "a thin stock flange between sampled planes must still block a non-centre-cutting dive",

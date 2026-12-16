@@ -15,7 +15,7 @@ use camcraft_app::tools::catalog;
 use super::dialog_tests::page;
 use crate::state::{CommandKind, State, UiTarget};
 
-fn threading() -> OpParams {
+pub(super) fn threading() -> OpParams {
     OpParams::Threading {
         tolerance: 0.05,
         clearance_z: Height::fixed(24.0),
@@ -105,7 +105,7 @@ fn dip_values(state: &State, draft: bool) -> camcraft_app::turning::ThreadDips {
 
 /// Edit the actual numeric widget beside its painted label, without
 /// reaching into the page draft. The form seam does not name these spins.
-fn edit_number(harness: &mut crate::egui_app::test_harness::Harness<'static, State>, label: &str, text: &str) {
+pub(super) fn edit_number(harness: &mut crate::egui_app::test_harness::Harness<'static, State>, label: &str, text: &str) {
     use egui::accesskit::Role;
     let row = harness.get_by_label(label).rect();
     let spin = harness
@@ -289,3 +289,7 @@ fn the_spring_passes_field_is_named_by_its_row() {
     });
     assert!(named, "the Spring passes field is labelled by its row");
 }
+
+// #6383: the pitch's state word and its Issues-card row, in a file of their own.
+#[path = "thread_fit_tests.rs"]
+mod thread_fit_tests;

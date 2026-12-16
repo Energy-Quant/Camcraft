@@ -263,7 +263,7 @@ function coolantFor(ask) {
 // JSON command and with $ a setting; printable ASCII only, capped at 40
 // characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 // TinyG traps ! (feedhold) and ctrl-X (reset) anywhere in the input, also
 // inside a comment, and ~ (cycle start) and % (queue flush) at a line's
 // start (TinyG wiki, "TinyG Feedhold and Resume",
@@ -302,6 +302,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -312,9 +315,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -487,6 +492,11 @@ function startPreamble() {
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
   block(["G17", "G90", wcsWord]);
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move: right after T M6, or before the lift when the tool stays.
+  if (touchProbe && !(toolWait && loadedTool !== tNo)) block(["M5"]);
   if (toolWait && loadedTool === tNo) {
     // #3445: a tool this program loaded, with no stop since, is still in
     // the spindle: Z goes up, and no M6 / M0 stops the program.
@@ -505,6 +515,9 @@ function startPreamble() {
     xyUnknown = true;        // the operator may jog X and Y at the stop
     if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
     block(["T" + ni(tNo), "M6"]);
+    // #6552: not a repeat of the M5 above - the probe's stated stop after
+    // the change, which the #574 pin reads from T M6 (keep it).
+    if (touchProbe) block(["M5"]);
     block(["M0"]);
     // Touch-off may change Z and jogging may change distance mode.
     // Re-establish the programmed frame, then lift before any XY move.
@@ -512,8 +525,6 @@ function startPreamble() {
     retract();
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
   probeSection = touchProbe && kindProbe;
   if (spindleWait && sRpm > 0) {
     block(["S" + ni(sRpm), "M3"]);

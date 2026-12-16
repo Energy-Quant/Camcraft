@@ -26,7 +26,16 @@ use crate::tools::{Tool, ToolKind};
 mod assembly;
 #[path = "milling_cutter_error.rs"]
 mod error;
+#[path = "milling_cutter_facts.rs"]
+mod facts;
+#[path = "milling_cutter_lead.rs"]
+mod lead;
+#[path = "milling_cutter_seats.rs"]
+mod seats;
 pub use error::MillingError;
+pub use facts::{BodyMaterial, DiameterBasis, IndexableFacts};
+pub use lead::check_lead_angle;
+pub use seats::{SeatAssignment, derive_seats, effective_seats};
 
 /// The most seats one cutter has: a tool record counts 1..=32 flutes.
 pub const MAX_SEATS: usize = 32;
@@ -54,6 +63,31 @@ pub struct MillingBody {
     /// A seat count for a body that states one seat port for all its
     /// seats; `None` counts the body's seat ports.
     pub seat_count: Option<u32>,
+    /// Maximum ramp / helix entry angle (degrees) permitted by the body;
+    /// `Some(0.0)` refuses ramping into solid, `None` imposes no angle cap.
+    pub max_ramp_angle_deg: Option<f64>,
+    /// Cutter body material (kept separate from insert grade).
+    pub body_material: Option<BodyMaterial>,
+    /// Engaged cutting edges per insert in one revolution (`None` = 1).
+    /// Effective teeth = occupied seats * engaged edges per insert.
+    pub engaged_edges_per_insert: Option<u32>,
+}
+
+impl MillingBody {
+    /// Construct a body spec with the core catalog facts and default optional limits.
+    #[must_use]
+    pub const fn new(dc: f64, kapr_deg: f64, apmx: f64, center_cutting: bool, seat_count: Option<u32>) -> Self {
+        Self {
+            dc,
+            kapr_deg,
+            apmx,
+            center_cutting,
+            seat_count,
+            max_ramp_angle_deg: None,
+            body_material: None,
+            engaged_edges_per_insert: None,
+        }
+    }
 }
 
 /// What a multi-seat cutter resolves to, in the tool frame (tip at the
@@ -71,8 +105,18 @@ pub struct MillingCutter {
     /// the cutter there).
     pub diameter: f64,
     pub corner_r: f64,
-    /// One cutting edge for each seat.
+    /// One cutting edge for each seat (occupied seats * engaged edges per insert).
     pub flutes: u32,
+    /// Number of occupied seats on the cutter body.
+    pub occupied_seats: u32,
+    /// Engaged cutting edges per insert in one revolution.
+    pub engaged_edges_per_insert: u32,
+    /// Lead (cutting edge) angle `KAPR` in degrees (`None` for round inserts).
+    pub lead_angle_deg: Option<f64>,
+    /// Maximum ramp / helix entry angle in degrees from the body.
+    pub max_ramp_angle_deg: Option<f64>,
+    /// Cutter body material (separate from insert grade).
+    pub body_material: Option<BodyMaterial>,
     /// `APMX`, no deeper than the insert edge reaches at `KAPR`.
     pub flute_len: f64,
     pub center_cutting: bool,
@@ -80,10 +124,10 @@ pub struct MillingCutter {
     pub insert_d: f64,
     /// How high above the tip the inserts reach.
     pub insert_top: f64,
-    /// The cutter body and the shared insert this cutter was derived
-    /// from: an assembly must mount exactly these (#3646 review).
+    /// The cutter body and the effective seat inserts this cutter was
+    /// derived from: an assembly must mount exactly these (#3646 review, #6120).
     body: ToolComponent,
-    insert: ToolComponent,
+    seat_inserts: Vec<(String, ToolComponent)>,
 }
 
 /// Resolve the cutter `body` with its facts `spec` and the shared
@@ -101,11 +145,30 @@ pub fn derive(body: &ToolComponent, spec: &MillingBody, insert: &ToolComponent) 
     if spec.apmx <= 0.0 {
         return Err(MillingError::BadDepth { name, apmx: spec.apmx });
     }
+    if let Some(ramp) = spec.max_ramp_angle_deg {
+        if !ramp.is_finite() {
+            return Err(MillingError::NonFinite { name, what: "maximum ramp angle", value: ramp });
+        }
+        if !(0.0..=90.0).contains(&ramp) {
+            return Err(MillingError::BadRampAngle { name, deg: ramp });
+        }
+    }
+    let engaged = spec.engaged_edges_per_insert.unwrap_or(1);
+    if engaged == 0 {
+        return Err(MillingError::BadEngagedEdges { name, count: engaged });
+    }
     if !matches!(body.kind(), ComponentKind::ToolItem { .. }) {
         return Err(MillingError::NotABody { name });
     }
     let ports = body.ports();
-    let flutes = seat_count(&name, spec.seat_count, ports.len())?;
+    let occupied_seats = seat_count(&name, spec.seat_count, ports.len())?;
+    let flutes = occupied_seats
+        .checked_mul(engaged)
+        .filter(|&n| usize::try_from(n).is_ok_and(|u| u <= MAX_SEATS))
+        .ok_or_else(|| MillingError::TooManySeats {
+            name: name.clone(),
+            count: (occupied_seats as usize).saturating_mul(engaged as usize),
+        })?;
     for port in &ports {
         check_insert_fit(body, port, insert)?;
     }
@@ -121,6 +184,15 @@ pub fn derive(body: &ToolComponent, spec: &MillingBody, insert: &ToolComponent) 
     } else {
         ToolKind::BullNose
     };
+    let lead_angle_deg = if ins.shape == InsertShape::R { None } else { Some(spec.kapr_deg) };
+    let seat_inserts = if ports.len() == 1 && occupied_seats > 1 {
+        let base = ports[0];
+        (1..=occupied_seats)
+            .map(|i| (format!("{base}_{i}"), insert.clone()))
+            .collect()
+    } else {
+        ports.iter().map(|&p| (p.to_owned(), insert.clone())).collect()
+    };
     Ok(MillingCutter {
         name,
         dc: spec.dc,
@@ -128,12 +200,17 @@ pub fn derive(body: &ToolComponent, spec: &MillingBody, insert: &ToolComponent) 
         diameter: shape.diameter,
         corner_r: shape.corner_r,
         flutes,
+        occupied_seats,
+        engaged_edges_per_insert: engaged,
+        lead_angle_deg,
+        max_ramp_angle_deg: spec.max_ramp_angle_deg,
+        body_material: spec.body_material,
         flute_len: shape.flute_len,
         center_cutting: spec.center_cutting,
         insert_d: shape.insert_d,
         insert_top: shape.insert_top,
         body: body.clone(),
-        insert: insert.clone(),
+        seat_inserts,
     })
 }
 
@@ -259,12 +336,31 @@ fn max_corner(shape: InsertShape) -> f64 {
 }
 
 impl MillingCutter {
+    /// The derived indexable cutter facts for this cutter.
+    #[must_use]
+    pub fn facts(&self, insert_grade: Option<String>) -> IndexableFacts {
+        let basis = if (self.diameter - self.dc).abs() <= 1e-9 { DiameterBasis::Nominal } else { DiameterBasis::Max };
+        IndexableFacts {
+            nominal_diameter: self.dc,
+            max_diameter: self.diameter,
+            diameter_basis: basis,
+            lead_angle_deg: self.lead_angle_deg,
+            apmx: self.flute_len,
+            max_ramp_angle_deg: self.max_ramp_angle_deg,
+            insert_grade,
+            body_material: self.body_material.map(|m| m.label().to_owned()),
+            occupied_seats: self.occupied_seats,
+            engaged_edges_per_insert: self.engaged_edges_per_insert,
+        }
+    }
+
     /// The milling tool record: this cutter's geometry over `base`'s
     /// running data (speed, feed, materials, cutting rows, catalog
     /// facts, hand and holder stand-in). The fields of other kinds are
     /// reset to their inert values. The tool law (`why_not_sane`) has
     /// the last word.
     pub fn tool(&self, base: &Tool) -> Result<Tool, MillingError> {
+        let insert_grade = base.indexable.as_ref().and_then(|f| f.insert_grade.clone());
         let t = Tool {
             kind: self.kind,
             diameter: self.diameter,
@@ -285,6 +381,7 @@ impl MillingCutter {
             tip_form: TaperTip::Sharp,
             tip_diameter: 0.0,
             form: None,
+            indexable: Some(self.facts(insert_grade)),
             ..base.clone()
         };
         match t.why_not_sane() {

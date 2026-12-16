@@ -40,6 +40,7 @@ impl WorkTab {
             WorkTab::Ops(Section::Mill2D) => "2d",
             WorkTab::Ops(Section::Mill3D) => "3d",
             WorkTab::Ops(Section::Drilling) => "drill",
+            WorkTab::Ops(Section::Probing) => "probe",
             WorkTab::Ops(Section::MultiAxis) => "multi-axis",
             WorkTab::Ops(Section::Turning) => "turn",
             WorkTab::Ops(Section::Plasma) => "plasma",
@@ -61,6 +62,7 @@ pub fn section_word(s: Section) -> &'static str {
         Section::Mill2D => "2D",
         Section::Mill3D => "3D",
         Section::Drilling => "Drill",
+        Section::Probing => "Probe",
         Section::Turning => "Turn",
         other => other.label(),
     }
@@ -161,7 +163,7 @@ mod tests {
     #[test]
     fn milling_shows_the_revd_tabs_in_program_order() {
         let labels: Vec<&str> = tabs_for(Kind::Mill).into_iter().map(WorkTab::label).collect();
-        assert_eq!(labels, ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"]);
+        assert_eq!(labels, ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"]);
     }
 
     #[test]

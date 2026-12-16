@@ -20,6 +20,7 @@ use super::theme::Tokens;
 /// owns the refusals; this is only the map from the document's words to
 /// the kit's.
 pub fn resolve(cache: &mut Cache, reference: &ThemeRef) -> Result<(Tokens, Vec<String>), String> {
+    kit::install();
     let source = match reference {
         ThemeRef::Dark => ThemeSource::Dark,
         ThemeRef::Named(name) => ThemeSource::Named(name.as_str()),
@@ -27,6 +28,23 @@ pub fn resolve(cache: &mut Cache, reference: &ThemeRef) -> Result<(Tokens, Vec<S
     };
     resolve_source(cache, source)
 }
+
+/// The switcher's label of a built-in theme name: the kit theme's own
+/// name (#5964), else the name with its first letter capitalised.
+#[must_use]
+pub fn named_label(name: &str) -> String {
+    kit::install();
+    match kit_theme(name) {
+        Some(k) => k.name.clone(),
+        None => {
+            let mut chars = name.chars();
+            chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+        }
+    }
+}
+
+mod kit;
+pub use kit::{builtin_refusals, install};
 
 #[cfg(test)]
 mod resolve_tests;

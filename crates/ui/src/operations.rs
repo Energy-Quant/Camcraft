@@ -265,21 +265,21 @@ pub(crate) fn unresolved_note(
 /// is a single plane, so a deeper reference would cut through the whole
 /// stock in the default op - the same safe z retype produced before).
 ///
-/// One law behind every door (M9.1): the ribbon's Create cells come here
-/// and the browser's retype menu goes straight to
-/// `camcraft_app::operation::retype_params`, which this is a pointer to -
-/// the type combo that used to be a third door retired with the creation
-/// form, so no surface can disagree about what a retype keeps.
+/// Test-only pointer (#6882) to the retype law (M9.1), `retype_params`:
+/// the quick-add reaches it through `seed_params` and the retype menu
+/// through `ChangeOperationKind`, so no surface can disagree about what a
+/// retype keeps; the test fixtures go through this pointer to that law.
+#[cfg(test)]
 pub(crate) fn retype(cur: &OpParams, kind: usize) -> OpParams {
     camcraft_app::operation::retype_params(cur, kind)
 }
 
 /// Parameter set a ribbon quick-add starts an operation of `kind` with:
-/// the draft defaults, retyped - the same heights the creation form
-/// would have prefilled. No world argument: the seeds are references,
+/// the app's shared seed (#511), so a click and MCP `add_operation` start
+/// from one draft (#6882). No world argument: the seeds are references,
 /// and generation resolves them against whatever the document holds.
 pub(crate) fn quick_params(kind: usize) -> OpParams {
-    retype(&crate::state::OpUi::default().params, kind)
+    camcraft_app::operation::seed_params(kind)
 }
 
 /// One line per warning kind, not one per colliding move. verify records
@@ -295,127 +295,7 @@ pub fn fold_warnings(warnings: &[Warning]) -> Vec<String> {
     fold_warnings_located(warnings).into_iter().map(|(line, _)| line).collect()
 }
 
-/// [`fold_warnings`] with each line's first located move (#261): the
-/// move a click on the line frames and the viewport marks. `None` for a
-/// group whose first warning locates nothing (`RestUnjudged`).
-pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>)> {
-    fn key(w: &Warning) -> (u8, bool) {
-        match w {
-            Warning::Crossing { .. } => (0, false),
-            Warning::Gouge { .. } => (1, false),
-            Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. } => (1, true),
-            Warning::ShankHit { part, .. } => (2, *part),
-            Warning::RapidInStock { .. } => (3, false),
-            Warning::RapidInPart { .. } => (3, true),
-            // #2901: the first traverse under a top - its own fix (raise
-            // the clearance height), clear of the avoid range (216..=220).
-            Warning::FirstTraverseLow { .. } => (221, false),
-            // #3081: a down-pointing tool axis under the table top - the
-            // opposite fix (lower the clearance plane), so its own line.
-            Warning::FirstTraverseUnderTable { .. } => (224, false),
-            Warning::NonFinite { .. } => (4, false),
-            Warning::Envelope { .. } => (5, false),
-            // Fixture hits group by the part that hit (M3.2 stage B): a
-            // shank against a vise reads differently from a rapid into
-            // the table, and the fixes differ too.
-            Warning::FixtureHit { fixture_part, .. } => (6 + *fixture_part as u8, false),
-            Warning::AvoidHit { part, .. } => (216 + *part as u8, false),
-            // Sweep hits (M5.1 stage G) split stock from part like the
-            // shank law's two flavors; the key space starts clear of
-            // the fixture range's worst case.
-            Warning::SweepHit { part, .. } => (200 + *part as u8, false),
-            // The envelope's unjudged hidden half (M13.1) reads apart from
-            // its measured numbers: "not judged" is not a deviation.
-            Warning::RestUnjudged { .. } => (210, false),
-            // The scallop reading (M13.9): a quality note, its own line.
-            Warning::Scallop { .. } => (211, false),
-            // A probe's deep search limit (#570): advisory, its own line.
-            Warning::ProbeSearch { .. } => (214, false),
-            // A sinker finish out of order (#543): advisory, its own line.
-            Warning::SinkerFinishOrder { .. } => (215, false),
-            // An undercut cutter's Z move under material (#1444): its own line,
-            // clear of the avoid range (216..=220) and of 221.
-            Warning::UndercutLift { .. } => (222, false),
-            // A hole wider than its drill (#2496): advisory, its own line,
-            // clear of the avoid range (216..=220) and of 221 (#3040).
-            Warning::DrillUndersize { .. } => (223, false),
-            // Adaptive's fallback to Offset rings (#3035): advisory, its
-            // own line, clear of the keys above (224 is the table's).
-            Warning::StrategyFallback { .. } => (225, false),
-            // #3525: a cut deeper than the flute length - the cause of
-            // the shank findings after it, its own line (advisory).
-            Warning::FluteShort { .. } => (226, false),
-            // #3679: a feed plunge deeper than one stepdown below the
-            // uncut floor - a tool-load note, its own line (advisory).
-            Warning::PlungeTooDeep { .. } => (227, false),
-            // #3748: a selected entry that is not the recommended Arc on
-            // a start-side pass - advisory, its own line.
-            Warning::EntryNotRecommended { .. } => (227, false),
-            // #3884: the stand-in entries and a selected Plunge into
-            // uncut stock of a start-side pass - advisory, own lines.
-            Warning::EntryStandIn { .. } => (228, false),
-            Warning::PlungeIntoStock { .. } => (229, false),
-            // #3849: trochoidal clean-up engagement above limit - advisory.
-            Warning::EngagementExceeded { .. } => (230, false),
-            // A lathe holder's rub (#369) splits part from stock too.
-            Warning::HolderHit { part, .. } => (212 + *part as u8, false),
-        }
-    }
-    fn last_move(w: &Warning) -> usize {
-        match w {
-            Warning::Crossing { moves } => moves[1],
-            Warning::Gouge { at }
-            | Warning::StockChamferGouge { at }
-            | Warning::StockDeburrGouge { at }
-            | Warning::ShankHit { at, .. }
-            | Warning::HolderHit { at, .. }
-            | Warning::SweepHit { at, .. }
-            | Warning::RapidInStock { at }
-            | Warning::RapidInPart { at }
-            | Warning::UndercutLift { at }
-            | Warning::FirstTraverseLow { at, .. }
-            | Warning::FirstTraverseUnderTable { at, .. }
-            | Warning::FixtureHit { at, .. }
-            | Warning::AvoidHit { at, .. }
-            | Warning::NonFinite { at }
-            | Warning::Envelope { at, .. }
-            | Warning::RestUnjudged { at, .. }
-            | Warning::Scallop { at, .. }
-            | Warning::ProbeSearch { at, .. }
-            | Warning::SinkerFinishOrder { at, .. }
-            | Warning::DrillUndersize { at, .. }
-            | Warning::StrategyFallback { at, .. }
-            | Warning::FluteShort { at, .. }
-            | Warning::PlungeTooDeep { at, .. }
-            | Warning::EntryNotRecommended { at, .. }
-            | Warning::EntryStandIn { at, .. }
-            | Warning::PlungeIntoStock { at }
-            | Warning::EngagementExceeded { at, .. } => *at,
-        }
-    }
-    let mut lines: Vec<(String, Option<usize>)> = Vec::new();
-    let mut groups: Vec<((u8, bool), usize, usize)> = Vec::new();
-    for w in warnings {
-        match groups.iter_mut().find(|g| g.0 == key(w)) {
-            Some(g) => {
-                g.1 += 1;
-                g.2 = last_move(w);
-            }
-            None => {
-                groups.push((key(w), 1, last_move(w)));
-                lines.push((format!("warning: {w}"), camcraft_app::warned_moves::first_move(w)));
-            }
-        }
-    }
-    for ((line, _), (_, count, last)) in lines.iter_mut().zip(&groups) {
-        let extra = count - 1;
-        if extra > 0 {
-            let noun = if extra == 1 { "move" } else { "moves" };
-            line.push_str(&format!(" - repeated on {extra} more {noun} (to {last})"));
-        }
-    }
-    lines
-}
+pub use crate::warning_fold::fold_warnings_located;
 
 #[cfg(test)]
 mod height_row_tests {
@@ -476,7 +356,7 @@ mod height_row_tests {
     #[test]
     fn the_pane_note_appears_only_while_something_is_unresolved() {
         let world = new_world();
-        let ok = OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let ok = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::fixed(19.5),
@@ -488,7 +368,7 @@ mod height_row_tests {
             picks: Default::default(),
         };
         assert_eq!(unresolved_note(&world, None, None, &ok), None, "all fixed - no alarm");
-        let broken = OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let broken = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::of(HeightReference::BottomOfStock, 0.0),
@@ -543,18 +423,18 @@ mod height_row_tests {
 
     #[test]
     fn a_fresh_drill_starts_empty_auto_and_floorless() {
-        // The drill's own contract (M1.6): the shared law covers it - R
-        // plane at the model top, rapids above the stock - but its
-        // bottom is deliberately None: a drilled hole's floor is the
-        // hole's own, recorded by recognition, not a work-offset
-        // plane. Creation with no holes is legal (the generator
-        // refuses to run one, by name), and the cycle rides Auto.
+        // The drill's own contract (M1.6, #5613): R plane sits a clear
+        // approach gap (2 mm) above the model top, rapids above the stock,
+        // and its bottom is deliberately None: a drilled hole's floor is the
+        // hole's own, recorded by recognition, not a work-offset plane.
+        // Creation with no holes is legal (the generator refuses to run one,
+        // by name), and the cycle rides Auto.
         let OpParams::Drill { top_z, bottom_z, clearance_z, cycle, holes, peck, dwell, retract_z, .. } =
             quick_params(camcraft_app::operation::OpType::Drill.ordinal())
         else {
             panic!("the Drill row is a Drill");
         };
-        assert_eq!(top_z.reference, HeightReference::TopOfModel);
+        assert_eq!(top_z, Height::of(HeightReference::TopOfModel, camcraft_app::drilling::DEFAULT_R_CLEARANCE));
         assert!(bottom_z.is_none(), "hole floors ride the holes, not G54");
         assert_eq!(clearance_z.reference, HeightReference::TopOfStock);
         assert!(retract_z.is_none(), "None hops to clearance, like the pocket family");
@@ -565,7 +445,7 @@ mod height_row_tests {
 
     /// A fixed-height contour with the numbers the retype law carries.
     fn cont_seed() -> OpParams {
-        OpParams::Contour { tilt: None,
+        OpParams::Contour { floor_stock: 0.0, tilt: None,
             side: Side::Auto,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(20.0),
@@ -779,6 +659,23 @@ mod warning_fold_tests {
         let at: Vec<_> = super::fold_warnings_located(&w).into_iter().map(|(_, at)| at).collect();
         assert_eq!(at, [Some(10), Some(500), Some(3), Some(4)]);
         assert!(w[5].blocks_post(), "a part rapid remains a blocking warning");
+    }
+
+    /// #5681: a face mill's plunge into stock (law d4) folds into its own
+    /// group (key 231), located at its first move, and holds the post.
+    #[test]
+    fn center_cut_plunges_fold_into_their_own_blocking_group() {
+        let w = [
+            Warning::CenterCutPlunge { at: 5 },
+            Warning::RapidInStock { at: 6 },
+            Warning::CenterCutPlunge { at: 8 },
+        ];
+        assert!(w[0].blocks_post());
+        let located = super::fold_warnings_located(&w);
+        assert_eq!(located.len(), 2, "{located:?}");
+        assert_eq!(located[0].1, Some(5));
+        assert!(located[0].0.contains("not centre-cutting") && located[0].0.contains("repeated on 1 more move (to 8)"), "{:?}", located[0]);
+        assert_eq!(located[1].1, Some(6));
     }
 
     #[test]

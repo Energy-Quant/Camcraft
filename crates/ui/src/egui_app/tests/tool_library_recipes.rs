@@ -95,7 +95,8 @@ fn suggest_fills_the_draft_and_apply_is_one_undo_step() {
     let done = h.state().state.history.done_len();
     pick_from_menu(&mut h, SUGGEST, &format!("{STAR} {}", WorkMaterial::Aluminium6061.label()));
     let st = &h.state().state;
-    let machine = camcraft_app::machine::of_setup(&st.world, None).1;
+    // #6889: the same judged machine the suggestion reads.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&st.world, None);
     let want = camcraft_app::cutting::compute(
         &name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, machine.as_ref(),
     )
@@ -187,15 +188,15 @@ fn the_document_material_row_is_marked() {
 }
 
 /// Click the menu button `menu` in the window, then its entry `entry`
-/// (the menu stands under its button; the nearest twin is the entry).
-fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
+/// (#5959: the kit's menu opens under or over its button, where there is
+/// room; the nearest twin is the entry).
+pub(super) fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
     let at = library_window(h).get_by_role_and_label(Role::Button, menu).rect();
     library_window(h).get_by_role_and_label(Role::Button, menu).click();
-    h.run_steps(2);
-    let near = |r: egui::Rect| (r.top() - at.bottom()).abs() + (r.left() - at.left()).abs();
+    h.run_steps(3);
+    let near = |r: egui::Rect| (r.center().y - at.center().y).abs() + (r.left() - at.left()).abs();
     let Some(node) = h
         .query_all_by_role_and_label(Role::Button, entry)
-        .filter(|n| n.rect().top() >= at.bottom() - 2.0)
         .min_by(|a, b| near(a.rect()).total_cmp(&near(b.rect())))
     else {
         panic!("the {menu} menu has no entry {entry}");
@@ -305,6 +306,9 @@ fn the_derived_line_follows_rpm_and_feed() {
 #[test]
 fn add_material_is_one_undo_step() {
     let mut h = shell_harness();
+    // #5959: the kit's menu lists every material that has no row; a tall
+    // window shows them all without a scroll, so the Copper row is on screen.
+    h.set_size(egui::Vec2::new(1280.0, 1600.0));
     h.run_steps(2);
     let name = mill(&mut h, vec![CuttingRow::plain(Some(WorkMaterial::Brass), 8000.0, 1200.0)]);
     open_in_window(&mut h, &name);

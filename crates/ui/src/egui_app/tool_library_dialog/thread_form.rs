@@ -42,9 +42,9 @@ pub(crate) fn teeth(t: &Tool) -> Option<Vec<(f64, f64)>> {
     if !ok {
         return None;
     }
-    // The tooth height: the external root depth at the (coarsest) pitch,
-    // held under the crest radius so a core is always left.
-    let depth = (thread_mill::EXTERNAL_DEPTH_PER_PITCH * pitch).min(r * 0.8);
+    // The tooth height: the deeper depth of the tool's form (#987) at the
+    // (coarsest) pitch, held under the crest radius so a core is always left.
+    let depth = t.thread_form.tooth_height(pitch).min(r * 0.8);
     let core = r - depth;
     let (rows, step) = match t.kind {
         ToolKind::ThreadMill => (thread_mill::rows(t), pitch),

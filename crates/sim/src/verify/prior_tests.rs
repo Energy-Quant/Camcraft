@@ -27,6 +27,7 @@ fn dive(z0: f64, z1: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -95,6 +96,7 @@ fn feed_dive(z0: f64, z1: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -196,6 +198,7 @@ fn pass_in_front(x0: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -212,7 +215,7 @@ fn reach_after(path: &Toolpath, prior: &Dexel) -> Vec<Warning> {
     };
     let cx = VerifyContext { tool: &tool, stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, ..Default::default() };
     let mut w = vec![Warning::ShankHit { at: 0, part: false }];
-    acquit_reach_by_prior(path, &cx, &Columns::of_grid(prior), 1e-3, &mut w);
+    acquit_reach_by_prior(path, &cx, &[], &Columns::of_grid(prior), 1e-3, &mut w);
     w
 }
 
@@ -255,4 +258,162 @@ fn a_disc_whose_rim_is_within_a_cell_of_the_block_is_not_past_it() {
     // is not air.
     assert!(!past_the_stock(&cols, Point2::new(0.0, 0.0), 15.0));
     assert!(!past_the_stock(&cols, Point2::new(0.0, -40.0), f64::NAN));
+}
+
+#[test]
+fn prior_ball_surface_accounts_for_spherical_clearance_near_step() {
+    use super::prior_ball_surface;
+    let d = faced(15.0);
+    let cols = Columns::of_grid(&d);
+    // Directly over the Z15 block: ball tip must sit at Z15.
+    assert_eq!(prior_ball_surface(&cols, Point2::new(0.0, 0.0), 3.0), Some(15.0));
+    // Just outside y = -20 (stock stops at y = -20) by 2.5 mm: a flat
+    // disc of radius 3.0 reports Z15, while a ball of radius 3.0 sits
+    // lower beside the wall (`tip_z + 3 - sqrt(9 - d^2) >= 15`).
+    let q = Point2::new(0.0, -22.5);
+    assert_eq!(prior_surface(&cols, q, 3.0), Some(15.0));
+    let ball = prior_ball_surface(&cols, q, 3.0).expect("within ball radius");
+    assert!(ball < 14.5 && ball > 12.5, "ball tip over Z15 wall at d~2.5: {ball}");
+}
+
+/// #5622: `prior_material_top` reads retained continuous carried spans so a
+/// hole drilled through a lug into an undercut air gap (or through a single
+/// overhanging lug into open air) is seen as air, while uncut or shallowly
+/// drilled stock and off-grid points are still refused.
+#[test]
+fn prior_material_top_reads_carried_gap_and_cut_through_overhang() {
+    use crate::stock_sim::{Body, CarriedStock, SideTurn, SimOp};
+
+    let feed = |a: Point3, b: Point3| Move {
+        kind: MoveKind::Feed,
+        from: a,
+        to: b,
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+        rotary: None,
+    };
+    let turn = SideTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("90 deg X");
+    let hole_xy = Point2::new(0.0, -35.0);
+
+    // 1. Two-lug clevis: stock 60 x 70 x 50, slot Y -15..15 Z 15..50 leaves lugs Y -35..-15 and Y 15..35.
+    let dex = Dexel::block(-30.0, -35.0, 30.0, 35.0, 50.0, 1.0).expect("block");
+    let mut stock = CarriedStock::Column(Body::on_floor(dex, 0.0));
+    let slot_moves = [
+        feed(Point3::new(-30.0, -5.0, 15.0), Point3::new(30.0, -5.0, 15.0)),
+        feed(Point3::new(-30.0, 5.0, 15.0), Point3::new(30.0, 5.0, 15.0)),
+    ];
+    stock.simulate(&[SimOp { moves: &slot_moves, radius: 10.0, ball: false, cone: None, corner: None }]).expect("slot");
+    let mut turned = match stock {
+        CarriedStock::Column(b) => b.carry_side(&turn).expect("carry side"),
+        CarriedStock::Field(_) => unreachable!(),
+    };
+    // Simulate a column-hull fallback (READ_BUDGET on a large part) where `active` is false
+    // and the column top fills the gap, while retained history still holds Setup1's slot.
+    let mut hull = {
+        let mut h = turned.clone();
+        h.dex.force_hull_fallback_for_test(35.0);
+        CarriedStock::Column(h)
+    };
+    // Drill through the near lug (Z 15..35) down to Z 14 (1 mm into the gap).
+    let drill_moves = [feed(Point3::new(0.0, -35.0, 36.0), Point3::new(0.0, -35.0, 14.0))];
+    let drill_op = [SimOp { moves: &drill_moves, radius: 7.0, ball: false, cone: None, corner: None }];
+    hull.simulate(&drill_op).expect("drill hull");
+    let hull_dex = hull.into_body().expect("hull body").dex;
+    let hull_cols = Columns::of_grid(&hull_dex);
+    // Column hull alone reports the drill's bottom (14.0); `prior_material_top` sees the far lug (-15.0).
+    assert_eq!(prior_surface(&hull_cols, hole_xy, 5.0), Some(14.0));
+    assert_eq!(prior_material_top(&hull_cols, hole_xy, 5.0, 1e-6), Some(-15.0));
+
+    // Stopping short inside the near lug (Z 18) still reports Z 18.0 (not air).
+    let shallow_moves = [feed(Point3::new(0.0, -35.0, 36.0), Point3::new(0.0, -35.0, 18.0))];
+    let mut shallow = CarriedStock::Column(turned.clone());
+    shallow.simulate(&[SimOp { moves: &shallow_moves, radius: 7.0, ball: false, cone: None, corner: None }]).expect("shallow");
+    let shallow_dex = shallow.into_body().expect("shallow body").dex;
+    assert_eq!(prior_material_top(&Columns::of_grid(&shallow_dex), hole_xy, 5.0, 1e-6), Some(18.0));
+
+    // 2. Single overhanging lug (cut away Y -35..15 Z 15..50): drilling through leaves empty spans.
+    let dex2 = Dexel::block(-30.0, -35.0, 30.0, 35.0, 50.0, 1.0).expect("block");
+    let mut one_lug = CarriedStock::Column(Body::on_floor(dex2, 0.0));
+    let open_moves = [
+        feed(Point3::new(-30.0, -25.0, 15.0), Point3::new(30.0, -25.0, 15.0)),
+        feed(Point3::new(-30.0, -5.0, 15.0), Point3::new(30.0, -5.0, 15.0)),
+        feed(Point3::new(-30.0, 5.0, 15.0), Point3::new(30.0, 5.0, 15.0)),
+    ];
+    one_lug.simulate(&[SimOp { moves: &open_moves, radius: 10.0, ball: false, cone: None, corner: None }]).expect("open");
+    turned = match one_lug {
+        CarriedStock::Column(b) => b.carry_side(&turn).expect("carry side"),
+        CarriedStock::Field(_) => unreachable!(),
+    };
+    let mut one = CarriedStock::Column(turned);
+    one.simulate(&drill_op).expect("drill overhang");
+    let one_dex = one.into_body().expect("one body").dex;
+    let one_cols = Columns::of_grid(&one_dex);
+    // `prior_surface` sees `empty_top` (15.0); `prior_material_top` sees air (-inf).
+    assert_eq!(prior_surface(&one_cols, hole_xy, 5.0), Some(15.0));
+    assert_eq!(prior_material_top(&one_cols, hole_xy, 5.0, 1e-6), Some(f64::NEG_INFINITY));
+    // Off-grid remains unreadable (`None`), never air.
+    assert_eq!(prior_material_top(&one_cols, Point2::new(200.0, 200.0), 5.0, 1e-6), None);
+}
+
+#[test]
+fn a_dipping_vertical_arc_is_not_acquitted_by_its_endpoints() {
+    use crate::cl::ArcPlane;
+    // G18 XZ semicircle dipping from Z=11 down to Z=5 and back to Z=11:
+    // holder starts 10 mm above the tip (Z=21 at endpoints, Z=15 at apex).
+    let m = Move::new(MoveKind::Feed, Point3::new(-6.0, 0.0, 11.0), Point3::new(6.0, 0.0, 11.0), Some(500.0))
+        .with_arc_in(Point2::new(0.0, 11.0), false, ArcPlane::Xz);
+    let min_z = m.segments3(0.01).iter().map(|(a, b)| a.z.min(b.z)).fold(f64::INFINITY, f64::min);
+    assert!(min_z < 5.2, "arc must dip below both endpoints: min_z={min_z}");
+    let path = Toolpath::new(vec![m]);
+    // Faced to Z=20: endpoints clear (21 >= 20), but the apex dips to 15 < 20.
+    assert_eq!(reach_after(&path, &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false }]);
+    // Faced to Z=14: even the apex clears (15 >= 14.001).
+    assert_eq!(reach_after(&path, &faced(14.0)), Vec::new());
+}
+
+#[test]
+fn verify_prior_ceiling_acquits_faced_stock_but_keeps_standing_walls() {
+    use super::super::engine::verify_bodies_with_prior;
+    use super::super::types::{Mode, ToolGeom};
+    use crate::geo2d::{Loop, Region};
+
+    let rect = |lo: f64, hi: f64| {
+        let lp = Loop::new(vec![Point2::new(lo, lo), Point2::new(hi, lo), Point2::new(hi, hi), Point2::new(lo, hi)]).expect("rect");
+        Region::new(vec![lp]).expect("region")
+    };
+    let tool = ToolGeom {
+        radius: 1.5, nose_radius: 0.0, flute_len: 9.0,
+        shank_radius: 3.0, shank_len: 10.0, holder_radius: 15.0, holder_len: 30.0,
+    };
+    let (region, stock) = (rect(-6.0, 6.0), rect(-20.0, 20.0));
+    let path = Toolpath::new(vec![Move::new(
+        MoveKind::Feed, Point3::new(-4.0, 0.0, 15.5), Point3::new(4.0, 0.0, 15.5), Some(500.0),
+    )]);
+    let cx = VerifyContext {
+        region: &region, stock: Some(&stock), tool: &tool,
+        stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, mode: Mode::Area, ..Default::default()
+    };
+    let (faced_clear, faced_shallow) = (faced(24.0), faced(24.8));
+    let clear = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&faced_clear)), 1e-3);
+    assert!(!clear.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "faced top Z=24.0 must acquit: {clear:?}");
+    let hit = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&faced_shallow)), 1e-3);
+    assert!(hit.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "standing top Z=24.8 must convict: {hit:?}");
+}
+
+#[test]
+fn verify_prior_ceiling_keeps_hidden_in_annulus_backstop_when_band_dips() {
+    use super::super::{engine::verify_bodies_with_prior, types::{Mode, ToolGeom}};
+    use crate::{geo2d::{Loop, Region}, geometry::Triangle};
+    // Closed overhang roof [2..6]x[-6..6]x[24.7..25.0] leaves scan_plane empty at Z=15.5; only hidden_in_annulus convicts.
+    let v = [[2., -6., 24.7], [6., -6., 24.7], [6., 6., 24.7], [2., 6., 24.7], [2., -6., 25.], [6., -6., 25.], [6., 6., 25.], [2., 6., 25.]].map(|p| Point3::new(p[0], p[1], p[2]));
+    let roof: Vec<Triangle> = [(0, 3, 2), (0, 2, 1), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7), (1, 2, 6), (1, 6, 5)].into_iter().map(|(a, b, c)| Triangle { a: v[a], b: v[b], c: v[c] }).collect();
+    let region = Region::new(vec![Loop::new(vec![Point2::new(-20., -20.), Point2::new(20., -20.), Point2::new(20., 20.), Point2::new(-20., 20.)]).expect("r")]).expect("reg");
+    let tool = ToolGeom { radius: 1.5, nose_radius: 0.0, flute_len: 9.0, shank_radius: 3.5, shank_len: 0.15, holder_radius: 1.5, holder_len: 0.0 };
+    let path = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(-1.0, 0.0, 15.5), Point3::new(-1.0, 1.0, 15.5), Some(500.0))]);
+    let cx = VerifyContext { region: &region, stock: Some(&region), model: Some(&roof), tool: &tool, stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, mode: Mode::Area, ..Default::default() };
+    let (clear_grid, dip_grid) = (faced(24.0), faced(24.8));
+    assert!(!verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&clear_grid)), 1e-3).iter().any(|w| matches!(w, Warning::ShankHit { .. })));
+    let hit = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&dip_grid)), 1e-3);
+    assert!(hit.contains(&Warning::ShankHit { at: 0, part: false }), "backstop must convict hidden stock below faced ceiling: {hit:?}");
 }

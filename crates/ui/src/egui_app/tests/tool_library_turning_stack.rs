@@ -9,6 +9,8 @@
 //! `SetToolAssembly`, and "Swap" offers the other lathe holder. A groove
 //! tool on the same stack shows the resolver's refusal by name, Apply
 //! adds no step, and a spindle tool's empty stack offers no lathe holder.
+//! #3643: the overhang of the innermost bar in a bore, its row text with
+//! the ratio to the bar's diameter, and the lathe hover of the field.
 //! Gate map: covers ui::egui_app::tool_library_dialog, ui::state.
 //! Provenance: our own structural tests over the AccessKit tree and the
 //! command history; no HSMWorks material involved.
@@ -158,13 +160,60 @@ fn a_lathe_stack_the_resolver_refuses_shows_the_refusal_by_name() {
     add_by_clicks(&mut h, "PCLNR2525M12");
     add_by_clicks(&mut h, "CNMG120408 in PCLNR2525M12 CSW1");
     let refusal = format!("The stack does not resolve: tool '{GROOVE}': a ");
-    assert!(
-        library_window(&h).query_all_by_label_contains(&refusal).next().is_some(),
-        "the group names the refusal"
-    );
-    assert!(library_window(&h).query_all_by_label_contains("assembly is not resolved yet").next().is_some());
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, &refusal), "the refusal is the hover text");
+    assert!(library_window(&h).query_all_by_label_contains(&refusal).next().is_none(), "the page prints no reason");
+    assert!(library_window(&h).query_all_by_label_contains(stack::DOES_NOT_RESOLVE).next().is_some(), "the page shows the state word");
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, "assembly is not resolved yet"), "the hover text carries the whole reason");
     let steps = done(&h);
     click_window_button(&mut h, stack::APPLY);
     assert_eq!(done(&h), steps, "a refused stack adds no undo step");
     assert_eq!(assembly(&h, GROOVE), None, "and stores nothing");
+}
+
+/// #3643 (plan test 14): the values row names the overhang of the
+/// innermost bar or adapter in a bore (the one deepest in the stack), in
+/// mm with its ratio to that part's round shank diameter; the field's
+/// hover text for a lathe tool names the nose face of the bore.
+#[test]
+fn the_stack_row_shows_the_overhang_of_a_lathe_bar() {
+    use camcraft_app::schema::DocumentComponent;
+    use camcraft_app::tool_assembly::{BoreSeat, Mount};
+    let row = |id: &str, kind: ComponentKind| {
+        DocumentComponent::new(ToolComponent::new(id, id, kind).expect("component"), ComponentGeometry::default())
+    };
+    let round = |d: f64| ConnectionCode::Cylindrical { d };
+    let seat_spec = HolderDesignation::parse("PCLNR2525M12").expect("seat code").seat;
+    let table = vec![
+        row("sleeve", ComponentKind::AdaptiveItem { mcs: ConnectionCode::Vdi { d: 40 }, csw: round(25.0) }),
+        row("adapter", ComponentKind::AdaptiveItem { mcs: round(25.0), csw: round(20.0) }),
+        row("bar", ComponentKind::ToolItem { mcs: round(20.0), seats: vec![InsertSeat { port: "CSW1".into(), spec: seat_spec }] }),
+    ];
+    let on = |parent: usize| Some(Mount { parent, port: None, z_rot_deg: 0.0, projection_mm: None });
+    let links = vec![
+        AssemblyLink { component: "sleeve".into(), mount: None },
+        AssemblyLink { component: "bar".into(), mount: on(3) },
+        AssemblyLink { component: "cnmg".into(), mount: on(1) },
+        AssemblyLink { component: "adapter".into(), mount: on(0) },
+    ];
+    let seat = |child: usize, holder: usize, overhang_mm: f64| BoreSeat {
+        child,
+        holder,
+        port: "CSW".into(),
+        overhang_mm,
+        in_bore_mm: 30.0,
+        stated: true,
+    };
+    let seats = [seat(3, 0, 170.0), seat(1, 3, 150.0)];
+    let got = crate::state::innermost_overhang(&seats, &links, &table);
+    assert_eq!(got, Some((150.0, Some(7.5))), "the bar in the adapter, 150 mm on a 20 mm shank");
+    assert_eq!(stack::overhang_text(got).as_deref(), Some("Overhang: 150.000 mm (7.5 x D)"));
+    assert_eq!(stack::overhang_text(Some((12.5, None))).as_deref(), Some("Overhang: 12.500 mm"));
+    assert_eq!(stack::overhang_text(None), None, "a stack with no bore states no overhang");
+    assert_eq!(crate::state::innermost_overhang(&[], &links, &table), None);
+    let warn = stack::overhang_warning_text(Some((150.0, 30.0, Some(20.0)))).expect("7.5xD overhang and 1.5xD grip warn");
+    assert!(warn.contains("overhang") && warn.contains("grip"), "{warn}");
+    assert_eq!(stack::overhang_warning_text(Some((60.0, 70.0, Some(20.0)))), None, "in-limit stack does not warn");
+    assert_eq!(stack::overhang_warning_text(None), None);
+    assert!(stack::LATHE_OVERHANG_HOVER.contains("nose face of the bore"), "{}", stack::LATHE_OVERHANG_HOVER);
+    assert!(stack::STICKOUT_HOVER.contains("cutting tip"));
 }

@@ -15,6 +15,9 @@
 mod area;
 mod avoid;
 mod dwell;
+// #6509: the Trace's edge-follow record.
+mod edge_follow;
+pub use edge_follow::{EDGE_FOLLOW_MAX_MM, EdgeFollow, EdgeFollowSide};
 mod fine_bore;
 mod height;
 mod links;
@@ -22,9 +25,15 @@ mod params;
 mod plasma;
 mod sinker;
 mod sane;
+// #6462: the Rotary Guided door, dispatched from `sane`.
+mod sane_rotary_guided;
+pub use sane_rotary_guided::window_sane as rotary_guided_window_sane;
 pub use sane::POCKET_ADAPTIVE_RETIRED;
 mod sel;
 mod start_side_entry;
+// #4855: the swarf kinds' tolerance bound.
+mod swarf_tol;
+pub use swarf_tol::SWARF_TOLERANCE_MAX;
 mod tilt_basis;
 pub use tilt_basis::CURRENT_TILT_BASIS;
 // #1444: the Slot Undercut's stored parameters.

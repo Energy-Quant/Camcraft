@@ -290,3 +290,34 @@ fn an_outline_held_by_one_tab_is_one_closed_cut_and_judged_clean() {
     assert!(!open.cuts[1].tabbed);
     assert!(judge(&open).iter().any(PlasmaFinding::refuses), "{:?}", judge(&open));
 }
+
+#[test]
+fn standalone_inner_hole_without_parent_is_clean_when_nothing_encloses_it() {
+    let mut b = PathBuilder::new(at(50.0, 50.0, UP));
+    let torches = vec![lit(&mut b, 0, ContourRole::Inner, None, HOLE)];
+    b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
+    let mut t = b.finish();
+    let rec = Record { kerf: 1.5, torches, ..Record::default() };
+    assert!(rec.is_sane(&t.moves), "fixture: standalone inner hole record is sane");
+    t.plasma = Some(rec);
+    let p = PlasmaProgram::from_toolpath(&t).expect("read");
+    assert_eq!(judge(&p), vec![], "standalone inner hole has no enclosing contour");
+
+    // When an enclosing outline IS cut in the same program, omitting `parent` stays malformed.
+    let mut b2 = PathBuilder::new(at(50.0, 50.0, UP));
+    let torches2 = vec![
+        lit(&mut b2, 0, ContourRole::Inner, None, HOLE),
+        lit(&mut b2, 1, ContourRole::Outer, None, OUTLINE),
+    ];
+    b2.push(MoveKind::Rapid, at(b2.at().x, b2.at().y, UP), None);
+    let mut t2 = b2.finish();
+    let rec2 = Record { kerf: 1.5, torches: torches2, ..Record::default() };
+    assert!(rec2.is_sane(&t2.moves), "fixture: enclosed hole record is sane");
+    t2.plasma = Some(rec2);
+    let p2 = PlasmaProgram::from_toolpath(&t2).expect("read");
+    assert!(
+        judge(&p2).iter().any(|f| matches!(f, PlasmaFinding::Malformed(msg) if msg.contains("lies inside contour 1"))),
+        "{:?}",
+        judge(&p2)
+    );
+}

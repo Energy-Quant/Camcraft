@@ -28,7 +28,7 @@ fn pick(state: &State) -> Option<usize> {
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     super::panes::shortcuts(ui, st);
     st.drain_actions();
-    super::setup_wcs_pick::picker(ui, st, "Setup1");
+    super::setup_wcs_pick::picker(ui, st, Some("Setup1"));
 }
 
 fn key(h: &mut Harness<'static, State>, k: Key) {

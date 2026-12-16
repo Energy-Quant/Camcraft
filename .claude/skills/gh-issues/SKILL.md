@@ -60,6 +60,8 @@ gh issue list --state open --limit 200 --search "-label:claimed -label:blocked -
     (.[] | select(.p != "!") | "\(.number) \(.p) \(.title)")'
 ```
 
+The pick order of the repository rule (`docs/process/issues.md`, **Pick**) overrides the sort of this example.
+
 **Reading one issue fully** - the body is rarely enough; decisions, blockers
 and earlier attempts live in the comments:
 
@@ -93,6 +95,7 @@ A good issue lets someone who wasn't there act on it:
   fails if a label doesn't exist - check `gh label list`, and create one
   only if the project's scheme calls for it (`gh label create NAME --color
   ... --description ...`).
+  A new issue also needs its roadmap place (rule **Roadmap place** in `docs/process/issues.md`).
 
 Pass multi-line bodies through a heredoc on stdin - inline `--body "..."`
 breaks on quotes, backticks and `$` (especially on Windows/PowerShell):

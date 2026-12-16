@@ -33,7 +33,7 @@ fn post(tools: &[u32]) -> String {
 }
 
 #[test]
-fn repeated_tool_skips_g30_and_m6_but_keeps_compensation_lift_and_clearance() {
+fn repeated_tool_skips_g30_and_m6_but_keeps_compensation_and_clearance() {
     let program = post(&[4, 4]);
     let lines: Vec<_> = program.lines().collect();
     assert_eq!(
@@ -52,8 +52,14 @@ fn repeated_tool_skips_g30_and_m6_but_keeps_compensation_lift_and_clearance() {
         .filter_map(|(index, line)| (*line == "G43 H4").then_some(index))
         .collect();
     assert_eq!(compensation.len(), 2, "{program}");
-    for index in compensation {
-        assert_eq!(lines.get(index + 1), Some(&"G53 G0 Z0"), "{program}");
+    for (n, index) in compensation.into_iter().enumerate() {
+        // #6139: the repeated tool runs on at the same speed, so only the
+        // first section lifts to the top of Z travel after its G43.
+        if n == 0 {
+            assert_eq!(lines.get(index + 1), Some(&"G53 G0 Z0"), "{program}");
+        } else {
+            assert_eq!(lines.get(index + 1), Some(&"G0 Z25.4"), "{program}");
+        }
         let xy = lines[index + 1..]
             .iter()
             .position(|line| *line == "G0 X20 Y10")

@@ -107,6 +107,7 @@ fn finish(src: SrcRef) -> Operation {
         fill_openings: None,
         gap_link: camcraft_app::finishing3d::GapLink::Jump,
         waterlines: true,
+        stepdown: None,
         pass_start: Default::default(),
         picks: Default::default(),
     };

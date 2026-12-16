@@ -42,6 +42,8 @@ pub struct HandleBarState {
     pub move_snap_mm: f64,
     /// Angle snap step used when holding Shift during a Rotate drag, deg.
     pub rotate_snap_deg: f64,
+    /// The Measure tool's picks and readings (#5176): view state.
+    pub measure: crate::measure_pick::MeasureDraft,
 }
 
 impl Default for HandleBarState {
@@ -53,6 +55,7 @@ impl Default for HandleBarState {
             rotate_draft: String::new(),
             move_snap_mm: DEFAULT_MOVE_SNAP_MM,
             rotate_snap_deg: DEFAULT_ROTATE_SNAP_DEG,
+            measure: crate::measure_pick::MeasureDraft::default(),
         }
     }
 }
@@ -108,7 +111,7 @@ fn checked_input(
     to_world: impl FnOnce(f64) -> f64,
 ) -> Option<(String, f64)> {
     if raw.is_empty() {
-        state.status = format!("part not {verb}: {noun} is zero");
+        *state.status = format!("part not {verb}: {noun} is zero");
         return None;
     }
     let Ok(parsed) = raw.parse::<f64>() else {
@@ -135,7 +138,7 @@ fn checked_input(
         return None;
     };
     if world.abs() <= min_abs {
-        state.status = format!("part not {verb}: {noun} is zero");
+        *state.status = format!("part not {verb}: {noun} is zero");
         return None;
     }
     Some((name, world))

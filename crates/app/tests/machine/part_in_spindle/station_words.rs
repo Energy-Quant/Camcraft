@@ -36,6 +36,16 @@ fn a_turned_wcs_of_a_part_in_spindle_setup_names_the_station_word() {
         "the refusal names the station's word G55, which the program writes: {lines:?}"
     );
     assert!(!lines.iter().any(|l| l.contains("its WCS (G54)")), "never the setup's own slot word: {lines:?}");
+    assert!(lines.iter().any(|l| l.contains("it carries no WCS rotation")), "the refusal shows the reason (#5216): {lines:?}");
+}
+
+#[test]
+fn the_nc_frame_of_a_turned_wcs_shows_the_reason() {
+    let (world, mut h) = mill_bar();
+    let turned = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_euler(30f64.to_radians(), 0.0, 0.0) };
+    h.execute(&world, SetWcsOrigin::for_setup(&world, Some("Setup1"), turned).expect("turn the setup's WCS"));
+    let err = frame_for(&world, &setup1(), None, 0).expect_err("a turned WCS is refused");
+    assert!(err.contains("is turned") && err.contains("no rotation"), "{err}");
 }
 
 #[test]

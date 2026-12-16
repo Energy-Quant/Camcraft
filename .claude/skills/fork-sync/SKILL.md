@@ -25,7 +25,11 @@ a cut tag".
 1. `git fetch upstream --tags`.
 2. Compare `git show upstream/main:.claude/PROCESS_VERSION` with the local
    `.claude/PROCESS_VERSION`.
-3. If upstream's number is higher, pull only the process files:
+3. If upstream's number is higher, follow **A worktree agent never touches the
+   main checkout's HEAD or tree** (`AGENTS.md` / `docs/process/issues.md`) and
+   create a dedicated worktree from `main` instead:
+   `git worktree add -B process-sync .claude/worktrees/process-sync main`.
+4. Inside `.claude/worktrees/process-sync`, pull only the process files:
 
    ```
    git checkout upstream/main -- AGENTS.md docs/process .claude/agents .claude/skills \
@@ -34,11 +38,14 @@ a cut tag".
      scripts/collect-decisions.sh crates/ui/AGENTS.md
    ```
 
-4. Commit on a `process-sync` branch: `chore(process): sync process files
-   to upstream PROCESS_VERSION <n>`.
-5. Merge the branch into the fork's `main`. If the fork protects `main`,
-   open a PR there.
-6. Read AGENTS.md and the layers in `docs/process/` again before you continue.
+5. Commit in `.claude/worktrees/process-sync`: `chore(process): sync process files to
+   upstream PROCESS_VERSION <n>`.
+6. Push `process-sync` to the fork and open a PR into the fork's `main` (merge
+   the PR on GitHub).
+7. Read `AGENTS.md` and the layers in `docs/process/` again from
+   `.claude/worktrees/process-sync` (or with `git show upstream/main:<file>`)
+   before removing `.claude/worktrees/process-sync`.
+8. Remove the worktree: `git worktree remove .claude/worktrees/process-sync`.
 
 If the fork's cut tag is older than `xtask/` (the first cut after #748), add
 `"xtask"` to the `members` of the root `Cargo.toml` in the same commit, and

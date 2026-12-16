@@ -134,6 +134,7 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         probes: vec![],
         breaks: vec![],
         plasma: None,
+        skipped: 0,
     };
     let hits = avoid_hits(&path, &xz_spec, AVOID_VERIFY_TOL).expect("verify runs");
     assert_eq!(hits.len(), 1, "XZ vertical arc must catch contact between samples: {hits:?}");
@@ -247,4 +248,22 @@ fn detects_protected_edge_contact_between_rotating_poses() {
 
     let clear = edge_spec([20.33586674390217, 2.0, 20.674925000450518], [20.33586674390217, 2.001, 20.674925000450518]);
     assert!(avoid_hits(&rotating, &clear, 0.0001).expect("clear rotation verifies").is_empty());
+}
+
+#[test]
+fn hits_named_reports_every_violated_item_on_the_same_move() {
+    let spec = AvoidSpec {
+        items: vec![
+            AvoidItem { label: "left guard".into(), tris: vec![], edges: vec![([-2.0, 0.0, 0.0], [-2.0, 2.0, 0.0])] },
+            AvoidItem { label: "right guard".into(), tris: vec![], edges: vec![([2.0, 0.0, 0.0], [2.0, 2.0, 0.0])] },
+            AvoidItem { label: "far guard".into(), tris: vec![], edges: vec![([20.0, 0.0, 0.0], [20.0, 2.0, 0.0])] },
+        ],
+        cutter: slim_cutter(),
+        clearance: 1.5,
+    };
+    let hits = spec
+        .hits_named(&seg_path([0.0, 0.0, 0.0], [0.0, 2.0, 0.0]), AVOID_VERIFY_TOL)
+        .expect("verify runs");
+    let labels: Vec<&str> = hits.iter().map(|(_, label)| label.as_str()).collect();
+    assert_eq!(labels, vec!["left guard", "right guard"]);
 }

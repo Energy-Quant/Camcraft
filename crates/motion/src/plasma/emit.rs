@@ -17,17 +17,18 @@ use crate::path_picks::{PathPicks, PickRole};
 use crate::sheet::corner::Detour;
 use crate::sheet::lead_plan::ContourLeads;
 
-use crate::sheet::laws::{cover_law, kerf_law};
+use crate::sheet::laws::cover_law;
 use crate::sheet::lead::{clear, push_piece, ride, Piece};
-use crate::sheet::nest::{self, Contour};
+use crate::sheet::nest::Contour;
 use crate::sheet::rules_apply::signal_spans;
 use crate::sheet::ring::{along, centroid, dist, kerf_ring, nearest, walk_from};
-use crate::sheet::start::edge_lead;
+use crate::sheet::start::open_edge_door;
 use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
 use super::path_rules::{self, Planned};
 use super::picks::{assign, length, run_on, Ask};
+use super::roles::build_forbidden;
 use super::seat::{Ground, Seat};
 use super::tabbed;
 use super::{header, PlasmaParams, SMALL_HOLE_THICKNESS};
@@ -76,12 +77,20 @@ fn invalid(why: String) -> GenError {
 /// are the tab gaps of a contour that tabs hold (#4585): it is planned
 /// as one stretch between each two gaps, through the same edge-start
 /// checks and the same leads - one plan for each torch strike.
-fn plan_closed(c: &Contour, p: &PlasmaParams, (ask, leads): (Ask, ContourLeads), ground: Ground, gaps: Option<&[Gap]>, notes: &mut Vec<String>, label: &str) -> Result<Vec<Plan>, GenError> {
+fn plan_closed(
+    (c, reverse): (&Contour, bool),
+    p: &PlasmaParams,
+    (ask, leads): (Ask, ContourLeads),
+    ground: Ground,
+    gaps: Option<&[Gap]>,
+    notes: &mut Vec<String>,
+    label: &str,
+) -> Result<Vec<Plan>, GenError> {
     let r = p.kerf * 0.5;
     let forbidden = ground.forbidden;
     let ring = kerf_ring(c, r, label, Voice::PLASMA)?;
     let inner = c.role == ContourRole::Inner;
-    let ccw = inner != p.reversed;
+    let ccw = (inner != p.reversed) ^ reverse;
     if inner && p.leads.edge_start {
         // #4586: no straight path from the plate edge reaches a hole
         // without a cut through the part around it.
@@ -92,7 +101,7 @@ fn plan_closed(c: &Contour, p: &PlasmaParams, (ask, leads): (Ask, ContourLeads),
     if let Some(gaps) = gaps {
         // #4585: each stretch enters through the seat, as a whole
         // contour does - never round the edge start or the leads.
-        return tabbed::plan(&Seat { c, ring: &ring, p, leads, ask, ground, label }, gaps, notes);
+        return tabbed::plan(&Seat { c, ring: &ring, p, leads, ask, ground, label, reverse }, gaps, notes);
     }
     if is_small(c, p) {
         // The Primer's small-hole rule: pierce near the centre, lead
@@ -167,35 +176,22 @@ fn plan_closed(c: &Contour, p: &PlasmaParams, (ask, leads): (Ask, ContourLeads),
     }
     // #4586: the start (a pick, a corner, the plate edge or the longest
     // edge) and the leads in the contour's own styles.
-    let seated = Seat { c, ring: &ring, p, leads, ask, ground, label }.lay(notes)?;
+    let seated = Seat { c, ring: &ring, p, leads, ask, ground, label, reverse }.lay(notes)?;
     Ok(vec![Plan { pierce: seated.pierce, lit: seated.lit, small: None, comp: seated.comp, n_in: seated.n_in, n_out: seated.n_out, lap: lap(&ring), under: None, detours: seated.detours }])
-}
-
-/// #4586: an edge start pierces no cut on the plate. An open run has no
-/// lead to bring the torch in from the edge, so it must start off the
-/// plate already - verified against the plate outline, never assumed.
-fn open_edge_door(c: &Contour, plate: Option<&Region>, r: f64, id: u32) -> Result<(), GenError> {
-    let Some(plate) = plate else {
-        return Err(invalid(format!(
-            "open run C{id}: an edge start needs the outline of the plate, and the setup gives no stock to read it from - define the stock, or clear the edge start"
-        )));
-    };
-    let Some(&s) = c.pts.first() else {
-        return Err(invalid(format!("open run C{id} has no points")));
-    };
-    if edge_lead(s, plate, None, r).is_some_and(|q| dist(q, s) <= 1e-9) {
-        return Ok(());
-    }
-    Err(invalid(format!(
-        "open run C{id} starts on the plate at X{:.3} Y{:.3} - an edge start pierces no cut on the plate, and an open run has no lead in from the edge; start the run off the plate edge, cut it in an operation that pierces, or clear the edge start",
-        s.x, s.y
-    )))
 }
 
 /// Lay the contours down in `order` and certify the result. `picks` are
 /// the user's start and exit picks (#3334); empty lists are the automatic
 /// seam.
-pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaParams, picks: &PathPicks, plate: Option<&Region>) -> Result<Toolpath, GenError> {
+pub(super) fn cut(
+    cs: &[Contour],
+    order: &[usize],
+    reverses: &[bool],
+    part: &Region,
+    p: &PlasmaParams,
+    picks: &PathPicks,
+    plate: Option<&Region>,
+) -> Result<Toolpath, GenError> {
     let r = p.kerf * 0.5;
     let asks = assign(cs, picks, p)?;
     p.leads.check(cs, Voice::PLASMA)?;
@@ -203,13 +199,15 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     // and the cover law's reach read the same model-aware figure, so
     // neither can fall back to the plain one alone.
     let tol = p.kerf_tol();
-    // #4767: with no silhouette the part is the picked rings by nesting
-    // parity (the roles' own reading), so each lead and each lit move
-    // is still judged. Only a cut of open runs alone has no part.
-    let nested = if part.is_empty() { nest::part_by_nesting(cs)? } else { Region::empty() };
-    let read_by_nesting = !nested.is_empty();
-    let part = if part.is_empty() { &nested } else { part };
-    let forbidden = if part.is_empty() { None } else { Some(part.offset((r - tol).max(0.0))?) };
+    let max_lead = p
+        .leads
+        .contours
+        .iter()
+        .flat_map(|c| [c.lead_in, c.lead_out].into_iter().flatten())
+        .fold(p.lead_in.max(p.lead_out), f64::max);
+    // #4767 / #1870: with no silhouette the part is the picked rings by
+    // nesting parity (or per-contour role-aware regions when overridden).
+    let forbidden_map = build_forbidden(cs, part, (r - tol).max(0.0), max_lead.max(500.0) + p.kerf + 100.0)?;
     let mut id_of = vec![0u32; cs.len()];
     for (pos, &k) in order.iter().enumerate() {
         if let Some(slot) = id_of.get_mut(k) {
@@ -235,7 +233,7 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
         let label = format!("contour C{}", id_of[k]);
         if c.role == ContourRole::Open {
             if p.leads.edge_start {
-                open_edge_door(c, plate, r, id_of[k])?;
+                open_edge_door(c.pts.first().copied(), plate, r, &format!("open run C{}", id_of[k]), Voice::PLASMA)?;
             }
             notes.push(format!("plasma: open run C{} is cut on its centre line - no kerf side, no leads, not judged by the kerf law", id_of[k]));
             let lit = c.pts[1..].iter().copied().map(Piece::Line).collect();
@@ -243,10 +241,11 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
             continue;
         }
         // One door for each closed contour, tabbed or not (#4585, #4586).
-        let ground = Ground { forbidden: forbidden.as_ref(), plate };
+        let ground = Ground { forbidden: forbidden_map.of(k), plate };
+        let reverse = reverses.get(k).copied().unwrap_or(false);
         let seat = (asks.get(k).copied().unwrap_or_default(), p.leads.of(k, p.lead_in, p.lead_out));
         let held = gaps.get(k).filter(|g| !g.is_empty()).map(Vec::as_slice);
-        for plan in plan_closed(c, p, seat, ground, held, &mut notes, &label)? {
+        for plan in plan_closed((c, reverse), p, seat, ground, held, &mut notes, &label)? {
             // The bridge law must reach past the longest lead laid: an
             // override, or the straight lead of an edge start.
             let lead_in = plan.lit.first().filter(|_| plan.n_in > 0 && plan.small.is_none()).map_or(0.0, |q| dist(plan.pierce, q.to()));
@@ -335,14 +334,7 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     // #4585: each tab must still join its part to the sheet.
     let reach = tabs::bridge_reach(p.kerf, longest, longest);
     tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), Voice::PLASMA).map_err(|e| e.with_ghost(&path))?;
-    if let Some(f) = &forbidden {
-        kerf_law(&path, &lit, f, Voice::PLASMA).map_err(|e| e.with_ghost(&path))?;
-        if read_by_nesting {
-            notes.push("plasma: no part silhouette given - the part is read from the picked contours by nesting, and the leads and the kerf law are judged against it".into());
-        }
-    } else {
-        notes.push("plasma: no part silhouette to judge - roles read by nesting, the kerf law not run".into());
-    }
+    forbidden_map.judge(&path, &lit, order, &mut notes)?;
     // Counted by contour: a tabbed contour is lit once per stretch.
     let holes = order.iter().filter(|k| cs.get(**k).is_some_and(|c| c.role == ContourRole::Inner)).count();
     let small = rec.torches.iter().filter(|t| t.small.is_some()).count();
@@ -357,6 +349,10 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &PlasmaPara
     } else {
         "plasma: outer contours clockwise, holes counter-clockwise (the square edge on the part)".into()
     });
+    let overridden_dirs = order.iter().filter(|k| reverses.get(**k).copied().unwrap_or(false)).count();
+    if overridden_dirs > 0 {
+        head.push(format!("plasma: {overridden_dirs} contour(s) reverse cut direction by per-chain override"));
+    }
     let held = gaps.iter().filter(|g| !g.is_empty()).count();
     if held > 0 {
         head.push(format!(

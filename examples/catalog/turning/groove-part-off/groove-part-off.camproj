@@ -1,5 +1,5 @@
 {
-  "version": 85,
+  "version": 88,
   "machine": {
     "path": "built-in: Lathe",
     "machine": {
@@ -75,6 +75,7 @@
         "material_group": "aluminum",
         "rpm": 2000.0,
         "feed": 60.0,
+        "tool_material": "carbide",
         "number": 1
       }
     },
@@ -119,7 +120,7 @@
             "plunge_feed": 40.0
           }
         },
-        "stamp": 11407656931097734107,
+        "stamp": 9063461348522303110,
         "cache": {
           "moves": [
             {
@@ -267,7 +268,7 @@
             "plunge_feed": 40.0
           }
         },
-        "stamp": 9532780069302366600,
+        "stamp": 6683245474693955306,
         "cache": {
           "moves": [
             {
@@ -419,7 +420,7 @@
             "inspect_tol": 0.0
           }
         },
-        "stamp": 16945961426435145889,
+        "stamp": 7339008442652246209,
         "cache": {
           "moves": [
             {

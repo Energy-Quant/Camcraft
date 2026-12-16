@@ -156,6 +156,7 @@ fn stock_copied_from_the_model_follows_by_the_move_model_law() {
 
 fn contour() -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 10.0),
         retract_z: Height::of(HeightReference::TopOfStock, 5.0),

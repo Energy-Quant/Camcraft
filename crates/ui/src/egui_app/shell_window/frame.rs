@@ -66,7 +66,7 @@ impl Shell {
             icons,
             viewport_points,
             left_press,
-            scene_digest,
+            scene_gate,
             exit_requested,
             frame_watch,
             next_repaint,
@@ -99,7 +99,7 @@ impl Shell {
             return;
         };
 
-        view_pass::sync_scene(view, device, queue, &scene, scene_digest);
+        view_pass::sync_scene(view, device, queue, &scene, scene_gate);
 
         // #4563: the user's UI scale reaches egui before this frame starts.
         ui_scale::apply(egui_ctx, state.ui_scale);

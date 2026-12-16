@@ -19,7 +19,7 @@ use camcraft_app::tools::catalog;
 use crate::state::{CommandKind, State};
 
 fn pocket(clearance_z: Height, top_z: Height, bottom_z: Height) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
@@ -89,6 +89,9 @@ fn combos_showing(h: &Harness<'static, State>, text: &str) -> usize {
     })
     .count()
 }
+
+#[path = "heights_floor_stock_tests.rs"]
+mod heights_floor_stock_tests;
 
 #[test]
 fn a_selection_height_echoes_the_z_of_the_ops_own_source() {

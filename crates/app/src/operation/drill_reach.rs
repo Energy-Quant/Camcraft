@@ -205,19 +205,20 @@ pub(super) fn axial_reach(
     (tool, body): (&Tool, Option<&BodyBands>),
     name: &str,
     unit: Unit,
-) -> Result<(), GenError> {
+) -> Result<Vec<f64>, GenError> {
     // No stock (or the stock is the source): the part alone is the
     // material - every law below reads the part too (#91 review).
     let stock = stock.unwrap_or(&[]);
     let flute = finite_or_zero(tool.flute_len);
     let (bands, what) = stack_bands(tool, body, name)?;
     let body = 0.5 * finite_or_zero(tool.diameter).max(finite_or_zero(tool.shank_d));
+    let mut r_tops = Vec::with_capacity(t.cycles.len());
     for c in &t.cycles {
         let Cycle { xy, r_z, bottom_z, .. } = *c;
         let q = Point2::new(xy.x, xy.y);
         let prior_at = |r: f64| prior.and_then(|p| p.surface(q, r));
         let pb = prior_at(body);
-        r_plane_clear(part, stock, c, body, pb)?;
+        r_tops.push(r_plane_clear(part, stock, c, body, pb)?);
         let entry = top::cut_by(Some(c.entry_z), pb).unwrap_or(c.entry_z);
         let top = top_over(part, stock, xy.x, xy.y, body, pb).unwrap_or(entry).max(entry.min(r_z));
         let depth = top - bottom_z;
@@ -258,7 +259,7 @@ pub(super) fn axial_reach(
             }
         }
     }
-    Ok(())
+    Ok(r_tops)
 }
 
 /// A tap, bore or back-bore cycle `c`, `depth` deep: within the flute

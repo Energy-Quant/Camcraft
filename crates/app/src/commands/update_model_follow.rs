@@ -10,8 +10,9 @@
 //! - The follow runs only when the old model and the new mesh both hold a
 //!   source face record, and only from `UpdateModel::with_source_faces` -
 //!   the step that brings the new record - never from `UpdateModel::new`.
-//! - It rewrites only `Face` and `Patch` picks on this model, stored
-//!   inside operations (`stores`); a carried pick is untouched. Setup WCS
+//! - It rewrites only `Face`, `Patch` and `Chain` picks on this model,
+//!   stored inside operations (`stores`); a carried pick is untouched. A
+//!   chain follows the faces its edges join (#4215, `chains`). Setup WCS
 //!   and alignment picks, fixture-locate picks and electrodes are not
 //!   followed (D7).
 //! - It is visible, never assumed (`revision`'s law): each operation with
@@ -34,6 +35,7 @@ use crate::model;
 use crate::operation::FeatureSel;
 use crate::schema::{Operation, OperationMeta};
 
+mod chains;
 mod report;
 mod stores;
 
@@ -52,8 +54,8 @@ struct OpChange {
     next_meta: OperationMeta,
 }
 
-/// An operation that holds a `Face` or `Patch` pick on the model, as it
-/// stood at construction: key, label, definition and meta.
+/// An operation that holds a `Face`, `Patch` or `Chain` pick on the
+/// model, as it stood at construction: key, label, definition and meta.
 type Held = (String, String, Operation, OperationMeta);
 
 /// The follow of one `UpdateModel`: the snapshot taken at construction,
@@ -68,7 +70,7 @@ pub(crate) struct Follow {
 
 impl Follow {
     /// Snapshot the old record of model `name` and every operation that
-    /// holds a `Face` or `Patch` pick on it. A model with no record
+    /// holds a `Face`, `Patch` or `Chain` pick on it. A model with no record
     /// snapshots nothing: no follow can come of it.
     pub(crate) fn snapshot(world: &World, name: &str) -> Self {
         let Some(entity) = model::find_by_name(world, name) else {
@@ -81,7 +83,9 @@ impl Follow {
             .into_iter()
             .filter_map(|(key, e)| {
                 let op = model::operation_of(world, &e)?;
-                stores::holds_face_pick(&op, name).then(|| {
+                let holds =
+                    stores::holds_face_pick(&op, name) || chains::holds_chain_pick(&op, name);
+                holds.then(|| {
                     let label = model::operation_label(world, &key, &e);
                     (key, label, op, model::operation_meta_of(world, &e))
                 })
@@ -132,6 +136,8 @@ impl Follow {
         let (Some(ra), Some(rb)) = (Revision::new(&fa, old), Revision::new(&fb, new)) else {
             return;
         };
+        let mut chain_follow =
+            chains::Chains::new((&fa, &old_facets[..], old), (&fb, &new_facets[..], new));
         let mut lost: Vec<PickNote> = Vec::new();
         let mut followed_all: Vec<PickNote> = Vec::new();
         let mut changes: Vec<OpChange> = Vec::new();
@@ -144,35 +150,47 @@ impl Follow {
                 if g.entity != name {
                     return;
                 }
-                let (kind, id) = match g.feature {
-                    FeatureSel::Face(id) => (PickKind::Face, id),
-                    FeatureSel::Patch(id) => (PickKind::Patch, id),
+                let (kind, names, to) = match g.feature {
+                    FeatureSel::Face(id) | FeatureSel::Patch(id) => {
+                        let kind = match g.feature {
+                            FeatureSel::Face(_) => PickKind::Face,
+                            _ => PickKind::Patch,
+                        };
+                        let Some(v) = source_follow::follow(&ra, &rb, kind, id) else {
+                            return;
+                        };
+                        let to = v.to.map_err(|why| why.reason()).map(|to| match kind {
+                            PickKind::Face => FeatureSel::Face(to),
+                            PickKind::Patch => FeatureSel::Patch(to),
+                        });
+                        (noun(kind), v.names, to)
+                    }
+                    FeatureSel::Chain(id) => {
+                        let Some((names, to)) = chain_follow.follow(id) else {
+                            return;
+                        };
+                        (chains::NOUN, names, to)
+                    }
                     _ => return,
-                };
-                let Some(v) = source_follow::follow(&ra, &rb, kind, id) else {
-                    return;
                 };
                 let mut note = PickNote {
                     operation: key.clone(),
                     label: label.clone(),
-                    kind: noun(kind),
-                    names: v.names,
+                    kind,
+                    names,
                     why: None,
                 };
-                match v.to {
+                match to {
                     Ok(_) if seeded => {
                         note.why = Some(SEEDED.to_owned());
                         lost.push(note);
                     }
                     Ok(to) => {
-                        g.feature = match kind {
-                            PickKind::Face => FeatureSel::Face(to),
-                            PickKind::Patch => FeatureSel::Patch(to),
-                        };
+                        g.feature = to;
                         followed.push(note);
                     }
                     Err(why) => {
-                        note.why = Some(why.reason());
+                        note.why = Some(why);
                         lost.push(note);
                     }
                 }

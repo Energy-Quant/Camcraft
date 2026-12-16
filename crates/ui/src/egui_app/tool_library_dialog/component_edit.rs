@@ -124,9 +124,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // #4334: the way back and the name head the window (the frame).
     ui.weak(format!("{} · {}", super::components::kind_text(&row.component), d.id));
     ui.separator();
-    if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
-    }
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
     if super::holder_form::outline::draw(ui, state, &row) {
         return;
     }

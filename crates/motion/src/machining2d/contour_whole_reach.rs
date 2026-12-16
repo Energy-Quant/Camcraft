@@ -19,6 +19,7 @@ use crate::geometry::Triangle;
 use super::contour::PreparedBand;
 use super::contour_depth::{Ladder, ladder, unread_error};
 use super::contour_params::ContourParams;
+use super::contour_whole_fence::Planned;
 use super::face::GenError;
 use super::levels::stock_over;
 
@@ -33,6 +34,31 @@ const FRESH_HALF_WIDTH: f64 = 0.025;
 /// the ring lines grown by the tool radius on both sides.
 pub(super) fn band_sweep(center: &Region, r: f64) -> Result<Region, GenError> {
     Ok(center.offset(r)?.difference(&center.offset(-r)?)?)
+}
+
+/// `cover` grown by the sweep of each ring of `band` that keeps a level in
+/// the emitted ladder `kept` (#2674). A ring that `trim_ladder` left with no
+/// level cuts nothing in this band, so its sweep is not claimed as cut.
+pub(super) fn grow_cover(cover: &Region, band: &PreparedBand, kept: &Ladder, r: f64) -> Result<Region, GenError> {
+    let rings: Vec<_> = (0..band.loops.len()).filter(|&li| !kept.ring(li).is_empty()).collect();
+    if rings.is_empty() {
+        return Ok(cover.clone());
+    }
+    let cut = if rings.len() == band.loops.len() {
+        band.center.clone()
+    } else {
+        Region::new(rings.iter().filter_map(|&li| band.loops.get(li).cloned()).collect())?
+    };
+    Ok(cover.union(&band_sweep(&cut, r)?)?)
+}
+
+/// Plans `entry` and grows `cover` by the rings its ladder cuts (#2674).
+/// The cover is read from the very ladder that is emitted, so no call site
+/// can claim the sweep of a ring that the trim left with no level.
+pub(super) fn plan_band(planned: &mut Vec<Planned>, cover: &mut Region, entry: Planned, r: f64) -> Result<(), GenError> {
+    *cover = grow_cover(cover, &entry.band, &entry.lad, r)?;
+    planned.push(entry);
+    Ok(())
 }
 
 /// The levels a fresh ring takes above its `first` level. With no stock over
@@ -160,9 +186,8 @@ mod tests {
         .expect("region")
     }
 
-    #[test]
-    fn reach_up_unreadable_upper_section_refuses_without_solid_below() {
-        let p = ContourParams {
+    fn params() -> ContourParams {
+        ContourParams {
             tool_diameter: 6.0,
             stock_to_leave: 0.0,
             clearance_z: 30.0,
@@ -186,7 +211,31 @@ mod tests {
             links: crate::links::Links::PLANAR,
             picks: Default::default(),
             stock_footprint: None,
-        };
+        }
+    }
+
+    /// #2674: a ring that keeps no level after `trim_ladder` cuts nothing,
+    /// so its sweep does not enter the cover; the ring that keeps a level does.
+    #[test]
+    fn a_ring_trimmed_away_adds_nothing_to_the_cover() {
+        let p = params();
+        let region = rect_region(-30.0, -10.0, -10.0, 10.0).union(&rect_region(10.0, -5.0, 20.0, 5.0)).expect("two");
+        let band = prepare_band(&region, &p).expect("band");
+        assert_eq!(band.loops.len(), 2);
+        // Ring 0 is the larger island (its center ring at x = -33),
+        // ring 1 the smaller one (x = 23); only ring 0 keeps a level.
+        let kept = Ladder { zs: vec![10.0], per_ring: vec![vec![10.0], vec![]], unread: vec![None, None] };
+        let cover = grow_cover(&Region::empty(), &band, &kept, 3.0).expect("cover");
+        assert!(cover.contains(Point2::new(-33.0, 0.0)), "the kept ring's sweep is cut");
+        assert!(!cover.contains(Point2::new(23.0, 0.0)), "the trimmed ring's sweep is not cut");
+        let all = Ladder { zs: vec![10.0], per_ring: vec![vec![10.0], vec![10.0]], unread: vec![None, None] };
+        let both = grow_cover(&cover, &band, &all, 3.0).expect("cover");
+        assert!(both.contains(Point2::new(23.0, 0.0)), "a ring with a level is cut");
+    }
+
+    #[test]
+    fn reach_up_unreadable_upper_section_refuses_without_solid_below() {
+        let p = params();
         let outer = rect_region(-20.0, -20.0, 20.0, 20.0);
         let band = prepare_band(&outer, &p).expect("band");
         let cover = band_sweep(&rect_region(-10.0, -10.0, 10.0, 10.0), 3.0).expect("cover");

@@ -47,7 +47,7 @@ impl State {
     pub(crate) fn export_holders_to(&mut self, path: &Path) {
         let written = export_holders(&self.world).and_then(|text| std::fs::write(path, text).map_err(|e| e.to_string()));
         match written {
-            Ok(()) => self.status = format!("holders written to {}", path.display()),
+            Ok(()) => *self.status = format!("holders written to {}", path.display()),
             Err(err) => self.refuse(ErrorScope::Tool, format!("holders not exported: {err}")),
         }
     }
@@ -69,7 +69,7 @@ impl State {
                 let summary = command.summary();
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                self.status = summary;
+                *self.status = summary;
             }
             Err(err) => self.refuse(ErrorScope::Tool, format!("holders not imported: {err}")),
         }

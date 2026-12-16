@@ -83,6 +83,7 @@ pub(super) fn read_table(root: &Value, version: Option<u64>) -> Result<Vec<Docum
 pub(super) fn read_assembly(
     def: &Value,
     name: &str,
+    kind: crate::tools::ToolKind,
     table: &[DocumentComponent],
     version: Option<u64>,
     body: Option<ToolBody>,
@@ -99,7 +100,7 @@ pub(super) fn read_assembly(
     }
     let links: Vec<LinkDto> =
         serde_json::from_value(raw.clone()).map_err(|e| format!("tool '{name}': assembly is malformed: {e}"))?;
-    let (stack, body) = project::stack_from_dto(name, &links, table, body)?;
+    let (stack, body) = project::stack_from_dto(name, kind, &links, table, body)?;
     let rows = table
         .iter()
         .enumerate()

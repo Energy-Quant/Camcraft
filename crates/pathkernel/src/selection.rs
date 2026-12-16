@@ -10,6 +10,7 @@
 
 use crate::verdict::{Refusal, Stage};
 use crate::{KERNEL_TOL, Point2, finite, near};
+use camcraft_geometry::geo2d::segments_cross;
 
 /// Refusal reason: a chain with too few points (two for an open chain,
 /// three for a closed chain).
@@ -155,27 +156,15 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-fn on_seg(a: Point2, b: Point2, p: Point2) -> bool {
-    p.x >= a.x.min(b.x) - KERNEL_TOL
-        && p.x <= a.x.max(b.x) + KERNEL_TOL
-        && p.y >= a.y.min(b.y) - KERNEL_TOL
-        && p.y <= a.y.max(b.y) + KERNEL_TOL
-}
-
-/// True when the closed segments `a-b` and `c-d` share a point (a touch
-/// within the tolerance counts).
-fn seg_meet(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
-    let tol = |p: Point2, q: Point2| KERNEL_TOL * (q.x - p.x).hypot(q.y - p.y).max(1.0);
-    let (d1, d2) = (orient(c, d, a), orient(c, d, b));
-    let (d3, d4) = (orient(a, b, c), orient(a, b, d));
-    let (t_cd, t_ab) = (tol(c, d), tol(a, b));
-    if ((d1 > t_cd && d2 < -t_cd) || (d1 < -t_cd && d2 > t_cd)) && ((d3 > t_ab && d4 < -t_ab) || (d3 < -t_ab && d4 > t_ab)) {
+/// A point within the kernel tolerance of the finite segment.
+fn touches_segment(p: Point2, a: Point2, b: Point2) -> bool {
+    if near(p, a) || near(p, b) {
         return true;
     }
-    (d1.abs() <= t_cd && on_seg(c, d, a))
-        || (d2.abs() <= t_cd && on_seg(c, d, b))
-        || (d3.abs() <= t_ab && on_seg(a, b, c))
-        || (d4.abs() <= t_ab && on_seg(a, b, d))
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let from_a = (p.x - a.x) * dx + (p.y - a.y) * dy;
+    let from_b = (p.x - b.x) * dx + (p.y - b.y) * dy;
+    from_a > 0.0 && from_b < 0.0 && orient(a, b, p).abs() <= KERNEL_TOL * dx.hypot(dy)
 }
 
 /// A segment with its chain and its index in the chain.
@@ -218,7 +207,12 @@ fn first_crossing(chains: &[&Chain]) -> Option<Point2> {
                 }
                 continue;
             }
-            if seg_meet(s.a, s.b, t.a, t.b) {
+            if segments_cross(s.a, s.b, t.a, t.b)
+                || touches_segment(s.a, t.a, t.b)
+                || touches_segment(s.b, t.a, t.b)
+                || touches_segment(t.a, s.a, s.b)
+                || touches_segment(t.b, s.a, s.b)
+            {
                 return Some(s.a);
             }
         }

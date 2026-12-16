@@ -7,7 +7,8 @@
 //! refused by name with the tool and the sleeve, and changes nothing; so
 //! is a sleeve with no lathe body under a bar with one (its steel would
 //! go into no clearance band), and a sleeve that states no bore stop (the
-//! bar would hang fully out of the bore).
+//! bar would hang fully out of the bore). A stated overhang:
+//! `lathe_stack_overhang`.
 //! Provenance: our own tests over our own commands.
 
 use camcraft_app::commands::{AddTool, History, SetToolAssembly};
@@ -26,8 +27,8 @@ use flecs_ecs::prelude::World;
 
 use super::lathe_stack::{A, insert, on, turning, upsert};
 
-const SLEEVE: &str = "vdi40-sleeve";
-const BAR: &str = "s25-bar";
+pub(super) const SLEEVE: &str = "vdi40-sleeve";
+pub(super) const BAR: &str = "s25-bar";
 
 fn boxed(lo: [f64; 3], hi: [f64; 3]) -> LatheBody {
     LatheBody::boxes(&[BodyBox { lo, hi }]).expect("box body")
@@ -35,7 +36,7 @@ fn boxed(lo: [f64; 3], hi: [f64; 3]) -> LatheBody {
 
 /// A VDI40 sleeve with a 25 mm bore 60 mm deep (`geometry`), its body a
 /// 60 mm box about its axis.
-fn sleeve(geometry: ComponentGeometry) -> DocumentComponent {
+pub(super) fn sleeve(geometry: ComponentGeometry) -> DocumentComponent {
     let kind = ComponentKind::AdaptiveItem { mcs: ConnectionCode::Vdi { d: 40 }, csw: ConnectionCode::Cylindrical { d: 25.0 } };
     let c = ToolComponent::new(SLEEVE, "VDI40 sleeve", kind).expect("sleeve");
     DocumentComponent {
@@ -45,7 +46,7 @@ fn sleeve(geometry: ComponentGeometry) -> DocumentComponent {
 }
 
 /// A 25 mm boring bar 200 mm long, its CNMG seat 17 mm off the bar axis.
-fn bar() -> DocumentComponent {
+pub(super) fn bar() -> DocumentComponent {
     let seat = HolderDesignation::parse("PCLNR2525M12").expect("seat code").seat;
     let kind = ComponentKind::ToolItem {
         mcs: ConnectionCode::Cylindrical { d: 25.0 },
@@ -58,11 +59,11 @@ fn bar() -> DocumentComponent {
 }
 
 /// The sleeve's bore on its axis, 60 mm deep, with its bore stop 50 mm in.
-fn axial() -> ComponentGeometry {
+pub(super) fn axial() -> ComponentGeometry {
     ComponentGeometry::axial("CSW", 60.0, None).and_then(|g| g.with_stop("CSW", 50.0)).expect("sleeve geometry")
 }
 
-fn links() -> Vec<AssemblyLink> {
+pub(super) fn links() -> Vec<AssemblyLink> {
     vec![
         AssemblyLink { component: SLEEVE.into(), mount: None },
         AssemblyLink { component: BAR.into(), mount: on(0) },
@@ -72,7 +73,7 @@ fn links() -> Vec<AssemblyLink> {
 
 /// The three rows (the sleeve row `sleeve_row`) and the Turning tool
 /// `A`, not yet assembled.
-fn shop(sleeve_row: DocumentComponent) -> (World, History) {
+pub(super) fn shop(sleeve_row: DocumentComponent) -> (World, History) {
     let w = camcraft_app::world::new_world();
     let mut h = History::default();
     for row in [sleeve_row, bar(), insert("CNMG120408")] {

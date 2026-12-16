@@ -13,7 +13,7 @@
 //! Gate map (#4599): covers camcraft_app::operation (transfer, job, stamp, the Part law through
 //! the transfer), camcraft_app::commands (CreateOperation/EditOperationParams transfer door),
 //! camcraft_app::posting (the transfer record place, the blade corner), camcraft_app::project
-//! (the `part_off` object, v95).
+//! (the `part_off` object, v104).
 //! Lane shape: all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
@@ -180,7 +180,7 @@ fn the_project_file_keeps_the_cut_exactly() {
     create(&world, &mut h, "T2", OpParams::Transfer(transfer()));
     let text = camcraft_app::project::save_text(&world).expect("save");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["version"], serde_json::json!(95), "no further version step");
+    assert_eq!(v["version"], serde_json::json!(104), "no further version step");
     assert_eq!(text.matches("\"part_off\"").count(), 1, "only the op with a cut writes the key");
     let dir = std::env::temp_dir().join(format!("camcraft-4599-b3-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");

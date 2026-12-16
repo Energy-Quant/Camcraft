@@ -234,3 +234,45 @@ fn a_stated_band_narrows_the_ladder_but_never_dips_under_the_skin_plus_leave() {
         "the banded ladder floors at {deepest}, the merged rule floors at the skin plus the leave {wanted}"
     );
 }
+
+/// A bar of radius [`SKIN`] with a groove 2 wide and 2 deep about its middle, capped.
+fn grooved(n: usize) -> Vec<Triangle> {
+    let meridian = [(0.0, 0.0), (SKIN, 0.0), (SKIN, 9.0), (SKIN - 2.0, 9.0), (SKIN - 2.0, 11.0), (SKIN, 11.0), (SKIN, 20.0), (0.0, 20.0)];
+    let v = |(radius, z): (f64, f64), j: usize| {
+        let th = TAU * (j % n) as f64 / n as f64;
+        p3(radius * th.cos(), radius * th.sin(), z)
+    };
+    let mut t = Vec::new();
+    for j in 0..n {
+        for (k, w) in meridian.windows(2).enumerate() {
+            let (a, b, c, d) = (v(w[0], j), v(w[0], j + 1), v(w[1], j), v(w[1], j + 1));
+            // At an axis end one of the two triangles has no area.
+            if k + 2 < meridian.len() {
+                t.push(Triangle::new(a, d, c));
+            }
+            if k > 0 {
+                t.push(Triangle::new(a, b, d));
+            }
+        }
+    }
+    t
+}
+
+/// #4967: the groove's levels are too narrow for the 6 mm tool, and the
+/// words name Rotary Offset. #6168: the stock cylinder stands beside the
+/// groove and no level beside the model cuts, so the run is refused by
+/// name (the law of #6124), not read ok with a note.
+#[test]
+fn the_skipped_levels_note_names_rotary_offset() {
+    let mut p = params();
+    p.stock_to_leave = 0.0;
+    let err = rotary_offset_in(&grooved(48), Some(&cylinder(STOCK, 48)), &p, &AxisControl::default())
+        .expect_err("stock stands beside the groove and no level beside it cuts");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("Rotary Offset cut no level beside the model")
+            && msg.contains("too narrow for the 6 mm tool")
+            && !msg.contains("3D Pocket"),
+        "{msg}"
+    );
+}

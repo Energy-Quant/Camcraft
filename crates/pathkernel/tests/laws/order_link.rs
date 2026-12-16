@@ -344,3 +344,31 @@ fn a_row_on_the_first_step_keeps_its_direction_and_the_next_rows_zigzag() {
     }
     assert_eq!(firsts[0], firsts[1], "the input direction of the rows does not change the first cut (law 1)");
 }
+
+#[test]
+fn a_ring_with_two_vertices_within_the_tolerance_is_restarted_and_reversed() {
+    // #4324: a ring can hold two vertices within the kernel tolerance (an
+    // exact arc cut in short chords). A restart at the second of them, or a
+    // reversal that keeps the first as the start, puts a repeated point at
+    // the closure. The order stage starts such a ring at the vertex within
+    // the tolerance before it, and refuses no side and no direction.
+    let r = pocket(rect(0.0, 0.0, 60.0, 30.0), vec![], 2.0);
+    let a = ring(rect(5.0, 5.0, 20.0, 20.0), true, Family::Ring);
+    let mut near_pair = rect(40.0, 5.0, 55.0, 20.0);
+    near_pair.insert(1, Point2::new(40.0 + 5e-7, 5.0));
+    let b = ring(near_pair, true, Family::Ring);
+    let closure = |c: &Curve| {
+        let (f, l) = (c.pts()[0].at(), c.pts()[c.pts().len() - 1].at());
+        (f.x - l.x).hypot(f.y - l.y)
+    };
+    for start in [StartSide::Inside, StartSide::Outside] {
+        for direction in [Direction::Climb, Direction::Conventional] {
+            let set = GuideSet::new(vec![a.clone(), b.clone()]);
+            let o = OrderStage.order(set, &r, &OrderChoice { start, direction }, None);
+            let o = o.unwrap_or_else(|e| panic!("{start:?} {direction:?}: {e}")).out().unwrap().clone();
+            assert_eq!(o.curves().len(), 2, "{start:?} {direction:?}");
+            assert!(o.curves().iter().all(|c| c.same_cut(&a) || c.same_cut(&b)), "{start:?} {direction:?}: law 3");
+            assert!(o.curves().iter().all(|c| closure(c) > 1e-6), "{start:?} {direction:?}: no repeated start");
+        }
+    }
+}

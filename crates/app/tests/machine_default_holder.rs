@@ -293,6 +293,7 @@ fn the_shipped_tormach_mills_state_their_mount() {
         ("tormach-770mx", "BT30", "BT30 ER20"),
         ("tormach-770mx-ml", "BT30", "BT30 ER20"),
         ("tormach-770mx-microarc4", "BT30", "BT30 ER20"),
+        ("tormach-770mx-microarc4-right", "BT30", "BT30 ER20"),
         ("tormach-1100mx", "BT30", "BT30 ER20"),
         ("tormach-1500mx", "BT30", "BT30 ER20"),
         ("tormach-770m", "TTS", "TTS ER20"),
@@ -327,7 +328,7 @@ fn face_on(machine: &str, pick: HolderPick, off: f64, above: f64) -> (World, His
         SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
     );
     add(&world, &mut history, pick);
-    let params = OpParams::Face {
+    let params = OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,

@@ -30,6 +30,8 @@ use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl};
 
+use super::ruling::STACK;
+
 const TAU: f64 = std::f64::consts::TAU;
 const CLEARANCE: f64 = 25.0;
 /// The link threshold (`stamp_link::LINK_TURN_DEG`), mirrored: a cut
@@ -203,14 +205,14 @@ fn assert_continuous(name: &str, path: &Toolpath, max_links: usize) {
 #[test]
 fn swarf_poses_never_flip_between_consecutive_cuts() {
     let facets = blade();
-    let path = swarf5d(&facets, &params(1.0), &control()).expect("swarf on the blade");
+    let path = swarf5d(&facets, &params(1.0), &control(), &STACK).expect("swarf on the blade");
     assert_continuous("swarf", &path, LINKS_DEBUG.0);
 }
 
 #[test]
 fn advanced_swarf_poses_never_flip_between_consecutive_cuts() {
     let facets = blade();
-    let path = swarf5d_advanced(&facets, &params(1.0), &control(), 2).expect("ladder on the blade");
+    let path = swarf5d_advanced(&facets, &params(1.0), &control(), &STACK, 2).expect("ladder on the blade");
     assert_continuous("advanced swarf", &path, LINKS_DEBUG.1);
 }
 
@@ -272,10 +274,10 @@ fn no_swarf_pose_under_the_equator_is_upright_and_every_flank_clears_the_blade()
     let facets = blade();
     let (r, tol) = (3.0, 0.1);
     for (name, path, links) in [
-        ("swarf", swarf5d(&facets, &params(-11.0), &control()).expect("swarf, full band"), LINKS_FULL.0),
+        ("swarf", swarf5d(&facets, &params(-11.0), &control(), &STACK).expect("swarf, full band"), LINKS_FULL.0),
         (
             "advanced swarf",
-            swarf5d_advanced(&facets, &params(-11.0), &control(), 2).expect("ladder, full band"),
+            swarf5d_advanced(&facets, &params(-11.0), &control(), &STACK, 2).expect("ladder, full band"),
             LINKS_FULL.1,
         ),
     ] {
@@ -319,7 +321,7 @@ fn no_swarf_pose_under_the_equator_is_upright_and_every_flank_clears_the_blade()
 #[test]
 fn ruled_poses_ride_both_ends_of_the_ruling_and_never_down() {
     let facets = blade();
-    let path = swarf5d(&facets, &params(1.0), &control()).expect("swarf on the blade");
+    let path = swarf5d(&facets, &params(1.0), &control(), &STACK).expect("swarf on the blade");
     let (mut plus, mut minus) = (0usize, 0usize);
     for m in &path.moves {
         let Some(a) = m.axis else { continue };
@@ -350,7 +352,7 @@ fn ruled_poses_ride_both_ends_of_the_ruling_and_never_down() {
 #[test]
 fn every_raster_exit_rise_is_a_rapid_holding_the_lying_pose() {
     let facets = blade();
-    let path = swarf5d(&facets, &params(1.0), &control()).expect("swarf on the blade");
+    let path = swarf5d(&facets, &params(1.0), &control(), &STACK).expect("swarf on the blade");
     let mut held: Option<[f64; 3]> = None;
     let mut rises = 0usize;
     for (i, m) in path.moves.iter().enumerate() {

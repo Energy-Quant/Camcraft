@@ -13,36 +13,9 @@ use super::boundary::{AreaCtx, Family, Native, OpenGeom};
 use super::boundary_picks::picks_geom;
 use super::*;
 
-/// Whether `material` is a finished PART rather than the setup's stock -
-/// the depth-aware verify's own test, shared with the job collector.
-pub(super) fn part_solid_of(world: &World, setup: Option<&str>, src: &SrcRef, material: &Material) -> bool {
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    !material.facets.is_empty()
-        && match src {
-            SrcRef::Stock => false,
-            SrcRef::Entity(n) => *n != stock_name,
-            SrcRef::Selection(items) => !items.is_empty() && items.iter().all(|g| g.entity != stock_name),
-        }
-}
-
-/// [`area_ctx`] for a caller holding only the operation (the preview):
-/// tool and material read here, the same reads generation makes.
-pub(super) fn area_ctx_of(world: &World, op: &Operation) -> Option<Result<AreaCtx, GenError>> {
-    if !op.area.has_boundary_edits() {
-        return None;
-    }
-    let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
-    let Some(tool) = tool else {
-        return Some(Err(GenError::Invalid(format!("no tool named '{}'", op.tool))));
-    };
-    let setup = op.setup.as_deref();
-    let material = match material_of(world, setup, &op.src) {
-        Ok(m) => m,
-        Err(e) => return Some(Err(e)),
-    };
-    let part_solid = part_solid_of(world, setup, &op.src, &material);
-    area_ctx(world, op, tool.diameter * 0.5, &material, part_solid)
-}
+#[path = "boundary_ctx_entry.rs"]
+mod entry;
+pub(super) use entry::{area_ctx_of, part_solid_of};
 
 /// Resolve the operation's area controls against the world, or `None`
 /// for the identity. Refusals are named here, at the door of the region.
@@ -63,6 +36,10 @@ pub(super) fn area_ctx(
 /// parameter door's own (`collect_job`), repeated so the preview and
 /// the page say the same thing.
 pub(super) const TILT_NO_DIRECTION: &str = "the 3+2 index commands no direction - its angles are not finite";
+
+/// The wrap's refusal of a picked selection under a 3+2 index (M5.1 B):
+/// generation, the preview and the pick door say the same words (#5640).
+pub(super) const TILTED_SELECTION: &str = "a tilted plane cannot yet index a picked selection - pick a whole model instead";
 
 fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_solid: bool) -> Result<AreaCtx, GenError> {
     let kind = op.params.kind();
@@ -91,9 +68,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
     if frame.is_some() && matches!(op.src, SrcRef::Selection(_)) {
         // The wrap's own refusal (M5.1 B), named here so the preview
         // never resolves a world-XY pick against a tilted plane.
-        return Err(GenError::Invalid(
-            "a tilted plane cannot yet index a picked selection - pick a whole model instead".into(),
-        ));
+        return Err(GenError::Invalid(TILTED_SELECTION.into()));
     }
     if !(tool_r.is_finite() && tool_r > 0.0) {
         return Err(GenError::Invalid("the tool has no usable diameter".into()));
@@ -142,7 +117,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
         | OpParams::Offset2D { top_z, bottom_z, stepdown, .. } => {
             let planes_for = |parts: &[Triangle], init_top: f64| -> Option<Vec<f64>> {
                 let t = fold_height(world, setup, Some(&op.src), frame.as_ref(), *top_z)?;
-                let b = fold_height(world, setup, Some(&op.src), frame.as_ref(), *bottom_z)?;
+                let b = super::floor_stock::shift_bottom(&op.params, fold_height(world, setup, Some(&op.src), frame.as_ref(), *bottom_z)?)?;
                 let mt = super::area::stock_top(world, setup, parts, init_top, frame.as_ref());
                 Some(super::area::ladder_planes(t - oz, mt, b - oz, op.params.ladder_stepdown(t, b, *stepdown)))
             };
@@ -228,6 +203,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
         family,
         native,
         tool_r,
+        leave: super::generate::stock_to_leave_of(&op.params),
         stock,
         blocked,
         islands,
@@ -238,6 +214,10 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
     })
 }
 
+// #6387: the program-ahead term of a stamp, for the edit state.
+#[path = "rest_term.rs"]
+pub(super) mod rest_term;
+
 /// The digest an operation's cached path answers to: [`current_stamp`],
 /// plus - only when the area controls are not the identity - the
 /// controls and every world input they read (picked entities' placement
@@ -245,7 +225,27 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
 /// exact bytes it always did.
 #[must_use]
 pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    let base = current_stamp(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref())?;
+    rest_term::begin();
+    let stamp = op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION);
+    rest_term::note(stamp); // #6387
+    stamp
+}
+
+/// [`op_stamp`] at an explicit generator-output version (#3704's test
+/// seam, `stamp_at`): what a document saved before a bump carries.
+pub(super) fn op_stamp_at(world: &World, op: &Operation, op_name: &str, version: u64) -> Option<GenStamp> {
+    op_stamp_salted(world, op, op_name, version, true)
+}
+
+/// [`op_stamp`] as a project saved before #5678 carries it (the test seam
+/// of its salt).
+#[cfg(test)]
+pub(super) fn op_stamp_before_5678(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
+    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, false)
+}
+
+fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, salt_5678: bool) -> Option<GenStamp> {
+    let base = stamp_at(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref(), version)?;
     if op.area.is_default() {
         return Some(base);
     }
@@ -301,6 +301,9 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
             h.write_usize(g.entity.len());
             h.write(g.entity.as_bytes());
             let e = model::find_by_name(world, &g.entity)?;
+            if super::boundary_sketch::stamp_pick(world, &e, h)? {
+                continue;
+            }
             let loc = model::transform_of(world, &e).unwrap_or_default();
             for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                 h.write(&v.to_bits().to_le_bytes());
@@ -367,6 +370,17 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
             }
             h.write_u64(model::geometry_signature(world, &e)?);
         }
+    }
+    // #5678: a 3D Pocket on picked faces whose one Boundary edit is a
+    // positive offset now grows the picked footprint. A path cached before
+    // that read the footprint ungrown: the salt makes it read Stale. Only
+    // this case is salted, so every other saved project keeps its stamp.
+    if salt_5678
+        && matches!(op.params, super::types::OpParams::Pocket3D { .. })
+        && matches!(op.src, super::types::SrcRef::Selection(_))
+        && a.grows_selection().is_some()
+    {
+        h.write(b"camcraft-pocket3d-picked-offset-5678");
     }
     Some(GenStamp(h.finish()))
 }

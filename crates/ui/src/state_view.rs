@@ -44,7 +44,7 @@ impl State {
         self.ribbon_view.folded = prefs.ribbon_folded;
         self.view_store = Some(path.to_path_buf());
         if let Some(why) = note {
-            self.status = why;
+            *self.status = why;
         }
     }
 
@@ -63,7 +63,18 @@ impl State {
     /// anti-aliasing). The headless suites have no file and write nothing.
     /// A failed write is logged by `view::save`; the session stays right.
     pub(crate) fn persist_view(&self) {
-        let Some(path) = &self.view_store else { return };
+        // #5957: the Settings window holds the file until Apply or OK.
+        if self.prefs_hold.skip_view() {
+            return;
+        }
+        // A failed write is logged by `view::save`; the session stays right.
+        let _ = self.save_view();
+    }
+
+    /// Write the view file now; the refusal when it cannot be written
+    /// (#5957: the Settings window's Apply and OK name it).
+    pub(super) fn save_view(&self) -> Result<(), String> {
+        let Some(path) = &self.view_store else { return Ok(()) };
         let prefs = view::ViewPrefs {
             show_gizmo_names: self.show_gizmo_names,
             display: self.display.key().to_owned(),
@@ -75,7 +86,7 @@ impl State {
             ui_scale: self.ui_scale,
             ribbon_folded: self.ribbon_view.folded,
         };
-        let _ = view::save(path, &prefs);
+        view::save(path, &prefs)
     }
 
     /// The shading switches of the Display menu (#2834), as the draw list
@@ -89,7 +100,7 @@ impl State {
     pub(crate) fn select_line_width(&mut self, next: view::LineWidth) {
         self.line_width = next;
         self.persist_view();
-        self.status = format!("line width: {} pt", next.word());
+        *self.status = format!("line width: {} pt", next.word());
     }
 
     /// #4563: choose the UI scale; kept at once. The shell zooms egui to
@@ -97,7 +108,7 @@ impl State {
     pub(crate) fn select_ui_scale(&mut self, next: view::UiScale) {
         self.ui_scale = next;
         self.persist_view();
-        self.status = format!("UI scale: {}", next.word());
+        *self.status = format!("UI scale: {}", next.word());
     }
 
     /// #5499: fold the ribbon to its tab row, or open it; kept at once.
@@ -118,7 +129,7 @@ impl State {
         }
         self.antialias = next;
         self.persist_view();
-        self.status = format!("anti-aliasing: {}", next.word());
+        *self.status = format!("anti-aliasing: {}", next.word());
     }
 
     /// #2177: add `line` to the status line once - a refusal that every
@@ -126,7 +137,7 @@ impl State {
     /// status line still shows it.
     pub(crate) fn say_once(&mut self, line: &str) {
         if !self.status.contains(line) {
-            self.status += &format!(" | {line}");
+            *self.status += &format!(" | {line}");
         }
     }
 }

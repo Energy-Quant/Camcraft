@@ -10,9 +10,11 @@
 //! - a file whose literals moved to tokens fails until its row is
 //!   lowered or removed, so the list only shrinks.
 //!
-//! What counts as a literal is `colour_scan`'s rule. Colour data kept as
-//! plain numbers (a `[u8; 3]` const, a table of tuples) is not seen; the
-//! #1120 family PRs move those by name.
+//! What counts as a literal is `colour_scan`'s rule. A second count
+//! (#4209) sees colour data kept as plain numbers: a `[f32; 3]` or
+//! `[u8; 3]` const or binding set to numbers in place. Outside the token
+//! tables (`ALLOWED_ARRAYS`) none is left. A table of tuples or an
+//! untyped array is still not seen.
 //!
 //! The theme columns and the contrast maths moved to the UI kit crate
 //! with the theme (#4394), so they are no longer rows here. The
@@ -27,7 +29,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::colour_scan::count;
+use super::colour_scan::{count, count_arrays};
 
 /// `(path under crates/ui/src, literal count, why)`. Keep it sorted by
 /// path. Each row is a `keep:` row: a colour that is not a choice for
@@ -66,7 +68,22 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The plain-number colour arrays (#4209) that stay outside the token
+/// tables, in the form of `ALLOWED`. It is empty: the viewport line inks
+/// are rows of `theme::LineInks` and the move kinds are rows of the
+/// verdict palettes, so a new row needs a reason that is not a theme
+/// choice. A colour array declared in a table file is a row of that table.
+#[rustfmt::skip]
+const ALLOWED_ARRAYS: &[(&str, usize, &str)] = &[];
+
+/// The token-table files: their rows are the colours, not literals.
+const TABLES: &[&str] = &["egui_app/theme/line_inks.rs", "egui_app/theme/verdict.rs"];
+
 fn counts() -> BTreeMap<String, usize> {
+    counts_by(count)
+}
+
+fn counts_by(count: fn(&str) -> usize) -> BTreeMap<String, usize> {
     let root = src_root();
     let mut files = Vec::new();
     rust_files(&root, &mut files);
@@ -128,7 +145,37 @@ fn no_colour_literal_outside_the_allowed_rows() {
 }
 
 #[test]
+fn no_plain_number_colour_array_outside_the_token_tables() {
+    let found: BTreeMap<String, usize> = counts_by(count_arrays)
+        .into_iter()
+        .filter(|(rel, _)| !TABLES.contains(&rel.as_str()))
+        .collect();
+    let allowed: BTreeMap<&str, usize> = ALLOWED_ARRAYS.iter().map(|(p, n, _)| (*p, *n)).collect();
+    let mut errors = Vec::new();
+    for (rel, n) in &found {
+        match allowed.get(rel.as_str()) {
+            Some(a) if n == a => {}
+            Some(a) => errors.push(format!(
+                "{rel}: {n} plain-number colour array(s), the row says {a}: read a row of theme::LineInks or set the row to {n}"
+            )),
+            None => errors.push(format!(
+                "{rel}: {n} plain-number colour array(s), and the file has no row: read a row of theme::LineInks instead"
+            )),
+        }
+    }
+    for (rel, a) in &allowed {
+        if !found.contains_key(*rel) {
+            errors.push(format!("{rel}: no colour array left, the row says {a}: remove the row"));
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
 fn the_rows_are_sorted_and_each_says_why() {
+    for (p, n, why) in ALLOWED_ARRAYS {
+        assert!(*n > 0 && !why.trim().is_empty(), "{p}: each array row has a count and says why");
+    }
     let paths: Vec<&str> = ALLOWED.iter().map(|r| r.0).collect();
     let mut sorted = paths.clone();
     sorted.sort_unstable();

@@ -189,7 +189,9 @@ fn document_preview_refuses_a_program_that_post_blocks() {
     let blocked = c.refused("post", json!({ "output": out.display().to_string(), "post": path }));
     assert!(blocked.starts_with("post: post blocked - "), "{blocked}");
     let why = c.refused("preview_post", json!({ "path": path }));
-    assert_eq!(why.strip_prefix("preview_post: "), blocked.strip_prefix("post: "), "the same refusal as post");
+    // #6239: `post` adds one clause on the target file; the reason is the same.
+    let reason = why.strip_prefix("preview_post: ").expect("preview prefix");
+    assert!(blocked.strip_prefix("post: ").is_some_and(|b| b.starts_with(reason)), "the same refusal as post: {blocked}");
 }
 
 /// S1 and S2 keep different saved posts on one machine. A document
@@ -394,3 +396,5 @@ fn a_live_session_asks_before_a_post_file_write_or_a_post_choice() {
     assert_eq!(requires_approval("preview_post", &json!({ "source": "" })), None);
     assert_eq!(requires_approval("list_posts", &json!({})), None);
 }
+#[path = "post_refusal.rs"]
+mod refusal;

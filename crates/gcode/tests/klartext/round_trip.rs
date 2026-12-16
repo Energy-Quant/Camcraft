@@ -67,9 +67,15 @@ fn stream_moves() -> Vec<StreamMove> {
 #[test]
 fn klartext_post_golden_reads_back_into_the_stream_motion() {
     let p = ok(GOLDEN);
-    let expected = stream_moves();
+    let mut expected = stream_moves();
     assert_eq!(expected.len(), 6, "the stream fixture changed");
-    let got = moves(&p);
+    // #6547: the first rapid is the section start, reached by the approach (X/Y,
+    // then Z) and not written twice; the program ends with M140 MB MAX, one
+    // rapid to the top of the tool axis.
+    expected.remove(0);
+    let all = moves(&p);
+    let (retract, got) = all.split_last().expect("moves");
+    assert!(retract.kind == MoveKind::Rapid && near(retract.to.z, 100.0), "{retract:?}");
     assert!(got.len() >= expected.len());
     let tail = &got[got.len() - expected.len()..];
     for (m, e) in tail.iter().zip(&expected) {
@@ -99,16 +105,20 @@ fn klartext_post_golden_reads_back_into_the_stream_motion() {
     }
     // The approach before the stream motion: M140 MB MAX, then XY, then Z, all rapid and above the first stream point.
     let approach = &got[..got.len() - expected.len()];
-    assert_eq!(approach.len(), 2);
+    // M140 MB MAX, X/Y at the top, then Z down to the section start.
+    assert_eq!(approach.len(), 3);
     assert!(
         approach
             .iter()
             .all(|m| m.kind == MoveKind::Rapid && m.to.z >= expected[0].to[2] - 1e-9)
     );
+    assert_to(approach[2], 10.0, 0.0, 10.0);
     assert_to(approach[0], 0.0, 0.0, 100.0);
 
     // Program facts: tool 2 at 3500 rpm on preset 2 (G55), three M0 stops, M2 end.
-    let last = p.sections.last().expect("a section");
+    // The last section is the final retract (M140 MB MAX) after M5 (#6547): the
+    // section before it is the machining.
+    let last = p.sections.iter().rev().find(|s| s.spindle_dir == SpindleDir::Cw).expect("a section");
     assert_eq!(
         (last.tool_number, last.spindle_rpm, last.spindle_dir),
         (Some(2), Some(3500.0), SpindleDir::Cw)
@@ -120,9 +130,9 @@ fn klartext_post_golden_reads_back_into_the_stream_motion() {
         p.stops.iter().map(|s| s.line).collect::<Vec<_>>(),
         vec![12, 21, 26]
     );
-    // Block 32 (the DR+ arc) is on physical line 34: line 14 is the Q339 continuation line.
+    // Block 31 (the DR+ arc) is on physical line 33: line 14 is the Q339 continuation line.
     let arc_line = last.move_lines[last.move_lines.len() - 4];
-    assert_eq!(arc_line, 34);
+    assert_eq!(arc_line, 33);
 }
 
 #[test]

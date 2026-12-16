@@ -91,6 +91,8 @@ pub struct AddTool {
     skipped: Option<String>,
     /// #3792: the speed is outside the mounted machine's spindle range.
     warning: Option<String>,
+    /// #6537: the catalog speed was held to the machine's spindle limit.
+    clamp: Option<String>,
 }
 
 impl AddTool {
@@ -143,6 +145,7 @@ impl AddTool {
             holder: None,
             skipped: None,
             warning: None,
+            clamp: None,
         })
     }
 
@@ -313,6 +316,17 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
+        // #3643: a bar overhang in the tool's stack is read only by the
+        // lathe resolver of a turning tool; any other kind would save a
+        // project that does not open again.
+        if next.kind != crate::tools::ToolKind::Turning && crate::tool_assembly::states_bar_overhang(world, &entity) {
+            return Err(CommandError::Invalid(format!(
+                "tool '{name}': its assembly states the overhang of a bar in a bore, which only a turning tool \
+                 resolves - a {} cannot hold it; seat the bar on its bore stop (clear the overhang) or detach the \
+                 assembly first",
+                next.kind
+            )));
+        }
         // #3475: a smaller cutter never strands a slot; a wider one can.
         if next.diameter > prev.diameter
             && let Some(msg) = crate::operation::tool_gate::resize_refusal(world, name, next.diameter)
@@ -364,6 +378,9 @@ impl Command for ChangeTool {
         }
     }
 }
+
+#[path = "tool_clamp.rs"]
+mod clamp;
 
 #[path = "tool_delete.rs"]
 mod delete;

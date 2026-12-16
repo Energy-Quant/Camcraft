@@ -13,8 +13,8 @@
 //! app::posting (post_setup), post::post (tormach.cps, fanuc.cps).
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
-    SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -110,6 +110,9 @@ fn build() -> World {
         Location { pos: Point3::new(-STICK / 2.0, 0.0, -R), ..Location::default() },
     );
     h.execute(&world, ok(stock, "stock"));
+    // #5455: the bar is centred on the A line, so the WCS origin is on the pivot.
+    h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
     h.execute(&world, ImportModel::from_mesh("bar core", prism(0.340 * IN)));
     let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
     t.diameter = 0.25 * IN;

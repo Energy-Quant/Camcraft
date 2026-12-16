@@ -78,6 +78,21 @@ little clearance refuses the post by name.
 - It needs the rotary's `nose_to_axis` (the distance from the spindle
   nose to the centreline at safe Z) in the machine file. An unstated or
   invalid value refuses, because the gate cannot show the turn clears.
+- It measures the sweep from the setup's pivot: a point of the rotary's
+  line (for two rotaries that turn the work, the point where their lines
+  meet). A setup states where its WCS origin is from that pivot with the
+  MCP tool `set_setup_wcs_from_pivot`: `[x, y, z]` in mm along the document
+  axes, the WCS origin less the pivot. `[0, 0, 0]` states that the origin
+  is on the pivot, and `null` clears the figure. The change is one undo
+  step; a coordinate that is not finite or is past 100000 mm, and a call
+  that changes nothing, are refused. `get_rotary_stack` reads the figure
+  back as `stated_wcs_from_pivot`. The check of the swept work against the
+  mounting face and fixed fixtures (below) uses the same pivot. A setup
+  that states nothing is read as if its WCS origin
+  were the pivot, and the post result names it on the not-judged line
+  (`rotary pivot not stated`). That reading can be too high or too low when
+  the work zero is on the stock top or on a plate: state the figure before
+  you trust the check.
 - It judges a level rotary line (A about X, B about Y). A vertical one
   (C) keeps every height. A leaning line refuses by name.
 - It does not apply to a rotary that carries the head (a tilt-head).

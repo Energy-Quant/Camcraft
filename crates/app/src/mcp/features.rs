@@ -18,7 +18,7 @@ use crate::geometry::{transform_point, Point3};
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 use crate::pick::align::outward_normal;
-use crate::pick::{FeatureGraph, feature_chains, feature_graph_shared};
+use crate::pick::{FeatureGraph, feature_chains, feature_graph_shared_in, source_partition};
 use crate::schema::Location;
 use crate::script::{fnum, Env};
 
@@ -150,7 +150,9 @@ fn faces_view(
     let by_edge = edge_chains(g);
     // Strip -> welded smooth face, so a strip names the logical face too.
     let mut patch_of: HashMap<u64, u64> = HashMap::new();
-    for p in feature::patches(f) {
+    // A strip names its tangent band (the long-standing meaning), so the
+    // bands go in last and win over the single curved faces (#5890).
+    for p in feature::face_patches(f).into_iter().chain(feature::tangent_patches(f)) {
         for fid in p.faces {
             patch_of.insert(fid, p.id);
         }
@@ -319,7 +321,7 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         _ => req_model(env, name)?,
     };
     let tris = model::facets_of(w, &e).ok_or_else(|| format!("'{name}' has no geometry to pick from"))?;
-    let g = feature_graph_shared(&tris);
+    let g = feature_graph_shared_in(&tris, source_partition(w, &e).as_ref());
     let names = crate::pick::feature_names_of(w, &e);
     let f = &*g.features;
     let loc = model::transform_of(w, &e).unwrap_or_default();
@@ -342,6 +344,11 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         out[format!("{k}_total")] = json!(total);
     }
     out["truncated"] = json!(truncated);
+    // #6539: `faces_total` counts mesh planes, not the faces of the solid:
+    // a curved face of the model is one entry for each of its facets. Say
+    // so, and give the facet count and the smooth-face count beside it.
+    out["facets_total"] = json!(tris.len());
+    out["faces_basis"] = json!("mesh planes: a flat region counts once, a curved face once per facet; patches_total counts smooth faces");
     if compact {
         out["compact"] = json!(true);
     }

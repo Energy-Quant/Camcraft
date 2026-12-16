@@ -86,7 +86,7 @@ impl State {
         if !stock.is_empty() {
             done.push_str(&format!("; stock {} moved with it", stock.join(", ")));
         }
-        self.status = with_warning(done, warning);
+        *self.status = with_warning(done, warning);
     }
 
     /// The Model page's fields show where the part now is.
@@ -110,7 +110,7 @@ impl State {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 self.show_part_pose(name, location);
-                self.status = with_warning(done, warning);
+                *self.status = with_warning(done, warning);
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("part not moved: {err}")),
         }

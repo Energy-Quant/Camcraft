@@ -3,10 +3,13 @@
 //! Gate map: covers assets/posts/haas.cps, assets/posts/mazak.cps,
 //! assets/posts/doosan-dnm.cps, assets/posts/sinumerik.cps,
 //! assets/posts/heidenhain.cps, assets/posts/grblhal.cps, assets/posts/tinyg.cps,
-//! assets/posts/fanuc.cps, camcraft_post::post::engine.
+//! assets/posts/fanuc.cps, assets/posts/tormach.cps, assets/posts/linuxcnc.cps,
+//! camcraft_post::post::engine.
 
 #[path = "setup_change/tool_change_retract.rs"]
 mod tool_change_retract; // #4341: Z up before a later tool change's G49
+#[path = "setup_change/retract_before_g49.rs"]
+mod retract_before_g49; // #4372: the same for Haas; Tormach and LinuxCNC not affected
 
 use camcraft_post::cl::{MoveKind, PathBuilder};
 use camcraft_post::geometry::Point3;
@@ -57,7 +60,9 @@ fn post(stem: &str, m: &Value, r: &[cnc::Record]) -> engine::PostOutput {
 
 /// Isolate the section end, before the next operation's preamble can retract.
 fn gap(nc: &str, next: &str) -> String {
-    let before = &nc[..nc.find(&format!("OPERATION: {next}")).expect("next operation")];
+    // #4531: Mazak writes its comment text in upper case (ASCII: one byte each).
+    let at = nc.to_uppercase().find(&format!("OPERATION: {}", next.to_uppercase())).expect("next operation");
+    let before = &nc[..at];
     before[before.rfind("M5").expect("section spindle stop")..].to_string()
 }
 
@@ -125,7 +130,11 @@ macro_rules! pin_post {
     };
 }
 pin_post!(haas_setup_change_retracts_and_names_next, "haas");
-pin_post!(mazak_setup_change_retracts_and_names_next, "mazak");
+// #4531: Mazak writes its comment text in upper case (the ISO tape code).
+#[test]
+fn mazak_setup_change_retracts_and_names_next() {
+    pin("mazak", "Flip (B);*", "FLIP B", &[(AfterOperation::ProgramStop, "M0"), (AfterOperation::OptionalStop, "M1")]);
+}
 pin_post!(doosan_setup_change_retracts_and_names_next, "doosan-dnm");
 pin_post!(sinumerik_setup_change_retracts_and_names_next, "sinumerik");
 pin_post!(heidenhain_setup_change_retracts_and_names_next, "heidenhain");

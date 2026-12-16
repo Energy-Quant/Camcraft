@@ -87,7 +87,7 @@ fn untrimmed(facets: &[Triangle], seam: &RingSeam) -> Result<bool, GenError> {
     let mut b = PathBuilder::approached(p3(0.0, 0.0, p.clearance_z));
     let mut last = None;
     let mut run = SeamRun::new(seam);
-    super::rings::emit_rings_seamed(&mut b, &p, facets, &zs, &ds, &mut last, false, Some(&mut run))
+    super::rings::emit_rings_seamed(&mut b, &p, facets, &zs, &ds, &mut last, false, Some(&mut run), None)
 }
 
 /// The trimmed ladder already opens a ring under a canopy, so there the

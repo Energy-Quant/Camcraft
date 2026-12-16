@@ -15,6 +15,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::machine::{self, Machine};
 use crate::model;
+use crate::post_source::{self, PostSource};
 use crate::schema::{MachineDef, PostRef, SetupDef};
 
 fn def_of(world: &World, setup: &str) -> Result<SetupDef, CommandError> {
@@ -57,12 +58,40 @@ pub(super) fn spindle_mode_mount_error(setup: &str, kind: machine::Kind) -> Comm
     ))
 }
 
+/// #6542: the setup's own post and source once `next` is its machine (`None`
+/// follows the document's machine). A setup that follows the document's post
+/// is left alone unless the document's post is not the user's. The machine's
+/// named post is checked first: a post that is not installed refuses the mount.
+fn mount_post(
+    world: &World,
+    def: &SetupDef,
+    next: Option<&MachineDef>,
+) -> Result<(Option<PostRef>, PostSource), CommandError> {
+    let machine = match next {
+        Some(own) => own.machine.clone(),
+        None => machine::document_of(world).1,
+    };
+    let named = post_source::named_by(machine.as_ref())?;
+    let (current, source) = match &def.post {
+        Some(p) => (p.clone(), def.post_source),
+        None => (crate::setup_mount::document_post(world), post_source::document(world)),
+    };
+    if def.post.is_none() && (source == PostSource::User || named.is_none()) {
+        return Ok((None, PostSource::Default));
+    }
+    let (post, source) = post_source::after_mount(&current, source, named.as_deref());
+    Ok((Some(post), source))
+}
+
 /// Write a setup's own machine; `None` follows the document's.
 #[derive(Debug)]
 pub struct SetSetupMachine {
     setup: String,
     prev: Option<MachineDef>,
     next: Option<MachineDef>,
+    /// #6542: the setup's own post and its source before and after the mount.
+    post_prev: (Option<PostRef>, PostSource),
+    post_next: (Option<PostRef>, PostSource),
 }
 
 impl SetSetupMachine {
@@ -94,7 +123,9 @@ impl SetSetupMachine {
                 Some(_) => format!("setup '{setup}' already mounts that machine"),
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev: def.machine, next })
+        let post_prev = (def.post.clone(), def.post_source);
+        let post_next = mount_post(world, &def, next.as_ref())?;
+        Ok(Self { setup: setup.to_owned(), prev: def.machine, next, post_prev, post_next })
     }
 
     /// Mount a shipped library machine by NAME (the `LoadMachine::builtin`
@@ -133,13 +164,19 @@ impl SetSetupMachine {
 
 impl Command for SetSetupMachine {
     fn apply(&self, world: &World) {
-        let next = self.next.clone();
-        write(world, &self.setup, |d| d.machine = next);
+        let (next, post) = (self.next.clone(), self.post_next.clone());
+        write(world, &self.setup, |d| {
+            d.machine = next;
+            (d.post, d.post_source) = post;
+        });
     }
 
     fn invert(&self, world: &World) {
-        let prev = self.prev.clone();
-        write(world, &self.setup, |d| d.machine = prev);
+        let (prev, post) = (self.prev.clone(), self.post_prev.clone());
+        write(world, &self.setup, |d| {
+            d.machine = prev;
+            (d.post, d.post_source) = post;
+        });
     }
 }
 
@@ -148,6 +185,7 @@ impl Command for SetSetupMachine {
 pub struct SetSetupPost {
     setup: String,
     prev: Option<PostRef>,
+    prev_source: PostSource,
     next: Option<PostRef>,
 }
 
@@ -158,24 +196,33 @@ impl SetSetupPost {
         if let Some(p) = &next {
             super::post::validate(p)?;
         }
-        if def.post == next {
+        // #6542: the same post picked over a machine's choice is a pick: it becomes the user's.
+        if def.post == next && (next.is_none() || def.post_source != PostSource::Machine) {
             return Err(CommandError::Invalid(match next {
                 None => format!("setup '{setup}' already follows the document's post"),
                 Some(_) => format!("setup '{setup}' already posts with that post"),
             }));
         }
-        Ok(Self { setup: setup.to_owned(), prev: def.post, next })
+        Ok(Self { setup: setup.to_owned(), prev: def.post, prev_source: def.post_source, next })
     }
 }
 
 impl Command for SetSetupPost {
     fn apply(&self, world: &World) {
         let next = self.next.clone();
-        write(world, &self.setup, |d| d.post = next);
+        // A hand pick is the user's; following the document again states no choice.
+        let source = if next.is_some() { PostSource::User } else { PostSource::Default };
+        write(world, &self.setup, |d| {
+            d.post = next;
+            d.post_source = source;
+        });
     }
 
     fn invert(&self, world: &World) {
-        let prev = self.prev.clone();
-        write(world, &self.setup, |d| d.post = prev);
+        let (prev, source) = (self.prev.clone(), self.prev_source);
+        write(world, &self.setup, |d| {
+            d.post = prev;
+            d.post_source = source;
+        });
     }
 }

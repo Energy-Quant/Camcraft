@@ -27,13 +27,21 @@ pub(super) fn ground_of(ui: &egui::Ui) -> Rect {
 
 /// The room the docked cards leave in `area`: right of the left cards,
 /// left of the right cards, over the bottom row. Floating cards float over
-/// it. The whole area when that leaves nothing.
+/// it. A side whose cards are all folded (#5888) shows only their header
+/// strips at the top of the column: the view takes the column under them
+/// and starts below the strips, so a strip, the view cube and the heights
+/// key never overlap. The whole area when that leaves nothing.
 pub(super) fn view_room(area: Rect, frame: Option<&HostFrame>) -> Rect {
     let Some(frame) = frame else { return area };
+    let open_on = |zone: Zone| frame.layout.sections.iter().any(|s| s.zone == zone && !s.collapsed);
     let mut room = area;
     for s in &frame.layout.sections {
         let outer = egui_rect(s.outer);
         if !outer.is_finite() {
+            continue;
+        }
+        if s.collapsed && matches!(s.zone, Zone::Left | Zone::Right) && !open_on(s.zone) {
+            room.min.y = room.min.y.max(outer.bottom() + CARD_GAP);
             continue;
         }
         match s.zone {

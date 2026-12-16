@@ -120,7 +120,9 @@ fn probe_labels_never_collide_with_numbered_blocks() {
         ("every-block", 8999, 1),
         ("every-block", 9000, 1),
         ("every-block", 9001, 1),
-        ("every-block", 999999, 10000),
+        // #4344: 99999 is the largest N; a start near it still keeps
+        // every label unique.
+        ("every-block", 99000, 1),
         ("tool-change", 9001, 1),
         ("op-start", 9001, 1),
         ("off", 9001, 1),

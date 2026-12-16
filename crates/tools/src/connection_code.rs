@@ -20,6 +20,9 @@ pub enum SteepTaper {
     Cat,
     /// ISO 7388-1 / DIN 69871.
     Sk,
+    /// The router spindles' name of DIN 69871 size 30 (ISO30): the SK30
+    /// steel, but its own code, so it mates only ISO30 (#4327).
+    Iso,
 }
 
 /// One normalized connection.
@@ -55,6 +58,7 @@ pub enum ConnectionCode {
 
 const BT: &[u16] = &[30, 40, 50];
 const CAT_SK: &[u16] = &[30, 40, 45, 50, 60];
+const ISO: &[u16] = &[30];
 const HSK: &[u16] = &[25, 32, 40, 50, 63, 80, 100, 125, 160];
 const PSC_KM: &[u16] = &[32, 40, 50, 63, 80, 100];
 const ER: &[u16] = &[8, 11, 16, 20, 25, 32, 40, 50];
@@ -118,6 +122,8 @@ impl ConnectionCode {
             Self::SteepTaper { family: SteepTaper::Cat, size: series(r, CAT_SK, "CAT")? }
         } else if let Some(r) = u.strip_prefix("SK") {
             Self::SteepTaper { family: SteepTaper::Sk, size: series(r, CAT_SK, "SK")? }
+        } else if let Some(r) = u.strip_prefix("ISO") {
+            Self::SteepTaper { family: SteepTaper::Iso, size: series(r, ISO, "ISO")? }
         } else if let Some(r) = u.strip_prefix("PSC") {
             Self::Psc { size: series(r, PSC_KM, "PSC")? }
         } else if let Some(r) = u.strip_prefix("KM") {
@@ -195,6 +201,7 @@ impl core::fmt::Display for ConnectionCode {
                     SteepTaper::Bt => "BT",
                     SteepTaper::Cat => "CAT",
                     SteepTaper::Sk => "SK",
+                    SteepTaper::Iso => "ISO",
                 };
                 write!(f, "{name}{size}")
             }

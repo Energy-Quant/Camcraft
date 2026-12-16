@@ -220,11 +220,13 @@ pub fn check_on_machine(script: &str, case: &str, machine: &Path) -> String {
 /// waterjet, and a lathe that refuses the off-axis hole). Each other
 /// post records the cycle's depth in an NC golden, plain or
 /// `_on_machine`.
-pub const NO_MILL_DRILL_CYCLE: [&str; 11] = [
+pub const NO_MILL_DRILL_CYCLE: [&str; 13] = [
     "agie-native",
+    "centroid-lathe",
     "fanuc-lathe",
     "g-edm",
     "grbl-laser",
+    "haas-lathe",
     "sinker-iso",
     "sodick-ln2w",
     "sodick-wire",
@@ -329,7 +331,7 @@ pub const SYNTHETIC_MARKER: &str = "synthetic program, posted for syntax conform
 /// Prefix `out` with [`SYNTHETIC_MARKER`] in the dialect's comment form.
 pub fn with_synthetic_marker(stem: &str, out: &str) -> String {
     match stem {
-        "sinumerik" | "heidenhain" => format!("; {SYNTHETIC_MARKER}\n{out}"),
+        "sinumerik" | "heidenhain" | "centroid-mill" | "centroid-lathe" => format!("; {SYNTHETIC_MARKER}\n{out}"),
         _ => format!("({SYNTHETIC_MARKER})\n{out}"),
     }
 }

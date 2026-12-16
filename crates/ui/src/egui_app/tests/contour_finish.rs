@@ -43,7 +43,12 @@ fn draft(h: &Shell) -> OpParams {
 }
 
 fn open_tab(h: &mut Shell, tab: &str) {
-    h.get_by_label(tab).click();
+    // #5502: the Contour page folds its sections; show only `tab`'s group.
+    let sec = super::super::op_tabs::SECTIONS.iter().position(|s| *s == tab).unwrap_or(0);
+    let st = &mut h.state_mut().state;
+    let kind = st.op_ui.params.kind();
+    st.op_groups.show_only(kind, sec);
+    st.op_tab = sec;
     h.run();
 }
 

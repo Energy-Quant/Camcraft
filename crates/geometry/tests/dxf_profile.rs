@@ -280,7 +280,7 @@ fn unitless_dxf_profile_is_refused_by_name_on_spun_and_extruded() {
     }
 }
 
-/// #4711: the caller's unit scales a file that states none; a unit that the file states wins.
+/// #4711: the caller's unit scales a file that states none; a stated unit that the call contradicts is refused (#6559).
 #[test]
 fn stated_units_scale_a_unitless_dxf_profile_and_the_file_unit_wins() {
     let max_u = |points: &[ProfileVertex]| points.iter().map(|p| p.u).fold(f64::MIN, f64::max);
@@ -296,9 +296,9 @@ fn stated_units_scale_a_unitless_dxf_profile_and_the_file_unit_wins() {
             .expect("stated units spun import");
         assert!((max_u(&half.points) - 10.0 * scale).abs() < 1e-9, "{:?}", half.points);
     }
-    // The file states millimetres: the caller's inches do not override it.
+    // The file states millimetres and the call states the same: unchanged (#6559).
     let mm_file = dxf_wrap(4, UNITLESS_RECT);
-    let (prof, _) = extruded_from_dxf_with_units(mm_file.as_bytes(), Some(10.0), Some(Unit::Inches))
+    let (prof, _) = extruded_from_dxf_with_units(mm_file.as_bytes(), Some(10.0), Some(Unit::Millimeters))
         .expect("mm file");
     assert!((max_u(&prof.points) - 2.0).abs() < 1e-9, "{:?}", prof.points);
     // No caller unit: the same refusal as the plain import.
@@ -307,4 +307,43 @@ fn stated_units_scale_a_unitless_dxf_profile_and_the_file_unit_wins() {
         .expect_err("unitless")
         .to_string();
     assert!(err.contains("states no units"), "{err:?}");
+}
+
+/// #6559: a file that states one unit and a call that states another is refused by name, both
+/// units named, on the spun and the extruded fixture path. A matching unit and no call unit are
+/// byte-identical.
+#[test]
+fn a_stated_dxf_unit_that_the_call_contradicts_is_refused_by_name_on_both_fixture_paths() {
+    let metres_rect = dxf_wrap(6, UNITLESS_RECT);
+    let metres_half = dxf_wrap(6, UNITLESS_HALF);
+    let extruded = extruded_from_dxf_with_units(metres_rect.as_bytes(), Some(10.0), Some(Unit::Millimeters))
+        .expect_err("metres file, mm call: extruded");
+    let spun = spun_from_dxf_with_units(metres_half.as_bytes(), Some(Unit::Millimeters))
+        .expect_err("metres file, mm call: spun");
+    for err in [extruded.to_string(), spun.to_string()] {
+        for part in ["unit conflict", "Meters", "$INSUNITS 6", "Millimeters"] {
+            assert!(err.contains(part), "{part} missing from {err:?}");
+        }
+    }
+    // The call's unit is only a fallback for a file with no unit: absent, the file unit stands.
+    let (file_wins, _) = extruded_from_dxf_with_units(metres_rect.as_bytes(), Some(10.0), None)
+        .expect("no call unit: the file unit stands (#4711)");
+    assert!((file_wins.points.iter().map(|p| p.u).fold(f64::MIN, f64::max) - 2000.0).abs() < 1e-9);
+    // A match is byte-identical to the call without a unit.
+    let mm_rect = dxf_wrap(4, UNITLESS_RECT);
+    let mm_half = dxf_wrap(4, UNITLESS_HALF);
+    assert_eq!(
+        extruded_from_dxf_with_units(mm_rect.as_bytes(), Some(10.0), Some(Unit::Millimeters)),
+        extruded_from_dxf_with_units(mm_rect.as_bytes(), Some(10.0), None)
+    );
+    assert_eq!(
+        spun_from_dxf_with_units(mm_half.as_bytes(), Some(Unit::Millimeters)),
+        spun_from_dxf_with_units(mm_half.as_bytes(), None)
+    );
+    // An inch file with an mm call is the same conflict, in the other direction.
+    let inch_half = dxf_wrap(1, UNITLESS_HALF);
+    let err = spun_from_dxf_with_units(inch_half.as_bytes(), Some(Unit::Millimeters))
+        .expect_err("inch file, mm call")
+        .to_string();
+    assert!(err.contains("unit conflict") && err.contains("Inches"), "{err:?}");
 }

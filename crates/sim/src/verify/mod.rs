@@ -34,7 +34,19 @@
 //!   inside the corner the chamfer makes - both are the promise, and
 //!   unlike Engrave the shank law keeps speaking (M2.5 E B).
 //! - [`Warning::ShankHit`] - uncut material inside the shank or holder
-//!   annulus above the current cut. Rest material: at a boundary sample
+//!   above the current cut. An upright band is its own vertical
+//!   cylinder. A leaning band is the capped cylinder it is (#5645):
+//!   the upright column that holds it is only a reject, and a sample
+//!   the column reaches while the cylinder misses is not a hit. A
+//!   sample the cylinder meets is read at the band's lowest rim, so a
+//!   dip inside the face still convicts. When
+//!   the caller passes the stock solid, a stock conviction is dropped
+//!   only when the whole band disc stands above that solid. A miss of
+//!   the reading keeps the hit, and no solid keeps the corner cap
+//!   (#4816). An
+//!   axis with no direction keeps that column, and
+//!   [`Warning::ShankEnclosure`] names the reading and how far it may
+//!   stand past the cylinder. Rest material: at a boundary sample
 //!   q (region and stock loop vertices and edge midpoints, nudged a hair
 //!   inside so membership is unambiguous), material survives above height h iff
 //!   `h < m(q)`, where `m(q)` is the stock top when q is part (never cut)
@@ -174,9 +186,12 @@ pub use crate::tools::ToolGeom;
 
 
 mod air;
+// #5747: the opening traverse from the tool-change position against each 'Do not touch' item.
+mod avoid_approach;
 mod avoid_links;
 mod avoid_poly;
 
+pub use avoid_approach::{ApproachLow, avoid_approach_low, avoid_approach_low_posed};
 pub use avoid_links::{AVOID_LINK_GAP, elevate_rapid_links};
 pub mod avoid;
 mod axis_door;
@@ -186,6 +201,7 @@ mod arc_wall_plane;
 mod c_steel;
 mod contact;
 mod crossing;
+mod crossing_arcs;
 mod cut_index;
 mod engine;
 mod entry_advice;
@@ -199,11 +215,15 @@ mod flute_reach;
 mod hidden;
 mod hidden_span;
 mod hole_wall;
+mod kerf_reach;
+mod kerf_stock_top;
 mod laws;
 mod live_traverse;
 mod mesh_posed;
 mod mesh_steel;
 mod midpose;
+// #5770: program-order rapid-vs-stock check over a Dexel grid.
+mod nc_rapids;
 // #672: the plasma through-cut laws (cut order, kerf crossing, tip-up).
 pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
@@ -211,6 +231,7 @@ pub mod wire;
 mod posed_steel;
 mod prior;
 mod prior_traverse;
+mod prior_leave;
 mod body_bands;
 mod probe;
 // #3367: the tool meridian's atoms against `Cutter::atoms`.
@@ -227,6 +248,15 @@ mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
 mod sample_grid;
+// #5625: one cut plane of samples at a time. The path's discs are indexed once.
+mod disc_index;
+#[cfg(test)]
+mod disc_index_tests;
+mod band_read;
+mod sample_batch;
+mod sample_close;
+// #4816: the one guard of the stock-solid acquittal.
+mod solid_cap;
 mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;
@@ -237,6 +267,7 @@ mod slice_index;
 mod rotary;
 mod rotary_geom;
 mod seat;
+mod shaped_rest;
 mod section;
 mod solid;
 mod solid_index;
@@ -244,6 +275,8 @@ mod stack_span;
 mod stock_top;
 mod stock_top_shell;
 mod sweep;
+// #5625: law (c3) over one plane's samples, merged after every plane.
+mod sweep_batch;
 mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
@@ -253,10 +286,15 @@ mod thread_opening;
 mod turn_cells;
 mod turn_hidden;
 mod types;
+mod warning;
+mod warning_text;
 // #1444: the undercut cutters' Z-move and neck law.
 mod undercut;
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
+// #5681: law (d4), descents into thin stock the prism footprint misses.
+mod thin_stock;
+pub use thin_stock::ThinStock;
 mod upright;
 mod workholding;
 mod corner_relief;
@@ -268,8 +306,10 @@ pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROM
 pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, swept_top, SweptSteel};
 pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
 pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
+pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
+pub use warning::EnvelopeUnjudgedWhy;
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all};
 pub use laws::CROSSING_TOUCH;
@@ -277,11 +317,13 @@ pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use flute_reach::{flute_note, flute_reach};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
-pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_surface};
+pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
 pub use undercut::acquit_undercut_by_prior;
-pub use prior_traverse::{acquit_traverses_by_prior, Traverse};
+pub use prior_traverse::{acquit_traverses_by_prior, prior_capsule_top, Traverse};
+pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;
+pub use kerf_stock_top::acquit_kerf_by_stock_top;
 pub use laws::{
     bands_vs_fixtures, bands_vs_fixtures_held, rapids_vs_fixtures, rapids_vs_fixtures_held,
     rapids_vs_fixtures_spindle,

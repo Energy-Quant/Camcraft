@@ -97,12 +97,23 @@ pub(super) struct BodyLevels<'a> {
 
 impl<'a> BodyLevels<'a> {
     pub(super) fn read(body: &'a ChamferBody, p: &ChamferParams, section: &SectionAt<'_>) -> Result<Self, GenError> {
+        Self::read_above(body, p, section, p.top_z)
+    }
+
+    /// [`Self::read`] from `floor` up instead of from the top plane
+    /// (#5621): a run whose Top of Part Z stands above its picked edge has
+    /// the whole tool over the model from that edge up. `body` must be
+    /// [`ChamferBody::over`] the same `floor`.
+    pub(super) fn read_above(body: &'a ChamferBody, p: &ChamferParams, section: &SectionAt<'_>, floor: f64) -> Result<Self, GenError> {
         if !(body.radius.is_finite() && body.radius > 0.0) {
             return Err(GenError::Invalid("the chamfer tool's radius must be positive".into()));
         }
+        if !floor.is_finite() {
+            return Err(GenError::Invalid("the chamfer tool's lowest read height left the finite horizon".into()));
+        }
         let mut levels = Vec::with_capacity(body.heights.len());
         for &z in &body.heights {
-            if !(z.is_finite() && z > p.top_z) {
+            if !(z.is_finite() && z > floor) {
                 continue;
             }
             if let Some(region) = section(z)?
@@ -117,7 +128,7 @@ impl<'a> BodyLevels<'a> {
             // The facet check starts at the top plane itself: the sampled
             // heights start `LIFT` above it, and a wall in that strip must
             // not pass unread (#4838 review, round 2).
-            floor: p.top_z,
+            floor,
             levels,
             walls: &body.walls,
         })

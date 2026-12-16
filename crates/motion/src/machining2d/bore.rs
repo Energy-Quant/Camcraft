@@ -185,7 +185,9 @@ impl BoreParams {
                 return Err(GenError::invalid_at(
                     format!(
                         "hole at ({}, {}) carries a counterbore fold - circular boring finishes \
-                         the wall it can see and would silently miss the ring it cannot",
+                         the wall it can see and would silently miss the ring it cannot - run Detect holes on \
+                         the Bore op: it lists a ring that opens at the mouth as its own hole and names one \
+                         that does not (machine that one from the other side)",
                         h.xy.x, h.xy.y
                     ),
                     mouth,

@@ -66,3 +66,17 @@ fn the_engrave_states_and_clears_its_start_and_exit() {
 fn the_chamfer_states_and_clears_its_start_and_exit() {
     check_chain_kind_states_and_clears_start_and_exit("2D Chamfer", "CM-0600-90");
 }
+
+/// #3325: the 2D Offset's rows, on its Lead tab, with the viewport pick.
+#[test]
+fn the_offset_states_and_clears_its_start_and_exit() {
+    check_chain_kind_states_and_clears_start_and_exit("2D Offset", "EM-0600-4FL");
+    let params = crate::operations::retype(&face(), kind("2D Offset"));
+    assert_eq!(crate::start_exit_pick::pick_tab(&params), Some(SEC_LEADS), "the Offset takes a viewport pick");
+    let mut state = crate::egui_app::dialog_tests::opened_with(params, "EM-0600-4FL");
+    state.op_tab = SEC_LEADS;
+    let mut harness = page(state);
+    harness.run();
+    assert_eq!(harness.query_all_by_label("Pick start").count(), 1);
+    assert_eq!(harness.query_all_by_label("Pick exit").count(), 1);
+}

@@ -1,7 +1,7 @@
 //! The operation page: the Laser Profile's fields (#4081) - the kerf,
 //! compensation, direction, open-run side and arc linearization on
 //! Geometry, the sheet's heights on Heights, the tabs on Passes, the
-//! leads on Lead in / Lead out, the cut feed, the power and the pierce
+//! leads and the lead plan (#5107) on Lead in / Lead out, the cut feed, the power and the pierce
 //! dwell on Feeds. Posting refuses laser work until the laser post
 //! exists. Every value edits the page draft; Apply rides the command
 //! history (EditOperationParams, undoable).
@@ -38,7 +38,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         power,
         pierce_time,
         linearize, picks: _,
-        finish: _,
+        finish,
+        leads,
     } = p;
     if tab == SEC_GEO {
         auto_opt(ui, "Kerf width", "Laser head", kerf, "the laser head's diameter", 0.2, |ui, v| num(ui, u, v));
@@ -76,11 +77,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     }
     if tab == SEC_PASSES {
         super::sheet_tabs_page::tab_fields(ui, u, tabs);
+        super::sheet_tabs_page::finish_fields(ui, u, finish, *control_comp, "laser");
     }
     if tab == SEC_LEADS {
         let mut li = usize::from(*lead == JetLead::Straight);
         prop_row(ui, "Lead shape", |ui| combo(ui, "laser.lead", &mut li, &LEADS));
         *lead = if li == 1 { JetLead::Straight } else { JetLead::Arc };
+        hint(ui, "Straight cuts an Arc lead style as a perpendicular line; the other lead styles are cut as set");
         prop_row(ui, "Lead-in length", |ui| num(ui, u, lead_in));
         prop_row(ui, "Lead-out length", |ui| num(ui, u, lead_out));
         if *lead_in == 0.0 {
@@ -88,6 +91,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } else {
             hint(ui, "the pierce is made in the scrap; a lead with no room is shortened, and a tight hole is pierced at its centre");
         }
+        super::sheet_leads_page::lead_plan_rows(ui, u, "laser", leads, *lead_in, *lead_out, super::sheet_leads_page::EDGE_BEAM);
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Cut feed", |ui| num_feed(ui, u, feed));

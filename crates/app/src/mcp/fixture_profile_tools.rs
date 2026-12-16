@@ -173,7 +173,7 @@ fn s_import_dxf() -> Value {
             "path": { "type": "string", "description": "Path to ASCII DXF file." },
             "dxf": { "type": "string", "description": "Inline ASCII DXF text (alternative to path)." },
             "name": { "type": "string", "description": "Optional base name for the fixture model." },
-            "units": { "type": "string", "enum": ["mm", "inch"], "description": "The drawing unit of a file that states none ($INSUNITS absent or 0). A unit that the file states wins." },
+            "units": { "type": "string", "enum": ["mm", "inch"], "description": "The drawing unit of a file that states none ($INSUNITS absent or 0). A different unit than the file states is refused by name (#6559)." },
             "axis": { "type": "string", "enum": ["x", "y", "z"], "description": "Extrusion axis for extruded kind (default z)." },
             "depth": { "type": "number", "description": "Extrusion depth in mm (overrides DXF DEPTH annotation)." },
             "setup": { "type": "string", "description": "Target setup name; defaults to active setup." },

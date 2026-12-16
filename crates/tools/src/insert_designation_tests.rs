@@ -149,13 +149,18 @@ fn malformed_holder_codes_are_refused_by_position() {
 #[test]
 fn connection_codes_round_trip_and_refuse_by_name() {
     for code in [
-        "BT40", "CAT40", "SK50", "HSK-A63", "PSC63", "KM63", "ER32", "WELDON 12", "CYL 12.7", "TTS", "RECT 25x25",
+        "BT40", "CAT40", "SK50", "ISO30", "HSK-A63", "PSC63", "KM63", "ER32", "WELDON 12", "CYL 12.7", "TTS", "RECT 25x25",
         "VDI40", "BMT65", "ARBOR 22", "CUSTOM:Shop pallet",
     ] {
         let Ok(c) = ConnectionCode::parse(code) else { panic!("{code}") };
         assert_eq!(c.to_string(), code);
         assert_eq!(c.check(), Ok(()));
     }
+    // ISO30 is its own code (#4327): it mates only ISO30, not the SK30 of the same steel.
+    let iso = ConnectionCode::parse(" iso 30 ").expect("ISO30");
+    let sk = ConnectionCode::parse("SK30").expect("SK30");
+    assert!(iso.takes(&iso) && !iso.takes(&sk) && !sk.takes(&iso));
+    assert!(ConnectionCode::parse("ISO40").is_err());
     assert_eq!(ConnectionCode::parse(" hsk-a 63 "), Ok(ConnectionCode::Hsk { form: 'A', size: 63 }));
     assert_eq!(ConnectionCode::parse("bt 40"), Ok(ConnectionCode::SteepTaper { family: SteepTaper::Bt, size: 40 }));
     for bad in ["", "BT45", "HSK-Z63", "ER33", "CYL 0", "CYL nan", "CYL 900", "XYZ", "CUSTOM:", "RECT 25", "ER32\u{e9}"] {

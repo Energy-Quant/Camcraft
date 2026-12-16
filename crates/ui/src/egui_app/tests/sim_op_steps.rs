@@ -15,7 +15,7 @@ use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::geometry::Point3;
 use camcraft_app::sim::{OpStarts, Script, Traverse, script};
 
-use crate::egui_app::sim_steps::{NEXT_KEY, NEXT_OP, PREV_KEY, PREV_OP, cached_op_starts, op_step_buttons, step_tip};
+use crate::egui_app::sim_steps::{NEXT_KEY, NEXT_OP, PREV_KEY, PREV_OP, cached_op_starts, op_step, step_tip};
 use crate::state::Sim;
 
 fn path(x: f64) -> Toolpath {
@@ -42,7 +42,11 @@ struct Bar {
 fn bar(t: f64, held: bool) -> Harness<'static, Bar> {
     Harness::builder().with_size(Vec2::new(600.0, 40.0)).build_ui_state(
         |ui, b: &mut Bar| {
-            ui.horizontal(|ui| op_step_buttons(ui, &mut b.sim, &b.sc, &b.starts, b.held));
+            ui.horizontal(|ui| {
+                // The card's own pair: back, then forward (Play sits between them there).
+                op_step(ui, &mut b.sim, &b.sc, &b.starts, b.held, false);
+                op_step(ui, &mut b.sim, &b.sc, &b.starts, b.held, true);
+            });
         },
         Bar { sim: Sim { t, playing: true, speed: 1.0 }, starts: OpStarts::of(&three()), sc: three(), held },
     )

@@ -112,10 +112,10 @@ impl Camera {
     }
 
     /// Look at the same target, from the same distance, along the world
-    /// direction `d` (the eye stands at `target + dist * d`): the view-cube
-    /// law of [`crate::egui_app::viewcube`], and the one place a
+    /// direction `d` (the eye stands at `target + dist * d`): the view-compass
+    /// law of [`crate::egui_app::viewport_hud`], and the one place a
     /// standard orientation turns yaw/pitch. Non-finite `d` is a no-op
-    /// that answers `self` - the cube's classification is finite by
+    /// that answers `self` - the compass's action is finite by
     /// construction, so this is the Prime Directive's belt, not a path.
     /// The straight-up/straight-down cases need a special yaw: `d.x`,
     /// `d.y` vanish there, so `atan2` answers 0 and every pole click

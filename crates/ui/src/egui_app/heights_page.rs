@@ -19,7 +19,7 @@ use camcraft_app::units;
 use crate::operations::{height_echo, offset_label, radial_echo};
 
 use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout};
+use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -27,11 +27,11 @@ pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
 /// The edited source for From: Selection echoes (M11.3 A).
 pub(super) const HEIGHT_SRC_ID: &str = "camcraft.height_src";
 
-fn op_src(ui: &Ui) -> Option<SrcRef> {
+pub(super) fn op_src(ui: &Ui) -> Option<SrcRef> {
     ui.data(|d| d.get_temp(egui::Id::unique(HEIGHT_SRC_ID)))
 }
 
-fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
+pub(super) fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
     ui.data(|d| d.get_temp::<Option<camcraft_app::operation::Tilt>>(egui::Id::unique(HEIGHT_TILT_ID)))
         .flatten()
 }
@@ -134,8 +134,28 @@ pub(super) fn retract_radius_hop(
 /// Whether a height editor's tag names a floor - the last level, the cut
 /// plane, the facing or parting plane - so "Selection" there measures from
 /// the selection's LOWEST Z; every other height from its highest.
-fn height_tag_is_bottom(tag: &str) -> bool {
+pub(super) fn height_tag_is_bottom(tag: &str) -> bool {
     [".bottom", ".cut", ".face", ".plane"].iter().any(|s| tag.ends_with(s))
+}
+
+/// Set `h`'s reference from the From combo's index `idx` (both height row
+/// forms call it). The selection IS the plane (user hand test
+/// 2026-11-06): a floor switched to Selection sits on the picked face.
+/// Carrying the old reference's offset over (Bottom of stock +18.7 ->
+/// selection bottom +18.7) put the floor 18.7 above a face at Z -5.
+pub(super) fn set_reference(h: &mut Height, idx: usize, bottom: bool) {
+    h.reference = match idx {
+        0 => HeightReference::Fixed,
+        1 => HeightReference::TopOfStock,
+        2 => HeightReference::BottomOfStock,
+        3 => HeightReference::TopOfModel,
+        4 => HeightReference::BottomOfModel,
+        5 => HeightReference::WorkOffset,
+        _ => HeightReference::selection_for(bottom),
+    };
+    if h.reference.is_selection() {
+        h.offset = 0.0;
+    }
 }
 
 /// Where the read-only work-offset row points the user (#329).
@@ -159,22 +179,7 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     let before = idx;
     prop_row(ui, "From", |ui| combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS));
     if idx != before {
-        h.reference = match idx {
-            0 => HeightReference::Fixed,
-            1 => HeightReference::TopOfStock,
-            2 => HeightReference::BottomOfStock,
-            3 => HeightReference::TopOfModel,
-            4 => HeightReference::BottomOfModel,
-            5 => HeightReference::WorkOffset,
-            _ => HeightReference::selection_for(bottom),
-        };
-        // The selection IS the plane (user hand test 2026-11-06): a floor
-        // switched to Selection sits on the picked face. Carrying the old
-        // reference's offset over (Bottom of stock +18.7 -> selection
-        // bottom +18.7) put the floor 18.7 above a face at Z -5.
-        if h.reference.is_selection() {
-            h.offset = 0.0;
-        }
+        set_reference(h, idx, bottom);
     }
     if matches!(h.reference, HeightReference::WorkOffset) {
         // #329: no slot choice here - the setup's offset, read-only.
@@ -185,11 +190,12 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     }
     // Both strings are operations.rs's law (the retired imgui height row
     // said the same words); the page only lays them out - the resolved Z
-    // as the row's dimmed suffix (right-to-left: the echo goes first).
+    // in the row (left to right since #5962: the echo, then the box that
+    // fills the rest of the column).
     let tilt = op_tilt(ui);
     let echo = height_echo(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
-        readout(ui, RichText::new(echo).weak());
+        readout_before_field(ui, RichText::new(echo).weak());
         num(ui, u, &mut h.offset);
     });
 }
@@ -236,7 +242,7 @@ pub(super) fn radial_row(
         let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
         let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
         prop_row(ui, label, |ui| {
-            readout(ui, RichText::new(echo).weak());
+            readout_before_field(ui, RichText::new(echo).weak());
             num(ui, u, &mut h.offset);
         });
     });

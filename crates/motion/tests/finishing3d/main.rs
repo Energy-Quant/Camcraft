@@ -9,6 +9,7 @@ mod depth_window;
 mod deburr_filters;
 mod deburr_sizing;
 mod deburr_unreachable;
+mod finish3d_cavity_rings;
 mod finish3d_gaplink;
 mod finish3d_holes;
 mod finish3d_hop_height;
@@ -19,3 +20,5 @@ mod finish3d_waterlines;
 mod link_clear;
 mod refusal_ghost_frames;
 mod scallop_ceiling;
+
+mod refused_waterline_entry;

@@ -148,9 +148,12 @@ fn update(
     Ok(UpdateModel::new(world, name, import.mesh.clone())?
         .with_fidelity(import.coarse_mm)
         .with_file_tolerance(import.file_tolerance)
+        .with_coarse_cause(import.coarse_cause)
         .with_hole(import.hole.clone())
         .with_budget(import.facet_budget)
         .with_step_source(import.step_source.clone())
         .with_source(Some(source))
-        .with_source_faces(import.source_faces.clone()))
+        .with_source_faces(import.source_faces.clone())
+        .with_brep_faces(import.brep_faces.clone())
+        .with_threads(import.threads.clone()))
 }

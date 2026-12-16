@@ -6,6 +6,7 @@
 #[path = "../recorded/mod.rs"]
 mod recorded;
 
+mod atomic_write_cli;
 mod declared_options;
 mod explain;
 mod explain_fanuc_family;
@@ -21,8 +22,12 @@ mod mch_head_search;
 mod post_engine;
 mod post_output_budget;
 mod post_preview;
+mod repeat_moves;
 mod session_files;
+mod shipped_strokes;
+mod text_pdf;
 mod tool_change_macros;
+mod tool_number_max;
 mod tool_reservations;
 mod tool_reservations_cli;
 mod vendor_mch_cli;

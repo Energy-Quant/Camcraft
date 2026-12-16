@@ -24,6 +24,10 @@ pub(super) fn region_for(
     // #1504: a picked Slot that leaves its picks draws nothing - the
     // preview never outlines a slot across a wall; generation names it.
     super::slot_pick::confine_slot(world, setup, src, params)?;
+    // #2912: a slot on a curved DXF centerline outlines its swept walk.
+    if let Some(area) = super::slot_sketch_path::preview_area(world, setup, src, params) {
+        return area;
+    }
     let z = section_z_of(world, setup, src, params, frame).unwrap_or(Ok(0.0));
     region_core(material, params, frame, z)
 }
@@ -176,6 +180,9 @@ fn source_region(
         // The flow band's guide chains ride the same way (#2826):
         // the model's own skin between them is the ground.
         | OpParams::RotaryFlow { .. }
+        // The guided passes ride it too (#6462): the guides steer
+        // only, the model's skin is the ground.
+        | OpParams::RotaryGuided { .. }
         // Facing rides the same shadow for the panels: the station
         // limits are the meridian profile's own, computed in the
         // axis frame by the kernel (M5.2 A) - and so are the
@@ -227,15 +234,7 @@ fn source_region(
         // top loop itself, unchanged); a top edge with no wall within
         // the width refuses by name.
         OpParams::Chamfer2D { width, angle_deg, .. } => {
-            let z = z? - oz;
-            let corner_z = z - width * angle_deg.to_radians().tan();
-            let top = section(&material.facets, &material.bodies, z)?;
-            let wall = section(&material.facets, &material.bodies, corner_z)?;
-            // #2929: the section half way down tells a drafted wall (one
-            // straight face) from a modelled chamfer.
-            let mid = section(&material.facets, &material.bodies, (z + corner_z) * 0.5)?;
-            let lean = crate::machining2d::chamfer_wall_lean(frame, z - corner_z);
-            crate::machining2d::chamfer_ride_loops(&top, &mid, &wall, *width, z - corner_z, corner_z, lean)
+            super::chamfer_note::chamfer_ride_with_note(material, frame, *width, *angle_deg, z? - oz).map(|(r, _)| r)
         }
         // #1731: the Slot's machine area is the stadium of its EXTENDED
         // ends - the channel the pass is asked to cut. Where the

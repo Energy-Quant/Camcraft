@@ -1,5 +1,6 @@
 //! How far a vertex of an imported STEP solid may sit off the ends of its
-//! edges (#5119): the distance uncertainty that the file states, never
+//! edges (#5119): the distance uncertainty that the file states for the
+//! solid (its own representation context's, #6655), never
 //! under [`HEAL_GAP_LIMIT`] (the limit of a file that states none) and
 //! never over [`VERTEX_GAP_CAP_MM`], whatever the file states.
 //! Provenance: ISO 10303-41/-43 (a representation context's
@@ -44,6 +45,16 @@ impl VertexGapLimit {
             stated_mm,
             limit_mm,
         }
+    }
+
+    /// The limit of one solid item (#6655): the distance uncertainty that
+    /// the item's own representation context states (`own`), or, when
+    /// that context states none, the least that any context of the file
+    /// states (`file`, the rule before #6655). Inside the same bounds as
+    /// [`Self::from_stated`].
+    #[must_use]
+    pub fn for_item(own: Option<f64>, file: Option<f64>) -> Self {
+        Self::from_stated(own.filter(|s| s.is_finite() && *s > 0.0).or(file))
     }
 
     /// The limit, and where it came from, for a refusal: "limit 0.01 mm;
@@ -118,6 +129,19 @@ mod tests {
         for bad in [0.0, -0.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let l = VertexGapLimit::from_stated(Some(bad));
             assert_eq!((l.stated_mm, l.limit_mm), (None, HEAL_GAP_LIMIT), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_item_takes_its_own_contexts_tolerance_before_the_files_least() {
+        let limit = |own, file| VertexGapLimit::for_item(own, file).limit_mm;
+        assert_eq!(limit(Some(0.003), Some(1e-5)), 0.003);
+        assert_eq!(limit(Some(1e-5), Some(0.003)), HEAL_GAP_LIMIT);
+        assert_eq!(limit(Some(0.05), Some(1e-5)), VERTEX_GAP_CAP_MM);
+        assert_eq!(limit(None, Some(0.005)), 0.005);
+        assert_eq!(limit(None, None), HEAL_GAP_LIMIT);
+        for bad in [0.0, -0.01, f64::NAN, f64::INFINITY] {
+            assert_eq!(limit(Some(bad), Some(0.004)), 0.004, "{bad}");
         }
     }
 

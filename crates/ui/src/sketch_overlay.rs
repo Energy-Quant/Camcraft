@@ -27,9 +27,9 @@ use crate::overlay_parts::Overlay;
 use crate::state::State;
 
 /// Profile curves: a pale cyan, apart from the toolpath palette.
-pub(crate) const SKETCH_RGB: [f32; 3] = [0.35, 0.85, 0.95];
+pub(crate) const SKETCH_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.sketch;
 /// The free ends of open chains: magenta, apart from every curve colour.
-pub(crate) const OPEN_END_RGB: [f32; 3] = [0.95, 0.25, 0.80];
+pub(crate) const OPEN_END_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.open_end;
 /// Segments for a full turn of a circle or an arc.
 const SEGMENTS_PER_TURN: f64 = 72.0;
 /// The most segments one arc is drawn with.

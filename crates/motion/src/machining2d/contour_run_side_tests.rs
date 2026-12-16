@@ -3,6 +3,7 @@
 //! no clear air side is refused by name.
 
 use super::*;
+use super::super::contour_chain::contour_along_chain;
 use crate::cl::MoveKind;
 use crate::geo2d::Loop;
 use crate::machining2d::{Lead, Side};

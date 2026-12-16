@@ -45,7 +45,11 @@ checks then read the body instead of a plain cylinder.
   moves where the shank or holder carries through material, where a move
   runs the tool through a fixture, and where a rapid goes through stock. The
   flagged moves are marked in the viewport, and a flagged program does not
-  post.
+  post. A move is read at the height of each of its points, arcs and helices
+  included: a helical retract or a thread mill that climbs from the bottom
+  of a hole is named where its shank or holder passes a wall below the wall's
+  top, and an arc that comes down past a wall only after it has cleared it is
+  not named.
 - **Machine tool limits** (tool length and diameter the magazine accepts)
   are checked against the mounted machine when it states them.
 

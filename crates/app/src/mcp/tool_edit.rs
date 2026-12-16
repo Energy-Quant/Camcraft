@@ -75,6 +75,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if checked.get("cutter_hand").and_then(Value::as_str) == Some("right") {
         checked.remove("cutter_hand");
     }
+    // #987: the ISO 60-degree thread form is written as absent.
+    if checked.get("thread_form").and_then(Value::as_str) == Some(camcraft_tools::thread_form::ThreadForm::Iso60.word()) {
+        checked.remove("thread_form");
+    }
     if let Some(path) = lost(&checked, &back, "") {
         return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
     }

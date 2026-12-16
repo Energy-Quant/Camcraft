@@ -155,8 +155,10 @@ fn published_model_chamfer_saved_before_version_bump_regenerates_the_same_path_a
     let mut history = History::default();
     run(&world, &mut history, GenerateOperation::new(&world, "Break"), "regenerate model after the version bump");
     assert_eq!(operation::status_of(&world, &entity), OpStatus::Ok);
-    assert_eq!(model::toolpath_of(&world, &entity).expect("regenerated model path").path, saved_path,
-        "the global stamp version changed, not this model chamfer's path");
+    let mut regenerated = model::toolpath_of(&world, &entity).expect("regenerated model path").path;
+    // #2634: regeneration adds the no-bevel outline note; the cut itself is the same.
+    regenerated.notes.retain(|n| !n.contains("the part carries no modelled chamfer"));
+    assert_eq!(regenerated, saved_path, "the global stamp version changed, not this model chamfer's path");
     assert!(!post(&world).is_empty());
 }
 

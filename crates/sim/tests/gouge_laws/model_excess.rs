@@ -73,7 +73,7 @@ fn feeds(pts: &[Point2], z: f64) -> Toolpath {
         .take(pts.len())
         .map(|(a, b)| Move::new(MoveKind::Feed, at(*a), at(*b), Some(600.0)))
         .collect();
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
 }
 
 /// The gouge verdicts of `path` round `wall` with a model `excess`.
@@ -129,7 +129,7 @@ fn an_exactly_finished_flat_face_is_never_a_gouge_on_a_coarse_model() {
     let wall = region(vec![Point2::new(-20.0, -20.0), Point2::new(20.0, -20.0), Point2::new(20.0, 20.0), Point2::new(-20.0, 20.0)]);
     let x = 20.0 + TOOL_R;
     let m = Move::new(MoveKind::Feed, Point3::new(x, -20.0, 5.0), Point3::new(x, 20.0, 5.0), Some(600.0));
-    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None };
+    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
     for excess in [0.0, 0.004, 0.007, 0.009_999, 0.01, 0.02, 0.5] {
         assert_eq!(gouges(&path, &wall, excess), 0, "excess {excess}");
     }
@@ -184,7 +184,7 @@ fn sunk_raster(d: f64) -> Toolpath {
         y += 0.5;
         right = !right;
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
 }
 
 fn plate() -> Vec<Triangle> {
@@ -219,14 +219,12 @@ fn envelope_gouge(path: &Toolpath, mode: Mode, finish_tol: f64, excess: f64) -> 
 fn the_envelope_laws_gouge_half_answers_to_the_tolerance_less_the_excess() {
     // The posed kinds (5-axis, rotary) and the turning nose kinds are
     // judged by this law alone: a posed ball is the same ball about the
-    // same centre. Its gate is the finish tolerance plus the scan's own
-    // quantization floor (the ball's sagitta across one cell).
+    // same centre. Its gate is the finish tolerance alone: the gouge is
+    // read off the model triangles, so the scan's quantization floor
+    // (the ball's sagitta across one cell) has no part in it (#5771; the
+    // gate of this test was the tolerance plus that floor before).
     const FINISH: f64 = 0.05;
-    let cell = match camcraft_sim::stock_sim::envelope_scan(&plate(), &sunk_raster(0.0).moves, 3.0, FINISH) {
-        Ok(rep) => rep.cell,
-        Err(e) => panic!("the scan measures the plate: {e:?}"),
-    };
-    let gate = FINISH + cell * cell / 6.0;
+    let gate = FINISH;
     let excess = 0.007;
     for mode in [Mode::Envelope, Mode::Rotary] {
         // 0.004 mm inside the gate: silent at full fidelity, convicted

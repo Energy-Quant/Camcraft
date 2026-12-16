@@ -31,7 +31,7 @@ impl State {
         } else {
             format!("updated linked models {}", names.join(", "))
         };
-        self.status = if summary.is_empty() {
+        *self.status = if summary.is_empty() {
             format!("{}{changed}", timed_import_status(secs, &verb, ""))
         } else {
             format!(
@@ -47,7 +47,7 @@ impl State {
                 })
             {
                 let said = camcraft_app::mesh_open::summary(&self.world, &entity, chord);
-                self.status = format!("{} - {said}", self.status);
+                *self.status = format!("{} - {said}", self.status);
             }
         }
         Ok(true)

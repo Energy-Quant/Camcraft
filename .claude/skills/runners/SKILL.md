@@ -17,30 +17,39 @@ details. If the two disagree, AGENTS.md is correct.
   10x.
 - Nothing runs on a PR trigger. The quick and batch tiers run locally
   (`gate` skill) or on a self-hosted runner.
-- The permitted triggers are `workflow_dispatch`, the tag push of
-  `release.yml`, and the push to `main` of `post-merge.yml` (self-hosted
-  jobs only).
+- The permitted triggers are `workflow_dispatch`, `workflow_call` (for
+  reusable sub-workflows), the tag push of `release.yml`, and the push to
+  `main` of `post-merge.yml` (self-hosted jobs only).
 - Never add a `push`, `pull_request` or `schedule` trigger without the
   maintainer's approval.
 - Never add a trigger that a fork PR can start to a workflow with
   self-hosted jobs. A fork PR must not run code on the maintainer's machine.
-- `release.yml` runs on a cut tag and publishes the artifact.
-  `aur-package.yml` is a job that `release.yml` calls. `ci.yml` and
-  `nightly.yml` are removed.
-- `cut.yml` (#1413) runs the release tier of a cut on the cut runner, and
-  tags the gated tip of the release branch. It starts `release.yml`; it does
-  not replace it. Its tag `split/vX.Y.0` does not match the tag filter of
-  `release.yml`. `.github/scripts/test-cut-branch-check.sh` tests its branch
-  rule.
-- Billed minutes of one cut: `cut.yml` 0 (self-hosted). `release.yml` about
-  230 by the job times of v0.18.0 (Linux jobs about 50, Windows 10 x2, macOS
+- `release.yml` runs on a cut tag (or `workflow_dispatch`), calls one
+  reusable workflow for each artifact (`build-linux.yml`, `build-macos.yml`,
+  `build-windows.yml`, `build-aur.yml`, `build-snap.yml`, `build-flatpak.yml`,
+  `build-wasm.yml`, `build-site.yml`), and holds only orchestration, `publish`
+  (`contents: write`) and `pages` (`pages: write`, `id-token: write`). Order:
+  platform builds -> `publish` -> `wasm` -> `site` -> `pages`. Each
+  `build-*.yml` also supports standalone `workflow_dispatch` with `ref` and
+  JSON `runner` inputs (default: its GitHub-hosted label; no new self-hosted
+  label without the maintainer). `ci.yml`, `nightly.yml` and `aur-package.yml`
+  are removed.
+- `cut.yml` (#1413) runs the release tier of a cut in lanes on the
+  self-hosted runners of the `CUT_GATE_RUNNERS` variable, and tags the gated
+  tip of the release branch. It starts `release.yml`; it does not replace
+  it. Its tag `split/vX.Y.0` does not match the tag filter of `release.yml`.
+  `.github/scripts/test-cut-branch-check.sh` tests its branch rule.
+- Billed minutes of one cut: `cut.yml` 0 (self-hosted). `release.yml` and
+  its `build-*.yml` sub-workflows about 230 by the job times of v0.18.0 (Linux jobs about 50, Windows 10 x2, macOS
   16 x10). The measured value is still to be recorded from the release run
   of the first `cut.yml` cut (Actions -> the run -> Usage).
 
 ## The cut runner (#1413)
 
-The jobs of `cut.yml` run on `runs-on: [self-hosted, camcraft-cut]`, never on a
-GitHub-hosted runner (#3253: `[self-hosted, linux]` matched every post-merge runner).
+The verdict job and the tag stage of `cut.yml` run on
+`runs-on: [self-hosted, camcraft-cut]`, never on a GitHub-hosted runner
+(#3253: `[self-hosted, linux]` matched every post-merge runner). The gate
+stage is sharded (#5153, "The gate lanes" below).
 
 **One cuts, the others serve main (#5684).** More than one runner can have
 the label `camcraft-cut`, and such a runner can also have
@@ -76,7 +85,7 @@ The machine needs:
   the release heavy lanes is 20-30 GB), plus the sccache cache.
 - On the PATH of the runner service: the Rust toolchain (`~/.cargo/bin`, a
   stable rustc that builds the workspace), `git`, `gh`.
-- The Linux build packages that the linux job of `release.yml` installs:
+- The Linux build packages that `build-linux.yml` installs:
   `pkg-config`, `libwayland-dev`, `libxkbcommon-dev`, `libx11-dev`.
 - For the UI suites, which open windows: `xvfb` (the workflow puts the gate
   in `xvfb-run -a` when no display is set) and the Mesa software drivers
@@ -105,10 +114,43 @@ Safety:
 - Never approve the workflow run of a fork PR that adds or changes a file
   in `.github/workflows/`. Such a file can name `self-hosted`.
 
+## The gate lanes (#5153)
+
+The gate stage of `cut.yml` runs one job for each entry of the repository
+variable `CUT_GATE_RUNNERS`, a JSON list of runner label lists. When the
+variable is unset, the list is the cut runner alone: one job, as before.
+
+- Setting it: Settings -> Secrets and variables -> Actions -> Variables ->
+  New repository variable. Name: `CUT_GATE_RUNNERS`. Value, for example:
+  `[["self-hosted","camcraft-cut"],["self-hosted","camcraft-post-merge"]]`.
+  The order fixes the lane number: lane 1 is the first entry.
+- The allowed runner classes, the maintainer-only variable and the `guard`
+  job are in AGENTS.md "The cut runner". The guard refuses any other entry
+  before a lane starts.
+- Each lane runs `cargo xtask gate release --no-snapshots --lane k/n`. The
+  release plan is the same, and every step is in exactly one lane.
+- A lane is one job on one machine. Each machine builds its own `target/`,
+  so the two builds of the plan (about 10 and 9 min on the v0.29.0 gate) are
+  made in each lane. The steps after them are divided.
+- The `verdict` job runs on `camcraft-cut`. It needs one green lane record
+  from each lane (`cargo xtask gate-verdict`), and it records the tested tip
+  only when every lane tested the same commit. The tag stage also stays on
+  `camcraft-cut`, so a cut needs a cut runner even when every lane names a
+  post-merge runner.
+- Fewer machines than lanes: the extra lanes wait. A lane with no step is an
+  error, and the verdict is red.
+
 ## The post-merge gate (#1451)
 
 - `post-merge.yml` runs `cargo xtask gate batch` on each push to `main`,
   and on `workflow_dispatch` (input `ref`). It never runs on a PR trigger.
+- The batch tier runs as lanes (#6065): the `gate` job is a matrix (the
+  `lane:` list, N = its size). Each lane runs `--lane k/N` on its own runner
+  and uploads `gate-logs-post-merge-<run id>-lane-<k>`. The `verdict` job
+  joins them (`cargo xtask gate-verdict`, `post-merge-lanes.sh`): green only
+  when each lane is green, complete and on the same head. A run takes N + 2
+  runners (lanes, verdict, report). A re-run of the failed jobs re-runs only
+  the red lanes and the verdict.
 - Its jobs use the runner label `camcraft-post-merge` (the Linux runner
   `uma`). That runner does not have `camcraft-pr-test`, thus a PR test never
   waits for a gate.

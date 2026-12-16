@@ -65,6 +65,13 @@ pub struct LatheValues {
     pub nose_radius: f64,
     /// The tip orientation code (1-8), stated or derived.
     pub orientation: Option<u8>,
+    /// The overhang (mm) of the innermost bar or adapter in a bore, from
+    /// the bore's nose face to the cutting point, and its ratio to that
+    /// part's round shank diameter (information only, never refused).
+    pub overhang: Option<(f64, Option<f64>)>,
+    /// The innermost bore seat `(overhang_mm, in_bore_mm, shank_d_mm)`
+    /// for non-blocking handbook warnings (#5828).
+    pub overhang_seat: Option<(f64, f64, Option<f64>)>,
 }
 
 /// One replacement that "Swap" offers: its label and the whole new stack.
@@ -182,12 +189,52 @@ pub fn candidates_for(links: &[AssemblyLink], table: &[DocumentComponent], lathe
 
 fn values(name: &str, tool: &Tool, links: &[AssemblyLink], table: &[DocumentComponent]) -> Result<StackValues, String> {
     ta::derive(name, tool, links, table).map(|d| {
-        let lathe = is_lathe(tool).then(|| LatheValues {
-            nose_radius: d.tool.nose_radius,
-            orientation: d.tool.orientation.or_else(|| orientation::default_for(d.tool.kind)),
+        let lathe = is_lathe(tool).then(|| {
+            let overhang_seat = innermost_overhang_seat(&d.seats, links, table);
+            LatheValues {
+                nose_radius: d.tool.nose_radius,
+                orientation: d.tool.orientation.or_else(|| orientation::default_for(d.tool.kind)),
+                overhang: overhang_seat.map(|(mm, _, d)| (mm, d.map(|d| mm / d))),
+                overhang_seat,
+            }
         });
         StackValues { gauge_len: d.gauge_len, diameter: d.tool.diameter, corner_r: d.tool.corner_r, lathe }
     })
+}
+
+/// The overhang of the innermost bore seat of `seats` (the one deepest
+/// in the stack `links`) and its ratio to the round shank diameter of the
+/// part in that bore (#3643).
+#[cfg(test)]
+pub(crate) fn innermost_overhang(seats: &[ta::BoreSeat], links: &[AssemblyLink], table: &[DocumentComponent]) -> Option<(f64, Option<f64>)> {
+    let (mm, _, d) = innermost_overhang_seat(seats, links, table)?;
+    Some((mm, d.map(|d| mm / d)))
+}
+
+/// The innermost bore seat `(overhang_mm, in_bore_mm, shank_d_mm)` (#5828).
+pub(crate) fn innermost_overhang_seat(
+    seats: &[ta::BoreSeat],
+    links: &[AssemblyLink],
+    table: &[DocumentComponent],
+) -> Option<(f64, f64, Option<f64>)> {
+    let depth = |mut k: usize| {
+        let mut d = 0;
+        while let Some(m) = links.get(k).and_then(|l| l.mount.as_ref()) {
+            if d > links.len() {
+                break;
+            }
+            d += 1;
+            k = m.parent;
+        }
+        d
+    };
+    let s = seats.iter().max_by_key(|s| depth(s.child))?;
+    let row = links.get(s.child).and_then(|l| table.iter().find(|r| r.component.id() == l.component));
+    let d = row.and_then(|r| match r.component.mcs() {
+        Some(ConnectionCode::Cylindrical { d } | ConnectionCode::Weldon { d }) if *d > 0.0 => Some(*d),
+        _ => None,
+    });
+    Some((s.overhang_mm, s.in_bore_mm, d))
 }
 
 /// Whether the lathe resolver builds `tool`'s stack (`tool_assembly::derive`).

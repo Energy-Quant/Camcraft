@@ -6,6 +6,9 @@
 //! the tracked fixtures keep the chord cap.
 //! Fixtures (our own, testdata/models/edge_gap/*.step, generated): a box
 //! whose top is a B-spline tilted by the gap while its top edges stay flat.
+//! #6304: `rim_0p030_far_side.step` is a cylinder whose top rim, with its own
+//! pcurves, lies 0.030 mm inside the wall on its far side (the kernel's
+//! `tests/step_edge_gap.rs` says how it is made).
 //! Provenance: our own fixtures, written from ISO 10303-21/-42.
 //!
 //! Gate map (#2976, #4632): covers camcraft_geometry::step (the looser mesh,
@@ -188,4 +191,22 @@ fn planned_chords<T>(run: impl FnOnce() -> T) -> (T, Vec<f64>) {
         .filter_map(|l| l.split_once("chord ")?.1.split_once(" mm")?.0.parse::<f64>().ok())
         .collect();
     (out, chords)
+}
+
+/// #6304: an edge with its own pcurves that lies 0.030 mm off the wall, over
+/// the 0.02 mm cap, is refused at import. The looser try at 0.02 mm still
+/// leaves its face over the tolerance, and the refusal names the solid and
+/// the face.
+#[test]
+fn a_trimmed_edge_over_the_cap_is_refused_at_import_by_face() {
+    match read("edge_gap/rim_0p030_far_side.step") {
+        Ok(m) => panic!("the rim must be refused, it landed at {} mm", m.chord_mm),
+        // #5792: a body that the mesher refuses is `NotMeshed`, not `Refused`.
+        Err(StepError::NotMeshed(s)) => {
+            assert!(s.contains("solid #15"), "names the solid: {s}");
+            assert!(s.contains("face 0 capped at"), "names the face: {s}");
+            assert!(s.contains("tolerance 2e-2 mm"), "the looser try at 0.02 mm is the last one: {s}");
+        }
+        Err(e) => panic!("refused for another reason: {e}"),
+    }
 }

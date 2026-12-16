@@ -1,6 +1,7 @@
 //! The viewport's Display menu (#2818): the toolbar's Display button opens
-//! it above the ribbon. Three groups: the display mode (one choice), Look
-//! at, and the view switches (what the view shows, and the projection).
+//! it above the ribbon. Groups, top to bottom: Tools, the pill's own View
+//! buttons (compact pill only), the display mode (a flyout), Look at, and
+//! View options (what the view shows, and the projection).
 //! Each entry is view state: a direct field write, never a command. The
 //! display mode and the grid switch are kept preferences (`state_view`).
 //! #4493: the overlay line width and the anti-aliasing (#2958) moved to
@@ -15,6 +16,7 @@
 
 use crate::state::{DisplayMode, State};
 use crate::viewport::ProjectionMode;
+use solidcraft_ui_kit::Item;
 
 /// The group titles and the entry labels: the tests read the same words.
 pub(crate) const GROUP_MODE: &str = "Display mode";
@@ -30,131 +32,226 @@ pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
+/// #5176: the Measure entry (beside "Look at a face").
+pub(crate) const MEASURE: &str = "Measure features";
 
-/// The id of the display-mode drop-down, and its least width.
-pub(crate) const MODE_DROPDOWN: &str = "viewport-display-mode";
-const MODE_W: f32 = 180.0;
+#[path = "measure_panel.rs"]
+pub(crate) mod measure_panel;
 
-/// The gap between the menu and the button that opened it.
-const GAP: f32 = 8.0;
+/// The popup's id, and the flag that tells the kit when it was just opened.
+const POPUP_ID: &str = "viewport-display-menu";
 
-/// Draw the menu while it is open. `button` is the Display button's rect:
-/// the menu stands above it, and a press on the button is the button's own
-/// (it closes the menu there), not a "click elsewhere".
+/// Draw the menu while it is open, on the kit's menu popup (#5959). `button`
+/// is the Display button's rect: the menu stands above it (the kit opens on
+/// the side with room), and a press on the button is the button's own, not
+/// a "click elsewhere". The popup stays inside `pane`, and its rows scroll
+/// when the pane is low (#4491).
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
-    let compact = super::viewport_bar::is_compact(pane);
+    // #5176: the Measure readout floats over the view while the tool is armed.
+    measure_panel::draw(ui, state, pane);
+    use solidcraft_ui_kit::{Menu, MenuAnchor};
+    let ctx = ui.ctx();
+    let id = egui::Id::unique(POPUP_ID);
+    let was_open = ctx.data(|d| d.get_temp::<bool>(id.with("open"))).unwrap_or(false);
+    ctx.data_mut(|d| d.insert_temp(id.with("open"), state.display_menu_open));
     if !state.display_menu_open {
+        Menu::dismiss(ctx, id);
         return;
     }
-    // #4491: the menu never grows past the room above the button. On a
-    // low window (1280 x 720 under the menu bar) the rows scroll, so the
-    // pane's clamp never pushes the menu down over the Display button.
-    let frame = egui::Frame::popup(ui.style());
-    let chrome = frame.total_margin().sum().y;
-    let room = max_rows_height(button, pane, chrome);
-    // A click in the mode drop-down's list is not a click away from the menu.
-    let popup_before = egui::Popup::is_any_open(ui.ctx());
-    let area = egui::Area::new(egui::Id::unique("viewport-display-menu"))
-        .order(egui::Order::Foreground)
-        .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(egui::pos2(button.center().x, button.min.y - GAP))
-        .constrain_to(pane)
-        .show(ui.ctx(), |ui| {
-            frame.show(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(room).show(ui, |ui| entries(ui, state, compact));
-            });
-        });
-    let on_button = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| button.contains(p));
-    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    let popup = popup_before || egui::Popup::is_any_open(ui.ctx());
-    if escape || (area.response.clicked_elsewhere() && !on_button && !popup) {
+    let nav = super::viewport_toolbar::items(state);
+    let compact = super::viewport_bar::is_compact_for(pane, nav.len());
+    let rows = items(state, compact, &nav);
+    let out = Menu::popup_with_bounds(ctx, id, MenuAnchor::Rect(button), &rows, !was_open, pane);
+    if let Some(item) = out.picked {
+        let away = pick(state, &item.id, &nav);
+        if away || !item.keep_open {
+            state.display_menu_open = false;
+        }
+    } else if out.close {
         state.display_menu_open = false;
     }
 }
 
-/// The height that the menu's rows can use: the pane's room above the
-/// button, less the gap and the frame (`chrome`). Never below one row.
-fn max_rows_height(button: egui::Rect, pane: egui::Rect, chrome: f32) -> f32 {
-    (button.min.y - GAP - pane.min.y - chrome).max(MIN_ROWS)
+/// The menu as kit items: the groups in order, Tools first. A choice is a
+/// radio row, a switch is a check row; both carry their state to AccessKit.
+/// The rows that change view state keep the menu open.
+fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<Item> {
+    let mut rows = vec![Item::heading(GROUP_TOOLS)];
+    rows.extend(nav_items(state, "tools", &super::viewport_bar::MENU_TOOLS));
+    rows.push(Item::sep());
+    if compact {
+        rows.push(Item::heading(GROUP_PILL));
+        rows.extend(nav_items(state, "pill", nav));
+        rows.push(Item::sep());
+    }
+    // One flyout instead of five radio rows: the menu keeps its height for
+    // the Tools group at 1366 x 768. The current mode reads on the row.
+    let modes = DisplayMode::ALL
+        .iter()
+        .map(|&mode| choice(&format!("{MODE_PREFIX}{}", mode.key()), mode.label(), mode == state.display, mode.tooltip()))
+        .collect();
+    rows.push(Item::submenu(MODE_ID, GROUP_MODE, "", modes).key(state.display.label()));
+    rows.push(Item::sep());
+    rows.push(Item::heading(GROUP_LOOK_AT));
+    // #5176: Measure, a click-in-the-view tool too, is an icon button on the
+    // "Look at a face" row: a row of its own would make the menu scroll on
+    // the smallest screen (1366 x 768). Its label is its hover text and its
+    // accessible name.
+    let measure = Item {
+        icon: MEASURE_ICON.into(),
+        ..armed(
+            MEASURE_ID,
+            MEASURE,
+            crate::measure_pick::collecting(state),
+            "Measure features: click faces, edges and points in the view and read their sizes and the distance between two. Changes nothing.",
+        )
+    };
+    rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it.").secondary(measure));
+    rows.push(armed(
+        LOOK_AT_PLANE_ID,
+        LOOK_AT_PLANE,
+        state.look_at_plane_armed,
+        "Click an axis of an origin in the view. The view turns to face the plane of that axis. A click on Z gives the XY work plane.",
+    ));
+    rows.push(Item::sep());
+    rows.push(Item::heading(GROUP_VIEW));
+    rows.push(switch(SHOW_GRID, SHOW_GRID, state.show_grid, "Show the ground grid below the model. The origin axes do not change it."));
+    rows.push(switch(SHOW_AXES, SHOW_AXES, state.show_world_axes, "Show the axes of the world origin. The ground grid stays as it is."));
+    let persp = state.cam.projection == ProjectionMode::Perspective;
+    rows.push(choice(PERSPECTIVE, PERSPECTIVE, persp, "Far objects look smaller, as the eye sees them."));
+    rows.push(choice(ORTHOGRAPHIC, ORTHOGRAPHIC, !persp, "Parallel edges stay parallel. Sizes do not change with distance."));
+    rows
 }
 
-/// The least height of the rows: about one row.
-const MIN_ROWS: f32 = 24.0;
+const MODE_ID: &str = "display-mode";
+const MODE_PREFIX: &str = "display-mode:";
+const NAV_PREFIX: &str = "nav:";
+const LOOK_AT_PLANE_ID: &str = "look-at-plane";
+/// #5176: the Measure button's id, and its kit icon.
+const MEASURE_ID: &str = "measure";
+const MEASURE_ICON: &str = "measure";
 
-/// The groups, Tools first. Radios and check boxes carry the check mark of the
-/// active entry and its AccessKit checked state.
-fn entries(ui: &mut egui::Ui, state: &mut State, compact: bool) {
-    // The part-moving tools come first (#5497): Move and Rotate are one
-    // open menu away, without a scroll on a low window.
-    ui.strong(GROUP_TOOLS);
-    nav_rows(ui, state, &super::viewport_bar::MENU_TOOLS);
-    ui.separator();
-    if compact {
-        ui.strong(GROUP_PILL);
-        nav_rows(ui, state, &super::viewport_bar::PILL_NAVS[1..]);
-        ui.separator();
-    }
-    ui.strong(GROUP_MODE);
-    // One drop-down instead of five radio rows: the menu keeps its height
-    // for the Tools group at 1366 x 768. Same state field, same modes.
-    let names: Vec<&str> = DisplayMode::ALL.iter().map(|m| m.label()).collect();
-    let mut pick = DisplayMode::ALL.iter().position(|m| *m == state.display).unwrap_or(0);
-    let before = pick;
-    let width = ui.available_width().max(MODE_W);
-    super::layout::kit_dropdown(ui, MODE_DROPDOWN, &mut pick, &names, width).on_hover_text(state.display.tooltip());
-    let mut kept = false;
-    if let Some(&mode) = DisplayMode::ALL.get(pick).filter(|_| pick != before) {
-        state.display = mode;
-        kept = true;
-    }
-    ui.separator();
-    ui.strong(GROUP_LOOK_AT);
-    let look = ui
-        .selectable_label(state.look_at_armed, LOOK_AT_FACE)
-        .on_hover_text("Click a face in the view. The view turns to face it.");
-    if look.clicked() {
-        crate::look_at::arm(state, !state.look_at_armed);
-        // The next click belongs to the view, so the menu moves away.
-        state.display_menu_open = !state.look_at_armed;
-    }
-    let plane = ui
-        .selectable_label(state.look_at_plane_armed, LOOK_AT_PLANE)
-        .on_hover_text("Click an axis of an origin in the view. The view turns to face the plane of that axis. A click on Z gives the XY work plane.");
-    if plane.clicked() {
-        crate::look_at_plane::arm(state, !state.look_at_plane_armed);
-        state.display_menu_open = !state.look_at_plane_armed;
-    }
-    ui.separator();
-    ui.strong(GROUP_VIEW);
-    kept |= ui
-        .checkbox(&mut state.show_grid, SHOW_GRID)
-        .on_hover_text("Show the ground grid below the model. The origin axes do not change it.")
-        .changed();
-    ui.checkbox(&mut state.show_world_axes, SHOW_AXES)
-        .on_hover_text("Show the axes of the world origin. The ground grid stays as it is.");
-    ui.radio_value(&mut state.cam.projection, ProjectionMode::Perspective, PERSPECTIVE)
-        .on_hover_text("Far objects look smaller, as the eye sees them.");
-    ui.radio_value(&mut state.cam.projection, ProjectionMode::Orthographic, ORTHOGRAPHIC)
-        .on_hover_text("Parallel edges stay parallel. Sizes do not change with distance.");
-    if kept {
-        state.persist_view();
-    }
+fn base(id: &str, label: &str, tip: &str) -> Item {
+    Item { tip: Some(tip.to_owned()), ..Item::action(id, label, "") }
+}
+
+/// A row of a choice: one radio of its group.
+fn choice(id: &str, label: &str, on: bool, tip: &str) -> Item {
+    Item { radio: true, checked: Some(on), keep_open: true, ..base(id, label, tip) }
+}
+
+/// A row of a switch: a check box.
+fn switch(id: &str, label: &str, on: bool, tip: &str) -> Item {
+    Item { checked: Some(on), keep_open: true, ..base(id, label, tip) }
+}
+
+/// A Look at row: checked while its pick is armed. Arming closes the menu.
+fn armed(id: &str, label: &str, on: bool, tip: &str) -> Item {
+    Item { checked: Some(on), keep_open: true, ..base(id, label, tip) }
 }
 
 /// One row for each button kind: the button's own accessible name, its
-/// lit state as the check, and its own `act` (#5497). The pill's buttons and
-/// the rows share one effect.
-fn nav_rows(ui: &mut egui::Ui, state: &mut State, kinds: &[super::viewport_bar::Nav]) {
-    use super::viewport_bar::{act, is_active, label, tooltip};
-    for &kind in kinds {
-        let tip = tooltip(kind, state);
-        if ui.selectable_label(is_active(state, kind), label(kind)).on_hover_text(tip).clicked() {
-            act(state, kind);
-            // The Move / Rotate controls stand above the pill, where the open
-            // menu would cover them: the menu closes after these two rows.
-            if matches!(kind, super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate) {
-                state.display_menu_open = false;
+/// lit state as the check, and its own `act` (#5497). The id carries the
+/// group, so Orbit, Pan and Zoom (in Tools and on a compact pill) stay unique.
+fn nav_items(state: &State, group: &str, kinds: &[super::viewport_bar::Nav]) -> Vec<Item> {
+    use super::viewport_bar::{is_active, label, tooltip};
+    kinds
+        .iter()
+        .map(|&kind| {
+            let id = format!("{NAV_PREFIX}{group}:{kind:?}");
+            Item { checked: Some(is_active(state, kind)), keep_open: true, ..base(&id, label(kind), &tooltip(kind, state)) }
+        })
+        .collect()
+}
+
+/// What a picked row does: a direct write of view state, never a command.
+/// The display mode and the grid are kept preferences (`persist_view`).
+/// Returns true when the menu must close: the next click belongs to the
+/// view (an armed Look at), or the Move / Rotate controls stand above the
+/// pill, where the open menu would cover them.
+fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
+    if let Some(key) = id.strip_prefix(MODE_PREFIX) {
+        if let Some(&mode) = DisplayMode::ALL.iter().find(|m| m.key() == key)
+            && state.display != mode
+        {
+            state.display = mode;
+            state.persist_view();
+        }
+        return false;
+    }
+    if let Some(rest) = id.strip_prefix(NAV_PREFIX) {
+        if let Some(kind) = nav_kind(rest, nav) {
+            super::viewport_toolbar::press(state, kind);
+            return matches!(kind, super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate);
+        }
+        return false;
+    }
+    match id {
+        LOOK_AT_FACE => {
+            crate::look_at::arm(state, !state.look_at_armed);
+            return state.look_at_armed;
+        }
+        LOOK_AT_PLANE_ID => {
+            crate::look_at_plane::arm(state, !state.look_at_plane_armed);
+            return state.look_at_plane_armed;
+        }
+        MEASURE_ID => {
+            if crate::measure_pick::collecting(state) {
+                crate::measure_pick::disarm(state);
+            } else {
+                crate::measure_pick::arm(state);
             }
+            return crate::measure_pick::collecting(state);
+        }
+        SHOW_GRID => {
+            state.show_grid = !state.show_grid;
+            state.persist_view();
+        }
+        SHOW_AXES => state.show_world_axes = !state.show_world_axes,
+        PERSPECTIVE => state.cam.projection = ProjectionMode::Perspective,
+        ORTHOGRAPHIC => state.cam.projection = ProjectionMode::Orthographic,
+        _ => {}
+    }
+    false
+}
+
+/// The button kind of a nav row id (`group:Kind`, without the prefix).
+fn nav_kind(rest: &str, nav: &[super::viewport_bar::Nav]) -> Option<super::viewport_bar::Nav> {
+    let (group, name) = rest.split_once(':')?;
+    let kinds: &[super::viewport_bar::Nav] = match group {
+        "tools" => &super::viewport_bar::MENU_TOOLS,
+        "pill" => nav,
+        _ => return None,
+    };
+    kinds.iter().copied().find(|k| format!("{k:?}") == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #6019: in compact mode Tools and the pill share Orbit, Pan and Zoom;
+    /// each row keeps its own id and every nav row resolves to its command.
+    #[test]
+    fn compact_menu_ids_are_unique_and_every_nav_row_resolves() {
+        let state = State::default();
+        let nav = super::super::viewport_toolbar::items(&state);
+        let rows = items(&state, true, &nav);
+        let mut seen = std::collections::HashSet::new();
+        fn walk(rows: &[Item], seen: &mut std::collections::HashSet<String>) {
+            for r in rows {
+                if r.checked.is_some() || !r.children.is_empty() {
+                    assert!(seen.insert(r.id.clone()), "duplicate id {}", r.id);
+                }
+                walk(&r.children, seen);
+            }
+        }
+        walk(&rows, &mut seen);
+        let navs: Vec<&String> = seen.iter().filter(|i| i.starts_with(NAV_PREFIX)).collect();
+        assert_eq!(navs.len(), super::super::viewport_bar::MENU_TOOLS.len() + nav.len());
+        for id in navs {
+            let rest = id.strip_prefix(NAV_PREFIX).unwrap_or_default();
+            assert!(nav_kind(rest, &nav).is_some(), "{id} resolves to a button kind");
         }
     }
 }

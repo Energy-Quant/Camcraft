@@ -67,11 +67,11 @@ fn the_search_lists_menu_only_commands_of_the_command_table_and_runs_them() {
     let hit = found.iter().find(|x| x.cmd == Cmd::Settings).expect("Settings is listed");
     assert!(hit.path.starts_with("File"), "the row names its menu path: {}", hit.path);
     assert!(hit.live);
-    assert!(!h.state().state.settings_open);
+    assert!(!h.state().state.settings.open);
     search_for(&mut h, "settings");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    assert!(h.state().state.settings_open, "Enter ran Settings through the same dispatch");
+    assert!(h.state().state.settings.open, "Enter ran Settings through the same dispatch");
     // The other menu-only rows are listed too; a disabled one shows its reason.
     for (q, cmd) in [("quit", Cmd::Quit), ("paste", Cmd::Paste), ("copy", Cmd::Copy), ("projection", Cmd::Projection)] {
         let found = panes::search_hits(&h.state().state, q);
@@ -153,10 +153,11 @@ fn fold_hides_the_command_row_and_open_brings_it_back() {
     h.get_by_role_and_label(Role::Button, panes::OPEN_NAME);
     let pal = theme::current();
     let gain = h.state().viewport_points[1] - open_h;
-    let row = theme::ribbon_h(&pal) - pal.ribbon_tab_h;
+    // #5889: the command row is the kit's group (icon-only under 800 points).
+    let row = panes::ribbon_panel_h(&pal, 768.0) - panes::ribbon_panel_h_for(&pal, 768.0, true);
     assert!(gain >= row - 1.0, "the view gains the command row: {gain} of {row}");
     assert!(
-        (panes::ribbon_panel_h(&pal, 768.0) - panes::ribbon_panel_h_for(&pal, 768.0, true) - row).abs() < 0.5,
+        (panes::ribbon_panel_h_for(&pal, 768.0, true) - pal.ribbon_tab_h - 2.0 * panes::RIBBON_GAP_Y).abs() < 0.5,
         "the panel is the tab row and the gaps"
     );
     h.get_by_role_and_label(Role::Button, panes::OPEN_NAME).click();
@@ -175,6 +176,8 @@ fn the_fold_state_stays_for_the_session() {
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
     h.run_steps(2);
     crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::Lathe);
+    // #5489: the seed has operations, so the switch asks first.
+    crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
     h.run_steps(3);
     assert!(h.state().state.ribbon_view.folded);
     // Search still runs a command on a folded ribbon.
@@ -242,3 +245,6 @@ fn s_opens_the_search_while_a_workflow_tab_holds_the_focus() {
     assert!(h.state().state.ribbon_view.search_open, "S opens the search from a focused tab");
     assert!(h.state().state.ribbon_view.search.is_empty(), "the S itself is not typed");
 }
+
+// #6443: the field rows of the open operation, through the real search.
+mod op_field_search;

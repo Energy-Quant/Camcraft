@@ -10,14 +10,20 @@
 
 use egui::Ui;
 
-use super::layout;
 use super::settings_window::{self, Section};
 use crate::state::State;
+
+/// #1876: the cadmpeg program row of the Tools and import section.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "settings_cadmpeg.rs"]
+mod cadmpeg;
 
 /// The Graphics row (it was in the browser's View door, #645).
 pub(crate) const SHOW_ORIGIN_NAMES: &str = "Show origin names";
 /// The Tools and import row (it was in the Import… menu, #889).
 pub(crate) const IMPORT_HOLDERS: &str = "Import tool holders";
+/// #6721: the Tools and import row that regenerates after a linked change.
+pub(crate) const REGENERATE_LINKED: &str = "Regenerate toolpaths when a linked model changes";
 /// The AI row (it was in the AI Chat, #1945).
 pub(crate) const OFFLINE_ONLY: &str = "Offline only";
 
@@ -39,43 +45,55 @@ pub(crate) fn link(ui: &mut Ui, state: &mut State, text: &str, section: Section)
 /// The Graphics section's "Show origin names" row, through the browser's
 /// old setter (`State::set_gizmo_names`, kept in `view.json`).
 pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
+    let help = "Show the name of each origin (for example G54) beside its axes in the view.";
     let mut on = state.show_gizmo_names;
-    let r = layout::check_row(ui, SHOW_ORIGIN_NAMES, &mut on)
-        .on_hover_text("Show the name of each origin (for example G54) beside its axes in the view.");
-    if r.changed() {
+    let changed = solidcraft_ui_kit::checkbox(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed();
+    if changed {
         state.set_gizmo_names(on);
     }
 }
 
 /// The Tools and import section: the holders choice of a tool library
-/// import (`ImportTools`' `holders` parameter, kept in `prefs.json`).
+/// import (`ImportTools`' `holders` parameter, kept in `prefs.json`), and
+/// on the desktop the cadmpeg program of a native CAD import (#1876), and
+/// #6721's regenerate after a linked model's change. Restore page defaults
+/// imports the holders and turns the regenerate off; an empty cadmpeg
+/// field is its default.
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
+    let help = "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.";
     let mut on = state.import_tool_holders;
-    let r = layout::check_row(ui, IMPORT_HOLDERS, &mut on).on_hover_text(
-        "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.",
-    );
-    if r.changed() {
+    let changed = solidcraft_ui_kit::checkbox(ui, IMPORT_HOLDERS, &mut on).on_hover_text(help).changed();
+    if changed {
         state.set_import_tool_holders(on);
     }
-    if settings_window::reset_button(ui, "Import the tool holders with the tools.") && !state.import_tool_holders {
-        state.set_import_tool_holders(true);
+    let help = "When a linked model's file changes and is imported again, regenerate the operations that the change left Stale. It never posts or saves.";
+    let mut on = state.regenerate_linked;
+    if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
+        set_regenerate_linked(state, on);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    cadmpeg::row(ui, state);
+}
+
+/// #6721: keep the regenerate-after-a-linked-change choice (`prefs.json`).
+pub(crate) fn set_regenerate_linked(state: &mut State, on: bool) {
+    if state.regenerate_linked != on {
+        state.regenerate_linked = on;
+        state.persist_prefs();
     }
 }
 
 /// The AI section: the AI Chat's offline policy (kept in `prefs.json`).
 pub(crate) fn ai(ui: &mut Ui, state: &mut State) {
+    let help = "The AI Chat uses local models only. It never sends a request to a cloud provider.";
     let mut on = state.ai_chat.offline_only;
-    let r = layout::check_row(ui, OFFLINE_ONLY, &mut on)
-        .on_hover_text("The AI Chat uses local models only. It never sends a request to a cloud provider.");
-    if r.changed() {
+    let changed = solidcraft_ui_kit::checkbox(ui, OFFLINE_ONLY, &mut on).on_hover_text(help).changed();
+    if changed {
         set_offline_only(state, on);
-    }
-    if settings_window::reset_button(ui, "Permit cloud providers in the AI Chat.") && state.ai_chat.offline_only {
-        set_offline_only(state, false);
     }
 }
 
-fn set_offline_only(state: &mut State, on: bool) {
+pub(crate) fn set_offline_only(state: &mut State, on: bool) {
     state.ai_chat.offline_only = on;
     state.persist_prefs();
 }

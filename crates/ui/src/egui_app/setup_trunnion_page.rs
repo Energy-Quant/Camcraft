@@ -135,8 +135,8 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         Ok(None) => {
             ui.label(RichText::new("This setup states no mount: the machine file's pivot, the work offset on the C platter centre.").weak());
         }
-        Err(why) => {
-            ui.colored_label(ui.visuals().error_fg_color, format!("Post refused: {why}"));
+        Err(_) => {
+            ui.colored_label(ui.visuals().error_fg_color, "Post refused");
         }
     }
 }

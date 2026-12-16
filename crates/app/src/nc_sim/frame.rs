@@ -98,7 +98,7 @@ pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, 
                 && !crate::setup_align::is_identity_rot(loc.rot)
             {
                 return Err(format!(
-                    "the setup's WCS ({}) is turned - the NC simulation maps a square WCS only",
+                    "the setup's WCS ({}) is turned - the NC simulation maps a square WCS only (an origin and an axis sign, no rotation)",
                     crate::setup::wcs_name(world, setup)
                 ));
             }

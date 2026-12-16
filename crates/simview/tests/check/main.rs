@@ -69,3 +69,6 @@ mod indexed_a;
 
 // #5120: the indexed-A sections judged against the stock and the travel.
 mod indexed_judge;
+
+// #4784: the `--comp` flag (the stated D reading of a G41/G42 program).
+mod comp_reading;

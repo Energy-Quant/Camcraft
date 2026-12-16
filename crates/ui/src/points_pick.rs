@@ -28,7 +28,7 @@ pub fn arm(state: &mut State, setup: &str) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Points);
     state.points_pick = Some(PointsPick { setup: setup.to_owned(), picks: Vec::new() });
     state.geo_pick = GeoPick::Vertex;
-    state.status = format!("{setup}: pick point 1 of the plane");
+    *state.status = format!("{setup}: pick point 1 of the plane");
 }
 
 /// Stop collecting; the draft is dropped.
@@ -40,7 +40,7 @@ pub fn disarm(state: &mut State) {
 pub fn remove_last(state: &mut State) {
     if let Some(d) = state.points_pick.as_mut() {
         d.picks.pop();
-        state.status = format!("{}: pick point {} of the plane", d.setup, d.picks.len() + 1);
+        *state.status = format!("{}: pick point {} of the plane", d.setup, d.picks.len() + 1);
     }
 }
 
@@ -48,7 +48,7 @@ pub fn remove_last(state: &mut State) {
 pub fn clear(state: &mut State) {
     if let Some(d) = state.points_pick.as_mut() {
         d.picks.clear();
-        state.status = format!("{}: pick point 1 of the plane", d.setup);
+        *state.status = format!("{}: pick point 1 of the plane", d.setup);
     }
 }
 
@@ -64,7 +64,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
     let words = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(d) = state.points_pick.as_mut() else { return };
     let setup = d.setup.clone();
-    state.status = match &pick.feature {
+    *state.status = match &pick.feature {
         FeatureSel::Chain(_) if no_centre.is_some() => {
             format!("{setup}: {words}: {} - this row takes three points", no_centre.as_deref().unwrap_or_default())
         }

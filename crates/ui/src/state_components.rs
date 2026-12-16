@@ -7,11 +7,9 @@
 //! `SyncDocumentComponent`). The user library file is not the document:
 //! "Save to My library" and "Delete from My library" write the file
 //! (`component_library::store`) and have no undo, as a machine file.
-//! Frame cost (`crates/ui/AGENTS.md`): the library file is read when the
-//! window opens or after a write of it, never on a still frame
-//! (`library_loads`).
-//! Provenance: our own view state and handlers over our own commands; no
-//! HSMWorks material involved.
+//! Frame cost (`crates/ui/AGENTS.md`): the library file is read when the window
+//! opens or after a write of it, never on a still frame (`library_loads`).
+//! Provenance: our own view state and handlers over our own commands; no HSMWorks material.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -58,6 +56,8 @@ pub struct ComponentsView {
     pub selected: Option<String>,
     /// The document row the action buttons act on.
     pub doc_selected: Option<String>,
+    /// #6294: the library row whose delete waits for the kit prompt's named confirm.
+    pub delete_ask: Option<String>,
 }
 
 /// The editor draft of one document component: what the user typed,
@@ -160,7 +160,9 @@ impl State {
             },
             None => (Vec::new(), Some("no folder for the user component library on this system".to_owned())),
         };
-        let l = Rc::new(LoadedLibrary { generation, all: component_library::with_builtins(user), path, error });
+        let (all, builtin_error) = component_library::with_builtins_checked(user);
+        let error = match (error, builtin_error) { (Some(u), Some(b)) => Some(format!("{u}; {b}")), (u, b) => u.or(b) };
+        let l = Rc::new(LoadedLibrary { generation, all, path, error });
         self.component_lib.loaded = Some(Rc::clone(&l));
         l
     }
@@ -201,7 +203,7 @@ impl State {
             self.doc_version += 1;
         }
         match out {
-            Ok(msg) => self.status = msg,
+            Ok(msg) => *self.status = msg,
             Err(e) => self.refuse(ErrorScope::Tool, e),
         }
     }

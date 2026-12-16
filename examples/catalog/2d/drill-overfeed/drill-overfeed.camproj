@@ -1,5 +1,5 @@
 {
-  "version": 85,
+  "version": 88,
   "entities": [
     {
       "name": "DR-0600",
@@ -98,7 +98,7 @@
             "break_through_from": "full_diameter"
           }
         },
-        "stamp": 17019153409827237164,
+        "stamp": 117906196090760688,
         "cache": {
           "moves": [
             {

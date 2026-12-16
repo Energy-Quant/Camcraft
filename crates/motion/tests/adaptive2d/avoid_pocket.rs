@@ -137,9 +137,22 @@ fn pocket_avoid_all_strategies_entries_holder_and_edge() {
         ..Links::ROUGH3D
     };
 
+    // #5612: a Ramp with no angle has no plunge stand-in at a solid pass
+    // restart; here the restart beside the pin finds no ramp or helix clear
+    // of the cuts, so the no-angle Zigzag is refused by name. The
+    // Do-not-touch check below runs the Zigzag with the angle set (3 deg).
+    let no_angle = pocket_avoid(&reg, &base_2d(PocketStrategy::Zigzag, Entry3D::Ramp, Links::ROUGH3D), &spec);
+    assert!(
+        no_angle.as_ref().err().is_some_and(|e| format!("{e:?}").contains(camcraft_motion::approach::RAMP_ENTRY_REFUSAL)),
+        "the no-angle Zigzag is refused by name, never plunged: {:?}",
+        no_angle.as_ref().map(|t| &t.notes)
+    );
+    let mut angled = Links::ROUGH3D;
+    angled.approach.ramp_angle = 3.0;
+
     for (strategy, entry, links) in [
         (PocketStrategy::Waterline, Entry3D::Plunge, Links::PLANAR),
-        (PocketStrategy::Zigzag, Entry3D::Ramp, Links::ROUGH3D),
+        (PocketStrategy::Zigzag, Entry3D::Ramp, angled),
         (PocketStrategy::Auto, Entry3D::Helix, Links::ROUGH3D),
         (PocketStrategy::OffsetRings, Entry3D::Helix, keep_down),
         (PocketStrategy::Adaptive, Entry3D::Helix, Links::ROUGH3D),

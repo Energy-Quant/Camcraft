@@ -13,7 +13,9 @@
 //! Provenance: our own UI over the 3-2-1 datum practice of fixture
 //! design; no vendor material consulted.
 
-use egui::{ComboBox, RichText, Ui};
+use egui::{RichText, Ui};
+
+use super::layout::kit_choice;
 
 use camcraft_app::cl::ArcPlane;
 use camcraft_app::commands::AlignPartToSetup;
@@ -21,6 +23,9 @@ use camcraft_app::pick::{self, PlaneLay, PointsLay};
 
 use crate::pick_words;
 use crate::state::{CommandKind, State};
+
+/// The least width of this page's dropdowns; one grows to fit its text (#6302).
+const PICK_W: f32 = 190.0;
 
 const PLANES: [ArcPlane; 3] = [ArcPlane::Xy, ArcPlane::Xz, ArcPlane::Yz];
 
@@ -65,14 +70,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
                 crate::points_pick::arm(state, setup);
             }
         }
-        let r = ComboBox::from_id_salt(("setup_points_plane", setup))
-            .selected_text(pick::plane_label(d.plane))
-            .show_ui(ui, |ui| {
-                for p in PLANES {
-                    ui.selectable_value(&mut d.plane, p, pick::plane_label(p));
-                }
-            })
-            .response
+        let rows: Vec<_> = PLANES.into_iter().map(|p| (p, pick::plane_label(p).to_string(), None)).collect();
+        let r = kit_choice(ui, ("setup_points_plane", setup), &mut d.plane, &rows, PICK_W)
             .on_hover_text("The plane the three points are laid on.");
         // #1119: no label beside it; the combo carries a plain name.
         let _ = super::fields::named(r, "Points plane");

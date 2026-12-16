@@ -13,15 +13,24 @@ use camcraft_app::schema::STOCK_NAME;
 use camcraft_app::{model, operation};
 
 use crate::egui_app::world;
+use crate::egui_app::colorvision::Semantic;
+use crate::egui_app::theme::LineInks;
 use crate::interact::{
-    CLEARANCE_RGB, CUT_RGB, FEED_RGB, PLUNGE_RGB, RAPID_RGB,
-    REGION_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
+    CLEARANCE_RGB, RETRACT_RGB, anchor_hit, anchor_points, anchor_reference,
     collect_overlay, ftoz, ground_grid_lines, height_plane_lines, height_planes,
     gizmo_segments, hover_features, is_axis_label, row_hover_segments, height_plane_labels, overlay_labels, project_uv, queue_feature_pick,
     region_lines, selection_feature_lines, shown_regions, toolpath_lines,
 };
 use crate::state::{CommandKind, HoverHit, State};
 use crate::viewport::GpuPart;
+
+// #4209: the dark-ground rows that the draw sites read in these tests
+// (the old consts of `interact`, now rows of the token tables).
+const CUT_RGB: [f32; 3] = LineInks::DARK_GROUND.cut;
+const REGION_RGB: [f32; 3] = LineInks::DARK_GROUND.region;
+const FEED_RGB: [f32; 3] = Semantic::OFF.feed;
+const RAPID_RGB: [f32; 3] = Semantic::OFF.rapid;
+const PLUNGE_RGB: [f32; 3] = Semantic::OFF.plunge;
 
 /// The per-frame part collector the retired imgui shell kept private in
 /// app.rs; `world::collect` is that same law where it lives now, so the
@@ -244,14 +253,15 @@ mod gizmo_tests {
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
         let labels = overlay_labels(&state, 1.0);
-        for want in ["G54", "Setup2/WCS"] {
-            let label = labels
-                .iter()
-                .find(|(_, _, text)| text == want)
-                .unwrap_or_else(|| panic!("{want} labels its own origin: {labels:?}"));
+        // #7015: each triad carries its setup's post's offset name, so two
+        // Fanuc setups both read G54; the entity name no longer shows.
+        let g54: Vec<_> = labels.iter().filter(|(_, _, text)| text == "G54").collect();
+        assert_eq!(g54.len(), 2, "one name for each triad: {labels:?}");
+        assert!(!labels.iter().any(|(_, _, text)| text == "Setup2/WCS"), "{labels:?}");
+        for label in g54 {
             assert!(
                 label.1.iter().copied().fold(0.0f32, f32::max) > 0.85,
-                "offset names read bright against the letters: {want} {:?}",
+                "offset names read bright against the letters: {:?}",
                 label.1
             );
         }
@@ -284,12 +294,11 @@ mod gizmo_tests {
         state.drain_actions();
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
-        assert!(overlay_labels(&state, 1.0).iter().any(|(_, _, text)| text == "G54"));
+        // #7015: both triads read G54 now (each setup's own post names it).
+        let count = |state: &State| overlay_labels(state, 1.0).iter().filter(|(_, _, text)| text == "G54").count();
+        assert_eq!(count(&state), 2);
         State::toggle_visibility(&mut state.hidden_offsets, "G54");
-        let texts: Vec<String> =
-            overlay_labels(&state, 1.0).into_iter().map(|(_, _, text)| text).collect();
-        assert!(!texts.iter().any(|t| t == "G54"), "the pane's eye and the label agree: {texts:?}");
-        assert!(texts.iter().any(|t| t == "Setup2/WCS"), "the other offset keeps its name: {texts:?}");
+        assert_eq!(count(&state), 1, "the pane's eye and the label agree: the hidden triad drops its name");
     }
 
     #[test]
@@ -511,7 +520,7 @@ mod path_tests {
                 "Face1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -559,7 +568,7 @@ mod path_tests {
         // colour, in their own list - none rides on the path lines.
         let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
         assert!(!arrows.is_empty(), "the feeds show their direction");
-        let ink = crate::egui_app::colorvision::palette_of(&state.world).arrow;
+        let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
         assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
         assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
@@ -681,7 +690,7 @@ mod path_tests {
                 "Skin1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Contour { tilt: None,
+                OpParams::Contour { floor_stock: 0.0, tilt: None,
                     stock_to_leave: 0.0,
                     clearance_z: Height::fixed(20.0),
                     retract_z: Height::fixed(15.0),
@@ -839,7 +848,7 @@ mod preview_tests {
                 name: "Face1".into(),
                 tool: "EM-0400-2FL".into(),
                 src: SrcRef::Stock,
-                params: OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -878,7 +887,7 @@ mod preview_tests {
         // read, never a leftover from the last generation.
         state.pending.push_back(CommandKind::EditOperationParams {
             name: "Face1".into(),
-            params: OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(10.0),
@@ -1181,7 +1190,7 @@ mod feature_pick_tests {
                 "G1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(4.5),
@@ -1414,7 +1423,7 @@ mod height_plane_tests {
     use camcraft_app::tools::catalog;
 
     fn contour(clearance_z: Height) -> OpParams {
-        OpParams::Contour { tilt: None,
+        OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z,
             retract_z: Height::fixed(15.0),
@@ -1442,7 +1451,7 @@ mod height_plane_tests {
     }
 
     fn pocket() -> OpParams {
-        OpParams::Pocket { pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
+        OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             stepover: 3.0,
             stock_to_leave: 0.0,
@@ -1549,7 +1558,7 @@ mod height_plane_tests {
     fn height_planes_stand_in_only_when_the_level_is_undrawn() {
         let staged = state_with(
             "F1",
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1575,7 +1584,7 @@ mod height_plane_tests {
         // Unstaged: region_z IS the cut, one outline at one level.
         let flat = state_with(
             "F2",
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1712,7 +1721,7 @@ mod height_plane_tests {
         // level it will never cut. Staged, Top appears at the first level,
         // and editing the draft walks it live, the same honesty rule the
         // depth kinds follow.
-        let face_at = |top_z: Option<Height>| OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let face_at = |top_z: Option<Height>| OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 8.0,
             clearance_z: Height::fixed(15.0),
             cut_z: Height::fixed(2.0),
@@ -1760,7 +1769,7 @@ mod height_plane_tests {
     fn the_heights_key_values_follow_referenced_planes() {
         // The key shows resolved heights, and the value follows a change
         // to the reference without requiring an edit to the operation.
-        let params = OpParams::Contour { tilt: None,
+        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::of(HeightReference::TopOfStock, 5.0),
             retract_z: Height::fixed(15.0),
@@ -1815,7 +1824,7 @@ mod height_plane_tests {
         // The same reference with G54 never placed: no rectangle at a
         // guessed z, no chip claiming a number. The planes that DO
         // resolve keep theirs - an honest mixed state, drawn as one.
-        let params = OpParams::Contour { tilt: None,
+        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(25.0),
             retract_z: Height::fixed(15.0),
@@ -1860,23 +1869,13 @@ mod height_plane_tests {
 }
 
 #[cfg(test)]
-mod view_cube_tests {
+mod view_compass_tests {
     //! The M1.5 laws: the standard-orientation rule `Camera::toward`
-    //! bakes, the hud's layout off the pane rect alone, and the cube's
-    //! pick classification - every feature the painter draws facing the
-    //! eye must classify back as exactly what it is.
+    //! bakes, the hud's layout off the pane rect alone, and the compass's
+    //! poses and actions (#5963).
 
-    use crate::egui_app::viewcube::{self, Hud};
+    use crate::egui_app::viewport_hud::{self, Hud};
     use crate::viewport::Camera;
-
-    /// A pane the size the 1280-wide dock leaves the viewport.
-    fn hud() -> Hud {
-        Hud::new(egui::Rect::from_min_max(
-            egui::pos2(0.0, 0.0),
-            egui::pos2(900.0, 640.0),
-        ))
-        .expect("a 900 x 640 pane has room for the furniture")
-    }
 
     fn near(a: [f64; 3], b: [f64; 3]) -> bool {
         (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
@@ -2000,109 +1999,69 @@ mod view_cube_tests {
     }
 
     #[test]
-    fn every_feature_facing_the_eye_classifies_as_itself() {
-        // The three feature families over the house iso, demanded of the
-        // exact screen point the painter would put them at: face centers,
-        // edges whose two faces both face the eye, the corner all three
-        // face through. Hidden features must still answer with SOME
-        // feature - a solid cube never picks through its own front.
-        let h = hud();
-        let cam = Camera::default();
-        let (_, _, rf) = cam.view_basis();
-        let eye = [-rf.0, -rf.1, -rf.2];
-        let dot = |n: [f64; 3], v: [f64; 3]| n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
-        let unit = |v: [f64; 3]| {
-            let l = dot(v, v).sqrt();
-            [v[0] / l, v[1] / l, v[2] / l]
-        };
-        let axes: [[f64; 3]; 6] = [
-            [1.0, 0.0, 0.0],
-            [-1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-            [0.0, -1.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [0.0, 0.0, -1.0],
-        ];
-        let is_feature = |d: [f64; 3]| {
-            axes.iter().any(|a| near(d, *a))
-                || d.iter().all(|v| {
-                    v.abs() < 1e-9
-                        || (v.abs() - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-6
-                })
-                || d.iter().all(|v| (v.abs() - 3.0f64.sqrt() / 3.0).abs() < 1e-6)
-        };
-        for &n in &axes {
-            let p = viewcube::point_screen(&cam, &h, n);
-            let got = viewcube::hit_dir(&cam, &h, p).expect("a feature projects onto a feature");
-            assert!(is_feature(got), "{n:?} answered a non-feature {got:?}");
-            if dot(n, eye) > 0.3 {
-                assert!(near(got, n), "visible face {n:?} answered {got:?}");
+    fn the_compass_poses_the_cameras_own_axes() {
+        // The kit's compass draws from these three: right and up lie in the
+        // picture, back points at the viewer, and each is a unit vector.
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for (yaw, pitch) in [(0.9, 0.5), (0.0, 0.3), (-2.0, 1.2)] {
+            let cam = Camera { target: [0.0; 3], yaw, pitch, dist: 80.0, ..Camera::default() };
+            let a = viewport_hud::view_axes(&cam);
+            let (_, _, f) = cam.view_basis();
+            assert!(near(a.back, [-f.0, -f.1, -f.2]), "back faces the viewer at {yaw} {pitch}");
+            for (u, v) in [(a.right, a.up), (a.right, a.back), (a.up, a.back)] {
+                assert!(dot(u, v).abs() < 1e-9, "the axes are orthogonal at {yaw} {pitch}");
             }
         }
-        for &a in &axes {
-            for &b in &axes {
-                if dot(a, b).abs() > 1e-9 || dot(a, eye) <= 0.3 || dot(b, eye) <= 0.3 {
-                    continue;
-                }
-                let m = unit([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-                let p = viewcube::point_screen(&cam, &h, [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-                let got = viewcube::hit_dir(&cam, &h, p).expect("an edge projects onto a feature");
-                assert!(near(got, m), "edge {m:?} answered {got:?}");
-            }
-        }
-        // The near corner: the three faces' shared sign vector, the cube
-        // point standing toward the eye - unit(sign(eye)).
-        let sgn = |v: f64| if v >= 0.0 { 1.0 } else { -1.0 };
-        let c = unit([sgn(eye[0]), sgn(eye[1]), sgn(eye[2])]);
-        let p = viewcube::point_screen(&cam, &h, [c[0] * 3.0f64.sqrt(), c[1] * 3.0f64.sqrt(), c[2] * 3.0f64.sqrt()]);
-        let got = viewcube::hit_dir(&cam, &h, p).expect("a corner projects onto a feature");
-        assert!(near(got, c), "corner {c:?} answered {got:?}");
     }
 
     #[test]
-    fn a_click_past_the_silhouette_is_a_miss() {
-        // The bounding box's corners stand outside the projected cube at
-        // any sane angle - they must answer None, not a stray feature.
-        let h = hud();
-        for (yaw, pitch) in [(0.9, 0.5), (0.0, 0.3), (-2.0, 1.2)] {
-            let cam = Camera {
-                target: [0.0; 3],
-                yaw,
-                pitch,
-                dist: 80.0,
-                ..Camera::default()
-            };
-            let corner = egui::pos2(h.cube.min.x + 0.5, h.cube.min.y + 0.5);
-            assert_eq!(
-                viewcube::hit_dir(&cam, &h, corner),
-                None,
-                "yaw {yaw} pitch {pitch}"
-            );
+    fn a_compass_tip_turns_to_its_view_and_a_second_click_reverses() {
+        use solidcraft_ui_kit::view_compass::ViewAction;
+        let mut state = crate::state::State::new();
+        for (axis, d) in [("z", [0.0, 0.0, 1.0]), ("x", [1.0, 0.0, 0.0]), ("-y", [0.0, -1.0, 0.0])] {
+            let (target, dist) = (state.cam.target, state.cam.dist);
+            viewport_hud::apply(&mut state, ViewAction::Snap { axis, direction: d });
+            assert!(near(viewport_hud::view_axes(&state.cam).back, d), "{axis} puts the eye on its side");
+            assert_eq!((state.cam.target, state.cam.dist), (target, dist), "a view never pans or zooms");
+            viewport_hud::apply(&mut state, ViewAction::Snap { axis, direction: d });
+            let opposite = d.map(|v| -v);
+            assert!(near(viewport_hud::view_axes(&state.cam).back, opposite), "{axis} again reverses");
         }
+        assert!(state.pending.is_empty(), "a view queues no command");
+    }
+
+    #[test]
+    fn the_compass_home_runs_the_frame_command() {
+        use solidcraft_ui_kit::view_compass::ViewAction;
+        let mut state = crate::state::State::new();
+        state.cam.dist = 999.0;
+        viewport_hud::apply(&mut state, ViewAction::Home);
+        state.drain_actions();
+        assert!(state.cam.dist < 999.0, "Home reframes the document like the F key");
     }
 
     #[test]
     fn the_hud_is_laid_out_from_the_pane_alone() {
-        // Cube top-right (the legend owns bottom-right); the control ribbon
+        // Compass top-right (the legend owns bottom-right); the control ribbon
         // rests on the bottom edge, centred, holding every
         // view button (#1198 slice a, fix round); and no room, no furniture.
         let pane = egui::Rect::from_min_max(egui::pos2(300.0, 100.0), egui::pos2(1200.0, 700.0));
         let h = Hud::new(pane).expect("900 x 600 has room");
-        assert!((h.cube.max.x - (1200.0 - 10.0)).abs() < 1e-6);
-        assert!((h.cube.min.y - 110.0).abs() < 1e-6, "the cube hugs the top");
+        assert!((h.compass.max.x - (1200.0 - 10.0)).abs() < 1e-6);
+        assert!((h.compass.min.y - 110.0).abs() < 1e-6, "the compass hugs the top");
         let bar = crate::egui_app::viewport_bar::bar_rect(pane);
         assert!((bar.center().x - pane.center().x).abs() < 1e-3, "the ribbon is centred");
         // #5231: the pill rests on the hint line's row at the bottom edge.
         let rest = 700.0 - 6.0 - crate::egui_app::viewport_bar::HINT_ROW;
         assert!((bar.max.y - rest).abs() < 1e-3, "the ribbon rests on the hint row at the bottom edge");
-        assert!(!h.cube.intersects(bar), "the cube and the ribbon never overlap");
-        for kind in crate::egui_app::viewport_bar::PILL_NAVS {
+        assert!(!h.compass.intersects(bar), "the compass and the ribbon never overlap");
+        for kind in crate::egui_app::viewport_toolbar::default_bar() {
             let r = h.nav_rect(kind);
             assert!(bar.contains(r.min) && bar.contains(r.max), "{kind:?} sits in the ribbon");
         }
         assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(120.0, 800.0))).is_none());
         assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 250.0))).is_none());
-        let fits = viewcube::min_width();
+        let fits = viewport_hud::min_width();
         assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(fits, 260.0))).is_some());
         assert!(Hud::new(egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(fits - 1.0, 260.0))).is_none(), "the ribbon needs its width");
     }

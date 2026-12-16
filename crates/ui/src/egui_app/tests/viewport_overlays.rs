@@ -21,7 +21,7 @@ use crate::egui_app::{heights_key, move_key, viewport_bar, viewport_hint, viewpo
 /// view cube; the key card (when drawn) clear of the cube and the pill.
 pub(super) fn assert_overlay_layout(h: &Harness<'static, ShellUi>) {
     let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
-    let cube = hud(h.state()).cube;
+    let cube = hud(h.state()).compass;
     let pill = h.get_by_role_and_label(Role::Toolbar, viewport_bar::PILL_LABEL).rect();
     let hint = h.get_by_role_and_label(Role::Label, viewport_hint::HINT_LABEL).rect();
     for (what, r) in [("pill", pill), ("hint line", hint)] {
@@ -43,7 +43,7 @@ fn the_display_pill_is_a_toolbar_and_its_display_button_flips_the_same_flag() {
     let display = h.get_by_role_and_label(Role::Button, "Display menu").rect();
     assert!(pill.contains(display.center()), "the Display menu button is on the pill");
     assert!(!h.state().state.display_menu_open, "closed at the start");
-    let p = hud(h.state()).nav_rect(viewcube::Nav::Display).center();
+    let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     assert!(h.state().state.display_menu_open, "the pill's Display button opens the menu");
     assert!(h.state().state.pending.is_empty(), "view state, never a command");
@@ -71,32 +71,31 @@ fn the_overlays_fit_at_the_minimum_window() {
     assert_overlay_layout(&h);
 }
 
-/// Slice 4 + 5 together: with the panes open the key card stands 20 px under
-/// the view top (revD); with the Browser folded to its pill the card starts
-/// below that pill and does not meet it.
+/// Slice 4 + 5 on #5888: the key card stands in the view, open or with the
+/// Browser folded; the folded Browser is its header strip above the view,
+/// so the card never meets it. #6191: the "20 px under the view top" pins
+/// left (pixel only).
 #[test]
-fn the_key_card_starts_below_the_browser_pill_when_the_browser_is_folded() {
-    use camcraft_ui_kit::fold::chip_label;
+fn the_key_card_starts_below_the_browser_strip_when_the_browser_is_folded() {
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
     crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("Contour1".into()));
     h.run_steps(3);
-    let view = h.state().state.viewport_rect;
-    let view = egui::Rect::from_min_max(egui::pos2(view.0[0], view.0[1]), egui::pos2(view.1[0], view.1[1]));
+    let view_of = |h: &Harness<'static, ShellUi>| {
+        let v = h.state().state.viewport_rect;
+        egui::Rect::from_min_max(egui::pos2(v.0[0], v.0[1]), egui::pos2(v.1[0], v.1[1]))
+    };
+    let view = view_of(&h);
     let key = h.query_by_label(heights_key::KEY_LABEL).map(|n| n.rect()).expect("the key card of the open operation");
-    assert!((key.top() - (view.top() + heights_key::TOP_INSET)).abs() < 1.0, "no pill: the card is 20 px under the view top: {key:?} {view:?}");
+    assert!(view.contains_rect(key), "open: the card {key:?} stands in the view {view:?}");
     assert!(h.state_mut().dock.fold(&Tab::Browser), "the Browser folds");
     h.run_steps(5);
-    let pill = h
-        .query_by_role_and_label(Role::Button, &chip_label("Browser"))
-        .map(|n| n.rect())
-        .expect("the folded Browser draws its pill");
-    let view = h.state().state.viewport_rect;
-    let view = egui::Rect::from_min_max(egui::pos2(view.0[0], view.0[1]), egui::pos2(view.1[0], view.1[1]));
-    let key = h.query_by_label(heights_key::KEY_LABEL).map(|n| n.rect()).expect("the card stays with the pill shown");
-    assert!(key.top() >= pill.bottom(), "the card {key:?} starts below the Browser pill {pill:?}");
-    assert!(!key.intersects(pill), "the card {key:?} does not meet the pill {pill:?}");
-    assert!(key.top() > view.top() + heights_key::TOP_INSET, "lower than the 20 px of the open layout");
+    let strip = super::layout::leaf_rect(&h.state().dock, &Tab::Browser).expect("the folded Browser keeps its strip");
+    let view = view_of(&h);
+    let key = h.query_by_label(heights_key::KEY_LABEL).map(|n| n.rect()).expect("the card stays with the Browser folded");
+    assert!(key.top() >= strip.bottom(), "the card {key:?} starts below the Browser strip {strip:?}");
+    assert!(!key.intersects(strip), "the card {key:?} does not meet the strip {strip:?}");
+    assert!(view.contains_rect(key), "folded: the card {key:?} stands in the view {view:?}");
 }
 
 /// #5505: the move-type key and the heights key never stand together: with

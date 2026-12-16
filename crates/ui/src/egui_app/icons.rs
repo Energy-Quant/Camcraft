@@ -25,7 +25,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 /// names the kit asks for. They are not textures of this set: their SVG
 /// masters (Tabler geometry, assets/ui/LICENSES.md) are in
 /// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
-pub(crate) const KIT_GLYPHS: [&str; 8] = [
+pub(crate) const KIT_GLYPHS: [&str; 19] = [
     "chevron",
     "chevron_right",
     "home",
@@ -34,6 +34,18 @@ pub(crate) const KIT_GLYPHS: [&str; 8] = [
     "bug_report",
     "heart",
     "close",
+    "status_warning",
+    // #5952: the kit Browser row's eye and state marks.
+    "eye",
+    "suppress",
+    "row_warning",
+    "error",
+    "new",
+    "folder",
+    "warning",
+    "delete",
+    "copy",
+    "status_pin",
 ];
 pub(crate) use super::layout::ensure_kit_icons;
 
@@ -150,6 +162,9 @@ icon_table! {
     /// flow lines crossing it - the helical band the picked chains
     /// span.
     RotaryFlow => "op-rotary-flow", "icon-rotary-flow";
+    /// Rotary Guided (#6463): the bar with two passes running its
+    /// length, both bent the same way by the guide they follow.
+    RotaryGuided => "op-rotary-guided", "icon-rotary-guided";
     MultiAxisRough => "op-multiaxis-rough", "icon-multiaxis-rough";
     Flow5D => "op-flow5d", "icon-flow5d";
     MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour";
