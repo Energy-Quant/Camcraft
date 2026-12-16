@@ -22,8 +22,6 @@ const CUSTOM_THEME_JSON: &str = r##"{
   "geometry": {
     "radius_widget": 9, "font_label": 16.0, "font_label_min": 14.0,
     "font_row": 14.0, "font_row_suffix": 11.0, "row_height": 28.0, "cell_h": 34.0,
-    "op_tab_h": 34.0, "op_tab_pad_x": 14.0, "op_tab_gap": 9.0, "op_tab_bottom_gap": 11.0,
-    "op_tab_icon_px": 20.0, "op_tab_icon_gap": 8.0, "op_tab_radius": 7, "font_op_tab": 18.0,
     "tree_glyph_px": 22.0, "tree_inset_x": 18.0, "tree_indent": 26.0, "tree_eye_reserve": 36.0,
     "tree_pad_x": 10.0, "tree_pad_y": 5.0, "tree_suffix_gap": 11.0, "tree_header_boost": 3.0,
     "highlight_stroke_px": 5.0

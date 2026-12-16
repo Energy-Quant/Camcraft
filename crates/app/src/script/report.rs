@@ -101,7 +101,8 @@ fn append_warning(out: &mut Value, warning: Option<&str>) {
 
 /// `cam.post`'s answer (#388): one file reads as it always did (path,
 /// ops, lines); a program over several mounts adds `files` (every path,
-/// program order) and `mounts` (each file's setups, machine, post, ops,
+/// program order), `split` (`per_setup` or `per_machine_and_post`, #7055)
+/// and `mounts` (each file's setups, machine, post, ops,
 /// lines - and its text when asked), `path` naming the first.
 pub(crate) fn posted_view(
     env: &mut Env,
@@ -131,6 +132,8 @@ pub(crate) fn posted_view(
         return out;
     }
     out["files"] = json!(files.iter().map(|f| f.path.display().to_string()).collect::<Vec<_>>());
+    // #7055: why the program split - one file per setup, or per machine and post.
+    out["split"] = json!(crate::posting::split_kind(&env.world).key());
     let mounts: Vec<Value> = files
         .iter()
         .map(|f| {

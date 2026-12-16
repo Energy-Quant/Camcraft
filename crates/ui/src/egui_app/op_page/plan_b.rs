@@ -96,7 +96,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     }
 
     // D and E. The scroll: the detail list, then the groups.
-    let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(80.0);
+    // 72: the scroll's least height. The kit banner is 8 px taller than the old band (#5962 slice 6),
+    // and at the least window (1024 by 640) that 8 px came out of the scroll, not out of Generate.
+    let max_h = (ui.available_height() - super::super::layout::band_reserve(ui, BAND, BAR_RESERVE)).max(72.0);
     let out = ScrollArea::vertical().id_salt("op_page_scroll").max_height(max_h).auto_shrink([false, false]).show(ui, |ui| {
         super::super::layout::keep_scroll_gutter(ui, 120.0);
         if details_open {

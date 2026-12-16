@@ -7,7 +7,8 @@
 //! Provenance: our own fixtures over our own commands; no vendor material.
 //!
 //! Gate map (#1532): covers app::posting (op_streams, setup_change),
-//! app::posting_mounts (single, post_mounts per setup), app::schema
+//! app::posting_mounts (single, post_mounts per setup),
+//! app::posting_split_note (split_kind, posted_files_note), app::schema
 //! (BetweenSetups), app::project (post_options between_setups),
 //! app::setup_post_options (program_problems), app::mcp (the post tool's
 //! between_setups), post::engine (SetupChange
@@ -17,6 +18,9 @@
 // #7054: the option refusals come before the long checks.
 #[path = "between_setups/early.rs"]
 mod early;
+// #7055: the multi-file post names its real split.
+#[path = "between_setups/split_note.rs"]
+mod split_note;
 
 use flecs_ecs::prelude::World;
 

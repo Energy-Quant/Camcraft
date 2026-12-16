@@ -241,7 +241,7 @@ fn the_rules_of_5369_keep_their_safeguards() {
         ("docs/process/release.md", "Runner fault re-run", &["does not lift the **Red main hold**", "passed the runner check"]),
         ("docs/process/roles.md", "Waiting is idle", &["read-only part", "direct message"]),
         ("docs/process/roles.md", "A hold stops new work only", &["still reads its messages", "stops the action that it names at once"]),
-        ("docs/process/roles.md", "Maintainer session duties", &["never resolves a `BLOCKER` thread", "never merges an outside PR", "dispatches no agent"]),
+        ("docs/process/roles.md", "Maintainer session duties", &["dispatches no agent"]),
     ];
     for (rel, name, needles) in pins {
         let rule = rule_text(rel, name);

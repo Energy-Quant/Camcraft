@@ -102,6 +102,7 @@ mod edge_trace;
 mod edge_trace_geom;
 mod descent_dive;
 mod descent_helix;
+mod helix_apart;
 mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;

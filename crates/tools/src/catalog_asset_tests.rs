@@ -256,6 +256,34 @@ fn lathe_catalog_tools_state_carbide_and_fit_tormach_15l() {
     assert!(tn.rpm <= 2500.0, "TN-1600-0R8 default rpm {} exceeds Tormach 15L 2500 max", tn.rpm);
 }
 
+/// #7200: each catalog drill states a feed per revolution inside the cited
+/// drill chart band (`assets/tools/SOURCES.md`): between the low end of
+/// the band, `0.016 x D - 0.0254` mm/rev, and the rule, `0.016 x D` mm/rev.
+/// The old rows stated 0.010-0.033 mm/rev, so a drill rubbed.
+#[test]
+fn each_catalog_drill_feeds_inside_the_cited_per_rev_band() {
+    let drills: Vec<_> = catalog().into_iter().filter(|(_, t)| t.kind == ToolKind::Drill).collect();
+    assert_eq!(drills.len(), 36, "21 DR- and 15 DRJ- rows");
+    for (name, t) in &drills {
+        assert!(name.starts_with("DR-") || name.starts_with("DRJ-"), "{name}");
+        assert!(t.rpm > 0.0, "{name}");
+        let per_rev = t.feed / t.rpm;
+        let rule = 0.016 * t.diameter;
+        assert!(
+            per_rev >= rule - 0.0254 && per_rev <= rule,
+            "{name}: {per_rev:.4} mm/rev at {} rpm, cited band {:.4}-{rule:.4}",
+            t.rpm,
+            rule - 0.0254
+        );
+    }
+    let six = tool("DR-0600");
+    assert_eq!((six.rpm, six.feed), (7500.0, 620.0), "DR-0600: 0.0827 mm/rev");
+    for (name, t) in drills.iter().filter(|(n, _)| n.starts_with("DRJ-")) {
+        let stub = tool(&name.replacen("DRJ-", "DR-", 1));
+        assert_eq!((t.rpm, t.feed), (stub.rpm, stub.feed), "{name}");
+    }
+}
+
 /// #6130: jobber-length drills in common metric sizes (including 8 mm and
 /// 10 mm) and coarse taps M3 to M12.
 #[test]

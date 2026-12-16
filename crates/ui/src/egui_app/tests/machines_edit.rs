@@ -363,7 +363,7 @@ fn a_blank_mill_swaps_its_flood_for_air_m7_and_keeps_it_through_save_and_reload(
 }
 
 /// #5546: the colour of the painted "New blank" and the fill under it.
-fn new_blank_paint(h: &Harness<'static, ShellUi>) -> (egui::Color32, egui::Color32) {
+pub(super) fn new_blank_paint(h: &Harness<'static, ShellUi>) -> (egui::Color32, egui::Color32) {
     let room = h.get_by_label("New blank").rect().expand(1.0);
     let (mut flat, mut todo): (Vec<egui::Shape>, Vec<_>) = (Vec::new(), h.output().shapes.iter().map(|s| s.shape.clone()).collect());
     while let Some(s) = todo.pop() {

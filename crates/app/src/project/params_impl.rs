@@ -601,6 +601,8 @@ impl ParamsDto {
                 stepdown,
                 pass_start,
                 picks,
+                boundary_pass,
+                boundary_feed,
             } => ParamsDto::Finish3D {
                 pattern: (*pattern).into(),
                 direction_angle: *direction_angle,
@@ -626,6 +628,8 @@ impl ParamsDto {
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: PathPicksDto::from_picks(picks),
+                boundary_pass: *boundary_pass,
+                boundary_feed: *boundary_feed,
             },
             // The deburr ride (M2.5 E B): the six keys are the kind's
             // whole content - no pattern, no retract, nothing derived
@@ -2118,6 +2122,8 @@ impl ParamsDto {
                 stepdown,
                 pass_start,
                 picks,
+                boundary_pass,
+                boundary_feed,
             } => OpParams::Finish3D {
                 pattern: (*pattern).into(),
                 direction_angle: *direction_angle,
@@ -2143,6 +2149,8 @@ impl ParamsDto {
                 stepdown: *stepdown,
                 pass_start: (*pass_start).into(),
                 picks: picks.to_picks(),
+                boundary_pass: *boundary_pass,
+                boundary_feed: *boundary_feed,
             },
             // Read back whole, the blade kinds' way - sane or
             // nothing, `validate_kind`'s door first (M2.5 E B):

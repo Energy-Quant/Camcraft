@@ -41,7 +41,6 @@ use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
-
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
 use camcraft_app::commands::theme_set;
@@ -114,6 +113,7 @@ mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
+mod machines_new_blank_themes;
 mod machines_axis_chain;
 mod machine_wire_edm;
 mod machine_editor_names;
@@ -259,6 +259,7 @@ mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
+mod finish3d_boundary_rows; // #5591: the boundary pass rows of the 3D Finish Feeds tab.
 mod adaptive3d_method;
 // #661: every operation kind wears its own SVG-mastered glyph.
 mod op_icon_table;

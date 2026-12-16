@@ -31,7 +31,7 @@ use camcraft_app::machine::{store, Kind};
 use super::machine_file_editor::{self as file_editor, MachineFileEditor};
 
 use super::colorvision::text_inks;
-use super::layout::{button, button_enabled, button_enabled_fill, group_open, list_row, list_row_wrapped, prop_grid};
+use super::layout::{button, button_enabled, button_next_step, group_open, list_row, list_row_wrapped, prop_grid};
 use super::theme::Tokens;
 use crate::state::{CommandKind, State};
 use crate::shortcut_keys::chord;
@@ -200,12 +200,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
                     }
                 });
             super::fields::named(cb.response, "Filter machines by kind");
-            // A blank file needs a kind: shut under "All", accent-filled
-            // once a kind is picked, its label then in the on-accent ink
-            // (#5546: 4.5:1 on the accent fill; disabled stays plain).
-            let label = RichText::new("New blank");
-            let label = if want.is_some() { label.color(super::theme::on_accent(pal)) } else { label };
-            if button_enabled_fill(ui, want.is_some(), label, want.is_some().then_some(pal.accent_fill()))
+            // A blank file needs a kind: shut under "All", the kit's
+            // primary button once a kind is picked (the kit palette sets
+            // its ink on the fill, #5546; disabled is the plain kit button).
+            if button_next_step(ui, want.is_some(), want.is_some(), "New blank")
                 .on_hover_text("A new machine file with the keys its kind requires")
                 .on_disabled_hover_text("Pick a kind first")
                 .clicked()

@@ -55,7 +55,7 @@ Open **Setup > Tools** and add two catalog cutters:
   would push the wider `8 mm` shank against uncut stock wall and trip a reach
   refusal.
 - **Drill (`DR-0600`):** `6 mm` twist drill (`18 mm` flute length, `7500 RPM`,
-  `115 mm/min` feed) for the four `Ø6.2 mm` corner mounting holes.
+  `620 mm/min` feed) for the four `Ø6.2 mm` corner mounting holes.
   The twist drill makes the through-holes before the milling cuts loosen the part.
 
 On dry wood, MDF or plywood, set **Coolant = Off** in each operation so the

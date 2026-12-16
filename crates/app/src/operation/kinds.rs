@@ -1227,6 +1227,9 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
         picks: crate::path_picks::PathPicks::default(),
+        // #5591: off - a well-roughed part needs no extra pass.
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

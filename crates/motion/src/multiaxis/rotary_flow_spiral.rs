@@ -154,6 +154,24 @@ fn station_at(
     })
 }
 
+/// A fresh record for one walk of the spiral: a revolution or a seam
+/// crossing. The walk's chord cap reads this record's own stations, so
+/// each walk has the budget of one pass (#7272), not the whole wind's.
+fn own_budget() -> PassOut {
+    PassOut {
+        centers: Vec::new(),
+        depth_capped: false,
+    }
+}
+
+/// Append one walk's stations to the band, in the walk's order, and
+/// carry its depth-cap flag: a span accepted at the depth cap in any
+/// walk is said in the band's notes, never lost in the append.
+fn append_walk(out: &mut PassOut, mut part: PassOut) {
+    out.depth_capped |= part.depth_capped;
+    out.centers.append(&mut part.centers);
+}
+
 /// The seam crossing: from revolution `m`'s end station to revolution
 /// `m + 1`'s start station when the band does not close exactly. The
 /// curve rides the surface across the gap the SHORT way forward - the
@@ -232,22 +250,27 @@ fn seam_crossing(
         what: "Rotary Flow: the spiral seam crossing",
         kind: "Rotary Flow",
     };
+    // The crossing walks against its own chord budget, as a revolution
+    // does (#7272): the cap guards one walk, not the whole wind.
+    let mut part = own_budget();
     let mut last = p0;
     for s in 0..SEEDS {
         let fa = s as f64 / SEEDS as f64;
         let fb = (s + 1) as f64 / SEEDS as f64;
         let pb = if s + 1 == SEEDS { at(1.0)? } else { at(fb)? };
-        walk.flatten(fa, last, fb, pb, 0, out)?;
+        walk.flatten(fa, last, fb, pb, 0, &mut part)?;
         last = pb;
     }
+    append_walk(out, part);
     Ok(())
 }
 
 /// The continuous spiral over the full band `(a, e)`: revolutions
 /// `m_start .. m_end` of the `spans`-division, one chorded curve,
-/// walked with the pass module's own chord law against one station
-/// budget. Where the band closes only to the corner-lattice dust the
-/// revolutions hand over directly; where it stands open by more, the
+/// walked with the pass module's own chord law. Each revolution and
+/// each seam crossing has its own chord budget (`CHORD_CAP`), as one
+/// pass of the pass family has (#7272). Where the band closes only to
+/// the corner-lattice dust the revolutions hand over directly; where it stands open by more, the
 /// seam crossing rides the surface across. `mirror` winds the other
 /// hand (`station_at`): the cut-sense law's choice (#6288).
 #[allow(clippy::too_many_arguments)] // one spiral's flat read
@@ -305,12 +328,19 @@ pub(super) fn spiral_band(
             what: "Rotary Flow: the spiral",
             kind: "Rotary Flow",
         };
+        // Each revolution is the spiral's pass: it walks against the
+        // pass's own chord budget (#7272), so the wind states what the
+        // pass family states at the same stepover. The stations are
+        // appended in the walk's order: a wind under the old one-budget
+        // cap is station for station the same.
+        let mut rev = own_budget();
         for span in 0..knots.len() - 1 {
             let (u0, u1) = (knots[span], knots[span + 1]);
             let p0 = if span == 0 { last } else { at(u0)? };
             let p1 = at(u1)?;
-            walk.flatten(u0, p0, u1, p1, 0, &mut out)?;
+            walk.flatten(u0, p0, u1, p1, 0, &mut rev)?;
         }
+        append_walk(&mut out, rev);
         last = at(1.0)?;
         // The handover to the next revolution: across the seam gap the
         // short way forward, on the surface.
@@ -338,3 +368,5 @@ pub(super) fn spiral_band(
 
 #[cfg(test)]
 mod rotary_flow_spiral_tests;
+#[cfg(test)]
+mod rotary_flow_spiral_cap_tests;

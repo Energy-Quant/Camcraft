@@ -144,6 +144,9 @@ fn setup(dir: &Path) -> Client {
     c.ok("import_model", json!({ "path": stl.display().to_string(), "name": "plate" }));
     c.ok("set_stock", json!({ "from_model": "plate" }));
     c.ok("add_tool", json!({ "catalog": "DR-0600" }));
+    // #7200: the catalog drill now states 620 mm/min; the issue's tool
+    // stated 115, and the laws below are read against that number.
+    c.ok("edit_tool", json!({ "name": "DR-0600", "patch": { "feed": 115.0 } }));
     c.ok("add_tool", json!({ "catalog": "TM-0600-P125" }));
     c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0600", "source": "plate", "name": "D" }));
     c.ok("detect_holes", json!({ "name": "D" }));
@@ -172,7 +175,7 @@ fn f_words(nc: &str) -> Vec<(f64, String)> {
 fn drill_and_thread_mill_take_the_tool_feed_and_post_it() {
     let dir = temp_dir("seed");
     let mut c = setup(&dir);
-    assert_eq!(c.feeds("D"), (115.0, 115.0), "the drill feeds at DR-0600's 115 mm/min");
+    assert_eq!(c.feeds("D"), (115.0, 115.0), "the drill feeds at the 115 mm/min that DR-0600 states");
     let (feed, plunge) = c.feeds("T");
     assert_eq!(feed, 400.0, "the thread mill feeds at TM-0600-P125's 400 mm/min at the edge");
     assert!(plunge <= 400.0, "its plunge is not above the tool's feed: {plunge}");
@@ -249,7 +252,7 @@ fn setting_a_new_tool_takes_its_feed_and_undo_restores_the_old_one() {
     c.ok("add_tool", json!({ "catalog": "DR-0300" }));
     c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 90.0, "plunge_feed": 80.0 } }));
     c.ok("set_tool", json!({ "operation": "D", "tool": "DR-0300" }));
-    assert_eq!(c.feeds("D"), (120.0, 120.0), "the drill takes DR-0300's 120 mm/min in the same step");
+    assert_eq!(c.feeds("D"), (420.0, 420.0), "the drill takes DR-0300's 420 mm/min in the same step");
     c.ok("undo", json!({}));
     assert_eq!(c.feeds("D"), (90.0, 80.0), "undo restores the hand-set feeds");
     let _ = std::fs::remove_dir_all(&dir);

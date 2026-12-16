@@ -24,7 +24,7 @@ const MAX_RPM: f64 = 9000.0;
 const REFUSED: &[(&str, &str)] = &[
     ("probing/probe-face", "unsupported tool kind touch probe"),
     // The case's own subject: its drilling feed is above the tool's rated feed (refused for every post).
-    ("2d/drill-overfeed", "above the 115 mm/min that tool DR-0600 states"),
+    ("2d/drill-overfeed", "above the 620 mm/min that tool DR-0600 states"),
 ];
 
 fn reads_back_as_klartext(case: &CatalogCase) {

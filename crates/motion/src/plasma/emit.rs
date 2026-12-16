@@ -27,7 +27,7 @@ use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
 use super::path_rules::{self, Planned};
-use super::picks::{assign, length, run_on, Ask};
+use crate::sheet::picks::{assign, length, run_on, Ask};
 use super::roles::build_forbidden;
 use super::seat::{Ground, Seat};
 use super::tabbed;
@@ -193,7 +193,7 @@ pub(super) fn cut(
     plate: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
     let r = p.kerf * 0.5;
-    let asks = assign(cs, picks, p)?;
+    let asks = assign(cs, picks, (p.kerf, p.control_comp), Voice::PLASMA)?;
     p.leads.check(cs, Voice::PLASMA)?;
     // One tolerance for both laws (#1053): the kerf law's forbidden band
     // and the cover law's reach read the same model-aware figure, so

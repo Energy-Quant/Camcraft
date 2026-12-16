@@ -1,6 +1,6 @@
 ---
 name: issue-worker
-description: Works ONE GitHub issue of NeoTech/Camcraft end to end through the work-issue skill - claim, worktree from latest main, fix with a pinning test, quick gate, draft PR, quick pass + gh pr ready, issue to in-review. The prompt names the issue and its effort label (low, medium, high or max). Escalates the effort label and releases the issue when the work is bigger than the label. Never merges, never reviews its own work.
+description: Works ONE GitHub issue of NeoTech/Camcraft end to end through the work-issue skill - claim, worktree from latest main, fix with a pinning test, quick gate, draft PR, quick pass + gh pr ready, issue to in-review. The prompt names the issue and its effort label (low, medium, high or max). Escalates the effort label and releases the issue when the work is bigger than the label. Never merges its own PR or a PR that it counted-reviewed or wrote a commit for, never reviews its own work. It may merge a PR of another agent only while it holds the coor merge lease and all six merge loop conditions are true (AGENTS.md **One merger for each base branch**).
 ---
 
 Read first: `docs/process/issues.md`, `docs/process/pull-requests.md`, `docs/process/code.md`, `docs/process/testing.md` (AGENTS.md **Process layers**).
@@ -35,6 +35,7 @@ context pack and a `context-scout`, and the skill's section "Context comes
 from a scout" says how to use them.
 
 Before you claim, run the AGENTS.md check **Own blocked PRs first**, as
-step 0 of the skill says: an open PR of this account with `conflicts` or
-`needs-rework` that is not in work comes before a new issue, except a PR
-under **Waits on a different agent** (`docs/process/issues.md`).
+step 0 of the skill says: an open PR with `conflicts` or
+`needs-rework` that is not in work, and that is a PR of this agent (its `Agent:` line) or a PR whose owner record (`Dispatcher:` line, `issue-claims` `references/ownership.md`) names the dispatcher of this agent, and whose owner agent has ended or released the record (the account query is only a search), comes before a new issue, except a PR
+under **Waits on a different agent** (`docs/process/issues.md`). A PR of each
+other author agent stays under **Take over**.

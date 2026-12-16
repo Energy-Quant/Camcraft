@@ -138,12 +138,12 @@ pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Re
     ui.add_sized(size, Button::new(label))
 }
 
-/// [`button_enabled`] with an optional fill (the accent of the one next
-/// step, e.g. "New blank" once a kind is picked).
-pub fn button_enabled_fill(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>, fill: Option<egui::Color32>) -> Response {
-    let b = Button::new(label);
-    ui.add_enabled(enabled, match fill {
-        Some(c) => b.fill(c),
-        None => b,
-    })
+/// [`button_enabled`] that takes the kit's primary (accent) look while
+/// `next_step` is true (the one next step, e.g. "New blank" once a kind is
+/// picked). The kit sets the ink on the fill, so the contrast comes from
+/// the kit palette of the active theme (a theme with a bevel draws the
+/// primary like a normal button). With `enabled` false and `next_step`
+/// true the primary draws greyed out.
+pub fn button_next_step(ui: &mut Ui, enabled: bool, next_step: bool, label: &str) -> Response {
+    if next_step { super::kit_primary(ui, enabled, label) } else { super::kit_button(ui, enabled, false, label) }
 }

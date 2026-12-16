@@ -316,6 +316,8 @@ fn finish_parallel() -> OpParams {
         waterlines: true,
         stepdown: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 

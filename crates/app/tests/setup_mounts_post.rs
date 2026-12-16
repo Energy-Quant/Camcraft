@@ -10,7 +10,8 @@
 //! app::posting (post_mounts, post_mounts_script, post_per_op,
 //! machine_checks, verification_report, post_setup), app::machine, post::machine
 //! (kind_of_setup, check_ops), app::operation (job, spindle_law),
-//! app::commands (family gate per setup), app::script (cam.post files).
+//! app::commands (family gate per setup), app::script (cam.post files),
+//! app::posting_split_note (the split words).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use flecs_ecs::prelude::World;
@@ -27,6 +28,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, posting, project, script};
+
+#[path = "setup_mounts_post/split_note.rs"]
+mod split_note;
 
 const MILL_TOOL: &str = "EM-0400-2FL";
 const LATHE_TOOL: &str = "TN-1600-0R8";

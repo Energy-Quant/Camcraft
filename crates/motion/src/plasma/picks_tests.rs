@@ -5,7 +5,7 @@
 //!
 //! Provenance: our own tests over our own fixtures.
 
-use super::picks::run_on;
+use crate::sheet::picks::run_on;
 use super::*;
 use crate::cl::{ContourRole, Toolpath};
 use crate::path_picks::PathPick;

@@ -10,6 +10,7 @@
 use crate::cl::{CompSide, ContourRole};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::path_picks::PickRole;
 use crate::sheet::lead::{clear, lead, ride, LeadAsk, LeadStyle, Piece, LEAD_TRIES};
 use crate::sheet::lead_plan::ContourLeads;
 use crate::sheet::nest::Contour;
@@ -87,9 +88,16 @@ pub(super) fn tight_hole(ring: &[Point2], ccw: bool, lead_out: f64, p: &Waterjet
 /// into the gap - and the two kerfs under one tab can meet and cut the
 /// tab free of the sheet. Square leads leave the tab's full width
 /// between them. Under an edge start each stretch is led in straight
-/// from off the plate on its own, or refused by name.
+/// from off the plate on its own, or refused by name. A start or exit
+/// pick on a tabbed contour is refused by name (#3983, the plasma's
+/// rule): the cut has no one start, and a pick never moves a tab.
 pub(super) fn tabbed(seat: &Seat<'_>, stretches: &[Vec<Point2>], notes: &mut Vec<String>) -> Result<Vec<Plan>, GenError> {
-    let Seat { c, p, label, .. } = *seat;
+    let Seat { c, p, label, ask, .. } = *seat;
+    if let Some(at) = ask.start.map(|q| q.at(PickRole::Start)).or_else(|| ask.exit.map(|q| q.at(PickRole::Exit))) {
+        return Err(invalid(p.voice, format!(
+            "{at}: {label} is held by tabs - each stretch between two tabs is pierced on its own, so the cut has no one start or exit; clear the point, or take the tabs off this contour"
+        )));
+    }
     let forbidden = seat.ground.forbidden;
     let inner = c.role == ContourRole::Inner;
     let ccw = ccw_of(c.role, p);

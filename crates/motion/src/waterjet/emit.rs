@@ -9,9 +9,11 @@ use crate::cl::{CompSpan, ContourRole, Move, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Region;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
+use crate::path_picks::PathPicks;
 use crate::sheet::laws::{cover_law, kerf_law};
 use crate::sheet::lead::push_piece;
 use crate::sheet::nest::{self, Contour};
+use crate::sheet::picks::assign;
 use crate::sheet::ring::{dist, kerf_ring};
 use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
@@ -25,9 +27,12 @@ fn invalid(v: Voice, why: String) -> GenError {
 }
 
 /// Lay the contours down in `order` and certify the result. `plate` is
-/// the sheet outline that an edge start reads (#5107).
-pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetParams, plate: Option<&Region>) -> Result<Toolpath, GenError> {
+/// the sheet outline that an edge start reads (#5107). `picks` are the
+/// user's start and exit picks (#3983); empty lists are the automatic
+/// seam of every earlier file.
+pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetParams, (picks, plate): (&PathPicks, Option<&Region>)) -> Result<Toolpath, GenError> {
     let r = p.kerf * 0.5;
+    let asks = assign(cs, picks, (p.kerf, p.control_comp), p.voice)?;
     p.leads.check(cs, p.voice)?;
     let tol = p.kerf_tol();
     // #4802: with no silhouette the part is the closed contours by
@@ -76,7 +81,8 @@ pub(super) fn cut(cs: &[Contour], order: &[usize], part: &Region, p: &WaterjetPa
         }
         let leads = seat::asked(p, k);
         longest = longest.max(leads.lead_in).max(leads.lead_out);
-        let seat = Seat { c, ring, p, leads, ground, label: &here };
+        let ask = asks.get(k).copied().unwrap_or_default();
+        let seat = Seat { c, ring, p, leads, ask, ground, label: &here };
         let laid = match gaps.get(k).filter(|g| !g.is_empty()) {
             None => vec![seat.lay(&mut notes)?],
             Some(g) => plan::tabbed(&seat, &tabs::stretches(ring, g, plan::ccw_of(c.role, p)), &mut notes)?,
