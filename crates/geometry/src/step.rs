@@ -175,6 +175,18 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     // chord. A file that the fine pass meshes or refuses keeps that verdict.
     let mut chord = chord_cap;
     let mut loosened = false;
+    // #3252: the one exception to the fine first pass. A vertex kept farther
+    // off its edges than the chord puts the mesh that far off there,
+    // whatever the faces measure. The vertex gap is measured, not an upper
+    // estimate as the edge-gap figure is: mesh at the file's looser
+    // tolerance from the start, as reduced fidelity, or refuse by name.
+    let vertex_gap = import.edge_gap.vertex_mm;
+    if vertex_gap > chord {
+        let Some(loose) = import.edge_gap.loose_chord_mm(chord) else {
+            return Err(StepError::Refused(format!("a vertex sits {vertex_gap:.4} mm off its edges, over the {chord:.4} mm chord - {ADVICE}")));
+        };
+        (chord, loosened) = (loose, true);
+    }
     let mut budget_coarsened = false;
     'tries: for _ in 0..=COARSEN_TRIES {
         let mut meshes: Vec<(String, MachiningMesh)> = Vec::new();
@@ -226,7 +238,7 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
             meshes.push((label, mesh));
         }
         if total <= budget {
-            let gap_note = loosened.then(|| import.edge_gap.loose_note(chord));
+            let gap_note = loosened.then(|| import.edge_gap.loose_note(chord_cap, chord));
             return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened).map(|read| threads::attach(read, &import, &meshes, &stop));
         }
         // Facets fall about as the chord rises; `total` may be a lower bound

@@ -843,6 +843,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                         }
                         apply_area_controls(Region::new(loops)?, ctx.as_ref())?
                     };
+                    // #7205: picked rings read the stock left over their reach (#5641);
+                    // open runs reach elsewhere and keep the declared top.
+                    let reach = super::top_stock::contour_reach(&region, cp.side == Side::Inside, d + stock_to_leave.max(0.0));
+                    if runs.is_empty() && !region.is_empty() && let Some(m) = remaining_top!(&reach) {
+                        cp.links.approach.stock_top = Some(m);
+                        lk = cp.links;
+                    }
                     let avoid_active = avoid_spec.as_ref().filter(|s| !s.is_empty());
                     let is_blocked = |err: &GenError| {
                         avoid_active.is_some()

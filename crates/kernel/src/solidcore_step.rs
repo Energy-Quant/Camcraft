@@ -308,6 +308,7 @@ fn read_guarded(
     out.edge_gap = EdgeGap {
         cap,
         widest_mm: measured.max(raised),
+        vertex_mm: 0.0,
     };
     // An item with no unit context reads its angles in radians (#3079).
     let unlisted = crate::step_units_guard::UnlistedAngles::new(&ex);
@@ -383,6 +384,9 @@ fn read_guarded(
         }
     }
     tracing::debug!(stage = "build", ms = t_build.elapsed().as_millis() as u64, "solid build loop done");
+    // #3252: a vertex gap kept over the chord must loosen the mesh like an
+    // edge gap does. It is kept apart, so a note names what it measured.
+    out.edge_gap.vertex_mm = out.solids.iter().map(|s| s.vertex_gap).fold(0.0, f64::max);
     out.refused.sort_by_key(|r| r.item);
     Ok(out)
 }

@@ -341,6 +341,18 @@ fn tooled_world() -> (World, History) {
     (world, history)
 }
 
+/// #7037: workholding clear of the pass on a machine with no stated
+/// spindle housing. The dry post hold of the Post dialog lets the program
+/// through, with the not-checked line: never a plain pass.
+#[test]
+fn the_dry_post_hold_lets_an_unchecked_housing_through_with_its_line() {
+    let (world, mut history) = face_world();
+    plant(&world, &mut history, "Far", cube(p(200.0, 200.0, -5.0), p(220.0, 220.0, 5.0)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    let hold = posting::post_hold(&world, false).expect("the post lets it through");
+    assert!(hold.is_some_and(|l| l.contains("spindle housing") && l.contains("Face1")), "not every check ran");
+}
+
 #[test]
 fn the_report_says_the_spindle_housing_was_not_checked_when_a_dimension_is_unknown() {
     // #5775: the machine states the housing diameter but not its length,

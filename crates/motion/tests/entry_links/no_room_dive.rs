@@ -126,12 +126,14 @@ fn assert_refused(case: &str, r: Result<Toolpath, String>, top_z: f64, tool_r: f
 
 #[test]
 fn a_slot_with_no_room_for_its_ramp_or_helix_warns_of_the_plunge() {
-    for entry in [Entry3D::Ramp, Entry3D::Helix] {
-        let case = format!("slot {entry:?}");
-        let t = run_slot(entry, true).unwrap_or_else(|e| panic!("{case}: {e}"));
-        assert!(axial_dives(&t, 0.0, 5.0) > 0, "{case}: the slot as wide as the tool dives at its starter end");
-        assert_warned(&case, &t, 0.0, 5.0);
-    }
+    // #7114: the ramp walks the centreline, so it posts no axial dive.
+    let ramp = run_slot(Entry3D::Ramp, true).unwrap_or_else(|e| panic!("slot Ramp: {e}"));
+    assert_eq!(axial_dives(&ramp, 0.0, 5.0), 0, "slot Ramp: the centreline ramp does not dive: {:?}", ramp.notes);
+    assert_warned("slot Ramp", &ramp, 0.0, 5.0);
+    // A helix still has no orbit on a line, so the dive stands in (#5784).
+    let helix = run_slot(Entry3D::Helix, true).unwrap_or_else(|e| panic!("slot Helix: {e}"));
+    assert!(axial_dives(&helix, 0.0, 5.0) > 0, "slot Helix: the slot as wide as the tool dives at its starter end");
+    assert_warned("slot Helix", &helix, 0.0, 5.0);
 }
 
 #[test]

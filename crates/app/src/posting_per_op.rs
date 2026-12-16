@@ -17,6 +17,9 @@
 //! folder with ops 1 and 3 but not 2.
 
 use super::write::write_all;
+#[path = "posting_hold.rs"]
+mod hold;
+pub use hold::{post_hold, post_hold_in, AGIE_NOT_RUN};
 use super::{
     mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };
@@ -92,6 +95,18 @@ pub fn post_per_op_with_script_options(
     program: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
+    per_op_by_setup(world, dir, program, extra, true)
+}
+
+/// [`post_per_op_with_script_options`]; `write` false (#7037) runs the
+/// whole hold and writes nothing.
+fn per_op_by_setup(
+    world: &World,
+    dir: &Path,
+    program: &str,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+    write: bool,
+) -> Result<Vec<PostedFile>, String> {
     // Every mount's script first: a post that cannot be read refuses
     // before anything is judged.
     let mounts = crate::setup_mount::program_mounts(world, true);
@@ -103,7 +118,7 @@ pub fn post_per_op_with_script_options(
         let (label, text) = script_of(&m.post)?;
         scripts.push((m.setups, (Some(label), text)));
     }
-    post_per_op_with(world, dir, program, ScriptPost::Setup, extra, |setup| {
+    post_per_op_with(world, (dir, write), program, ScriptPost::Setup, extra, |setup| {
         scripts.iter().find(|(s, _)| s.contains(&setup.to_owned())).map(|(_, t)| t.clone())
     })
 }
@@ -131,7 +146,7 @@ pub fn post_per_op_script_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
-    post_per_op_with(world, dir, program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))
+    post_per_op_with(world, (dir, true), program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))
 }
 
 /// Post every operation through a resolved post, retaining its identity so
@@ -146,7 +161,7 @@ pub fn post_per_op_for_post_with_options(
 ) -> Result<Vec<PostedFile>, String> {
     post_per_op_with(
         world,
-        dir,
+        (dir, true),
         program,
         ScriptPost::Explicit(post),
         extra,
@@ -158,15 +173,16 @@ pub fn post_per_op_for_post_with_options(
 /// name (`""` for the implicit setup) with its label (a post file's
 /// path, for a refusal to name); the machine is always the op's own
 /// setup's (#388).
+/// `(dir, write)`: `write` false runs the whole hold and writes nothing.
 fn post_per_op_with(
     world: &World,
-    dir: &Path,
+    (dir, write): (&Path, bool),
     program: &str,
     script_post: ScriptPost<'_>,
     extra: Option<&BTreeMap<String, OptionValue>>,
     script: impl Fn(&str) -> Option<Script>,
 ) -> Result<Vec<PostedFile>, String> {
-    if !dir.is_dir() {
+    if write && !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
     // #5769: each op's first traverse is judged in the order of the
@@ -290,7 +306,9 @@ fn post_per_op_with(
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-    write_all(&texts)?;
+    if write {
+        write_all(&texts)?;
+    }
     Ok(files)
 }
 

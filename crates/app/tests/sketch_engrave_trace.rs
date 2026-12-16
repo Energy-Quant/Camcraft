@@ -18,6 +18,9 @@ mod mcp;
 mod precision;
 #[path = "sketch_engrave_trace/safety.rs"]
 mod safety;
+// #7134: V-Carve on a whole outline-text profile.
+#[path = "sketch_engrave_trace/v_carve.rs"]
+mod v_carve;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 

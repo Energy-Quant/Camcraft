@@ -215,6 +215,10 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
     if crate::operation::area_sketch::is_area_kind(&op.params) && matches!(op.src, SrcRef::Selection(_)) {
         return None;
     }
+    // #7134: a V-Carve carves the closed chains of a whole profile.
+    if matches!(op.params, OpParams::VCarve { .. }) && matches!(op.src, SrcRef::Entity(_)) {
+        return None;
+    }
     // #1868: a slot kind reads one picked chain of a profile; the whole
     // profile names no slot.
     if matches!(op.params, OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }) {

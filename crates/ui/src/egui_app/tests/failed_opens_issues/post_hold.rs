@@ -1,7 +1,8 @@
 //! #6123: every surface reads one post hold (`operation::post_hold`), the
 //! predicate of MCP's status word, verify's `held_by` and the post. The
 //! UI counts the same live warnings as MCP, the post dialog never says
-//! "Ready" for a refused operation, and the hold is computed once per
+//! "Ready" for a refused operation (nor for a clean one before the
+//! program's verification passed, #7037), and the hold is computed once per
 //! change, not per frame (#2201), with no entry left behind.
 //! Provenance: our own tests; no HSMWorks material involved.
 
@@ -26,13 +27,15 @@ fn the_ui_reads_the_same_post_hold_as_mcp_and_the_post_dialog_never_says_ready()
         assert!(hold.holds() && hold.blocking > 0, "the seed's shank hits hold the post: {hold:?}");
         assert_eq!((os.word, os.warnings, os.refusing), (Word::PostRefused, hold.warnings, hold.blocking), "{os:?}");
         assert_eq!(status_word(status_of(&st.world, &e), &hold), "unsafe");
-        assert_eq!(op_status_label(st, &e, false), "Post refused");
+        assert_eq!(op_status_label(st, &e, false, true), "Post refused", "a pass does not lift a refusal");
+        assert_eq!(op_status_label(st, &e, false, false), "Post refused");
     }
     // A clean path with review notes alone: the post refuses it too.
     generate_shallow(&mut h);
     {
         let (st, e) = (&h.state().state, contour(&h));
-        assert_eq!(op_status_label(st, &e, false), "Ready", "the clean path is ready");
+        assert_eq!(op_status_label(st, &e, false, true), "Ready", "the clean path is ready after a pass");
+        assert_eq!(op_status_label(st, &e, false, false), "Generated", "#7037: never Ready before a pass");
         let mut meta = model::operation_meta_of(&st.world, &e);
         meta.needs_review = vec!["a test review note".into()];
         e.entity_view(&st.world).set(meta);
@@ -44,8 +47,8 @@ fn the_ui_reads_the_same_post_hold_as_mcp_and_the_post_dialog_never_says_ready()
     assert_eq!(os.word, Word::PostRefused, "{os:?}");
     assert_eq!(os.refusal_line().as_deref(), Some("it needs review before posting"));
     assert_eq!(status_word(status_of(&st.world, &e), &hold), "needs_review");
-    assert_eq!(op_status_label(st, &e, false), "Post refused");
-    assert_eq!(op_status_label(st, &e, true), "Suppressed");
+    assert_eq!(op_status_label(st, &e, false, true), "Post refused");
+    assert_eq!(op_status_label(st, &e, true, true), "Suppressed");
 }
 
 /// The suppressed arm of `PostHold::holds`: an operation out of the program
@@ -120,7 +123,8 @@ fn the_post_dialog_says_blocked_for_a_current_path_on_a_machine_that_cannot_run_
     generate_shallow(&mut h);
     {
         let (st, e) = (&h.state().state, contour(&h));
-        assert_eq!(op_status_label(st, &e, false), "Ready", "the clean path is ready on the seed's mill");
+        assert_eq!(op_status_label(st, &e, false, true), "Ready", "the clean path is ready on the seed's mill");
+        assert_eq!(op_status_label(st, &e, false, false), "Generated", "#7037: never Ready before a pass");
     }
     {
         let st = &mut h.state_mut().state;
@@ -132,7 +136,8 @@ fn the_post_dialog_says_blocked_for_a_current_path_on_a_machine_that_cannot_run_
     h.run_steps(2);
     let (st, e) = (&h.state().state, contour(&h));
     assert_eq!(OperationState::read(st, &e).word, Word::Blocked);
-    assert_eq!(op_status_label(st, &e, false), "Blocked");
+    assert_eq!(op_status_label(st, &e, false, true), "Blocked", "a pass does not lift a block");
+    assert_eq!(op_status_label(st, &e, false, false), "Blocked");
 }
 
 /// A current path that skipped edge stretches reads "Incomplete" in the Operations tab (#5942),
@@ -150,5 +155,6 @@ fn the_post_dialog_says_incomplete_for_a_path_that_skipped_stretches() {
     h.run_steps(2);
     let (st, e) = (&h.state().state, contour(&h));
     assert_eq!(OperationState::read(st, &e).word, Word::Incomplete);
-    assert_eq!(op_status_label(st, &e, false), "Incomplete");
+    assert_eq!(op_status_label(st, &e, false, true), "Incomplete", "a pass does not make it complete");
+    assert_eq!(op_status_label(st, &e, false, false), "Incomplete");
 }

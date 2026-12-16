@@ -17,7 +17,7 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
@@ -44,6 +44,8 @@ pub struct PostDialogState {
     pub reset_script: bool,
     pub wcs_bake_warnings: Vec<String>,
     pub error: Option<String>,
+    /// #7037: the verification line's reading, kept while its inputs stand.
+    pub(super) verdict: post_verdict::Cache,
 }
 
 impl PostDialogState {
@@ -113,6 +115,7 @@ impl PostDialogState {
             reset_script: false,
             wcs_bake_warnings,
             error: None,
+            verdict: post_verdict::Cache::default(),
         }
     }
 
@@ -357,8 +360,12 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     // content. Keep a gutter, so that a right-aligned checkbox stays
     // clickable when the options overflow.
     super::layout::keep_scroll_gutter(ui, 0.0);
+    let mut cache = std::mem::take(&mut dlg.verdict);
+    let verdict = cache.read(state, dlg);
+    dlg.verdict = cache;
     match dlg.tab {
         PostDialogTab::Settings => {
+            post_verdict::show(ui, state, &verdict);
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);
             let changed = post_script_options::render_draft(
@@ -376,6 +383,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
                 dlg.reset_script = false;
             }
         }
-        PostDialogTab::Operations => draw_operations_tab(ui, state),
+        PostDialogTab::Operations => draw_operations_tab(ui, state, &verdict),
     }
 }
