@@ -291,6 +291,7 @@ time. The current, authoritative tool list is whatever the client's
 | Pattern folders | `create_pattern_folder`, `edit_pattern_folder`, `set_pattern_members`, `set_pattern_instance_enabled`, `delete_pattern_folder` |
 | Hole patterns from numbers (no model) | `add_hole_pattern` |
 | One picked hole in or out of a hole list | `add_picked_hole`, `remove_picked_hole` |
+| A planar operation's Tilted plane (3+2) from one picked flat face | `set_tilt_from_face` |
 | Picking geometry | `list_features`, `get_operation_geometry`, `set_operation_geometry`, `set_operation_area`, `get_operation_do_not_touch`, `set_operation_do_not_touch`, `detect_holes`, `detect_pockets`, `pick_in_box`, `measure` |
 | Generate, verify, post | `generate`, `verify`, `get_sheet_report`, `render_stock`, `get_post_options`, `set_post_options`, `list_posts`, `select_post`, `preview_post`, `save_post_script`, `post`, `get_readback` |
 | Agie nominal inspection | `create_agie_inspection`, `export_agie_inspection` |

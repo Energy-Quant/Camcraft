@@ -299,7 +299,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     let setup = opts.setup.as_deref();
     let refused = |e: String| NcSimError::Refused(e);
 
-    let min_r = prep.planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    // #4990: a counterbore's pilot is the narrowest atom it sweeps.
+    let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
+    let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
     let stock_sections: Vec<crate::verify::StockRapidSection<'_>> = prep
         .planned
@@ -392,5 +394,12 @@ pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, te
     let tol = prep.tol;
     let target = target_of(world, opts);
     let part = (!target.is_empty()).then_some(target);
-    crate::stock_play::PlaySeed::of_planned(world, prep.planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
+    // #4990: a piloted counterbore plays as its face and its pilot.
+    let mut planned = Vec::with_capacity(prep.planned.len());
+    for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
+        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
+        planned.push(p);
+        planned.extend(pilot);
+    }
+    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
 }

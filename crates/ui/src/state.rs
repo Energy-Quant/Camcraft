@@ -1461,6 +1461,8 @@ pub struct ToolUi {
     /// #3369: a form mill's outline, pilot and preset numbers.
     pub form: Option<camcraft_app::tools::FormSpec>,
     pub indexable: Option<camcraft_app::milling_cutter::IndexableFacts>,
+    /// #7127: carried through the editor so that an edit keeps it.
+    pub manual_load: bool,
 }
 
 impl Default for ToolUi {
@@ -1542,6 +1544,7 @@ impl ToolUi {
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
             indexable: t.indexable.clone(),
+            manual_load: t.manual_load,
         }
     }
 
@@ -1634,6 +1637,7 @@ impl ToolUi {
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
             indexable: self.indexable.clone(),
+            manual_load: self.manual_load,
         };
         tool.corner_r = tool.tip_corner_r();
         // #3369: a form mill's preset writes its outline, diameter and
@@ -2333,6 +2337,9 @@ pub struct State {
     /// The Model page's align-to-Z-plane draft (#4565): the picked face,
     /// its options and the previewed pose. View state, never saved.
     pub model_align: Option<crate::model_align_pick::ModelAlignDraft>,
+    /// The Tilted plane group's face pick (#6918): the face taken for the
+    /// open operation and its preview. View state, never saved.
+    pub tilt_face: Option<crate::tilt_face_pick::TiltFaceDraft>,
     /// The locate-in-fixture mate draft (#561); `Some` routes Face and
     /// Vertex picks into it ahead of everything else.
     pub locate_pick: Option<crate::locate_pick::LocateDraft>,
@@ -2635,6 +2642,7 @@ impl State {
             boundary_pick: None,
             plane_pick: None,
             model_align: None,
+            tilt_face: None,
             locate_pick: None,
             locate_form_drawn: false,
             axis_pick: None,

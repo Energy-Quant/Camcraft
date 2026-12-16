@@ -61,6 +61,7 @@ fn electrode() -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 

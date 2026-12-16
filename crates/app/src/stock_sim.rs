@@ -59,7 +59,7 @@ pub use grid::{stock_box_xy, stock_grid};
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
-pub(crate) use plan::{bull_corner, plan_ops, plan_program, plan_program_until_ungenerated, Planned};
+pub(crate) use plan::{bull_corner, pilot_pass, plan_ops, plan_program, plan_program_until_ungenerated, Planned};
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim

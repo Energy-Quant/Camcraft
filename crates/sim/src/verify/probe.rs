@@ -43,6 +43,10 @@ pub struct Cutter {
     /// undercut law reads the head and neck from it. `None` is every
     /// other tool, as always.
     pub undercut: Option<Undercut>,
+    /// A counterbore's pilot (#4990): `(radius, length)` below the
+    /// cutting face, the narrow atom the face stands on. `None` is
+    /// every other tool, as always.
+    pub pilot: Option<(f64, f64)>,
 }
 
 impl Cutter {
@@ -62,6 +66,7 @@ impl Cutter {
             body: None,
             neck: None,
             undercut: None,
+            pilot: None,
         }
     }
 
@@ -107,6 +112,7 @@ impl Cutter {
             _ => {}
         }
         c.undercut = Undercut::of(t);
+        c.pilot = camcraft_tools::hole_kinds::pilot(t);
         c
     }
 
@@ -122,7 +128,7 @@ impl Cutter {
     pub fn judged(g: &ToolGeom, real: Option<Self>) -> Self {
         let flat = Self::flat(g);
         match real {
-            Some(c) if Self { corner_r: 0.0, tip_angle: 0.0, body: None, neck: None, undercut: None, ..c } == flat => {
+            Some(c) if Self { corner_r: 0.0, tip_angle: 0.0, body: None, neck: None, undercut: None, pilot: None, ..c } == flat => {
                 // #1444: a head rides only while it is this geometry's.
                 let fits = |u: &Undercut| {
                     (u.r - g.radius).abs() <= 1e-9 && (u.height - g.flute_len).abs() <= 1e-9 && (u.neck_r - g.shank_radius).abs() <= 1e-9
@@ -146,7 +152,22 @@ impl Cutter {
     /// cone), 0 for a square end or a stack that describes no tool.
     #[must_use]
     pub fn tip_height(&self) -> f64 {
-        self.atoms().first().filter(|a| !a.is_flat()).map_or(0.0, |a| a.z1)
+        let atoms = self.atoms();
+        // #4990: a pilot is flat but narrow; the full radius starts at
+        // the cutting face above it.
+        if let (Some(_), Some(a)) = (self.read_pilot(), atoms.first()) {
+            return a.z1;
+        }
+        atoms.first().filter(|a| !a.is_flat()).map_or(0.0, |a| a.z1)
+    }
+
+    /// The pilot the atoms read (#4990): inside the flute radius and
+    /// below the flute top, else `None` (the flat cylinder stands in,
+    /// which can only over-report).
+    pub(super) fn read_pilot(&self) -> Option<(f64, f64)> {
+        self.pilot.filter(|&(pr, len)| {
+            pr.is_finite() && pr > 0.0 && pr < self.radius && len.is_finite() && len > 0.0 && len < self.flute_len
+        })
     }
 
     /// Height above the tip at which the cutting surface stands at
@@ -161,6 +182,9 @@ impl Cutter {
             return 0.0;
         }
         let Some(a) = self.atoms().into_iter().next() else { return 0.0 };
+        if let Some((pr, _)) = self.read_pilot() {
+            return if rho <= pr { 0.0 } else { a.z1 };
+        }
         let s = match a.prof {
             Prof::Flat(_) => 0.0,
             Prof::Bull { flat, cr } => {
@@ -199,7 +223,7 @@ impl Cutter {
         let head = self.undercut.and_then(|u| match u.head {
             Head::Disc => None,
             Head::Dove { cot, corner_r } => Some(dove_atoms(r, fl, cot, corner_r)),
-            Head::Ball => Some(vec![Atom { z0: 0.0, z1: 2.0 * r, prof: Prof::Ball(r), cap: false }]),
+            Head::Ball => Some(vec![Atom { z0: 0.0, z1: 2.0 * r, prof: Prof::Ball(r), cap: false, seat: false }]),
         });
         if let Some(atoms) = head {
             for a in atoms {
@@ -216,23 +240,29 @@ impl Cutter {
         {
             let top = (r / tan_half).min(fl);
             if top > 0.0 {
-                v.push(Atom { z0: 0.0, z1: top, prof: Prof::Cone { k: tan_half, r }, cap: false });
+                v.push(Atom { z0: 0.0, z1: top, prof: Prof::Cone { k: tan_half, r }, cap: false, seat: false });
                 z = top;
             }
+        } else if let Some((pr, len)) = self.read_pilot() {
+            // #4990: the pilot below, the cutting face on its top.
+            v.push(Atom { z0: 0.0, z1: len, prof: Prof::Flat(pr), cap: false, seat: false });
+            z = len;
         } else if cr > 0.0 {
             let top = cr.min(fl);
             if top > 0.0 {
-                v.push(Atom { z0: 0.0, z1: top, prof: Prof::Bull { flat: r - cr, cr }, cap: false });
+                v.push(Atom { z0: 0.0, z1: top, prof: Prof::Bull { flat: r - cr, cr }, cap: false, seat: false });
                 z = top;
             }
         }
         if fl > z {
             // #1444: a disc head's top face cuts the roof it stands under.
-            v.push(Atom { z0: z, z1: fl, prof: Prof::Flat(r), cap: self.undercut.is_some() });
+            // #4990: over a pilot, the bottom is the cutting face.
+            let seat = z > 0.0 && self.read_pilot().is_some();
+            v.push(Atom { z0: z, z1: fl, prof: Prof::Flat(r), cap: self.undercut.is_some(), seat });
         }
         let mut band = |z0: f64, len: f64, br: f64| {
             if len > 0.0 && br.is_finite() && br > 0.0 {
-                v.push(Atom { z0, z1: z0 + len, prof: Prof::Flat(br), cap: false });
+                v.push(Atom { z0, z1: z0 + len, prof: Prof::Flat(br), cap: false, seat: false });
             }
         };
         for (above, r, len) in self.shank_bands() {
@@ -270,18 +300,18 @@ pub(super) enum Prof {
 
 fn dove_atoms(r: f64, fl: f64, cot: f64, corner_r: f64) -> Vec<Atom> {
     if corner_r <= 0.0 {
-        return vec![Atom { z0: 0.0, z1: fl, prof: Prof::Dove { r, k: cot }, cap: true }];
+        return vec![Atom { z0: 0.0, z1: fl, prof: Prof::Dove { r, k: cot }, cap: true, seat: false }];
     }
     let h = 1.0_f64.hypot(cot);
     let s_tan = corner_r * (1.0 + cot / h);
     let r_tan = r - corner_r + corner_r / h;
     let zone = Prof::Zone { rc: r - corner_r, sc: corner_r, rad: corner_r };
     if fl - s_tan < camcraft_tools::meridian::MIN_LEN {
-        vec![Atom { z0: 0.0, z1: fl, prof: zone, cap: true }]
+        vec![Atom { z0: 0.0, z1: fl, prof: zone, cap: true, seat: false }]
     } else {
         vec![
-            Atom { z0: 0.0, z1: s_tan, prof: zone, cap: false },
-            Atom { z0: s_tan, z1: fl, prof: Prof::Dove { r: r_tan, k: cot }, cap: true },
+            Atom { z0: 0.0, z1: s_tan, prof: zone, cap: false, seat: false },
+            Atom { z0: s_tan, z1: fl, prof: Prof::Dove { r: r_tan, k: cot }, cap: true, seat: false },
         ]
     }
 }
@@ -301,6 +331,11 @@ pub(super) struct Atom {
     /// allowance the tip gets, so contact is not a gouge. False for
     /// every other atom, whose top is read to its full height.
     pub cap: bool,
+    /// The atom's bottom is a cutting face that may stand ON the part -
+    /// a counterbore's face over its pilot (#4990): the solid law grants
+    /// it the allowance the tip gets. False for every other atom, whose
+    /// bottom is read from its own height.
+    pub seat: bool,
 }
 
 impl Atom {

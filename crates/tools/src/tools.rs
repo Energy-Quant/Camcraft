@@ -336,6 +336,12 @@ pub struct Tool {
     /// lead angle, APMX, max ramp angle, insert grade, body material,
     /// seat count and engaged edges). `None` on solid tools.
     pub indexable: Option<crate::milling_cutter::IndexableFacts>,
+    /// #7127: the operator loads this tool by hand (a wired touch probe);
+    /// it never goes through the tool changer. The posts write a load
+    /// stop and an unload stop for it instead of a tool change, and the
+    /// changer-capacity check does not count it. False on every tool
+    /// that does not state it.
+    pub manual_load: bool,
 }
 
 impl Tool {

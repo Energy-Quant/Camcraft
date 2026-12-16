@@ -269,6 +269,7 @@ pub(super) fn orientation_editor(ui: &mut Ui, u: Unit, tilt: &mut Option<Tilt>) 
         if let Some(t) = tilt.as_mut() {
             prop_row(ui, "Tool axis A", |ui| num_unit(ui, &mut t.a_deg, "°"));
             prop_row(ui, "Tool axis B", |ui| num_unit(ui, &mut t.b_deg, "°"));
+            super::tilt_pick_row::row(ui); // #6918: A and B from a picked face
             prop_row(ui, "Plane origin X", |ui| num(ui, u, &mut t.origin[0]));
             prop_row(ui, "Plane origin Y", |ui| num(ui, u, &mut t.origin[1]));
             prop_row(ui, "Plane origin Z", |ui| num(ui, u, &mut t.origin[2]));

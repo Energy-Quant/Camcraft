@@ -4,12 +4,13 @@
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "lifter", "name": "Z", "type": "linear", "travel": { "min": -3.9, "max": 3.9 }, "parts": [
-          { "id": "gantry", "name": "Y", "type": "linear", "travel": { "min": -50.0, "max": 50.0 }, "parts": [
-            { "id": "carriage", "name": "X", "type": "linear", "travel": { "min": -48.5, "max": 48.5 } }
+        { "id": "gantry", "name": "Y", "type": "linear", "travel": { "min": -50.0, "max": 50.0 }, "parts": [
+          { "id": "carriage", "name": "X", "type": "linear", "travel": { "min": -48.5, "max": 48.5 }, "parts": [
+            { "id": "lifter", "name": "Z", "type": "linear", "travel": { "min": -3.9, "max": 3.9 }, "parts": [
+              { "id": "torch", "name": "torch", "type": "head" }
+            ] }
           ] }
-        ] },
-        { "id": "torch", "name": "torch", "type": "head" }
+        ] }
       ] }
     ] } },
   "controller": { "post": "Tormach PathPilot Plasma", "synced_configuration": { "parts": {

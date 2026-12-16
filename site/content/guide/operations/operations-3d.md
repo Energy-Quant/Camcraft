@@ -268,6 +268,29 @@ Protected items stay highlighted while the operation is selected.
 | Passes | Ramp angle (when ramping) | 45° |
 | Passes | Steep stepover (Steep and shallow only) | Auto |
 | Passes | Reference ball (Pencil only) | None: every concave corner |
+| Feeds | Boundary pass first (Parallel only) | off |
+| Feeds | Boundary feed (with the boundary pass) | Auto: the operation's feed |
+
+**Boundary pass first** cuts one pass along the edge of the Parallel raster
+before its lines, at the **Boundary feed**. Each line then starts in material
+that the pass has already cut, so it takes only its stepover. The pass follows
+the rectangle around the raster lines. It has these limits:
+
+- It runs with the Parallel pattern only. Each other pattern is refused
+  while the box is on.
+- It needs a ball tool. A flat end mill or a bull-nose is refused while
+  the box is on.
+- The rectangle must be the edge of the area that the lines cut. A round
+  or L-shaped area, or a direction that is turned away from the sides of
+  the area, is refused: the pass would leave a part of the edge uncut. The
+  message names the point that the pass does not reach.
+- Start and exit points are refused while the box is on.
+- Boundary settings, picked faces and **Do not touch** items clip the
+  pass like each other move. The pass does not follow the edge that they
+  make. If they cut into the raster, the operation is refused while the
+  box is on: relax them, or turn the box off.
+
+Turn the box off to generate the operation without the pass.
 
 **Chord tolerance** limits the error when fitted lines and arcs follow the
 model. It is separate from **Cusp height**, which controls the spacing of

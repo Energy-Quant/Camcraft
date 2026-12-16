@@ -180,7 +180,7 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
         table = {r[0]: r[1] for r in rows(["In the machine file", "Value", "What uses it"])}
         raw = MACHINE.read_text()
         self.assertRegex(raw, r'"name": "A", "type": "rotary"')
-        axes = machine["kinematics"]["default"]["parts"][0]["parts"]
+        axes = machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"]  # base, Y, X (#4124)
         rotary = next(p for p in axes if p["name"] == "A")
         self.assertNotIn("travel", rotary)
         self.assertEqual(rotary["axis"], [1.0, 0.0, 0.0])

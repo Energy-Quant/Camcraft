@@ -327,6 +327,7 @@ fn taper(diameter: f64, tip_angle: f64, flute_len: f64) -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 

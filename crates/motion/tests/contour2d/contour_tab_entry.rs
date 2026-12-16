@@ -229,11 +229,11 @@ fn the_first_tabbed_window_enters_where_the_levels_above_cut_its_lead_in() {
     let (first, ds) = tabbed_entries(name, Links::PLANAR, Lead::Arc { radius: 3.0 });
     assert!(same_xy(ds[0].at, first), "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}", ds[0].at);
     assert!((ds[0].from_z - 2.0).abs() < 1e-9, "{name}: the dive starts at the plunge height");
-    // Windows 1 to 3: their lead-in starts stand 3 mm outside the ring,
-    // with a 2.5 mm crescent of the disc in stock that no level above cut.
-    // On origin/main that was an 18 mm plunge; #3678 pecks it one stepdown
-    // at a time, so the last peck is 4.5 mm below the one before it.
-    assert_readings(name, &readings(&ds), &[(2.7, 0.0), (4.5, 2.5), (4.5, 2.5), (4.5, 2.5)]);
+    // Windows 1 to 3: #7117 rides over the tab before each and comes down
+    // on the ring, 2.7 mm below the tab-top level with the whole disc in its
+    // kerf. Before, their lead-in starts stood 3 mm outside the ring with a
+    // 2.5 mm crescent of uncut stock, pecked (#3678) to 4.5 mm.
+    assert_readings(name, &readings(&ds), &[(2.7, 0.0); 4]);
     assert!(ds[0].to_z >= ds[0].floor_disc - STEP - 1e-6, "{name}: window 0 is one stepdown at most below the disc floor");
 }
 
@@ -241,12 +241,12 @@ fn the_first_tabbed_window_enters_where_the_levels_above_cut_its_lead_in() {
 fn the_first_tabbed_window_of_the_stay_down_ramp_enters_at_the_untabbed_start() {
     // The stay-down levels cut the lead-in only on the first level: the
     // disc floor at the start is -4.5. On origin/main window 0 plunged
-    // 13.5 mm below it; #3678 pecks it (and windows 1 to 3) one stepdown
-    // at a time.
+    // 13.5 mm below it; #3678 pecks it one stepdown at a time. #7117:
+    // windows 1 to 3 ride over their tabs and come down on the ring.
     let name = "keep-down ramp, arc lead";
     let (first, ds) = tabbed_entries(name, keep_down_ramp(), Lead::Arc { radius: 3.0 });
     assert!(same_xy(ds[0].at, first), "{name}: window 0 enters at {:?}, not at the untabbed start {first:?}", ds[0].at);
-    assert_readings(name, &readings(&ds), &[(4.5, 2.5), (4.5, 2.5), (4.5, 2.5), (4.5, 2.5)]);
+    assert_readings(name, &readings(&ds), &[(4.5, 2.5), (2.7, 0.0), (2.7, 0.0), (2.7, 0.0)]);
 }
 
 #[test]
@@ -290,15 +290,19 @@ fn a_tabbed_level_without_a_lead_enters_in_the_kerf_of_the_level_above() {
     }
 }
 
-/// The full rim at Y-6.002 stands outside the earlier Y-6 kerf.
-/// The old 0.999-radius oracle missed this 0.002 mm crescent.
+/// The full rim at Y-6.002 stood outside the earlier Y-6 kerf where each
+/// tab window's lead-in started; the old 0.999-radius oracle missed that
+/// 0.002 mm crescent, and the dive pecked below it. #7117: a centre path
+/// rides over each tab and comes down on the ring, in the kerf, so no
+/// descent of the tabbed levels starts on that rim any more. Every descent
+/// stays one stepdown at most below the floor under the full disc.
 #[test]
-fn a_short_perpendicular_lead_pecks_below_the_uncut_rim() {
+fn a_short_perpendicular_lead_leaves_no_descent_on_the_uncut_rim() {
     let mut p = params(Lead::Perpendicular { length: 0.002 }, Links::PLANAR);
     p.tolerance = 0.0001;
     let path = contour(&l_shape(), &p).unwrap();
     let ds = descents(&path);
-    assert!(ds.iter().any(|d| d.at.y < -3.001 && d.to_z < -4.5));
+    assert!(!ds.iter().any(|d| d.at.y < -3.001 && d.to_z < -4.5), "a tabbed level dives on the rim outside the kerf");
     for d in ds {
         assert!(
             d.to_z >= d.floor_disc - STEP - 1e-6,

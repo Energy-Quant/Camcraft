@@ -18,6 +18,7 @@ use super::rim::rim_rows;
 use super::rings::emit_rings_with_trim;
 use super::raster_seam::{order, Pass, RasterEnds, RasterSeam};
 use super::finish_seam::parallel_direction;
+use super::boundary_pass::{self, held_runs, Frame, MarchCtx};
 /// One Z-following raster pass: lines along the unit vector `(ux, uy)`
 /// across the shallow facets' padded bounds, stepped by the cos-law
 /// (or an explicit `stepover`), each walked by `march_curve`'s laws
@@ -53,7 +54,7 @@ pub(super) fn raster_pass_spaced(
     spacing_tol: f64,
 ) -> Result<bool, GenError> {
     let seam = RasterSeam::default();
-    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam).map(|e| e.is_some())
+    raster_pass_seamed(b, p, r, sups, (ux, uy), continuing, spacing_tol, &seam, None).map(|e| e.is_some())
 }
 
 /// [`raster_pass_spaced`] with the user's start and exit points (#3330,
@@ -69,28 +70,12 @@ pub(super) fn raster_pass_seamed(
     continuing: bool,
     spacing_tol: f64,
     seam: &RasterSeam,
+    boundary: Option<&boundary_pass::Ask>,
 ) -> Result<Option<RasterEnds>, GenError> {
-    let (mut umin, mut umax, mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-    let mut mz_min = 1.0f64;
-    for s in sups.iter().filter(|s| s.shallow) {
-        let (vx0, vy0) = (-uy, ux);
-        for (px, py) in [
-            (s.xmin, s.ymin),
-            (s.xmax, s.ymin),
-            (s.xmax, s.ymax),
-            (s.xmin, s.ymax),
-        ] {
-            umin = umin.min(px * ux + py * uy);
-            umax = umax.max(px * ux + py * uy);
-            vmin = vmin.min(px * vx0 + py * vy0);
-            vmax = vmax.max(px * vx0 + py * vy0);
-        }
-        mz_min = mz_min.min(s.m.z);
-    }
-    if umin > umax {
+    let Some(frame) = Frame::of(sups, (ux, uy)) else {
         return Ok(None); // all-steep model: the rings alone carry it
-    }
-    let (vx, vy) = (-uy, ux);
+    };
+    let ((umin, umax), (vmin, vmax), mz_min) = (frame.u, frame.v, frame.mz_min);
     let step = p.stepover.unwrap_or(scallop_stepover(r, spacing_tol) * mz_min);
     const MAX_LINES: f64 = 8192.0;
     // Spelled through a binding so the NaN case reads what it is:
@@ -113,7 +98,7 @@ pub(super) fn raster_pass_seamed(
     // finish promise, and a coarser chord the user asked for still rides the
     // ring arcs and the verdict.
     let eps_chord = chord_budget(p).min(0.005);
-    let at = |t: f64, v: f64| Point2::new(ux * t + vx * v, uy * t + vy * v);
+    let at = |t: f64, v: f64| frame.at(t, v);
     // Ground a vertical plunge can actually REACH: a tangent center
     // under a canopy is not a floor the tool may promise (support's
     // column law), and a refusal this pass makes is a note, never a
@@ -191,6 +176,12 @@ pub(super) fn raster_pass_seamed(
         passes.push(pieces);
     }
     let ends = order(seam, &mut passes, r, p.tool_diameter)?;
+    // #5591: the boundary pass, held to the edge that these lines cut.
+    let ctx = MarchCtx { delta0, eps_chord, floor_mm: refinement_floor(delta0, p.min_step), r, sups, sup: &sup };
+    let pass = match boundary {
+        Some(ask) => held_runs(&frame, p, &ctx, &passes, step, ask)?,
+        None => Vec::new(),
+    };
     let runs: Vec<Vec<(Point2, f64)>> = passes.into_iter().flatten().collect();
     if trimmed.get() > 0 {
         b.note(format!(
@@ -201,7 +192,10 @@ pub(super) fn raster_pass_seamed(
     if runs.is_empty() {
         return Ok(None);
     }
-    emit_runs(b, p, r, sups, &runs, continuing);
+    match boundary {
+        None => emit_runs(b, p, r, sups, &runs, continuing),
+        Some(ask) => boundary_pass::emit(b, p, r, sups, &pass, &runs, ask.feed, continuing),
+    }
     Ok(ends)
 }
 

@@ -136,7 +136,7 @@ fn the_query_agrees_with_the_door() {
     assert!(tool_gate::create_refusal(&world, drill).is_none());
     assert_eq!(
         tool_gate::kinds_phrase(drill.tool_kinds),
-        "drill, tap, boring bar, reamer or counterbore"
+        "drill, tap, boring bar, reamer, counterbore or chamfer mill"
     );
 }
 

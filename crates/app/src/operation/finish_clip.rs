@@ -81,14 +81,14 @@ fn crossing(a: Point2, b: Point2, p: Point2, q: Point2) -> Option<f64> {
 }
 
 /// The boundary edges of `allow` with their bounding boxes, read once.
-struct Edges {
+pub(super) struct Edges {
     segs: Vec<(Point2, Point2)>,
     lo: Point2,
     hi: Point2,
 }
 
 impl Edges {
-    fn of(allow: &Region) -> Self {
+    pub(super) fn of(allow: &Region) -> Self {
         let mut segs = Vec::new();
         let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
         for l in allow.loops() {
@@ -105,7 +105,7 @@ impl Edges {
     }
 
     /// The pieces of the straight move `a -> b` inside `allow`, in order.
-    fn clip(&self, allow: &Region, a: Point3, b: Point3) -> Vec<(Point3, Point3)> {
+    pub(super) fn clip(&self, allow: &Region, a: Point3, b: Point3) -> Vec<(Point3, Point3)> {
         let (a2, b2) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
         let (sx0, sx1) = (a2.x.min(b2.x), a2.x.max(b2.x));
         let (sy0, sy1) = (a2.y.min(b2.y), a2.y.max(b2.y));

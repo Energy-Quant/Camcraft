@@ -76,10 +76,12 @@ mod contour_depth;
 mod contour_entry;
 mod contour_link;
 mod contour_tab_hop;
+mod contour_tab_ride;
 mod contour_params;
 mod contour_peck;
 mod contour_ring_link;
 mod contour_run_pick;
+mod contour_run_offset;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
@@ -100,6 +102,7 @@ mod edge_trace;
 mod edge_trace_geom;
 mod descent_dive;
 mod descent_helix;
+mod helix_apart;
 mod descent_pass_room;
 mod descent_xy;
 mod entry_warn;
@@ -233,6 +236,7 @@ pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
 };
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
+pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
@@ -246,7 +250,8 @@ pub use contour_comp_open::open_wall_at_leave;
 pub use contour_chain_room::{
     SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
 };
-pub use contour_run_side::{contour_open_run, offset_run_side, SectionAt};
+pub use contour_run_offset::{bridged_mouth_note, offset_run_side, offset_run_side_bridging, SideOffset};
+pub use contour_run_side::{contour_open_run, SectionAt};
 pub use contour_run_stock::contour_open_run_sided;
 pub use contour_link::DEFAULT_LEVEL_RAMP_ANGLE;
 pub use crate::links::{Link, Links};

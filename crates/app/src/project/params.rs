@@ -729,6 +729,12 @@ pub enum ParamsDto {
         pass_start: PassStartDto,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #5591 the boundary pass and its feed: absent is off and the
+        /// operation's feed, what every earlier file cut - no version step.
+        #[serde(default, skip_serializing_if = "is_false")]
+        boundary_pass: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boundary_feed: Option<f64>,
     },
     /// Declared at v48 with the deburr ride (M2.5 E B). `Deburr`'s
     /// automatic snake_case tag IS the clean word - no rename needed -

@@ -259,6 +259,7 @@ mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
+mod finish3d_boundary_rows; // #5591: the boundary pass rows of the 3D Finish Feeds tab.
 mod adaptive3d_method;
 // #661: every operation kind wears its own SVG-mastered glyph.
 mod op_icon_table;
@@ -294,6 +295,8 @@ mod setup_picks_disarm;
 mod points_vertex_pick;
 // #1171: real clicks state a wire sync pair.
 mod wire_sync_viewport;
+// #6918: a real click on a face sets the Tilted plane's A and B.
+mod tilt_face_pick;
 // #1448: real viewport clicks pick the Contour's start and exit points.
 mod start_exit_viewport;
 mod one_wcs;
@@ -3284,7 +3287,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer or counterbore in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;

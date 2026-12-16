@@ -2799,7 +2799,7 @@
 "the machine's default holder {entry} was not applied - {e}" = "机床的默认刀柄 {entry} 未应用 - {e}"
 "the model cannot be signed as a field: {e}" = "模型无法作为场签署: {e}"
 "the name of who vouches must be at most {MAX_BY} characters" = "担保人姓名最多为 {MAX_BY} 个字符"
-"the open boundary's offset of {} {} folds onto itself (the chain comes back within twice the offset of itself) - pick a gentler chain or a smaller tool / offset" = "开放边界的偏移 {} {} 自我折叠（链返回到自身偏移两倍的范围之内）- 请选择更平缓的链或更小的刀具/偏移"
+"the open boundary's offset of {} {} leaves no single pass on the chosen side - that side breaks into pieces or vanishes where the chain lies alongside itself closer than twice the offset; pick a gentler chain or a smaller tool / offset" = "开放边界的偏移 {} {} 在所选一侧无法形成单一路径——链与自身平行且间距小于偏移的两倍时，该侧会断成多段或消失；请选择更平缓的链或更小的刀具/偏移"
 "the part fills the whole selection at Z {} - Bottom Z sits below the selected pocket's floor; raise Bottom Z to the floor" = "在 Z {} 处零件填满了整个选区 - Bottom Z 低于所选型腔的底面；请将 Bottom Z 提高到该底面"
 "the path does not hold the tab cut-off its {n} tab(s) state - regenerate it" = "刀路未包含其 {n} 个连接桥所声明的切断 - 请重新生成"
 "the path stands on both sides of the spindle axis ({:.3} mm on one, {:.3} mm on the other) - which side holds the holder cannot be told; a tip may run at most {PAST_CENTRE} mm past centre" = "刀路位于主轴轴线的两侧（一侧 {:.3} mm，另一侧 {:.3} mm）- 无法判断刀柄位于哪一侧；刀尖越过中心的距离最多为 {PAST_CENTRE} mm"

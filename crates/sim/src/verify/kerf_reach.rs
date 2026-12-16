@@ -95,7 +95,7 @@ pub(super) fn kerf_reach(
 
 /// Law (c)'s own domain, less the lathe's meridian: the modes (c4) is
 /// silent in, here and in the re-read against the program ahead.
-fn stands_down(cx: &VerifyContext) -> bool {
+pub(super) fn stands_down(cx: &VerifyContext) -> bool {
     matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve)
         // A stated nose radius marks a turning nose-centre path (M5.2 A:
         // 0.0 for every mill kind), whatever its mode.

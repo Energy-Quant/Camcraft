@@ -110,6 +110,8 @@ fn finish(src: SrcRef) -> Operation {
         stepdown: None,
         pass_start: Default::default(),
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     };
     let mut o = op(src, params, AreaControls::default());
     o.tool = BALL.into();

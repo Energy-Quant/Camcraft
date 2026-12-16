@@ -194,7 +194,8 @@ pub(super) fn emit_band_avoid(
                     window = (rpoly, rwalk, en, li_segs, lo_segs);
                 }
             }
-            let (poly, walk, entry, mut lead, mut lead_off) = window;
+            // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
+            let (poly, walk, entry, mut lead, mut lead_off) = super::tab_bridge::ride_leads(window, k, keeps.len());
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,

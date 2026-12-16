@@ -99,7 +99,8 @@ impl Body {
 /// `grow`) above local height `cut_lo`; `NEG_INFINITY` when they share
 /// no height.
 pub(super) fn pen(b: &Body, atom: &Atom, cut_lo: f64, allow: f64, grow: f64, pts: &mut Vec<[f64; 2]>) -> f64 {
-    let lo = atom.z0.max(cut_lo).max(b.zlo);
+    // #4990: a cutting bottom face gets the tip's allowance (`Atom::seat`).
+    let lo = if atom.seat { atom.z0 + cut_lo.max(0.0) } else { atom.z0.max(cut_lo) }.max(b.zlo);
     // #1444: a cutting top face gets the tip's allowance (`Atom::cap`).
     let top = if atom.cap { atom.z1 - cut_lo.max(0.0) } else { atom.z1 };
     let hi = top.min(b.zhi);

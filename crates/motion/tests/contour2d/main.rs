@@ -31,6 +31,7 @@ mod contour_tab_necks;
 mod contour_tab_necks_leads;
 mod contour_tab_necks_notes;
 mod contour_tab_pick_lead;
+mod contour_tab_ride;
 mod contour_tabs;
 mod contour_unreadable_section;
 mod contour_whole;

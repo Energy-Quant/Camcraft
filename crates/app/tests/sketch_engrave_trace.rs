@@ -1,7 +1,7 @@
 //! #1869: sketch marks preserve analytic lines and circles through generation,
 //! project storage, verification and posting.
 //!
-//! Gate map (M4.4): covers app::operation (job, generate, mark_law),
+//! Gate map (M4.4): covers app::operation (job, generate, mark_law, prior_reread),
 //! app::sketch_model, app::project, app::stock_sim, app::posting, app::mcp,
 //! motion::machining2d (edge_trace, #6509).
 //! Provenance: original fixtures using public DXF group codes and planar geometry.
@@ -12,6 +12,9 @@ mod avoid;
 // #6509: the Trace's 3D edge follow.
 #[path = "sketch_engrave_trace/edge_follow.rs"]
 mod edge_follow;
+// #7112: the mark budget under a top that a Face op ahead left.
+#[path = "sketch_engrave_trace/faced_top.rs"]
+mod faced_top;
 #[path = "sketch_engrave_trace/mcp.rs"]
 mod mcp;
 #[path = "sketch_engrave_trace/precision.rs"]

@@ -72,7 +72,11 @@ fn ring_starts(t: &Toolpath) -> Vec<Point2> {
             out.push(q);
         }
     }
-    out
+    // #7117: the ride over a tab stands just above the tab top level; it
+    // is a link of the tabbed level, not a level.
+    let lift = camcraft_motion::machining2d::TAB_RIDE_LIFT;
+    let ride = |z: f64| levels.iter().any(|q| (z - q - lift).abs() < 1e-9);
+    levels.iter().zip(out).filter(|(z, _)| !ride(**z)).map(|(_, q)| q).collect()
 }
 
 fn refusal(p: &ContourParams) -> String {

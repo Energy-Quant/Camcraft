@@ -2,7 +2,8 @@
 //! malformed input never enters the history.
 //!
 //! Gate map (M4.4): covers app::commands, app::geometry, app::model, app::model_group, app::shared_geometry, app::operation, app::schema, geometry::geometry::stock, tools::tools, app::units, app::world,
-//! app::pick::model_plane, app::commands::align_model (#4565), app::modeled_threads (#6374).
+//! app::pick::model_plane, app::commands::align_model (#4565), app::modeled_threads (#6374),
+//! app::pick::tilt_face (#6918).
 
 #[path = "commands_undo/model_groups.rs"] mod model_groups;
 // #5985: shared geometries (named pick lists).
@@ -17,6 +18,9 @@ mod model_duplicate;
 // #4565: the same, as the one undoable `AlignModelToZPlane`.
 #[path = "commands_undo/model_z_align.rs"]
 mod model_z_align;
+// #6918: a 3+2 tilt from a picked face - the solve.
+#[path = "commands_undo/tilt_face_solve.rs"]
+mod tilt_face_solve;
 
 use std::path::{Path, PathBuf};
 

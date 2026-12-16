@@ -30,6 +30,7 @@ pub mod plane;
 pub mod points;
 pub mod roles;
 pub mod sketch_pick;
+pub mod tilt_face;
 // #6582: each facet's source face, from the STEP or SolidCraft record.
 pub mod source_partition;
 pub mod wall_fit;
@@ -39,6 +40,7 @@ pub use align::{Alignment, align_321};
 pub use axis::{AxisPick, InPlaneAxes, InPlaneAxis, align_from_axes, in_plane_turn_deg, pick_coords, turn_in_plane};
 pub use cylinder::{TargetAxis, align_from_cylinder};
 pub use model_plane::{FaceDir, ModelLay, ModelZAlign, align_model_to_z, model_face_pick};
+pub use tilt_face::{FaceTilt, tilt_from_face};
 pub use plane::{PlaneLay, lay_on_plane, lay_on_plane_in, plane_label, plane_side};
 pub use points::{PointsLay, lay_on_points, lay_on_points_in, points_side};
 pub use circle::{Circle, CircleRefusal, circle_centre, circle_centre_in, circle_of_edge, circle_of_run};

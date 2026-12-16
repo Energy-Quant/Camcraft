@@ -84,6 +84,8 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     // #5172: the spindle override step (v101) stands above the edge-follow
     // step.
     const { assert!(project::OP_SPINDLE_RPM_PROJECT_VERSION > project::EDGE_FOLLOW_PROJECT_VERSION) };
+    // #7127: the manual-load tool step (v102) stands above the spindle override step.
+    const { assert!(project::MANUAL_LOAD_PROJECT_VERSION > project::OP_SPINDLE_RPM_PROJECT_VERSION) };
     // #4599: the sub-spindle step (v104) stands above the spindle override
     // step and is the newest this build reads.
     const { assert!(project::SUB_SPINDLE_PROJECT_VERSION > project::OP_SPINDLE_RPM_PROJECT_VERSION) };

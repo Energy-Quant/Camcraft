@@ -255,7 +255,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
         // reads -SPOT_DEPTH, and a bottom at or above 0 cuts air.
         let bottom = match p.bottom_d {
             Some(s) => start_d(h, s),
-            None if matches!(p.cycle, CycleChoice::Spot) => (-SPOT_DEPTH).max(h.floor_d),
+            None if super::spots(p.cycle, p.tool.kind) => (-SPOT_DEPTH).max(h.floor_d),
             None => floor_bottom,
         };
         if !bottom.is_finite() || bottom >= 0.0 {
@@ -282,7 +282,9 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
                 kind
             )));
         }
+        super::spot_cone::cone_refusal(p.tool, kind, depth, h.origin)?;
         super::cycle::refuse_solid_cycle(p.tool, kind, h.origin)?;
+        super::pilot::refuse_on_cross(p.tool, h.origin)?;
         match kind {
             CycleKind::Spot | CycleKind::Drill => {
                 b.push(MoveKind::Plunge, along(h, bottom), Some(p.plunge_feed));

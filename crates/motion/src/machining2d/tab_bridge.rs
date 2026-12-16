@@ -53,6 +53,31 @@ pub(super) fn keep_cut(
     Some((poly, walk, entry, lead, lead_off))
 }
 
+/// #7117: a tabbed level rides over each tab between two of its cuts
+/// (`contour_tab_ride`), so of the `n` keeps only its first (`k == 0`)
+/// keeps a lead-in and only its last (`k == n - 1`) a lead-out. (Control
+/// and wear compensation, which engage on a lead, refuse tabs: `contour_comp`.)
+pub(super) fn ride_leads(c: KeepCut, k: usize, n: usize) -> KeepCut {
+    let (poly, walk, mut entry, mut lead, mut lead_off) = c;
+    if k > 0 {
+        lead.clear();
+        entry = poly.first().copied().unwrap_or(entry);
+    }
+    if k + 1 < n {
+        lead_off.clear();
+    }
+    (poly, walk, entry, lead, lead_off)
+}
+
+/// The cuts of the keeps of a tabbed level, in keep order, as its ride
+/// leaves them ([`ride_leads`]); a keep too short to walk is left out.
+pub(super) fn tab_cuts(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal) -> Vec<((f64, f64), Cut)> {
+    let (mut scratch, mut tally) = (Vec::new(), FilletTally::default());
+    let n = keeps.len();
+    let cut = |(k, &ke): (usize, &(f64, f64))| keep_cut(ring, ke, p, legal, &mut scratch, &mut tally).map(|c| (ke, Cut::of(&ride_leads(c, k, n))));
+    keeps.iter().enumerate().filter_map(cut).collect()
+}
+
 /// The keeps of a tabbed ring, and its notes: why no keep is left, or
 /// what a kept tab does not do as asked.
 #[derive(Clone)]
@@ -157,12 +182,7 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
 /// when no keep cuts anything (the windows fill the ring).
 fn short_gaps(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal, need: f64) -> Option<Vec<(f64, f64, f64)>> {
     let l = ring.len;
-    let mut scratch = Vec::new();
-    let mut tally = FilletTally::default();
-    let mut cuts: Vec<((f64, f64), Cut)> = keeps
-        .iter()
-        .filter_map(|&k| keep_cut(ring, k, p, legal, &mut scratch, &mut tally).map(|c| (k, Cut::of(&c))))
-        .collect();
+    let mut cuts = tab_cuts(ring, keeps, p, legal);
     if cuts.is_empty() {
         return None;
     }

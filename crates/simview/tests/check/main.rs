@@ -9,6 +9,8 @@ mod exits;
 mod findings;
 mod g10_frame;
 mod linuxcnc_dialect;
+// #4124: the shipped machine files that nest their head under Z.
+mod shipped_nested;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;

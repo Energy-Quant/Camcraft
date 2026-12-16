@@ -109,6 +109,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     } else if crate::plane_pick::collecting(state)
         || crate::cylinder_pick::collecting(state)
         || crate::model_align_pick::collecting(state)
+        || crate::tilt_face_pick::collecting(state)
         || state.text_pick_collecting()
     {
         PickKinds::FACES
@@ -206,6 +207,7 @@ fn drafts_collecting(state: &State) -> bool {
         || crate::plane_pick::collecting(state)
         || crate::cylinder_pick::collecting(state)
         || crate::model_align_pick::collecting(state)
+        || crate::tilt_face_pick::collecting(state)
         || crate::origin_pick::collecting(state)
 }
 
@@ -303,6 +305,10 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     }
     if crate::model_align_pick::collecting(state) {
         crate::model_align_pick::take(state, pick); // #4565: the Model page's face
+        return;
+    }
+    if crate::tilt_face_pick::collecting(state) {
+        crate::tilt_face_pick::take(state, pick); // #6918: the Tilted plane's face
         return;
     }
     if crate::origin_pick::collecting(state) {

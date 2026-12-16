@@ -61,6 +61,15 @@ fn remove_picked_hole(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     run(env, a, HolePickAction::Remove)
 }
 
+/// Store `params` as the operation `key`'s new parameters: one undoable
+/// `EditOperationParams` on the session History. The pick tools share it
+/// (`set_tilt_from_face` too), so they hold one history call (#7303).
+pub(super) fn store_params(env: &mut Env, key: &str, params: OpParams) -> Result<(), String> {
+    let cmd = EditOperationParams::new(&env.world, key, params).map_err(cmd_err)?;
+    env.history.execute(&env.world, cmd);
+    Ok(())
+}
+
 fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "name")?)?;
     let at = point(a)?;
@@ -74,8 +83,7 @@ fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<
         _ => 0,
     };
     let h = done.hole;
-    let cmd = EditOperationParams::new(&env.world, &key, done.params).map_err(cmd_err)?;
-    env.history.execute(&env.world, cmd);
+    store_params(env, &key, done.params)?;
     Ok(json!({
         "operation": key,
         "added": done.added,

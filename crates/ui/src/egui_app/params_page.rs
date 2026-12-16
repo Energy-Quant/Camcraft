@@ -128,6 +128,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
         d.insert_temp(egui::Id::unique(HEIGHT_SRC_ID), state.op_ui.src());
         d.insert_temp(egui::Id::unique(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
     });
+    super::tilt_pick_row::hand_in(ui, state); // #6918
     if let OpParams::Drill {
         cycle: camcraft_app::drilling::CycleChoice::Auto,
         holes,
@@ -358,6 +359,7 @@ pub(super) fn params_fields(ui: &mut Ui, state: &mut State, tab: usize) {
     {
         super::layout::consequence(ui, &note);
     }
+    super::tilt_pick_row::take_click(ui, state);
     if sync_toggle {
         if state.wire_sync.armed {
             crate::wire_sync_pick::disarm(state);

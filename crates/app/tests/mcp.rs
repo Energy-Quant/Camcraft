@@ -13,6 +13,7 @@
 //! app::mcp::model_group_tools (#4596),
 //! app::commands::face_to_size, app::mcp::face_to_size_tools (#3196),
 //! app::commands::align_model, app::mcp::model_align_tools (#4565),
+//! app::pick::tilt_face, app::mcp::tilt_face_tools (#6918),
 //! app::mcp::tool_catalog_tools (#3543), app::modeled_threads and app::mcp::thread_tools (#6374).
 //! #5127 adds app::commands::duplicate_model and linked batch import through
 //! app::commands::linked_model_update and app::mcp::model_tools.
@@ -71,6 +72,9 @@ mod hole_groups;
 // #4565: align_model_to_z_plane over AlignModelToZPlane.
 #[path = "mcp/model_align.rs"]
 mod model_align;
+// #6918: a 3+2 tilt from a picked face.
+#[path = "mcp/tilt_face.rs"]
+mod tilt_face;
 #[path = "mcp/nested_unknown_keys.rs"]
 mod nested_unknown_keys;
 #[path = "mcp/op_type_fields.rs"]

@@ -185,8 +185,8 @@ class FirstFourAxisPart(unittest.TestCase):
         self.assertEqual(project()["machine"]["machine"]["model"], name)
         self.assertEqual(project()["post"], {"named": "Tormach PathPilot"})
         self.assertEqual(project()["units"], "in")
-        rotary = [p for p in machine["kinematics"]["default"]["parts"][0]["parts"]
-                  if p.get("type") == "rotary"]
+        rotary = [p for p in machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"]
+                  if p.get("type") == "rotary"]  # base, Y, X (#4124)
         self.assertEqual(len(rotary), 1)
         self.assertEqual((rotary[0]["name"], rotary[0]["axis"]), ("A", [1.0, 0.0, 0.0]))
         self.assertNotIn("travel", rotary[0])
@@ -361,7 +361,7 @@ class FirstFourAxisPart(unittest.TestCase):
         machine = json.loads(right_file.read_text())
         self.assertIn(f"**{machine['general']['model']}**", right)
         self.assertIn(f"(`{right_file.name}`)", right)
-        rotary = machine["kinematics"]["default"]["parts"][0]["parts"][1]
+        rotary = machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"][0]  # base, Y, X (#4124)
         self.assertEqual((rotary["name"], rotary["axis"]), ("A", [-1.0, 0.0, 0.0]))
         self.assertIn('`"axis": [-1.0, 0.0, 0.0]`', right)
         # Each A word that the section names is an index of the left-side program.
