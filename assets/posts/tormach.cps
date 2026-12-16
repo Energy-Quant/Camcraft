@@ -28,6 +28,7 @@ millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #596 / #2189: switches end units before M30 when asked
 coolantModes = true;      // #3446: reads PARAM Coolant (#112/#150)
+manualLoadTools = true;   // #7127: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
 partInSpindle = true; // #4486: writes a part-in-spindle section (PARAM PartInSpindle): the stock's G43 H, the table station's work offset and M3/M4, no M6; the engine refuses the section for a post without it
 
 declaredOptions = {
@@ -86,6 +87,9 @@ var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var loadedTool = null;     // #1626: only the tool this program emitted M6 for is known
+var toolManual = false;    // #7127: the coming tool is loaded by hand
+var manualIn = null;       // #7127: the hand-loaded tool the operator was told to insert, until the unload stop
+var manualName = "";
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // g|Z|R|Q of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0; // the open group's hole XY and R plane (world, #994)
@@ -595,10 +599,11 @@ function onSpindleSpeed() {
 
 // PathPilot's tool table numbers tools 1-1000; anything else has no
 // offset to apply, so it is refused by name, never posted.
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
   if (!has(number) || number < 1 || number > 1000) {
     msg("tool number " + ni(number) + " is outside PathPilot's tool table (1-1000)");
   }
@@ -684,6 +689,7 @@ function stationPreamble() {
     msg("part-in-spindle section" + inOp() + " states no table station spindle word (M3 or M4)");
   }
   if (compOn) msg("table station change before cutter compensation cancel (G40)");
+  unloadManual(true);        // #7127: a hand-loaded tool comes out before the stock goes in
   note("PART IN SPINDLE - TABLE TOOL " + (toolName || "?") + " AT " + wcsWord + " ON THE " + pisSide + " SIDE - X IS A RADIUS");
   // The initial holding is unknown, and a prior section may have held a
   // cutter or different stock. Require loading before the stock offset
@@ -727,7 +733,7 @@ function stopHeld() {
 function keepSpindle() {
   var h = held;
   if (!h || !(h.rpm > 0) || pisH > 0) return false;
-  if (!toolWait || loadedTool === null || tNo !== loadedTool) return false;
+  if (!toolWait || toolManual || loadedTool === null || tNo !== loadedTool) return false;
   if (!spindleWait || sRpm !== h.rpm || spinRev !== h.rev) return false;
   return wcsWord === h.wcs && setupName === setupSaid;
 }
@@ -755,10 +761,27 @@ function startPreamble() {
     stationPreamble();
   } else if (toolWait) {
     if (compOn) msg("tool change before cutter compensation cancel (G40)");
+    // #7127: a hand-loaded tool comes out before any other tool goes in.
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
     toolNote();
-    // The initial spindle tool is unknown. Only a repeated tool that this
-    // program already loaded can skip the trip to G30 and the tool change.
-    if (loadedTool !== tNo) {
+    if (toolManual) {
+      // #7127: a tool loaded by hand (a wired probe) never goes through
+      // the changer: one stop at the G30 spot to insert it, and no later
+      // stop for it - not after an M0 / M1 or a probe check either.
+      if (manualIn !== tNo) {
+        retract();
+        block(["M5"]);
+        spindleOn = false;
+        stopped = true;
+        block(["(MSG, LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+        block(["M0"]);
+        manualIn = tNo;
+        manualName = toolName;
+      }
+      loadedTool = null;     // the changer's tool is out of the spindle: the next one changes again
+    } else if (loadedTool !== tNo) {
+      // The initial spindle tool is unknown. Only a repeated tool that this
+      // program already loaded can skip the trip to G30 and the tool change.
       retract();
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
@@ -767,7 +790,7 @@ function startPreamble() {
     }
     // #6525: the G53 lift below moves Z, so a probe's stop comes first -
     // right after the tool change (or before G43 when the tool stays).
-    if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
+    if (probeStop && !stopped) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after G43/lift, even without a change
     block(["G43", "H" + ni(tNo)]);
     // #1596: Z straight up again (G53, so the G43 just applied does not
@@ -865,6 +888,19 @@ function afterOp() {
   }
   block([ask === "stop" ? "M0" : "M1"]);
   // The operator may remove the tool at either stop, even an optional one.
+  loadedTool = null;
+}
+
+// #7127: the stop to take a hand-loaded tool out, after its last operation:
+// before the next tool goes in, or before M30. No G30 here (#1594).
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) liftZ();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + (manualName ? " " + manualName : "") + " BY HAND)"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
   loadedTool = null;
 }
 
@@ -1840,6 +1876,7 @@ function onClose() {
   endPreamble();
   stopHeld();            // #6139: the last section's M9 / M5
   liftZ();              // #1594: straight up and stay there - no G30
+  unloadManual(false);  // #7127: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
   block(["M30"]);

@@ -116,6 +116,9 @@ pub use corner_relief_dto::*;
 // #5172: the per-operation spindle speed step (v101).
 mod op_spindle_version;
 pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
+// #7127: the manual-load tool step (v102).
+mod manual_load_version;
+pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod pick_dto;
 mod post_source_dto;
 mod wcs_flip_dto;

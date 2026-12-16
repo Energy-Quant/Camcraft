@@ -5097,7 +5097,10 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // and shank clearance even when there are no part solids in the setup.
             if sketch_mark.is_some() {
                 let stock = stock_facets.as_deref().ok_or_else(|| GenError::Invalid("no stock geometry for the sketch mark".into()))?;
-                let on_stock = super::mark_law::mark_surface_into(&mut warns, &path, stock, &cutter, mark_budget, material.excess, material.file_tolerance, false);
+                // #7112: the depth is read from the top the program ahead left (a faced top).
+                let tool_r = (tool.diameter * 0.5).max(geom.radius);
+                let reread = &mut |deep: &mut Vec<_>| super::prior_reread::acquit_marks(&path, &mut verify_prior, tool_r, mark_budget, deep);
+                let on_stock = super::mark_law::mark_surface_into(&mut warns, &path, stock, &cutter, mark_budget, material.excess, material.file_tolerance, false, reread);
                 path.notes.extend(super::mark_law::stock_notes(params.kind().info().label, on_stock, mark_budget, unit));
             }
             // #1621: the setup's other parts, beside a part source - the

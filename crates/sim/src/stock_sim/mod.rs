@@ -131,6 +131,8 @@ mod field_turn;
 // #1444: the undercut cutter's head and neck solids.
 mod field_undercut;
 mod gouge;
+// #7090: the gouge walk with 3-D box bounds per bin and per facet.
+mod gouge_index;
 mod hermite;
 mod kernel;
 mod march;

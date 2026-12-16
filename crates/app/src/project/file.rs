@@ -415,7 +415,7 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let coarse = if COARSE_CAUSE_PROJECT_VERSION > predrilled { COARSE_CAUSE_PROJECT_VERSION } else { predrilled };
     let shared = super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION;
     let geometry = if shared > coarse { shared } else { coarse };
-    super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))
+    super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry)))
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
@@ -791,6 +791,12 @@ pub struct ToolDto {
     /// #6120: indexable milling cutter facts (additive; absent on solid tools).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub indexable: Option<camcraft_tools::milling_cutter::IndexableFacts>,
+    /// #7127: the tool is loaded by hand, never by the changer. Written
+    /// only when true; such a file steps to the conditional
+    /// `MANUAL_LOAD_PROJECT_VERSION`, so an older reader refuses it and
+    /// never posts a changer call for the tool.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual_load: bool,
     /// #3645 (v84): the tool's component stack (`assembly_wire`), whose
     /// ids name rows of the file's `components` table. Absent is no
     /// stack - every older tool. The derived record and body are the
@@ -965,6 +971,7 @@ impl ToolDto {
             tip_diameter: t.tip_diameter,
             form: t.form.clone(),
             indexable: t.indexable.clone(),
+            manual_load: t.manual_load,
             assembly: None,
         }
     }
@@ -1057,6 +1064,7 @@ impl ToolDto {
             tip_diameter: self.tip_diameter,
             form: self.form.clone(),
             indexable: self.indexable.clone(),
+            manual_load: self.manual_load,
         }
     }
 }

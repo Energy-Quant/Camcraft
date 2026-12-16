@@ -52,6 +52,7 @@ fn ball(d: f64) -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 

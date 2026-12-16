@@ -21,15 +21,15 @@ use super::contour::{ContourParams, Lead, air_side};
 use super::contour_comp::{self, refused, refused_as, side_of, wanted, wear};
 use super::contour_comp_open_geom::{open_corners, push_prog_lead_in, push_prog_lead_out, push_prog_walk};
 use super::contour_comp_room as room;
-use super::contour_run_side::offset_run_side;
+use super::contour_run_offset::offset_run_side;
 use super::face::GenError;
 use super::ring::dist;
 
-/// Resolved open-run cutter-centre ride, optional Control-mode wall contour, and note.
+/// Resolved open-run cutter-centre ride, optional Control-mode wall contour, and notes.
 pub(super) struct OpenRide {
     pub(super) ride: Vec<Point2>,
     pub(super) wall: Option<Vec<Point2>>,
-    pub(super) note: String,
+    pub(super) notes: Vec<String>,
 }
 
 /// Build the programmed wall polyline at `leave` mm from `source` on

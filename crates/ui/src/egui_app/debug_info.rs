@@ -69,7 +69,7 @@ fn report_with(state: &State, names_only: bool) -> String {
     let kind = format!("{:?}", machine::kind_of(world));
     let machine_file = if path.is_empty() { "none".to_owned() } else { shown(std::path::Path::new(&path)) };
     lines.push(match def {
-        Some(m) => format!("Machine: {} {} ({kind}, from {machine_file})", m.vendor, m.model),
+        Some(m) => format!("Machine: {} ({kind}, from {machine_file})", m.display_name()),
         None => format!("Machine: none stated ({kind})"),
     });
     let entities = model::named_entities(world);

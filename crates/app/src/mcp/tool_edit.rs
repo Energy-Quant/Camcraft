@@ -53,6 +53,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if checked.get("center_cutting") == Some(&Value::Bool(true)) {
         checked.remove("center_cutting");
     }
+    // #7127: written only when true, so a `false` leaves no trace either.
+    if checked.get("manual_load") == Some(&Value::Bool(false)) {
+        checked.remove("manual_load");
+    }
     // #1152: an electrode's outline is written only when it states one,
     // so an empty one (back to a rectangular face) leaves no trace.
     if checked.get("outline").and_then(Value::as_array).is_some_and(Vec::is_empty) {

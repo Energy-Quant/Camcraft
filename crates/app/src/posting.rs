@@ -1311,6 +1311,7 @@ pub(crate) fn op_streams_through(
             tool_number,
             tool_name: &op.tool,
             tool_diameter: tool.diameter,
+            tool_manual_load: tool.manual_load,
             rpm,
             clearance_z: hs.clearance,
             retract_z: hs.retract.unwrap_or(hs.clearance),

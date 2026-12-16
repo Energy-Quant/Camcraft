@@ -48,6 +48,7 @@ fn chamfer(tip_form: TaperTip, corner_r: f64, tip_diameter: f64) -> Tool {
         tip_diameter,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 

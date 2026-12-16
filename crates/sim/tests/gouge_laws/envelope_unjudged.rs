@@ -170,14 +170,21 @@ fn a_measured_gouge_still_reads_as_a_gouge() {
 }
 
 /// The trial's cause, reduced: a model so dense, under so many short
-/// feeds, that the gouge scan passes its work budget and refuses. The
-/// verdict is "not judged", never a gouge at the first cut.
+/// feeds, that the gouge scan of #7036 passed its 60M-pair budget and
+/// refused. Since #7090 the walk bounds each bin and facet by a 3-D box,
+/// so the plate is judged: clean, as a ball riding the face must be.
 #[test]
-#[ignore = "heavy lane: the scan runs to its 60M-pair budget (seconds in release, minutes in debug); run with --release -- --ignored"]
-fn a_scan_over_its_budget_reads_not_judged_not_a_gouge() {
+#[ignore = "heavy lane: 720k facets under 4000 feeds; run with --release -- --ignored"]
+fn a_dense_plate_under_many_feeds_is_judged() {
     let facets = plate(600);
+    let started = std::time::Instant::now();
     let warns = judge(&finish_path(0.0, 4000, 0.005), Some(&facets), Some(TOL));
-    assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::ScanRefused);
+    eprintln!("720k-facet plate judged in {:.2} s", started.elapsed().as_secs_f64());
+    eprintln!("verdicts: {warns:?}");
+    assert!(
+        !warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. })),
+        "the dense plate is judged clean: {warns:?}"
+    );
 }
 
 fn flat(tool: &ToolGeom) -> Option<Cutter> {

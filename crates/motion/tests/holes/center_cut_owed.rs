@@ -250,6 +250,7 @@ fn tool(kind: ToolKind, center_cutting: bool) -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 
