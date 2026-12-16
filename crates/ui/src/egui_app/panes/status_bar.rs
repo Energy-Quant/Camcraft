@@ -3,6 +3,8 @@
 
 use egui::{Rect, RichText, Sense, Ui};
 
+use camcraft_app::operation;
+
 use crate::state::State;
 
 use crate::egui_app::icons::IconSet;
