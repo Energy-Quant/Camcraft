@@ -72,6 +72,8 @@ pub fn region_z(
         // its extent, so the shadow draws at no one level.
         // The guided passes run the axial extent (#6462): no one level.
         OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
+        // #4599 b2: a transfer cuts no section; b3: one with a cut reads as its Part.
+        OpParams::Transfer(t) => t.part_params().and_then(|p| region_z(world, setup, src, &p)),
         // The probe's station is its expected contact (#108).
         OpParams::Probe { target, .. } => Some(target[2]),
         // The plasma cut rides the plate's top (#670).

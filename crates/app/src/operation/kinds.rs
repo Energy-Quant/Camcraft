@@ -2792,6 +2792,7 @@ pub const ALL_LABELS: [&str; KIND_COUNT] = [
     KindInfo::ALL[49].label,
     KindInfo::ALL[50].label,
     KindInfo::ALL[51].label,
+    KindInfo::ALL[52].label,
 ];
 
 impl OpType {
