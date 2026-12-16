@@ -162,6 +162,7 @@ fn pocket_with(approach: camcraft_app::links::Approach) -> camcraft_app::operati
     use camcraft_app::links::{Link, Links};
     use camcraft_app::operation::{Height, OpParams};
     OpParams::Pocket {
+        floor_stock: 0.0,
         stepover: 3.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
