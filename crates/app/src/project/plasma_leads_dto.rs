@@ -2,12 +2,13 @@
 //! each end, the corner start, the edge start, the lead overrides of
 //! single contours and the manual cut sequence. Plain keys, absent when
 //! off - the additive law of `plasma_dto`, whose `PlasmaDto` holds the
-//! keys. The MCP params patch reads the same keys.
+//! keys. The waterjet and laser profiles hold the same keys (#5107,
+//! [`LeadKeys`]). The MCP params patch reads the same keys.
 //! Provenance: our own file format (`project/mod.rs`); the names are ours.
 
 use serde::{Deserialize, Serialize};
 
-use crate::plasma::{ContourLead, LeadStyle};
+use crate::plasma::{ContourLead, LeadPlan, LeadStyle};
 
 /// The shape of a lead: `"arc"`, `"perpendicular"`, `"tangent"`, or
 /// `{ "angled": <degrees from the tangent> }`.
@@ -91,4 +92,40 @@ impl ContourLeadDto {
 /// written as the largest, which names no contour and is refused.
 pub(super) fn number(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The six keys of a lead plan, as each sheet profile's file mirror
+/// holds them (`lead_in_style`, `lead_out_style`, `corner_start`,
+/// `edge_start`, `contour_leads`, `cut_sequence`; #4586, #5107).
+pub(super) struct LeadKeys {
+    pub lead_in_style: LeadStyleDto,
+    pub lead_out_style: LeadStyleDto,
+    pub corner_start: bool,
+    pub edge_start: bool,
+    pub contour_leads: Vec<ContourLeadDto>,
+    pub cut_sequence: Vec<u32>,
+}
+
+impl LeadKeys {
+    pub(super) fn from_plan(p: &LeadPlan) -> Self {
+        LeadKeys {
+            lead_in_style: LeadStyleDto::from_style(p.style_in),
+            lead_out_style: LeadStyleDto::from_style(p.style_out),
+            corner_start: p.corner_start,
+            edge_start: p.edge_start,
+            contour_leads: p.contours.iter().map(ContourLeadDto::from_lead).collect(),
+            cut_sequence: p.order.iter().map(|&n| number(n)).collect(),
+        }
+    }
+
+    pub(super) fn to_plan(&self) -> LeadPlan {
+        LeadPlan {
+            style_in: self.lead_in_style.to_style(),
+            style_out: self.lead_out_style.to_style(),
+            corner_start: self.corner_start,
+            edge_start: self.edge_start,
+            contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
+            order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
+        }
+    }
 }

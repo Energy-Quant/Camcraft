@@ -18,9 +18,9 @@ impl State {
         // while the window keeps painting.
         // #5955: one import worker at most - a cancelled one that has not
         // stopped yet keeps the next import waiting.
-        if self.import_rx.is_some() || self.import_draining() {
+        if self.import.rx.is_some() || self.import_draining() {
             *self.status = format!("queued {} for import", file_label(&path));
-            self.import_queue.push_back(path);
+            self.import.queue.push_back(path);
             return;
         }
         self.begin_import(path);
@@ -28,8 +28,8 @@ impl State {
 
     pub(super) fn begin_import(&mut self, path: PathBuf) {
         *self.status = format!("importing {}…", file_label(&path));
-        self.import_file = Some(path.clone());
-        self.import_started = Some(Instant::now());
+        self.import.file = Some(path.clone());
+        self.import.started = Some(Instant::now());
         let (tx, rx) = mpsc::channel();
         let worker_path = path.clone();
         let budget = self.step_budget_for(&path);
@@ -56,8 +56,8 @@ impl State {
             });
         match spawned {
             Ok(_) => {
-                self.import_rx = Some(rx);
-                self.import_stop = Some(worker);
+                self.import.rx = Some(rx);
+                self.import.stop = Some(worker);
             }
             Err(err) => {
                 // Thread exhaustion must not lose the import: run inline.
@@ -72,7 +72,7 @@ impl State {
     /// queued import when the worker is free.
     pub(super) fn poll_import(&mut self) {
         // take() first so no borrow of self straddles the mutation arms.
-        let outcome = match &self.import_rx {
+        let outcome = match &self.import.rx {
             Some(rx) => match rx.try_recv() {
                 Ok(result) => Some(Ok(result)),
                 Err(TryRecvError::Empty) => None,
@@ -82,18 +82,20 @@ impl State {
         };
         match outcome {
             Some(Ok(result)) => {
-                self.import_rx = None;
-                self.import_stop = None;
+                self.import.rx = None;
+                self.import.stop = None;
                 self.finish_import(result);
             }
             Some(Err(())) => {
                 // Thread died without sending (a panic in the parser): the
                 // Prime Directive says surface it, never hang waiting.
-                self.import_rx = None;
-                self.import_stop = None;
-                let file = self.import_file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
-                self.import_started = None;
-                *self.status = String::from("import failed: worker lost");
+                self.import.rx = None;
+                self.import.stop = None;
+                // #6721: a link import that never lands is not the next one.
+                self.forget_link_import();
+                let file = self.import.file.take().map_or_else(|| "The model".to_owned(), |p| Self::file_name(&p));
+                self.import.started = None;
+                *self.status = crate::status_reasons::word_line("import failed");
                 // #5955: the failure is told in the Issues card and a notice.
                 self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
                     file,
@@ -106,21 +108,21 @@ impl State {
             None => {}
         }
         // Still running: keep the elapsed readout honest in the status bar.
-        if self.import_rx.is_some()
-            && let Some(t0) = self.import_started
+        if self.import.rx.is_some()
+            && let Some(t0) = self.import.started
         {
             let secs = t0.elapsed().as_secs_f64();
             if secs >= 1.0 {
                 let label = self
-                    .import_file
+                    .import.file
                     .as_deref()
                     .map_or_else(|| "model".to_string(), file_label);
                 *self.status = format!("importing {label}… {secs:.0}s");
             }
         }
-        if self.import_rx.is_none()
+        if self.import.rx.is_none()
             && !self.import_draining()
-            && let Some(next) = self.import_queue.pop_front()
+            && let Some(next) = self.import.queue.pop_front()
         {
             self.begin_import(next);
         }
@@ -128,7 +130,7 @@ impl State {
 
     /// The shell polls a running import on a timer while otherwise idle.
     pub(crate) fn import_in_progress(&self) -> bool {
-        self.import_rx.is_some() || !self.import_queue.is_empty()
+        self.import.rx.is_some() || !self.import.queue.is_empty()
     }
 
     /// Drop any live/queued imports because the document is being replaced.
@@ -137,15 +139,16 @@ impl State {
         // #2257: a generation of the old document never lands in the new;
         // #5504: nor do its job ends.
         self.gen_jobs.replace_document();
-        if self.import_rx.take().is_some() {
+        if self.import.rx.take().is_some() {
             diag_warn!("import: document changed; pending import discarded");
         }
         // #5955: the worker of the old document's import is told to stop.
         self.stop_import_worker();
-        self.import_queue.clear();
-        self.import_file = None;
-        self.import_started = None;
+        self.import.queue.clear();
+        self.import.file = None;
+        self.import.started = None;
         self.import_as_fixture = None;
+        self.forget_link_import();
         // #5955: a failed import of the old document is not the new one's.
         self.import_failure = None;
         self.step_units_ask = None;

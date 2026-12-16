@@ -4,7 +4,8 @@
 //! other operation kind (including 3D Deburr) keeps its stamp unchanged. Provenance: our own staleness design (`stamp`), the
 //! #3704 / #5766 / #5681 scoped-salt pattern.
 
-use super::*;
+use crate::operation::stamp::*;
+use crate::operation::*;
 
 use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use crate::finishing3d::{DeburrBreak, UnreachableEdges};
@@ -16,13 +17,12 @@ use crate::tools::catalog;
 
 const CONE: &str = "CM-0600-90";
 
-/// The salts of the saved eras: none before #5636, then the #5636 loop salt.
-const ERAS: [&[u8]; 2] = [b"", b"multiaxis-deburr-loop-5636"];
+/// The saved eras before the deburr version in force: none before #5636,
+/// the #5636 loop salt, the #5638 run-out salt.
+const ERAS: [usize; 3] = [0, 1, 2];
 
-fn stamp_in_era(world: &World, op: &crate::schema::Operation, name: &str, era: &'static [u8]) -> GenStamp {
-    DEBURR_SALT_ERA.with(|c| c.set(era));
-    let old = current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref());
-    DEBURR_SALT_ERA.with(|c| c.set(DEBURR_SALT));
+fn stamp_in_era(world: &World, op: &crate::schema::Operation, name: &str, era: usize) -> GenStamp {
+    let old = super::at_version(era, || current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()));
     old.expect("an older era's stamp digests")
 }
 

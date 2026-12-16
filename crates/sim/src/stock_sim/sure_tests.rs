@@ -164,3 +164,64 @@ fn rapids_and_vertical_arcs_cut_nothing_and_bad_input_is_refused() {
     assert!(simulate_sure(&mut d, &[SimOp { cone: Some(f64::INFINITY), ..flat(&m, 3.0) }]).is_err());
     assert!((0..d.nx * d.ny).all(|k| d.top_at(k) == 20.0));
 }
+
+#[test]
+fn sure_top_requires_full_coverage_and_includes_partial_edge_cells() {
+    let mut d = Dexel::block(-5.05, -5.05, 5.05, 5.05, 10.0, 0.5).expect("block");
+    assert_eq!(sure_top(&d, None), Some(10.0));
+    assert_eq!(sure_top(&d, Some((-5.05, 5.05, -5.05, 5.05))), Some(10.0));
+    // Bounds extending past the grid must return None (never clamp).
+    assert_eq!(sure_top(&d, Some((-6.0, 5.05, -5.05, 5.05))), None);
+    assert_eq!(sure_top(&d, Some((-5.05, 6.0, -5.05, 5.05))), None);
+    assert_eq!(sure_top(&d, Some((-5.05, 5.05, -6.0, 5.05))), None);
+    assert_eq!(sure_top(&d, Some((-5.05, 5.05, -5.05, 6.0))), None);
+    // Lower all in-box centres while leaving the partial overhang row uncut;
+    // sure_top still includes that overlapping edge cell and reports 10.0.
+    for iy in 0..d.ny {
+        for ix in 0..d.nx {
+            let c = d.center(ix, iy);
+            if c.y <= 5.05 {
+                d.set(ix + iy * d.nx, 8.0);
+            }
+        }
+    }
+    assert_eq!(sure_top(&d, Some((-5.05, 5.05, -5.05, 5.05))), Some(10.0));
+    // Unknown (NaN) or laid cylinder refuses.
+    d.set(0, f64::NAN);
+    assert_eq!(sure_top(&d, None), None);
+    let laid = Dexel::laid_cylinder(10.0, 20.0, true, 0.5).expect("laid");
+    assert_eq!(sure_top(&laid, None), None);
+}
+
+#[test]
+fn sure_box_top_credits_full_tangent_face_and_refuses_slivers_and_border_ridges() {
+    let h_pass = |y: f64, z: f64| Move {
+        rotary: None,
+        kind: MoveKind::Feed,
+        from: Point3::new(-16.0, y, z),
+        to: Point3::new(16.0, y, z),
+        feed: Some(500.0),
+        arc: None,
+        axis: None,
+    };
+    let bounds = (-10.0, 10.0, -5.05, 5.05);
+    // Two tangent passes of R=3.0 (at y=-2.05 and y=+2.05, overlap 1.9 mm) cover [-5.05, 5.05].
+    let full = [h_pass(-2.05, 0.0), h_pass(2.05, 0.0)];
+    let full_op = [SimOp { moves: &full, radius: 3.0, ball: false, cone: None, corner: None }];
+    assert_eq!(sure_box_top(&full_op, bounds, 1.0), Some(0.0));
+    // Partial-edge sliver (0.05 mm short of +5.05) refuses.
+    let sliver = [h_pass(-2.05, 0.0), h_pass(2.00, 0.0)];
+    let sliver_op = [SimOp { moves: &sliver, radius: 3.0, ball: false, cone: None, corner: None }];
+    assert_eq!(sure_box_top(&sliver_op, bounds, 1.0), None);
+    // Border-cell inter-lane ridge (0.05 mm gap near +Y edge) refuses.
+    let ridge = [h_pass(-2.05, 0.0), h_pass(1.0, 0.0), h_pass(7.05, 0.0)];
+    let ridge_op = [SimOp { moves: &ridge, radius: 3.0, ball: false, cone: None, corner: None }];
+    assert_eq!(sure_box_top(&ridge_op, bounds, 1.0), None);
+    // Clipped row (short of X bounds) refuses.
+    let clipped = [
+        Move { from: Point3::new(-16.0, -2.05, 0.0), to: Point3::new(9.5, -2.05, 0.0), ..h_pass(-2.05, 0.0) },
+        h_pass(2.05, 0.0),
+    ];
+    let clipped_op = [SimOp { moves: &clipped, radius: 3.0, ball: false, cone: None, corner: None }];
+    assert_eq!(sure_box_top(&clipped_op, bounds, 1.0), None);
+}

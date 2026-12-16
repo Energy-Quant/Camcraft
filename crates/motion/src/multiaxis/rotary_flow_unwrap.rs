@@ -104,7 +104,8 @@ impl Unwrapped {
 }
 
 /// The chain `pts` (validated finite, distinct and off the axis) as
-/// one continuous track about the stated axis.
+/// one continuous track about the stated axis (azimuths by `det_trig`,
+/// #6919).
 pub(super) fn unwrap(ax: &Axis, b: &Basis, pts: &[Point3]) -> Unwrapped {
     let mut th = Vec::with_capacity(pts.len());
     let mut v = Vec::with_capacity(pts.len());
@@ -125,7 +126,7 @@ pub(super) fn unwrap(ax: &Axis, b: &Basis, pts: &[Point3]) -> Unwrapped {
         let d = *q - ax.origin;
         let s = d.dot(ax.dir);
         let w = d - Point3::new(ax.dir.x * s, ax.dir.y * s, ax.dir.z * s);
-        let raw = w.dot(b.e2).atan2(w.dot(b.e1));
+        let raw = crate::det_trig::atan2(w.dot(b.e2), w.dot(b.e1));
         let t = prev.map_or(raw, |p| unwrap_near(raw, p));
         prev = Some(t);
         th.push(t);
@@ -264,9 +265,19 @@ pub(super) fn extent(facets: &[Triangle]) -> f64 {
 /// the first point's azimuth plus a whole turn, so the closing span
 /// is walked like any other (dropping it lost a whole strip, #3630).
 pub(super) fn clean_chain(ch: &[Point3], ci: usize, eps2: f64) -> Result<Vec<Point3>, GenError> {
+    clean_chain_as("Rotary Flow", ch, ci, eps2)
+}
+
+/// [`clean_chain`] in the words of the `kind` named (#6461).
+pub(super) fn clean_chain_as(
+    kind: &str,
+    ch: &[Point3],
+    ci: usize,
+    eps2: f64,
+) -> Result<Vec<Point3>, GenError> {
     if !ch.iter().all(|q| q.is_finite()) {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: guide chain {} carries a non-finite point",
+            "{kind}: guide chain {} carries a non-finite point",
             ci + 1
         )));
     }
@@ -281,7 +292,7 @@ pub(super) fn clean_chain(ch: &[Point3], ci: usize, eps2: f64) -> Result<Vec<Poi
     }
     if pts.len() < 2 {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: guide chain {} stands on fewer than two distinct points - nothing to \
+            "{kind}: guide chain {} stands on fewer than two distinct points - nothing to \
              walk",
             ci + 1
         )));
@@ -353,5 +364,22 @@ mod tests {
         assert!((lerp_at(&knots, &y, 0.7) - 7.0).abs() < 1e-12);
         assert!((lerp_at(&knots, &y, -1.0) - 2.0).abs() < 1e-12);
         assert!((lerp_at(&knots, &y, 2.0) - 10.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn align_pair_takes_the_nearest_whole_turn() {
+        // B answers for +0.3 rad and for +0.3 - TAU alike; the band the
+        // user picked is the one under half a turn wide.
+        let track = |dth: f64| Unwrapped {
+            th: (0..5).map(|i| i as f64 + dth).collect(),
+            v: vec![0.0; 5],
+            rho: vec![8.0; 5],
+            u: (0..5).map(|i| i as f64 / 4.0).collect(),
+        };
+        let a = track(0.0);
+        let mut b = track(0.3 - TAU);
+        let shift = align_pair(&a, &mut b, 17);
+        assert!((shift - TAU).abs() < 1e-9, "{shift}");
+        assert!((b.th[0] - 0.3).abs() < 1e-9, "{:?}", b.th);
     }
 }

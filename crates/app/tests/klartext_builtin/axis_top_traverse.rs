@@ -48,21 +48,28 @@ fn program(world: &World, what: &str) -> String {
 }
 
 /// The first X/Y traverse of each section runs at the top of the tool
-/// axis after the operator's check, not at Z 25: the far clamp at Z 30
-/// leaves the 119-line program as it is, mounted after the generation and
-/// at a new generation.
+/// axis, not at Z 25: after the operator's check for a new tool, and after
+/// the retract alone for the tool that runs again (#6547). The far clamp at
+/// Z 30 leaves the 113-line program as it is, mounted after the generation
+/// and at a new generation.
 #[test]
 fn a_far_clamp_over_the_clearance_height_posts_where_the_script_traverses_at_the_axis_top() {
     let world = generated_contour_and_face();
     let bare = program(&world, "the bare job");
-    assert_eq!(bare.lines().count(), 119, "{bare}");
+    // #7026: 113 lines, the seam chord of each level is an arc (CC and C).
+    assert_eq!(bare.lines().count(), 113, "{bare}");
     let blocks: Vec<&str> = bare.lines().collect();
-    let retracts: Vec<usize> = (0..blocks.len()).filter(|&i| blocks[i].ends_with("TOOL CALL 1 Z S3500")).collect();
-    assert_eq!(retracts.len(), 2, "one tool call for each operation:\n{bare}");
-    for call in retracts {
-        let entry: Vec<&str> = blocks[call + 1..].iter().map(|b| b.split_once(' ').map_or("", |(_, w)| w)).filter(|w| !w.starts_with(';')).take(7).collect();
+    let words = |from: usize| -> Vec<&str> {
+        blocks[from..].iter().map(|b| b.split_once(' ').map_or("", |(_, w)| w)).filter(|w| !w.starts_with(';')).take(7).collect()
+    };
+    let calls: Vec<usize> = (0..blocks.len()).filter(|&i| blocks[i].ends_with("TOOL CALL 1 Z S3500")).collect();
+    assert_eq!(calls.len(), 1, "the tool runs on for the second operation:\n{bare}");
+    // The second operation: the retract, then the traverse, with no stop.
+    let second = (0..blocks.len()).rev().find(|&i| blocks[i].contains("; OPERATION")).expect("second operation");
+    assert_ne!(second, calls[0]);
+    for (entry, stop) in [(words(calls[0] + 1), true), (words(second), false)] {
         assert_eq!(entry[0], "L M140 MB MAX", "{entry:?}");
-        assert_eq!(entry[1], "M0", "{entry:?}");
+        assert_eq!(entry.contains(&"M0"), stop, "{entry:?}");
         let xy = entry.iter().position(|w| w.starts_with("L X")).expect("the first X/Y traverse");
         assert!(!entry[..=xy].iter().any(|w| w.contains(" Z") || w.starts_with("L Z")), "no Z word before or in the first X/Y traverse: {entry:?}");
         assert!(entry[xy + 1].starts_with("L Z"), "then the descent: {entry:?}");

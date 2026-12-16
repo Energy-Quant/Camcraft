@@ -186,6 +186,7 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
     if let Some(f) = g.group.fields.last_mut() {
         f.choices = post_choices(raw, &f.value);
     }
+    g.add(s("Path tolerance"), s("controller.path_tolerance (mm, empty removes)"), s("/controller/path_tolerance"), N, &[s("controller.path_tolerance")]);
     out.push(g.group);
 
     let axes = axes_with_pointers(raw);
@@ -259,6 +260,9 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
         }
     }
     out.push(g.group);
+    if let Some(mh) = super::marking_head_grid::field_group(raw) {
+        out.push(mh);
+    }
 
     let mut g = Grid::new(raw, "Coolant codes");
     let mut lists: Vec<String> = heads.iter().map(|h| format!("{h}/tool_station/coolants")).collect();

@@ -35,10 +35,11 @@ pub(super) fn pick(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
         .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(now))
         .rect()
         .center();
-    super::machines_pane::click(h, at);
+    // `click_steps`: the Machines window can be open, and then no frame settles.
+    super::machines_pane::click_steps(h, at);
     h.run_steps(10);
     let at = h.get_by_label(to).rect().center();
-    super::machines_pane::click(h, at);
+    super::machines_pane::click_steps(h, at);
     h.run_steps(3);
 }
 
@@ -83,6 +84,7 @@ fn the_setup_machine_page_picks_its_own_machine_from_the_library() {
 /// through the block is a true gouge on the stock-source keep law).
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -149,6 +151,8 @@ fn each_setup_picks_its_own_machine_and_post_and_posts_one_file_per_mount() {
     h.run_steps(3);
     let shown = library_label(&h);
     pick(&mut h, &shown, "Tilt-head 5-axis");
+    // #6570: the machine page is in its window; close it before the Post page.
+    super::machines_window::close_window(&mut h);
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup2".into(), SetupPage::Post));
     h.run_steps(2);
     h.get_by_label("This setup has its own post").click();

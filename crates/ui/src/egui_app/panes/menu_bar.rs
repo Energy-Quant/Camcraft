@@ -77,7 +77,7 @@ pub(super) fn bar_style(pal: &Tokens) -> impl Fn(&mut egui::Style) + Send + Sync
 /// Returns the right edge of the last title: egui's menu bar takes the
 /// whole row, so a piece after it is placed from this edge.
 pub(super) fn menus(ui: &mut Ui, state: &mut State, pal: &Tokens, list: &[Menu]) -> f32 {
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     let mut right = ui.cursor().left();
     let open_key = ui.scope_id().with("camcraft-open-menu");
     let was_open = ui.ctx().data(|d| d.get_temp::<Option<Menu>>(open_key)).flatten();

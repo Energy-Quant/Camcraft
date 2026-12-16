@@ -4,20 +4,20 @@
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -16.5, "max": 16.5 }, "safe_retract": 0.0, "parts": [
-          { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -9.5, "max": 9.5 }, "parts": [
-            { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -18.0, "max": 18.0 } }
-          ] }
+        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -9.5, "max": 9.5 }, "parts": [
+          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -18.0, "max": 18.0 } }
         ] },
-        { "id": "head", "name": "head", "type": "head",
-          "spindle": { "min_speed": 300.0, "max_speed": 4500.0, "power": 1.12,
-            "ranges": [{ "min_speed": 300.0, "max_speed": 1750.0 }, { "min_speed": 800.0, "max_speed": 4500.0 }],
-            "rigid_tapping": false },
-          "tool_station": {
-            "coolants": [
-              { "name": "Flood", "mCode": "M8" },
-              { "name": "Mist", "mCode": "M7" }
-            ] } }
+        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -16.5, "max": 16.5 }, "safe_retract": 0.0, "parts": [
+          { "id": "head", "name": "head", "type": "head",
+            "spindle": { "min_speed": 300.0, "max_speed": 4500.0, "power": 1.12,
+              "ranges": [{ "min_speed": 300.0, "max_speed": 1750.0 }, { "min_speed": 800.0, "max_speed": 4500.0 }],
+              "rigid_tapping": false },
+            "tool_station": {
+              "coolants": [
+                { "name": "Flood", "mCode": "M8" },
+                { "name": "Mist", "mCode": "M7" }
+              ] } }
+        ] }
       ] }
     ] } },
   "controller": { "synced_configuration": { "parts": {

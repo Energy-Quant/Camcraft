@@ -13,7 +13,10 @@ use camcraft_app::machine::Kind;
 use camcraft_app::machining2d::BoreStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::setup_mount;
+mod axial;
 mod bore_strategy;
+pub(super) mod summary;
+use axial::axial_hole_rows;
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
 use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
 
@@ -39,11 +42,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             break_through_from, picks: _,
         } => {
             if tab == SEC_GEO {
-                field(ui, "Holes");
+                summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
+                summary::rows(ui, cx.drill_tip.as_deref());
                 if holes.is_empty() && cross.is_empty() {
                     hint(ui, "none yet - Detect holes reads them from the model");
                 }
-                axial_hole_rows(ui, u, holes);
+                axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
                 // The radial half of the list (M5.2 F2): a cross hole
                 // states its mouth in world XYZ, its plunge by the
                 // station's axis, and its floor as a travel INWARD
@@ -68,12 +72,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         ),
                     );
                 }
-                // Edge-driven, one recognize pass per click (never per
-                // paint frame): the list it finds replaces the draft's,
-                // and the command lands so undo restores the old one.
-                if button(ui, "Detect holes").clicked() {
-                    cx.detect_holes = true;
-                }
+                // Detect holes sits in the head (one recognize pass per
+                // click, never per paint frame): the list it finds replaces
+                // the draft's, and the command lands so undo restores it.
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -161,7 +162,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if holes.is_empty() {
                     hint(ui, "none yet - Detect holes reads them from the model");
                 }
-                axial_hole_rows(ui, u, holes);
+                axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
                 if button(ui, "Detect holes").clicked() {
                     cx.detect_holes = true;
                 }
@@ -230,7 +231,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external);
+                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -264,28 +265,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
         }
         _ => {}
-    }
-}
-
-/// Axial hole list rows shared by Drill and Bore Geometry tabs.
-fn axial_hole_rows(ui: &mut Ui, u: Unit, holes: &[camcraft_app::drilling::Hole]) {
-    for (i, h) in holes.iter().enumerate() {
-        let floor = if h.through {
-            "through".to_owned()
-        } else {
-            format!("floor {}", units::len(h.floor_z, u, 3))
-        };
-        list_row(
-            ui,
-            format!(
-                "{}  X {}  Y {}  Ø{}  entry {}  {floor}",
-                i + 1,
-                units::len(h.xy.x, u, 3),
-                units::len(h.xy.y, u, 3),
-                units::len(2.0 * h.radius, u, 3),
-                units::len(h.entry_z, u, 3),
-            ),
-        );
     }
 }
 

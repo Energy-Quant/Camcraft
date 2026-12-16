@@ -106,17 +106,28 @@ impl State {
             Ok(files) => {
                 // #5955: a program went out; an earlier refusal is retired.
                 self.post_refusal = None;
+                self.clear_reason("Post warning");
                 self.post_last_dir = Some(dir.clone());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
+                let leftover = posting::leftover_files(&dir, program, &files);
                 *self.status = format!(
                     "posted {} file(s), one per operation, {lines} lines in {} to {}",
                     files.len(),
                     posting::unit_word(self.units()),
                     dir.display()
                 );
-                if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
-                    *self.status = format!("{} - WARNING: {line}", self.status);
+                if !leftover.is_empty() {
+                    let names: Vec<String> = leftover
+                        .iter()
+                        .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+                        .collect();
+                    self.status = format!("{}; {} earlier file(s) left: {}", self.status, leftover.len(), names.join(", ")).into();
                 }
+                if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
+                    self.warn_post(&line);
+                }
+                let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
+                self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
                     self.post_view = Some(PostView {
@@ -131,12 +142,10 @@ impl State {
                     });
                 }
             }
-            // #5955: a refused per-operation post has its own toast, its
-            // Details and its Issues row, as the whole post has.
             Err(err) => {
-                let reason = err.to_string();
-                *self.status = format!("post refused: {}", camcraft_app::post_refusal_note::status_line(&reason));
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, reason));
+                // #6185: the line is the word; the reason is the refusal window and the Issues card.
+                *self.status = camcraft_app::post_refusal_note::status_line(&err);
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, dir, err));
             }
         }
     }
@@ -153,8 +162,10 @@ impl State {
             .collect();
         *self.status = format!("posted {} file(s) in {}, one per machine and post: {}", files.len(), posting::unit_word(self.units()), names.join("; "));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
-            *self.status = format!("{} - WARNING: {line}", self.status);
+            self.warn_post(&line);
         }
+        let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
+        self.append_post_warnings(warnings.iter().map(String::as_str));
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;
             self.post_view = Some(PostView {

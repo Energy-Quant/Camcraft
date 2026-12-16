@@ -54,6 +54,7 @@ fn try_tap(world: &World, history: &mut History, cycle: CycleChoice) -> String {
 fn try_tap_from(world: &World, history: &mut History, cycle: CycleChoice, src: SrcRef) -> String {
     let op = CreateOperation::new(world, "Tap1", TAP, src, tap_params(cycle));
     history.execute(world, op.expect("an undrilled tap is a valid operation to make"));
+    regen_paired(world, history, "Drill1");
     generate(world, history)
 }
 

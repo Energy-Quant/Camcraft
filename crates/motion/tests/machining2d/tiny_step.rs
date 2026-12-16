@@ -172,3 +172,22 @@ fn a_pocket_step_at_or_above_the_lattice_still_generates() {
     let z = pocket(&square(2.0), &pk(1.0, 0.05, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD));
     assert!(z.is_ok(), "0.05 mm zigzag stepover: {:?}", z.err());
 }
+
+// #6069: a legal ring step over a large span would tile more rings than
+// the pass budget allows. Offset rings refuse it by name before the ring
+// loop runs, like the face, levels and circular ladders.
+#[test]
+fn a_ring_pocket_over_the_pass_budget_is_refused_by_name() {
+    // 300 mm square, 1 mm tool: the cutter-center area is ~299 mm wide, so
+    // a 0.001 mm ring step asks for ~149 500 rings, over MAX_PASSES.
+    // Waterline steps by the stepover; OffsetRings by load x D (0.001 x 1 mm).
+    for (strategy, load) in [(PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD), (PocketStrategy::OffsetRings, 0.001)] {
+        let t = std::time::Instant::now();
+        by_name(
+            &format!("pocket {strategy:?} 300 mm at 0.001 mm"),
+            pocket(&square(300.0), &pk(1.0, 0.001, strategy, load)),
+            "stepover",
+        );
+        assert!(t.elapsed().as_secs() < 10, "{strategy:?}: refused only after {:?}", t.elapsed());
+    }
+}

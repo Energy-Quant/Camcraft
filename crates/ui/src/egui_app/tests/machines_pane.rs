@@ -15,6 +15,8 @@ use super::*;
 
 #[path = "machines_pane/assign.rs"]
 mod assign;
+#[path = "machines_pane/marking_head.rs"]
+mod marking_head;
 #[path = "machines_pane/order.rs"]
 mod order;
 #[path = "machines_pane/reasons_6300.rs"]
@@ -46,6 +48,20 @@ pub(super) fn click(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
     set_pos(h, at);
     button_at(h, egui::PointerButton::Primary, at, true);
     button_at(h, egui::PointerButton::Primary, at, false);
+    h.run_steps(2);
+}
+
+/// [`click`] for a shell that never settles (a window is open: its toast and
+/// animation keep the repaint going, so `Harness::run` gives up). One event
+/// per frame, fixed frames, no settle.
+pub(super) fn click_steps(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
+    use egui::{Event, Modifiers, PointerButton};
+    h.input_mut().events.push(Event::PointerMoved(at));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+    }
     h.run_steps(2);
 }
 

@@ -14,6 +14,15 @@ use camcraft_app::{model, posting, project, tools, world::new_world};
 
 #[path = "klartext_builtin/axis_top_traverse.rs"]
 mod axis_top_traverse;
+#[path = "klartext_builtin/readback.rs"]
+mod readback;
+
+#[path = "klartext_builtin/flipped_setup.rs"]
+mod flipped_setup;
+#[path = "klartext_builtin/combined_setups.rs"]
+mod combined_setups;
+#[path = "klartext_builtin/program_name.rs"]
+mod program_name;
 
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";
@@ -48,6 +57,7 @@ fn generated_contour_and_face() -> flecs_ecs::prelude::World {
     tool.rpm = 3500.0;
     history.execute(&world, AddTool::new(&world, name, tool).unwrap());
     let face = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,
@@ -74,6 +84,7 @@ fn generated_contour_and_face() -> flecs_ecs::prelude::World {
     );
     history.execute(&world, ImportModel::from_mesh("Block", part));
     let contour = OpParams::Contour {
+        floor_stock: 0.0,
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
@@ -113,6 +124,16 @@ fn generated_contour_and_face() -> flecs_ecs::prelude::World {
     );
     history.execute(&world, GenerateOperation::new(&world, "Contour1").unwrap());
     world
+}
+
+/// #2227: the posted Picomax program reads back whole, as Klartext, and matches the plan of its
+/// two operations (plan-match and coverage pass).
+#[test]
+fn the_picomax_program_reads_back_and_matches_its_plan() {
+    let world = generated_contour_and_face();
+    let outcome = readback::post_and_read(&world).expect("plans and reads");
+    let problems = outcome.expect("the qualified Picomax posts");
+    assert!(problems.is_empty(), "{problems:#?}");
 }
 
 #[test]
@@ -252,6 +273,7 @@ fn facing_world(feed: f64, plunge_feed: f64) -> flecs_ecs::prelude::World {
     tool.rpm = 3500.0;
     history.execute(&world, AddTool::new(&world, name, tool).unwrap());
     let face = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

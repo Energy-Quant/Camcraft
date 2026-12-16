@@ -61,6 +61,10 @@ pub struct MachinesPane {
     /// the Issues card. Dropped on a new pick, a good open and a re-read,
     /// so it holds one entry at most.
     pub open_error: Option<(String, String)>,
+    /// #6570: the Machines window - `None` closed, `Some(setup)` open for
+    /// that setup (`""` - the implicit context). View state: never a
+    /// command, never saved. What the window starts is a command.
+    pub window: Option<String>,
 }
 
 /// The kinds New blank offers, in the combo's order.
@@ -159,7 +163,7 @@ pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
 
 pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     refresh(state);
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     let mounted = camcraft_app::machine::of(&state.world).0;
     let mut assign = None;
     let p = &mut state.machines_pane;

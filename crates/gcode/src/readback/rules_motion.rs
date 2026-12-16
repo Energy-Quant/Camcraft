@@ -64,7 +64,7 @@ pub(crate) fn rules_motion(
     let rapids = RapidPath::new(space.plan);
     let mut at: RapidAt = (0, 0.0);
     let mut prev = None;
-    let mut known = Known::default();
+    let mut known = Known::new(ctx.trace.klartext);
     let mut lows: HashMap<(usize, usize), f64> = HashMap::new();
     let total = ctx.trace.moves.len();
     for (ti, r) in ctx.trace.moves.iter().enumerate() {

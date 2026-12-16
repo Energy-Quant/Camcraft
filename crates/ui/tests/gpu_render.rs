@@ -85,6 +85,7 @@ fn soup_of(shape: &StockShape) -> Vec<[f32; 3]> {
 
 fn stock_part(shape: &StockShape) -> GpuPart {
     GpuPart {
+        source: None,
         verts: soup_of(shape),
         selected: false,
         stock: true,
@@ -109,6 +110,7 @@ fn model_part_at(shape_d: f64, off: [f32; 3]) -> GpuPart {
         }
     }
     GpuPart {
+        source: None,
         verts,
         selected: false,
         stock: false,
@@ -121,6 +123,7 @@ fn model_part_at(shape_d: f64, off: [f32; 3]) -> GpuPart {
 /// region fill part carries (a triangle list, no lighting, no wire).
 fn fill_square(h: f32, z: f32) -> GpuPart {
     GpuPart {
+        source: None,
         verts: vec![
             [-h, -h, z],
             [h, -h, z],
@@ -284,7 +287,7 @@ fn machined_mesh_paints_as_stock() {
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool.expect("catalog entry")).expect("tool"));
     let part = cube(Point3::new(-6.0, -6.0, 0.0), Point3::new(6.0, 6.0, 18.0));
     history.execute(&world, ImportModel::from_mesh("part", part));
-    let params = OpParams::Face { holes: Default::default(),
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -302,7 +305,7 @@ fn machined_mesh_paints_as_stock() {
     let fv = camcraft_app::stock_view::field_view_with(&world, 12.0 * 12.0 * 20.0 / 3.6).expect("field view");
     let tris = camcraft_app::stock_export::machined_mesh(&fv).expect("a closed shell");
     let verts = tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [p.x as f32, p.y as f32, p.z as f32])).collect();
-    let part = GpuPart { verts, selected: false, stock: true, fill: false, classes: Vec::new() };
+    let part = GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes: Vec::new() };
     let cam = Camera { target: [0.0, 0.0, 10.0], yaw: 0.9, pitch: 0.5, dist: 50.0, ..Camera::default() };
     let Some((img, w, h)) = render(&[part], &cam) else {
         eprintln!("gpu test skipped: no usable adapter");
@@ -469,7 +472,7 @@ fn the_occlusion_pass_darkens_model_faces_only() {
     let values = camcraft_ui::occlusion::vertex_occlusion(&tris);
     assert_eq!(values.len(), verts.len());
     assert!(values.iter().any(|v| *v < 0.9), "the foot of the wall is in a corner");
-    let part = [GpuPart { verts, selected: false, stock: false, fill: false, classes: Vec::new() }];
+    let part = [GpuPart { source: None, verts, selected: false, stock: false, fill: false, classes: Vec::new() }];
     let shade = camcraft_ui::shade_pass::Shade { occlusion: Arc::new(values), ..Default::default() };
     let on = Effects { ground_shadow: false, ambient_occlusion: true };
     let Some((plain, w, h)) = render(&part, &test_cam()) else {
@@ -657,6 +660,7 @@ fn doc_parts(state: &State) -> Vec<GpuPart> {
         .into_iter()
         .filter(|(name, _)| !state.hidden_models.iter().any(|h| h == name))
         .map(|(_, entity)| GpuPart {
+            source: None,
             verts: soup(state, &entity),
             selected: false,
             stock: false,
@@ -669,6 +673,7 @@ fn doc_parts(state: &State) -> Vec<GpuPart> {
         && model::is_stock(&state.world, &entity)
     {
         parts.push(GpuPart {
+            source: None,
             verts: soup(state, &entity),
             selected: false,
             stock: true,

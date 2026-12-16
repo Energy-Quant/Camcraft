@@ -36,14 +36,15 @@ pub fn refused_in_folder(reason: impl Display, dir: &Path) -> String {
     format!("{reason} (nothing was written to {})", dir.display())
 }
 
-/// `reason` for the status line: a short state, no path (owner rule #6176).
-/// The window and the MCP and script errors carry the path.
+/// The status line of a refused post: the state word, no reason and no path
+/// (owner rule, #6176 comment 7557130513). The reason is a row of the Issues
+/// card and the text of the refusal window; the MCP and script errors carry
+/// the path. A failed restore says so instead of "nothing was written".
 pub fn status_line(reason: impl Display) -> String {
-    let reason = reason.to_string();
-    if reason.contains(NOT_RESTORED) {
-        return reason;
+    if reason.to_string().contains(NOT_RESTORED) {
+        return format!("Post refused ({NOT_RESTORED})");
     }
-    format!("{reason} (nothing was written)")
+    "Post refused (nothing was written)".to_owned()
 }
 
 #[cfg(test)]
@@ -80,7 +81,9 @@ mod tests {
 
     #[test]
     fn the_status_line_is_short_and_has_no_path() {
-        assert_eq!(status_line("no operations to post"), "no operations to post (nothing was written)");
+        assert_eq!(status_line("no operations to post"), "Post refused (nothing was written)");
+        let why = "cannot write a: x; the previous files were not all restored: b";
+        assert_eq!(status_line(why), "Post refused (not all restored)", "the reason stays out of the line");
     }
 
     #[test]
@@ -88,6 +91,6 @@ mod tests {
         let why = "cannot write a: x; the previous files were not all restored: b";
         assert_eq!(refused(why, Path::new("a")), why);
         assert_eq!(refused_in_folder(why, Path::new("a")), why);
-        assert_eq!(status_line(why), why);
+        assert_eq!(status_line(why), "Post refused (not all restored)");
     }
 }

@@ -199,7 +199,7 @@ fn the_spiral_walk_advances_one_stepover_per_revolution_and_one_direction() {
     let a = ring(24, 10.0, 2.0);
     let e = ring(24, 10.0, 6.0);
     let out = spiral_band(
-        &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01,
+        &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, false,
     )
         .expect("the full band's spiral walks");
     assert!(
@@ -277,7 +277,7 @@ fn a_seam_gap_crosses_the_short_way_without_a_wrap() {
         "a gap under the stepover is development dust"
     );
     let out = spiral_band(
-        &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01,
+        &ax(), &b, &facets, &boxes, &a, &e, &drop, 0, 4, 4, 1e-6, 1.0, 0.01, false,
     )
         .expect("the gapped band's spiral walks");
     let mut prev: Option<f64> = None;
@@ -322,7 +322,7 @@ fn every_bands_first_turn_connects_to_the_previous_bands_end() {
         let (m0, m1) = spiral_range(false, 4).expect("the band's range is never empty");
         let out = spiral_band(
             &ax(), &b, &facets, &boxes, &chains[k], &chains[k + 1], &drop, m0, m1, 4, 1e-6,
-            1.0, 0.01,
+            1.0, 0.01, false,
         )
         .expect("each stacked band's spiral walks");
         let entry = out.centers[0];
@@ -374,6 +374,7 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         r: 3.0,
         tol: 0.01,
         what: "the cap pin's walk",
+        kind: "Rotary Flow",
     };
     let mut out = PassOut {
         centers: Vec::new(),
@@ -401,6 +402,7 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         r: 3.0,
         tol: 0.01,
         what: "the cap pin's walk",
+        kind: "Rotary Guided",
     };
     let mut out = PassOut {
         centers: Vec::new(),
@@ -411,7 +413,7 @@ fn a_span_the_walk_cannot_flatten_is_capped_and_flagged_never_silent() {
         .expect_err("a chord the cap cannot clear is refused");
     let msg = format!("{e}");
     assert!(
-        msg.contains("chord depth cap"),
-        "the refusal names the depth cap: {msg}"
+        msg.contains("Rotary Guided: a flow chord sweeps") && msg.contains("chord depth cap"),
+        "the refusal names its kind and the depth cap: {msg}"
     );
 }

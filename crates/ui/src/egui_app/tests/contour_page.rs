@@ -353,3 +353,7 @@ fn a_click_on_the_first_group_header_opens_it() {
     assert!(st.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_FEEDS), "{:?}", pane_labels(&h));
     assert!(h.query_by_role_and_label(Role::SpinButton, "Plunge feed").is_some(), "{:?}", pane_labels(&h));
 }
+
+// #6441: the heights key's cached-path label.
+#[path = "stale_path_label.rs"]
+mod stale_path_label;

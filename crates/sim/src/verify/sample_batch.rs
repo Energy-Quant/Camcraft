@@ -1,5 +1,6 @@
 //! Law (c), one cut plane of samples at a time (#5625) - the same uniform-grid range search as `sample_grid` (de Berg et al., "Computational Geometry"), inverted onto the path's discs so that plane can be dropped.
 
+use super::band_read::{self, Slot};
 use super::disc_index::{Disc, DiscIndex};
 use super::laws::{boundary_samples, dist2_seg};
 use super::reach::ReachStats;
@@ -11,20 +12,25 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
 
 /// One band's upright or leaning column, after the skip the law names.
-struct Column {
-    offx: f64,
-    offy: f64,
-    r_band: f64,
-    lo: f64,
-    dip: f64,
+pub(super) struct Column {
+    pub(super) offx: f64,
+    pub(super) offy: f64,
+    pub(super) r_band: f64,
+    pub(super) lo: f64,
+    pub(super) dip: f64,
+}
+
+struct PlaneCtx<'a> {
+    path: &'a Toolpath,
+    groups: &'a [Vec<(f64, f64, f64)>; 2],
+    grow: f64,
 }
 
 /// Sample-only hits of one move: one slot per band of the shank, then of
-/// the holder. `Some(true)` is part (the search stops), `Some(false)` is
-/// stock, `None` is clean so far.
+/// the holder.
 #[derive(Clone)]
-struct MoveHits {
-    groups: [Vec<Option<bool>>; 2],
+pub(super) struct MoveHits {
+    pub(super) groups: [Vec<Slot>; 2],
 }
 
 /// Index every plane's own boundary samples, one plane at a time, and
@@ -42,6 +48,7 @@ pub(super) fn judge(
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
     stats: &mut ReachStats,
 ) {
@@ -73,7 +80,10 @@ pub(super) fn judge(
     let in_stock = |q: Point2| -> bool { rest.in_stock(q) };
     let mut hits = vec![
         MoveHits {
-            groups: [vec![None; groups[0].len()], vec![None; groups[1].len()]]
+            groups: [
+                vec![Slot::Open; groups[0].len()],
+                vec![Slot::Open; groups[1].len()]
+            ]
         };
         path.moves.len()
     ];
@@ -81,7 +91,13 @@ pub(super) fn judge(
     let points: Vec<_> = path
         .moves
         .iter()
-        .map(|m| if m.kind == MoveKind::Rapid { Vec::new() } else { reach_points(m, chord_tol, step) })
+        .map(|m| {
+            if m.kind == MoveKind::Rapid {
+                Vec::new()
+            } else {
+                reach_points(m, chord_tol, step)
+            }
+        })
         .collect();
     let turns = super::sweep_batch::prepare_turns(path, &bands, r, grow, chord_tol);
     let mut reach = super::sweep_batch::ReachMemo::new();
@@ -91,7 +107,14 @@ pub(super) fn judge(
     );
     // Plane counters land after the closure: it writes `sample_tests` on `stats`.
     let (slices, max_raw, raw_sum) = for_each_grid(cx, rest, &mut |samples| {
-        scan_plane(samples, &discs, rest, &in_stock, &part_at, &mut hits, stats);
+        let law = PlaneCtx {
+            path,
+            groups: &groups,
+            grow,
+        };
+        scan_plane(
+            samples, &discs, rest, &in_stock, &part_at, &law, &mut hits, stats,
+        );
         super::sweep_batch::fold_sweep_samples(
             &turns,
             r,
@@ -109,7 +132,7 @@ pub(super) fn judge(
     stats.raw_sum = stats.raw_sum.saturating_add(raw_sum);
     let mut shanked = Vec::new();
     let mut shanked_part = Vec::new();
-    close_moves(
+    super::sample_close::close_moves(
         path,
         cx,
         rest,
@@ -117,6 +140,7 @@ pub(super) fn judge(
         r,
         kerf_tol,
         grow,
+        acquit_ceiling,
         &points,
         &hits,
         warns,
@@ -190,7 +214,7 @@ fn emit(raw: &[Point2], max_raw: &mut usize, raw_sum: &mut usize, each: &mut dyn
     each(&samples);
 }
 
-fn band_column(
+pub(super) fn band_column(
     lean: Option<[f64; 3]>,
     above: f64,
     band_r: f64,
@@ -265,12 +289,14 @@ fn build_discs(
     discs
 }
 
+#[allow(clippy::too_many_arguments)] // one plane's flat scan: the samples, the index, the law and its outputs
 fn scan_plane(
     samples: &[Point2],
     index: &DiscIndex,
     rest: &Rest,
     in_stock: &dyn Fn(Point2) -> bool,
     part_at: &dyn Fn(Point2) -> bool,
+    law: &PlaneCtx<'_>,
     hits: &mut [MoveHits],
     stats: &mut ReachStats,
 ) {
@@ -278,10 +304,10 @@ fn scan_plane(
     for &q in samples {
         index.cover(q, &mut near);
         for d in near.iter().filter_map(|&k| index.disc(k)) {
-            if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s] == Some(true)) {
+            if (0..d.slot).any(|s| hits[d.mov].groups[d.group][s].is_part()) {
                 continue;
             }
-            if hits[d.mov].groups[d.group][d.slot] == Some(true) {
+            if hits[d.mov].groups[d.group][d.slot].is_part() {
                 continue;
             }
             stats.sample_tests += 1;
@@ -291,85 +317,28 @@ fn scan_plane(
             if !in_stock(q) {
                 continue;
             }
-            if d.h0 < rest.surface_before_partial(q, d.upto, d.partial.as_ref().map(|c| &c[..])) {
-                let part = part_at(q);
-                let slot = &mut hits[d.mov].groups[d.group][d.slot];
-                *slot = Some(slot.unwrap_or(false) || part);
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn close_moves(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    rest: &Rest,
-    groups: &[Vec<(f64, f64, f64)>; 2],
-    r: f64,
-    kerf_tol: f64,
-    grow: f64,
-    points: &[Vec<(Point2, f64)>],
-    hits: &[MoveHits],
-    warns: &mut Vec<Warning>,
-    shanked: &mut Vec<usize>,
-    shanked_part: &mut Vec<usize>,
-) {
-    for (i, m) in path.moves.iter().enumerate() {
-        if m.kind == MoveKind::Rapid {
-            continue;
-        }
-        let pts = &points[i];
-        let lean = m.axis.filter(|a| !is_upright(a));
-        let mut reported: Option<bool> = None;
-        // `hits[i].groups[g]` has one entry for each band of `groups[g]`
-        // (built from the same lengths in `judge`), so the zip pairs them all.
-        for (bands, band_hits) in groups.iter().zip(hits[i].groups.iter()) {
-            let mut convicted: Option<bool> = None;
-            for (&(above, band_r, band_len), &band_hit) in bands.iter().zip(band_hits) {
-                if convicted == Some(true) {
-                    break;
-                }
-                let Some(col) = band_column(lean, above, band_r, band_len, r) else {
-                    continue;
-                };
-                let mut hit = band_hit;
-                // The overhang backstop adds a stock conviction only where
-                // no sample of any plane hit. It does not depend on the grid.
-                if hit.is_none()
-                    && pts.iter().any(|&(p, z)| {
-                        let (upto, partial) = reach_cut(m, i, p, z);
-                        let (pc, h0) = (
-                            Point2::new(p.x + col.offx, p.y + col.offy),
-                            z + col.lo - col.dip,
-                        );
-                        h0 < cx.stock_top_z
-                            && rest.hidden_in_annulus(
-                                pc,
-                                p,
-                                r + kerf_tol,
-                                col.r_band + grow,
-                                h0,
-                                (upto, partial.as_ref().map(|c| &c[..])),
-                            )
-                    })
-                {
-                    hit = Some(false);
-                }
-                if let Some(part) = hit {
-                    convicted = Some(convicted.unwrap_or(false) || part);
-                }
-            }
-            if let Some(part) = convicted {
-                shanked.push(i);
-                if part {
-                    shanked_part.push(i);
-                }
-                if reported != Some(part) {
-                    reported = Some(part);
-                    warns.push(Warning::ShankHit { at: i, part });
-                }
-            }
+            let surface =
+                rest.surface_before_partial(q, d.upto, d.partial.as_ref().map(|c| &c[..]));
+            let part = part_at(q);
+            let axis = law
+                .path
+                .moves
+                .get(d.mov)
+                .and_then(|m| m.axis)
+                .filter(|a| !is_upright(a));
+            let band = law.groups.get(d.group).and_then(|g| g.get(d.slot)).copied();
+            let slot = &mut hits[d.mov].groups[d.group][d.slot];
+            *slot = band_read::on_sample(
+                *slot,
+                axis,
+                band,
+                law.grow,
+                q.x - d.tip.x,
+                q.y - d.tip.y,
+                d.h0,
+                surface,
+                part,
+            );
         }
     }
 }

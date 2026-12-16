@@ -14,7 +14,6 @@
 
 use egui::{Align, Button, Layout, RichText, Ui};
 
-use super::super::{colorvision, error_text};
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
 use camcraft_app::tools::ToolKind;
 
@@ -112,8 +111,12 @@ pub(crate) fn face(state: &State) -> Option<Face> {
 }
 
 /// The header row: back, title, tabs, then the close button at the right.
-pub(crate) fn header(ui: &mut Ui, state: &State, face: &Face) -> Option<Ask> {
+pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
+    // A new frame: the pages below post the reasons that they draw (#6300).
+    if let Some(v) = state.tool_library.as_mut() {
+        v.begin_reasons();
+    }
     let page = state.tool_library.as_ref().map_or(LibraryPage::Tools, |v| v.page);
     let mut ask = None;
     ui.horizontal(|ui| {
@@ -170,11 +173,10 @@ pub(crate) fn shows_refusal(state: &State, face: &Face) -> bool {
 }
 
 /// The tool editor's refusal, under its page (#5958: the kit's footer
-/// band holds one row, the hint and the buttons).
+/// band holds one row, the hint and the buttons). It says only that the
+/// command was refused; the reason is a row of the Issues card (#6300).
 pub(crate) fn refusal(ui: &mut Ui, state: &State) {
-    if let Some(msg) = state.error_for(ErrorScope::Tool) {
-        error_text::error_text(ui, colorvision::text_inks(ui, &state.world).error, msg);
-    }
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
 }
 
 /// The footer row in the kit's footer band: the hint on the left and the

@@ -8,7 +8,9 @@
 //!
 //! The two chain revisions are built on the first chain pick that needs
 //! them, from the same uncached features as the face follow, with the
-//! pick graph's own edge test for what a click can land on.
+//! pick graph's own edge test for what a click can land on - with the
+//! record's source faces, as the pick graph reads them (#6582), so a
+//! tangent chain between two faces is followed like a sharp one.
 
 use camcraft_geometry::source_chains::{self, ChainRevision};
 
@@ -16,7 +18,8 @@ use crate::geometry::Triangle;
 use crate::geometry::feature::{ChainId, Features};
 use crate::geometry::source_faces::SourceFaces;
 use crate::operation::FeatureSel;
-use crate::pick::feature_graph::feature_edges_of;
+use crate::pick::SourcePartition;
+use crate::pick::feature_graph::feature_edges_in;
 use crate::schema::Operation;
 
 use super::stores;
@@ -65,7 +68,8 @@ impl<'a> Chains<'a> {
             .built
             .get_or_insert_with(|| {
                 let side = |(f, tris, rec): Side<'a>| {
-                    ChainRevision::new(f, rec, &feature_edges_of(f, tris))
+                    let part = SourcePartition::of_ranges(&rec.ranges);
+                    ChainRevision::new(f, rec, &feature_edges_in(f, tris, Some(&part)))
                 };
                 Some((side(old)?, side(new)?))
             })

@@ -29,7 +29,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         .path
         .file_name()
         .map_or_else(|| ask.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    let labels = super::kit_prompt::Labels { ok: MILLIMETERS, left: INCHES, cancel: CANCEL };
+    let labels = super::kit_prompt::Labels { ok: MILLIMETERS, left: Some(INCHES), cancel: CANCEL };
     let answer = super::kit_prompt::ask(ctx, Id::unique("step-units-prompt"), ("help", TITLE, Tone::Info), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::StepUnits), |ui| {
         super::kit_prompt::message(ui, format!("{name} states no length unit."));
         super::kit_prompt::message(ui, "Choose the unit that the model was drawn in. CamCraft does not guess the unit.");

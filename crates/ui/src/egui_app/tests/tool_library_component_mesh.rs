@@ -147,7 +147,8 @@ fn a_refused_mesh_body_shows_its_text_by_name_and_changes_nothing() {
     picked(&mut h, &file);
     let e = refusal(&h);
     assert!(e.starts_with("mesh body not set: ") && e.contains(HOLDER) && e.contains("is refused"), "{e}");
-    assert!(shows(&h, &e), "the refusal shows in the window: {e}");
+    assert!(super::tool_library_assembly::reasons::row_has(&h, &e), "the refusal is an Issues row: {e}");
+    assert!(!shows(&h, &e), "the window prints no reason");
 
     // A frame that is not one is refused before any command.
     let mut bad = holder_frames(&h);

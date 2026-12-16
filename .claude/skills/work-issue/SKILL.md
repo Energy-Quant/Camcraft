@@ -169,5 +169,6 @@ something under the safety floor that your label didn't account for):
 - Remove the worktree and its target dir.
 - Report to the caller: PR number, tests, anything not exercised, and
   each question that no scout answered (section 1a).
-  Never mark the PR ready, merge it, or review it yourself - the
-  coordinator (or the main session, when there is no coordinator) decides.
+  After the quick gate is green on the final head, run the quick pass on your
+  own PR and flag it ready (`gh pr ready <M>`; AGENTS.md **Every PR opens as
+  a draft**). Never merge it or review it yourself.

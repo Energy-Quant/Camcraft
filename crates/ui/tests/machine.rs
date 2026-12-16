@@ -198,7 +198,7 @@ fn the_machine_vote_joins_the_deviate_clause() {
         name: "Face1".into(),
         tool: "EM-0400-2FL".into(),
         src: SrcRef::Stock,
-        params: OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
+        params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -261,7 +261,7 @@ fn the_machine_gate_refuses_the_post_by_name() {
         name: "Face1".into(),
         tool: "EM-0400-2FL".into(),
         src: SrcRef::Stock,
-        params: OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
+        params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -286,10 +286,12 @@ fn the_machine_gate_refuses_the_post_by_name() {
     state.pending.push_back(CommandKind::PostProgramFile(nc.clone()));
     state.drain_actions();
     assert!(
-        state.status.contains("post refused: post blocked - machine TestMill 1: 1 limit problem(s)"),
-        "the refusal names the machine and the count: {}",
-        state.status
+        state.post_refusal.as_ref().is_some_and(|r| r.reason.contains("post blocked - machine TestMill 1: 1 limit problem(s)")),
+        "the refusal names the machine and the count: {:?}",
+        state.post_refusal
     );
+    // #6185: the status line says only the state; the reason is the window's.
+    assert_eq!(state.status, "Post refused (nothing was written)");
     assert!(!nc.exists(), "the gate wrote nothing");
     // #6239: the status line says only the state, with no path (owner rule #6176).
     assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
@@ -331,6 +333,35 @@ fn adding_a_tool_above_the_machines_speed_says_so_in_the_status() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// #6537: the tool library's Catalog Add holds a catalog speed above the
+/// machine's maximum to it, with the feed scaled, and the status says so.
+#[test]
+fn a_catalog_add_holds_the_speed_to_the_machine_and_says_so() {
+    let path = tmp_mch("addclamp", &mch_text("10000"));
+    let mut state = State::new();
+    state.pending.push_back(CommandKind::LoadMachineFile(path.clone()));
+    let catalog = catalog_tool("EM-0300-2FL");
+    assert!(catalog.rpm > 10000.0, "the catalog tool starts above the limit: {}", catalog.rpm);
+    state.pending.push_back(CommandKind::AddCatalogTool { name: "EM-0300-2FL".into(), tool: catalog.clone() });
+    state.drain_actions();
+    assert!(
+        state.status.starts_with("tool EM-0300-2FL added (T1) - ")
+            && state.status.contains("catalog speed 15000 rpm held to the")
+            && state.status.contains("feed 900 -> 600")
+            && !state.status.contains("will be held"),
+        "{}",
+        state.status
+    );
+    let e = camcraft_app::model::find_by_name(&state.world, "EM-0300-2FL").expect("added");
+    let tool = camcraft_app::model::tool_of(&state.world, &e).expect("a tool");
+    assert_eq!((tool.rpm, tool.feed), (10000.0, 600.0));
+    // One undo step takes the tool away: no state of the clamp is left over.
+    state.pending.push_back(CommandKind::Undo);
+    state.drain_actions();
+    assert!(camcraft_app::model::find_by_name(&state.world, "EM-0300-2FL").is_none());
+    let _ = std::fs::remove_file(&path);
+}
+
 /// #6239: both post doors (one file, a folder) end the status line with the
 /// same short state, and the old file at the target stays as it was.
 #[test]
@@ -342,13 +373,12 @@ fn a_refused_post_ends_the_status_line_with_the_state_only() {
     let mut state = State::new();
     state.pending.push_back(CommandKind::PostProgramFile(old.clone()));
     state.drain_actions();
-    assert!(state.status.starts_with("post refused: "), "{}", state.status);
-    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert_eq!(state.status, "Post refused (nothing was written)", "{}", state.status);
     assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
     state.pending.push_back(CommandKind::PostProgramFolder(dir.clone()));
     state.drain_actions();
-    assert!(state.status.starts_with("post refused: "), "{}", state.status);
-    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert_eq!(state.status, "Post refused (nothing was written)", "{}", state.status);
+    assert!(state.post_refusal.is_some(), "a per-operation refusal has its window and card row");
     assert!(!state.status.contains(&dir.display().to_string()), "{}", state.status);
     assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
     let _ = std::fs::remove_dir_all(&dir);

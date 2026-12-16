@@ -16,6 +16,7 @@ fn drill6() -> Tool {
         diameter: 6.0,
         corner_r: 0.0,
         tip_angle: 118.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         nose_radius: 0.0,
         width: 0.0,
@@ -41,6 +42,7 @@ fn drill6() -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

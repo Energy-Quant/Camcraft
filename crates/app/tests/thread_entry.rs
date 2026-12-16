@@ -35,6 +35,7 @@ fn try_thread(world: &World, history: &mut History) -> String {
     let params = thread(R_M8, None, ThreadHand::Right, true);
     let op = CreateOperation::new(world, "Thread1", MULTI, SrcRef::Entity("disc".into()), params);
     history.execute(world, op.expect("an undrilled thread is a valid operation to make"));
+    regen_paired(world, history, "Drill1");
     generate(world, history)
 }
 

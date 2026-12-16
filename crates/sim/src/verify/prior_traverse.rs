@@ -120,15 +120,28 @@ pub fn acquit_traverses_by_prior(
 
 /// Whether every prior column under the capsule of radius `r` (padded by
 /// one cell diagonal) about the plan segment `a`-`b` stands at or under
-/// `low` (less `z_tol`). The pad is `cell * sqrt(2)` because `cut_chord`
-/// marks a column cut when the disc covers its centre, while a face edge
-/// midway between rows and a 90-degree outside corner can stand that far
-/// from the nearest uncut centre (#5873). The same pad still covers the
-/// #2121 case of a capsule that meets no centre. On the sure grid
-/// (#6224) a column bounds its whole cell, so the pad is a margin, not
-/// the proof. An unreadable column, or too many of them, is no proof.
-fn prior_clear(dex: &Columns<'_>, (a, b): (Point2, Point2), r: f64, low: f64, z_tol: f64) -> bool {
+/// `low` (less `z_tol`): [`prior_capsule_top`] read against `low`.
+fn prior_clear(dex: &Columns<'_>, ab: (Point2, Point2), r: f64, low: f64, z_tol: f64) -> bool {
+    prior_capsule_top(dex, ab, r).is_some_and(|top| top <= low + z_tol)
+}
+
+/// The highest prior column under the capsule of radius `r` (padded by
+/// one cell diagonal) about the plan segment `a`-`b`: every column whose
+/// centre lies in it, not a sample of them. The pad is `cell * sqrt(2)`
+/// because `cut_chord` marks a column cut when the disc covers its
+/// centre, while a face edge midway between rows and a 90-degree outside
+/// corner can stand that far from the nearest uncut centre (#5873). The
+/// same pad still covers the #2121 case of a capsule that meets no
+/// centre. On the sure grid (#6224) a column bounds its whole cell, so
+/// the pad is a margin, not the proof. A capsule over no column is off
+/// the grid, air: `NEG_INFINITY`. An unreadable column, too many of them
+/// or a number that is not finite is no proof: `None`. The 3D Finish
+/// links (#5837) lower a hop only on this bound, the one verify judges.
+pub fn prior_capsule_top(dex: &Columns<'_>, (a, b): (Point2, Point2), r: f64) -> Option<f64> {
     let cell = dex.cell();
+    if !(cell > 0.0 && r.is_finite() && r >= 0.0 && a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite()) {
+        return None;
+    }
     let o = dex.origin();
     let rr = r + cell * std::f64::consts::SQRT_2;
     // The capsule's box in lattice indices, clamped to the grid: a NaN
@@ -140,23 +153,25 @@ fn prior_clear(dex: &Columns<'_>, (a, b): (Point2, Point2), r: f64, low: f64, z_
     let (nx, ny) = ((ix1 - ix0).max(0.0), (iy1 - iy0).max(0.0));
     let count = nx * ny;
     if !count.is_finite() || count > MAX_CELLS {
-        return false;
+        return None;
     }
     let r2 = rr * rr;
     let (ix0, iy0) = (ix0 as usize, iy0 as usize);
+    let mut top = f64::NEG_INFINITY;
     for iy in iy0..iy0.saturating_add(ny as usize) {
         for ix in ix0..ix0.saturating_add(nx as usize) {
             if dist2_seg(dex.center(ix, iy), a, b) > r2 {
                 continue;
             }
-            let top = dex.top_at(ix, iy);
             // A height that is not a number is unknown: the raw stock.
-            if top.is_nan() || top > low + z_tol {
-                return false;
+            let z = dex.top_at(ix, iy);
+            if z.is_nan() {
+                return None;
             }
+            top = top.max(z);
         }
     }
-    true
+    Some(top)
 }
 
 #[cfg(test)]

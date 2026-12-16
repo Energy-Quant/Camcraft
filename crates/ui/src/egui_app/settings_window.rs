@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
+use camcraft_app::view::{Antialias, UiScale};
 use egui::{ComboBox, Ui};
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
@@ -24,6 +24,7 @@ use solidcraft_ui_kit::{Icon, settings_page};
 use super::layout;
 use super::settings_graphics as graphics;
 use super::settings_rows::row;
+use crate::shortcut_keys::command_key_for;
 use crate::state::{CommandKind, State};
 
 /// The window title and its AccessKit name.
@@ -134,9 +135,11 @@ pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(
     prefs_window::press(state, PAGES, button)
 }
 
-/// The entry label of a line width.
+/// The entry label of a line width (the page keeps them as `LINE_NAMES`;
+/// a test pins that the two agree).
+#[cfg(test)]
 #[must_use]
-pub(crate) fn line_label(w: LineWidth) -> String {
+pub(crate) fn line_label(w: camcraft_app::view::LineWidth) -> String {
     format!("{} pt", w.word())
 }
 
@@ -225,6 +228,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
+        super::settings_moved::set_regenerate_linked(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -242,8 +246,8 @@ const PAGES: &[Page<State>] = &[
 /// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
-    let theme = theme_of(&state.world);
-    let vision = color_vision_of(&state.world);
+    let theme = theme_of(&state.session_prefs);
+    let vision = color_vision_of(&state.session_prefs);
     let mut chose: Option<CommandKind> = None;
     let mut chose_theme: Option<usize> = None;
     let options = state.theme_options();
@@ -294,10 +298,10 @@ fn appearance(ui: &mut Ui, state: &mut State) {
 /// remap and a 100 % UI scale.
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
-    if theme_of(&state.world) != d.theme {
+    if theme_of(&state.session_prefs) != d.theme {
         state.settings_pick(CommandKind::SelectTheme(d.theme));
     }
-    if color_vision_of(&state.world) != d.color_vision {
+    if color_vision_of(&state.session_prefs) != d.color_vision {
         state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
     }
     if state.ui_scale != UiScale::default() {
@@ -305,11 +309,26 @@ fn appearance_defaults(state: &mut State) {
     }
 }
 
+/// #6440: the UI scale hint names the command key of this platform (`Cmd` on
+/// macOS, `Ctrl` elsewhere), the key `ui_scale::frame` reads.
+pub(crate) fn ui_scale_hint_for(macos: bool) -> String {
+    let key = command_key_for(macos);
+    format!(
+        "The size of the whole application: text, icons and spacing. {key}+Plus, {key}+Minus and {key}+0 change it too."
+    )
+}
+
+/// The hint of this platform, built once (the platform never changes).
+fn ui_scale_hint() -> &'static str {
+    static HINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HINT.get_or_init(|| ui_scale_hint_for(cfg!(target_os = "macos")))
+}
+
 /// #4563: the UI scale. A pick is a per-user view setting (never a
 /// command); the shell zooms egui to it (`ui_scale.rs`).
 fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let mut chose = None;
-    let hint = "The size of the whole application: text, icons and spacing. Ctrl+Plus, Ctrl+Minus and Ctrl+0 change it too.";
+    let hint = ui_scale_hint();
     row(ui, UI_SCALE, Some(hint), |ui| {
         layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
             let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {

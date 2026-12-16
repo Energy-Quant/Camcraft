@@ -119,6 +119,7 @@ of a rule, this file is correct.
 | Send messages and hold leases between agents with the `coor` broker | `coor` |
 | Drive CamCraft through MCP | `camcraft-mcp` |
 | Declare the capacity of a session or a host before it takes work | `self-assess-compute` |
+| Ask the whole fleet one question and settle it in 1 to 8 rounds | `council` |
 
 A rule name in **bold** is a stable name. Skills, agents and code comments
 cite it. Do not rename one without a search for its citations.

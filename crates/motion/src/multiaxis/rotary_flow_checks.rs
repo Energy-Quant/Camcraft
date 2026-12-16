@@ -1,7 +1,9 @@
 //! The Rotary Flow refusals that name their input (#2824): the tool,
 //! the numbers, the stated axis and the model facets, each refused at
 //! the command's door - before a pass is generated, never inside one
-//! (the "Validate early" law of AGENTS.md's Prime Directive).
+//! (the "Validate early" law of AGENTS.md's Prime Directive). Rotary
+//! Guided (#6461) shares them: each `*_as` form takes the kind's name
+//! for its words, and the plain form is the Rotary Flow wording.
 //!
 //! Provenance: general CAM validation practice - a malformed setup is
 //! refused by name, with the input it names. No vendor material
@@ -14,15 +16,23 @@ use crate::tools::ToolKind;
 use super::axis::Axis;
 use super::rotary_flow::RotaryFlowParams;
 
+/// The Rotary Flow kind's own name in its refusals and notes.
+pub(super) const ROTARY_FLOW: &str = "Rotary Flow";
+
 /// The model, or the refusal that names its first non-finite facet:
 /// the bounds and the distance oracle would read past a NaN.
 pub(super) fn validate_facets(facets: &[Triangle]) -> Result<(), GenError> {
+    validate_facets_as(ROTARY_FLOW, facets)
+}
+
+/// [`validate_facets`] in the words of the `kind` named.
+pub(super) fn validate_facets_as(kind: &str, facets: &[Triangle]) -> Result<(), GenError> {
     match facets
         .iter()
         .position(|f| !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite()))
     {
         Some(i) => Err(GenError::Invalid(format!(
-            "Rotary Flow: model facet {} carries a non-finite vertex - repair the model before \
+            "{kind}: model facet {} carries a non-finite vertex - repair the model before \
              it is machined",
             i + 1
         ))),
@@ -32,9 +42,14 @@ pub(super) fn validate_facets(facets: &[Triangle]) -> Result<(), GenError> {
 
 /// The tool and the numbers, or the refusal that names them.
 pub(super) fn validate_numbers(p: &RotaryFlowParams) -> Result<f64, GenError> {
+    validate_numbers_as(ROTARY_FLOW, p)
+}
+
+/// [`validate_numbers`] in the words of the `kind` named.
+pub(super) fn validate_numbers_as(kind: &str, p: &RotaryFlowParams) -> Result<f64, GenError> {
     if p.tool.kind != ToolKind::BallNose {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow cuts with a ball-nose tool; the setup's tool is a {} - mount a \
+            "{kind} cuts with a ball-nose tool; the setup's tool is a {} - mount a \
              ball-nose tool, or finish the band with a kind that takes it",
             p.tool.kind
         )));
@@ -42,32 +57,32 @@ pub(super) fn validate_numbers(p: &RotaryFlowParams) -> Result<f64, GenError> {
     let r = p.tool.diameter * 0.5;
     if !(r.is_finite() && r > 0.0) {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow needs a finite positive ball diameter; the tool states {} mm",
+            "{kind} needs a finite positive ball diameter; the tool states {} mm",
             p.tool.diameter
         )));
     }
     for (name, v) in [("feed", p.feed), ("plunge feed", p.plunge_feed)] {
         if !v.is_finite() {
             return Err(GenError::Invalid(format!(
-                "Rotary Flow needs a finite {name}, not {v}"
+                "{kind} needs a finite {name}, not {v}"
             )));
         }
     }
     if !(p.clearance.is_finite() && p.retract.is_none_or(f64::is_finite)) {
-        return Err(GenError::Invalid(
-            "Rotary Flow needs finite clearance and retract radii".into(),
-        ));
+        return Err(GenError::Invalid(format!(
+            "{kind} needs finite clearance and retract radii"
+        )));
     }
     if let Some(s) = p.stepover
         && !(s.is_finite() && s > 0.0)
     {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow needs a positive finite stepover, not {s} mm"
+            "{kind} needs a positive finite stepover, not {s} mm"
         )));
     }
     if !(p.tolerance.is_finite() && p.tolerance > 0.0) {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow needs a positive finite tolerance, not {} mm",
+            "{kind} needs a positive finite tolerance, not {} mm",
             p.tolerance
         )));
     }
@@ -78,14 +93,14 @@ pub(super) fn validate_numbers(p: &RotaryFlowParams) -> Result<f64, GenError> {
         && s >= p.tool.diameter
     {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow stepover {s} mm reaches the scallop ceiling: passes a ball diameter \
+            "{kind} stepover {s} mm reaches the scallop ceiling: passes a ball diameter \
              ({} mm) apart leave uncut ground, not a cusp",
             p.tool.diameter
         )));
     }
     if p.tolerance >= r / 2.0 {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow tolerance {} mm reaches the scallop ceiling: at half the ball radius \
+            "{kind} tolerance {} mm reaches the scallop ceiling: at half the ball radius \
              ({:.3} mm) the scallop stepover is a full ball diameter",
             p.tolerance,
             r / 2.0
@@ -93,10 +108,11 @@ pub(super) fn validate_numbers(p: &RotaryFlowParams) -> Result<f64, GenError> {
     }
     if !p.lateral_shift.is_finite() {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow needs a finite lateral shift, not {} mm",
+            "{kind} needs a finite lateral shift, not {} mm",
             p.lateral_shift
         )));
     }
+    p.pass_lead.validate(kind)?;
     Ok(r)
 }
 
@@ -109,12 +125,22 @@ pub(super) fn validate_numbers(p: &RotaryFlowParams) -> Result<f64, GenError> {
 /// that reaches past the work's radius plus the ball touches nothing
 /// anywhere: refused by name, never a path in the air.
 pub(super) fn validate_reach(p: &RotaryFlowParams, rho_mesh: f64, r: f64) -> Result<(), GenError> {
+    validate_reach_as(ROTARY_FLOW, p, rho_mesh, r)
+}
+
+/// [`validate_reach`] in the words of the `kind` named.
+pub(super) fn validate_reach_as(
+    kind: &str,
+    p: &RotaryFlowParams,
+    rho_mesh: f64,
+    r: f64,
+) -> Result<(), GenError> {
     let hop = p.retract.unwrap_or(p.clearance);
     for (name, v) in [("clearance", p.clearance), ("retract", hop)] {
         if !(v.is_finite() && v > rho_mesh + r + ARC_FIT_TOL) {
             // #677's own words, a radius this time: no spot is named.
             return Err(GenError::Invalid(format!(
-                "Rotary Flow reads its {name} height as a ball-center radius about the stated \
+                "{kind} reads its {name} height as a ball-center radius about the stated \
                  axis: {v:.3} mm does not clear the work's {rho_mesh:.3} mm radius plus the \
                  {r:.3} mm ball - raise it"
             )));
@@ -124,7 +150,7 @@ pub(super) fn validate_reach(p: &RotaryFlowParams, rho_mesh: f64, r: f64) -> Res
     // A NaN on either side is not `Less`, so it is refused too.
     if d != 0.0 && d.abs().partial_cmp(&(rho_mesh + r)) != Some(std::cmp::Ordering::Less) {
         return Err(GenError::Invalid(format!(
-            "Rotary Flow: the {d:.3} mm lateral shift puts the ball beside the work - the work's \
+            "{kind}: the {d:.3} mm lateral shift puts the ball beside the work - the work's \
              {rho_mesh:.3} mm radius plus the {r:.3} mm ball does not reach it; the band is out of \
              reach, lower the lateral shift"
         )));
@@ -135,9 +161,14 @@ pub(super) fn validate_reach(p: &RotaryFlowParams, rho_mesh: f64, r: f64) -> Res
 /// The status note of a shifted program (#6037): what the readout's
 /// heights mean once the ball stands beside the axis.
 pub(super) fn shift_note(d: f64) -> Option<String> {
+    shift_note_as(ROTARY_FLOW, d)
+}
+
+/// [`shift_note`] in the words of the `kind` named.
+pub(super) fn shift_note_as(kind: &str, d: f64) -> Option<String> {
     (d != 0.0).then(|| {
         format!(
-            "Rotary Flow: the ball stands {d:.3} mm beside the axis (lateral shift, along axis x \
+            "{kind}: the ball stands {d:.3} mm beside the axis (lateral shift, along axis x \
              radial); the heights read as the radial component along the tool axis"
         )
     })

@@ -28,7 +28,7 @@ pub(crate) fn derived_line(k: &DerivedKey) -> String {
 }
 
 /// Surface speed: m/min, or surface feet per minute in an inch document.
-fn vc_text(vc: f64, u: Unit) -> String {
+pub(crate) fn vc_text(vc: f64, u: Unit) -> String {
     match u {
         Unit::Millimeters => format!("{vc:.0} m/min"),
         Unit::Inches => format!("{:.0} sfm", vc * 1000.0 / 304.8),
@@ -36,7 +36,7 @@ fn vc_text(vc: f64, u: Unit) -> String {
 }
 
 /// Feed per tooth: mm, or inch in an inch document.
-fn fz_text(fz: f64, u: Unit) -> String {
+pub(crate) fn fz_text(fz: f64, u: Unit) -> String {
     match u {
         Unit::Millimeters => format!("{fz:.3} mm"),
         Unit::Inches => format!("{:.4} in", fz / 25.4),

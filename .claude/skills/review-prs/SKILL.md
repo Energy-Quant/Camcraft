@@ -59,6 +59,14 @@ if [ -f "$lock" ]; then cat "$lock"; find "$lock" -mmin +90; fi
 to review"; AGENTS.md "Every PR opens as a draft"). A draft is still being
 worked on and may take more pushes; reviewing it wastes a full build.
 
+The one exception is a stale draft: a draft with no push for 24 h, no live
+claim (no open claim comment and no `claimed` label), and no `../cc-pr*-review`
+worktree for it. Such a draft gets a quick pass here, before a reviewer is
+dispatched: if the quick pass is green, run `gh pr ready <M>` and let it
+enter the normal review list; otherwise post one comment naming what is
+missing. A draft that reaches a reviewer is still skipped by
+`PR-reviewer.md`.
+
 If the user named a PR (`/review-prs 58`), check it first:
 `gh pr view <N> --json isDraft,state --jq '.isDraft, .state'`. If it is a
 draft (or not open), say "PR #N is a draft - not reviewed until it is marked

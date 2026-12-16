@@ -30,10 +30,14 @@ pub struct DeleteEntity {
     solids: Vec<std::ops::Range<usize>>,
     /// #744: raw STEP text preserved across delete/undo.
     step_source: Option<String>,
+    /// #6374: its modeled threads come back as they sat, stamp included.
+    threads: Option<crate::modeled_threads::ModeledThreads>,
     /// #2463: a linked model comes back linked.
     source: Option<crate::schema::ModelSource>,
     /// #3915: a `.sc` model comes back with its face names.
     source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    /// #6594: a STEP model comes back with its B-rep face table.
+    brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
     /// Non-`None` restores the `StockDef` component; `wcs` restores the
     /// `Wcs` tag. Together with the CAM components below they keep every
     /// kind of named entity undoable with its kind intact.
@@ -103,8 +107,10 @@ impl DeleteEntity {
             hole: crate::mesh_open::hole_of(world, &entity),
             solids: crate::mesh_solids::of(world, &entity),
             step_source: crate::step_source::of(world, &entity),
+            threads: crate::modeled_threads::raw(world, &entity),
             source: crate::model_source::of(world, &entity),
             source_faces: crate::source_faces::of(world, &entity),
+            brep_faces: crate::brep_faces::of(world, &entity),
             stock: model::stock_def_of(world, &entity),
             sketch: crate::sketch::sketch_of(world, &entity),
             stock_material: crate::stock_material::of_entity(world, &entity),
@@ -130,6 +136,10 @@ impl DeleteEntity {
 }
 
 impl Command for DeleteEntity {
+    fn undo_refusal(&self) -> Option<&'static str> {
+        self.operation.as_ref().and_then(|op| op.params.face_floor_stock_refusal())
+    }
+
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);
@@ -167,8 +177,10 @@ impl Command for DeleteEntity {
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::mesh_solids::set(world, &entity, &self.solids);
         crate::step_source::set(world, &entity, self.step_source.as_deref());
+        crate::modeled_threads::put_raw(world, &entity, self.threads.as_ref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
         if let Some(shape) = &self.stock {
             entity
                 .entity_view(world)

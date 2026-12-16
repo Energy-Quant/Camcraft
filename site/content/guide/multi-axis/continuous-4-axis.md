@@ -1,13 +1,15 @@
 +++
 title = "Continuous 4-axis: rotary operations"
-description = "Rotary Contour, Rotary Parallel, Rotary Offset and Rotary Flow: finishing and roughing work on a rotary."
+description = "Rotary Contour, Rotary Parallel, Rotary Offset, Rotary Flow and Rotary Guided: finishing and roughing work on a rotary."
 weight = 3
 +++
 
 In continuous 4-axis work the rotary turns while the tool cuts. In CamCraft
-this includes four **Rotary** operations: Rotary Contour, Rotary Parallel,
-Rotary Offset and Rotary Flow. The first three machine a shape of revolution,
-such as a shaft or cam blank. Rotary Flow follows picked guide chains.
+this includes five **Rotary** operations: Rotary Contour, Rotary Parallel,
+Rotary Offset, Rotary Flow and Rotary Guided. The first three machine a shape
+of revolution, such as a shaft or cam blank. Rotary Flow machines the band
+between picked guide chains; Rotary Guided runs passes the length of the part,
+steered by picked guide chains.
 Their settings, defaults and refusals are in the
 [Multi-axis operations](@/guide/multi-axis/operations-multiaxis.md) reference; this page
 covers what the reference does not: how the axis meets the machine, feed, posts
@@ -100,25 +102,40 @@ to -X. A microARC 4 can also sit on the right side of the table. Then the chuck
 is at the +X end and the bar runs to +X from X0. What changes:
 
 1. **Machine file.** The sign of the rotary `axis` vector is the direction
-   sense of A (`assets/machines/AGENTS.md`). `tormach-770mx-microarc4.mch`
-   states `[1.0, 0.0, 0.0]`. No machine file with `[-1.0, 0.0, 0.0]` ships.
-   If your table turns the other way for a positive A, make a copy of the
-   file and state `"axis": [-1.0, 0.0, 0.0]` on the `arc4` part. The Tormach
-   post then negates its A words: a 90 degree tilt posts as `G0 A-90`
-   (pinned by `a_reversed_a_vector_posts_the_angle_negated` in
+   sense of A (`assets/machines/AGENTS.md`). On the right side the unit is
+   turned end for end, so a positive A turns the part the other way about
+   machine +X. Mount **Tormach 770MX + microARC 4 (right side)**
+   (`tormach-770mx-microarc4-right.mch`). It is the left-side file
+   `tormach-770mx-microarc4.mch` with `"axis": [-1.0, 0.0, 0.0]` on the
+   `arc4` part. The Tormach post negates its A words for this file: a
+   90 degree tilt posts as `G0 A-90` (pinned by
+   `a_reversed_a_vector_posts_the_angle_negated` in
    `crates/app/tests/tormach_fourth_axis.rs`). Do not decide by the side of
-   the table: decide by the MDI check below.
+   the table alone: decide by the MDI check below.
 2. **Part orientation.** Put the free end face of the bar at G54 X0 and the
-   chuck-side end at +X. Y0 and Z0 stay on the A centreline as before. Rotary
+   chuck-side end at +X. Y0 and Z0 stay on the A centreline as before. Place
+   the model and the stock so that the bar runs to +X from X0, as it sits on
+   the machine. Rotary
    Parallel leaves the chuck-side end face of the model, now the +X end,
    when the stock goes on past it by more than one tool diameter; the note
    on the operation names the end. Make the stock as long as the real bar.
 3. **Check the A sense on the machine.** In MDI, with the tool well clear,
-   run `G0 A90` from A0. The side that faces the front of the machine (-Y) must come to the top. If
-   the back comes up, the sense is reversed: use the other sign of `axis`
-   and post again. Do not run the program before this passes.
+   run `G0 A90` from A0. If the side that faces the front of the machine
+   (-Y) comes to the top, use `tormach-770mx-microarc4.mch`. If the back
+   (+Y) comes up, use the right-side file. Post again after a change. Do not
+   run the program before this check passes.
 
-This page has no simulator reading for a right-side program, and none for a
+**What the post gives.** The [indexed walkthrough](@/guide/getting-started/first-4axis-part.md)
+part, turned end for end onto the right side with the right-side file, posts
+the left-side program with the sign of each X, Y, I and J word changed. The Z
+words do not change. The left-side A words are `G0 A-90`, `G0 A0`, `G0 A90`,
+`G0 A180`, `G0 A0`. On the right side they are the same, but the face under
+the bar posts `G0 A-180`. That is the same position as A180, but from A90 the
+rotary turns 270 degrees the other way, not 90 degrees. Z is at `G53 G0 Z0`
+before each index. The test `the_first_4axis_part_on_the_right_side_posts_the_turned_program`
+(`crates/app/tests/first_4axis_part_right_side.rs`) pins this.
+
+This page has no simulator reading for a right-side program yet, and none for a
 PathPilot setting that also reverses A. If you set such a setting on the
 control, A is reversed two times (once in the post, once in the control), so
 use one of the two only, and prove it with the MDI check above and an air cut.
@@ -143,6 +160,36 @@ successive bands. One helical chain can define a full revolution.
 The operation checks the swept ball against the part. Its axis controls,
 settings and refusals are in the
 [Rotary Flow reference](@/guide/multi-axis/operations-multiaxis.md#rotary-flow).
+
+## Rotary Guided
+
+Choose **Rotary Guided** in the desktop's **Multi-axis** group, next to
+Rotary Flow, or create a `rotary_guided` operation through MCP. Use a
+ball-nose tool and pick one or more guide chains on the model, such as a
+flute edge of a twisted bar. Each pass runs the length of the part one way,
+bent like the guides: the guides steer the passes and do not bound the
+area. The passes cover the part all the way round; an **Axial window** on
+the Passes tab limits them along the axis.
+
+A worked recipe for a bar whose twist changes hand:
+
+1. Mount the bar on the A axis as for Rotary Parallel, with a round stock
+   over it.
+2. Add **Rotary Guided** with a ball tool (for example a 6 mm ball).
+3. On the Geometry tab, pick the edge chains of one flute. The chips read
+   **Guide 1**. Pick a second chain for **Guide 2** where the first does
+   not reach along the axis; guides that overlap along the axis must
+   twist alike, or the operation refuses them by name.
+4. Set **Cusp height** (or a stated **Stepover**) and, to machine part of
+   the length, the **Axial window**.
+5. Generate. The notes say where the twist changes hand; the A axis
+   reverses there. Post with the Tormach PathPilot post: it is the post
+   this kind's golden program and the catalog case pin.
+
+A guide that turns back along the axis, two guides that disagree at one
+station, a flat tool and a stated lead or lag are refused by name. The
+settings and the full list are in the
+[Rotary Guided reference](@/guide/multi-axis/operations-multiaxis.md#rotary-guided).
 
 ## Not implemented
 

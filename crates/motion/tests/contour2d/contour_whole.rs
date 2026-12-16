@@ -66,7 +66,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> [(f64, f64); 4] {
 
 /// Plate `[-40..0] x [-20..20]` z `[0..10]` topped by Island A `[-30..-10] x [-10..10]`
 /// z `[10..15]`, beside standalone Island B `[20..40] x [-10..10]` z `[0..15]`.
-fn two_islands_part() -> Vec<Triangle> {
+pub(super) fn two_islands_part() -> Vec<Triangle> {
     let mut f = Vec::new();
     let plate = rect(-40.0, -20.0, 0.0, 20.0);
     let boss_a = rect(-30.0, -10.0, -10.0, 10.0);
@@ -98,7 +98,7 @@ fn counterbore_part() -> Vec<Triangle> {
     f
 }
 
-fn params(top: f64, bottom: f64, stepdown: f64) -> ContourParams {
+pub(super) fn params(top: f64, bottom: f64, stepdown: f64) -> ContourParams {
     ContourParams {
         tool_diameter: 6.0,
         stock_to_leave: 0.0,

@@ -105,7 +105,7 @@ fn descents_per_level(t: &Toolpath, region: &Region, d: f64) -> Vec<(f64, usize,
         }
     }
     let count = |dex: &mut Stock, a: usize, b: usize| {
-        let piece = Toolpath { moves: t.moves[a..b].to_vec(), cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None };
+        let piece = Toolpath { moves: t.moves[a..b].to_vec(), cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
         measure(&piece, dex, &spec).unwrap().descents
     };
     let mut out = Vec::new();

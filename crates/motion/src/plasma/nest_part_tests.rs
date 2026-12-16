@@ -124,3 +124,60 @@ fn open_runs_alone_have_no_part_to_read() {
     let path = plasma_profile(&[], &[run], &Region::empty(), &params()).unwrap();
     assert!(path.notes.iter().any(|n| n.contains("no part silhouette to judge")), "{:?}", path.notes);
 }
+
+#[test]
+fn a_kerf_that_reaches_a_neighbour_part_is_refused_with_per_contour_overrides() {
+    // The two parts of `a_kerf_that_reaches_a_neighbour_part_...` (1 mm apart,
+    // 1.5 mm kerf) plus a far 10 x 10 ring forced Inner: the forced role is not
+    // its nesting role, so each contour is judged against its own material
+    // (the per-contour map). The kerf of one part still reaches the other.
+    let mut loops = pair(1.0);
+    loops.push(rect(100.0, 0.0, 110.0, 10.0));
+    let p = PlasmaParams { lead_in: 0.0, lead_out: 0.0, ..params() };
+    let free = ContourOverride { role: None, reverse: false };
+    let ov = [free, free, ContourOverride { role: Some(ContourRole::Inner), reverse: false }];
+    let e = plasma_profile_with_overrides(&loops, &[], &ov, &Region::empty(), &p, &PathPicks::default(), None)
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(e.contains("would carry the kerf into the part"), "{e}");
+    // The control: 10 mm apart the same overrides cut, under the per-contour note.
+    let mut apart = pair(10.0);
+    apart.push(rect(100.0, 0.0, 110.0, 10.0));
+    let path = plasma_profile_with_overrides(&apart, &[], &ov, &Region::empty(), &p, &PathPicks::default(), None).unwrap();
+    assert!(path.notes.iter().any(|n| n.contains("each contour is judged against its assigned side")), "{:?}", path.notes);
+}
+
+#[test]
+fn contour_overrides_control_standalone_inner_hole_and_direction() {
+    // A 40 x 40 hole cut standalone (no outer plate selected) overridden to Inner:
+    // kerf stands inside (inset), pierce lies inside the hole, and role is Inner.
+    let hole = rect(0.0, 0.0, 40.0, 40.0);
+    let p = PlasmaParams { lead_in: 4.0, lead_out: 2.0, ..params() };
+    let ov = [ContourOverride { role: Some(ContourRole::Inner), reverse: false }];
+    let path = plasma_profile_with_overrides(std::slice::from_ref(&hole), &[], &ov, &Region::empty(), &p, &PathPicks::default(), None).unwrap();
+    let rec = path.plasma.as_ref().expect("plasma record");
+    assert_eq!(rec.torches.len(), 1);
+    assert_eq!(rec.torches[0].role, ContourRole::Inner);
+    let inner_region = Region::new(vec![rect(0.5, 0.5, 39.5, 39.5)]).unwrap();
+    for (_, q) in lit_ends(&path) {
+        assert!(inner_region.contains(q), "inner hole kerf/lead move X{:.3} Y{:.3} must stay inside hole", q.x, q.y);
+    }
+
+    // Flip direction on that same hole with `reverse: true`: signed area of lit loop changes sign.
+    let signed_area = |path: &Toolpath| -> f64 {
+        let t = &path.plasma.as_ref().unwrap().torches[0];
+        let mut pts = Vec::new();
+        for m in &path.moves[t.on..=t.off] {
+            for (_, b) in m.chords(0.05) {
+                pts.push(b);
+            }
+        }
+        pts.windows(2).map(|w| w[0].x * w[1].y - w[1].x * w[0].y).sum::<f64>()
+    };
+    let a_ccw = signed_area(&path);
+    let ov_rev = [ContourOverride { role: Some(ContourRole::Inner), reverse: true }];
+    let rev_path = plasma_profile_with_overrides(&[hole], &[], &ov_rev, &Region::empty(), &p, &PathPicks::default(), None).unwrap();
+    let a_cw = signed_area(&rev_path);
+    assert!(a_ccw > 0.0 && a_cw < 0.0, "expected CCW ({a_ccw}) then CW ({a_cw})");
+}

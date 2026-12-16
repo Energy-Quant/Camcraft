@@ -326,3 +326,6 @@ fn the_machine_editor_overview_renders_for_evidence() {
     let path = std::path::PathBuf::from(dir).join("machine-editor.png");
     h.render().expect("render the machine editor").save(path).expect("save the evidence");
 }
+
+#[path = "tests/edm_reasons_6300.rs"]
+mod edm_reasons_6300;

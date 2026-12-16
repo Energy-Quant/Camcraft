@@ -5,7 +5,8 @@
 //!
 //! Gate map (#5958): covers ui::egui_app::kit_prompt,
 //! ui::egui_app::overwrite_prompt, ui::egui_app::dxf_units_dialog,
-//! ui::egui_app::step_units_prompt, ui::egui_app::unsaved_prompt.
+//! ui::egui_app::step_units_prompt, ui::egui_app::unsaved_prompt,
+//! ui::egui_app::machine_mode_prompt.
 
 use super::*;
 use crate::state::CommandKind;
@@ -186,6 +187,41 @@ fn only_the_top_prompt_takes_escape() {
     assert_eq!(step_answers(&h), 0, "the buried unit prompt answered nothing");
     assert!(h.state().state.step_units_ask.is_some(), "one Escape closes one prompt");
     assert!(h.state().state.unsaved_prompt.is_none(), "the top prompt took Escape");
+}
+
+fn held_machine_mode() -> Harness<'static, ShellUi> {
+    let mut h = shell_harness();
+    h.run_steps(2);
+    crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::WireEdm);
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn enter_on_the_machine_mode_prompt_answers_nothing() {
+    let mut h = held_machine_mode();
+    press_enter_once(&mut h);
+    let st = &h.state().state;
+    assert!(st.mode_prompt.is_some(), "Enter keeps the question");
+    assert!(st.pending.is_empty(), "Enter queues no mode switch");
+    assert_eq!(camcraft_app::machine::kind_of(&st.world), camcraft_app::machine::Kind::Mill);
+}
+
+#[test]
+fn escape_and_new_document_clear_the_machine_mode_prompt() {
+    let mut h = held_machine_mode();
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().state.mode_prompt.is_none(), "Escape closes the prompt");
+    assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Mill);
+
+    let mut h = held_machine_mode();
+    h.state_mut().state.pending.push_back(CommandKind::NewDocument);
+    h.run_steps(2);
+    // Seeded shell has unsaved history, so NewDocument asks first; Don't Save runs NewDocument.
+    h.get_by_label("Don't Save").click();
+    h.run_steps(2);
+    assert!(h.state().state.mode_prompt.is_none(), "NewDocument retires any held mode prompt");
 }
 
 /// #6301: one pin per prompt of the kit order (the confirm, Cancel, then the

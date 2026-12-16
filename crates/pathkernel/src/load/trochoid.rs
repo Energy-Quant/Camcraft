@@ -21,7 +21,7 @@ use crate::frame::PlanePoint;
 use crate::guide::{Curve, Mark, MarkKind, Span};
 use crate::region::PlanarRegion;
 use crate::verdict::{Note, Refusal, Stage, Verdict};
-use crate::{Point2, Region, in_area, to_loops};
+use crate::{KERNEL_TOL, Point2, Region, in_area, to_loops};
 
 /// Over-limit reason: no loop fits beside the full-width stretch.
 pub const NO_ROOM: &str = "no room for trochoidal loops here: this full-width stretch stays";
@@ -49,11 +49,13 @@ const BISECT: usize = 14;
 const MAX_LOOPS: usize = 20_000;
 
 /// The largest radius up to `most` of a disc that touches `q` from the
-/// side `n` and lies in `center`.
+/// side `n` and lies in `center`. The disc may pass an edge by at most
+/// [`KERNEL_TOL`], the margin that `in_area` gives each loop point (#6621),
+/// so a loop that `room` accepts is never refused by `LOOP_LEAVES`.
 fn room(center: &Region, q: Point2, n: Point2, most: f64) -> f64 {
     let fits = |rho: f64| {
         let c = Point2::new(q.x + rho * n.x, q.y + rho * n.y);
-        center.contains(c) && to_loops(c, center.loops()) >= rho * (1.0 - 1e-3)
+        center.contains(c) && to_loops(c, center.loops()) >= rho - KERNEL_TOL
     };
     if fits(most) {
         return most;
@@ -239,4 +241,45 @@ pub(crate) fn control(s: &OrderedSet, p: &PlanarRegion, stock: &Stock, t: &Troch
         }
         refused => refused,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    //! #6621: `room` and `in_area` read one tolerance, `KERNEL_TOL`.
+    use super::*;
+    use crate::Loop;
+
+    /// A 10 mm by 4 mm area: a disc between its long walls has radius 2.
+    fn strip() -> Result<Region, camcraft_geometry::geo2d::GeoError> {
+        let pts = vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 4.0), Point2::new(0.0, 4.0)];
+        Region::new(vec![Loop::new(pts)?])
+    }
+
+    #[test]
+    fn room_does_not_pass_a_wall_by_more_than_the_area_margin() -> Result<(), camcraft_geometry::geo2d::GeoError> {
+        let area = strip()?;
+        let rho = room(&area, Point2::new(5.0, 0.0), Point2::new(0.0, 1.0), 2.0 + 1e-5);
+        assert!(rho <= 2.0 + KERNEL_TOL, "room {rho} passes the wall of a 2 mm disc by more than KERNEL_TOL");
+        Ok(())
+    }
+
+    #[test]
+    fn a_loop_that_room_accepts_is_not_refused_for_the_margin() -> Result<(), camcraft_geometry::geo2d::GeoError> {
+        let area = strip()?;
+        let run = [Point2::new(2.0, 0.0), Point2::new(8.0, 0.0)];
+        // `most` a hair above the 2 mm of room: the old 1e-3 margin took it
+        // and the loop left the area by 1.5 um.
+        let (pts, made) = loops(&area, &run, 1.0, (2.0005, 0.1)).map_err(|_| camcraft_geometry::geo2d::GeoError::OutOfRange)?;
+        assert!(made && !pts.is_empty(), "a loop was made");
+        Ok(())
+    }
+
+    #[test]
+    fn a_loop_point_beyond_the_margin_is_refused_by_name() -> Result<(), camcraft_geometry::geo2d::GeoError> {
+        let area = strip()?;
+        let run = [Point2::new(2.0, -1e-4), Point2::new(8.0, -1e-4)];
+        let refused = loops(&area, &run, 1.0, (2.0, 0.1)).err().map(|r| r.reason());
+        assert_eq!(refused, Some(LOOP_LEAVES));
+        Ok(())
+    }
 }

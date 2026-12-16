@@ -36,7 +36,10 @@ pub(super) fn keep_cut(
     if poly.len() < 2 {
         return None;
     }
-    let mut walk = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
+    let fit = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
+    // #7026: a seam inside an arc run keeps that run's circle across it;
+    // the leads then see the tangent of that arc at the seam.
+    let mut walk = super::seam_arc::wrap_seam(&poly, fit, p.tolerance, legal.air_left);
     if p.blend_turns {
         // #1759: the radius asked for; `validate` held it to the door,
         // and a radius the door refuses rounds nothing here.
@@ -281,16 +284,25 @@ pub(super) fn held(p: &ContourParams, why: String) -> TabFit {
     }
 }
 
+/// #2734: the keep starts on the ring's seat (arc length 0, the pick on a
+/// picked ring). A first keep off the seat starts after a tab that grew
+/// over the pick (`moved_start`): the after-tab lead law holds there, not
+/// the picked start's (`contour_start::lead_held`).
+pub(super) fn at_seat(ring: &Ring, keep: (f64, f64)) -> bool {
+    let s = keep.0.rem_euclid(ring.len);
+    s.min(ring.len - s) <= ring.len * 1e-9
+}
+
 /// #2561: from a picked start the windows grow backward only, so the
 /// first cut of each tabbed level stays at the pick. A window that grows
 /// over the whole first cut takes the pick into a tab: the level then
 /// starts after that tab, and this note says so.
 fn moved_start(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, picked: bool) -> Option<String> {
-    let first = keeps.first()?.0.rem_euclid(ring.len);
-    if !picked || first.min(ring.len - first) <= ring.len * 1e-9 {
+    let &first = keeps.first()?;
+    if !picked || at_seat(ring, first) {
         return None;
     }
-    let (pick, at) = (ring.at(0.0), ring.at(first));
+    let (pick, at) = (ring.at(0.0), ring.at(first.0.rem_euclid(ring.len)));
     Some(format!(
         "tabs: the first {:.3} mm tab after the start point ({:.3}, {:.3}) grew back over it to keep its width; \
          the tabbed levels start at ({:.3}, {:.3}) instead",

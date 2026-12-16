@@ -68,9 +68,10 @@ pub(in crate::egui_app) fn drag_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: R
     seam_field(ui, r)
 }
 
-/// [`drag_row`] at the control column's width (`CTRL_W`).
+/// [`drag_row`] filling the room left in a kit row's control column (#5962), else
+/// `CTRL_W` wide.
 pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
-    let size = Vec2::new(super::CTRL_W, ui.spacing().interact_size.y);
+    let size = Vec2::new(super::field_width(ui, super::CTRL_W), ui.spacing().interact_size.y);
     drag_row(ui, v, range, Field { size: Some(size), ..field })
 }
 
@@ -89,11 +90,12 @@ pub fn radio_value<V: PartialEq>(
     ui.radio_value(current, value, label)
 }
 
-/// Two mutually exclusive radio choices laid out in order (inside a
-/// right-to-left `prop_row`, `first` sits to the right of `second`).
+/// Two mutually exclusive radio choices: `first` sits to the right of
+/// `second`, as the callers chose in the right-to-left rows before #5962
+/// (the rows run left to right now, so `second` draws first).
 pub fn radio_pair<V: PartialEq>(ui: &mut Ui, current: &mut V, first: (V, &str), second: (V, &str)) {
-    radio_value(ui, current, first.0, first.1);
     radio_value(ui, current, second.0, second.1);
+    radio_value(ui, current, first.0, first.1);
 }
 
 /// [`list_row`] that wraps at the width it has (a long reason line).
@@ -104,6 +106,18 @@ pub fn list_row_wrapped(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
 /// A read-out that the user cannot select (an echo of a derived value).
 pub fn readout(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
     ui.add(Label::new(text).selectable(false))
+}
+
+/// [`readout`] before a field in a kit row (#5962): it leaves the field
+/// its narrowest width, and a long read-out is cut (its full text on
+/// hover), so the row never runs past its column.
+pub fn readout_before_field(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
+    let room = (ui.available_width() - super::kit_fill::FIELD_MIN_W - ui.spacing().item_spacing.x).max(0.0);
+    ui.scope(|ui| {
+        ui.set_max_width(room);
+        ui.add(Label::new(text).selectable(false).truncate())
+    })
+    .inner
 }
 
 /// A compact button that shows if its choice is `selected` and is greyed

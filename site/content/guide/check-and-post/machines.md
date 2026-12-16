@@ -21,7 +21,7 @@ both sit between CAD and the machine, see
 |---|---|---|---|
 | Mill | Milling 2D, Milling 3D, Drilling, Multi-axis | every milling post | VMC 3-axis, Tilt-head 5-axis, Tormach, Carvera |
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
-| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Tormach PathPilot Lathe | Turning center 2-axis, Tormach 8L, 15L, 15LX |
+| Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Centroid CNC12 Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
 | Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
 | Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions); supply a sinker machine file |
@@ -75,7 +75,10 @@ set-up, not only each position: a move from X-300 to X+300 is refused on a
 500 mm slide. Rapids and arc bulges count. A program that fits still gets a
 note, because the file does not say where the preset stands on the slide:
 check at the control that the preset leaves the whole span on the slide.
-The Picomax 55 file states its three strokes.
+The shipped files that name a public source for their travel state their
+strokes: the Picomax 55, the Doosan DNM 5700 (both files), the EMCO
+VMC-200, the MAXICAM S0609 and the Mikron WF3 DCM. The other shipped files
+state none, so no span is judged on them.
 
 The Z slide carries the spindle, so its span is measured at the gauge line:
 the tip Z plus the length of the tool. Two tools of different lengths in one
@@ -86,7 +89,7 @@ NC simulation of an external program (with the installed tool length) and
 in the simulation viewer.
 
 Posts: Fanuc (the default), Haas, Siemens 840D, Heidenhain, Mazak,
-Tormach PathPilot, Doosan DNM and Makera Carvera. Machine files:
+Tormach PathPilot, Doosan DNM, Makera Carvera and Centroid CNC12 Mill (drafted). Machine files:
 `3axis-vmc`, `vmc`, `tilthead`, the Carvera pair and the Tormach mills.
 To exchange tool tables with Tormach PathPilot (`.csv`) or Hurco WinMax
 (`.TCM`), see
@@ -101,8 +104,12 @@ The **3040 router (FluidNC)** (`fluidnc-3040.mch`) is a mill file for a
 generic 3040 hobby router, and posts through the **FluidNC** post. The post
 writes the Grbl 1.1 words, posts drill cycles as plain moves and a tool
 change as `M0`, and its header says that the post is not verified on a
-machine. The machine file holds typical values, not the data sheet of one
-maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 800 W spindle from
+machine. If your FluidNC configuration has a manual ATC (`atc_manual:`),
+a tool changer, an `m6_macro:` or several spindles, set the post's
+**Tool change** option to **T M6**: each tool change is then `T<n> M6`
+after a lift, without an additional `M0` stop. A manual ATC still pauses
+for you to change the tool. The machine file holds typical values, not
+the data sheet of one maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 800 W spindle from
 6000 to 24000 rpm, a manual collet change, no coolant and no safe retract.
 X and Y cut at 2000 mm/min with a 2500 mm/min rapid; Z cuts at 800 mm/min
 with a 1000 mm/min rapid. Confirm each value for your own machine in the
@@ -185,6 +192,20 @@ and Y keep the setup's work origin as their reference; the tooltip states
 these references. Missing travel data
 produces a reason instead of a guessed volume. This is a display aid;
 posting still checks the path against the machine limits.
+
+Below it, select **Show machine** to draw a generated model of the machine
+around the part: a block for the table and for each slide, and a cylinder
+for the spindle. The model is made from the travels and the spindle body
+size that the machine file states. Its sizes are loose, and its place
+against the part is not judged. The table top stands on the floor (the
+grid). The spindle nose stands over the setup's work origin, at the top of
+the Z travel. During a simulation the nose follows the tool, and each
+slide moves by the axis values of the frame. The part stands still in the
+viewport, so the machine moves about it. This version draws 3-axis mills
+only. A machine with a rotary axis, a lathe, or a machine file with no
+part tree or no spindle body size keeps the checkbox disabled, and the
+tooltip names the reason. This is a display aid too; it changes no check
+and no posted program.
 
 Common refusals: `a <kind> operation cannot run on its setup's milling
 machine` (a turning or plasma operation on a mill), `move <i> tilts the

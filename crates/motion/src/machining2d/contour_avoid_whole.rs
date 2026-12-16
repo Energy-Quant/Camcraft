@@ -13,16 +13,17 @@ use super::contour::prepare_band;
 use super::contour_avoid::{contour_on_bodies_avoid, finish_avoid_contour};
 use super::contour_avoid_emit::{AvoidSink, emit_band_avoid};
 use super::contour_comp;
-use super::contour_depth::ladder;
+use super::contour_depth::{PlaneScope, ladder};
 use super::contour_entry::say;
 use super::contour_params::{ContourParams, Side};
 use super::contour_start;
-use super::contour_whole::{
-    SAME_LEVEL, check_unread, first_split, forward_band_notes, match_pick, note_rings_without_floor, stopped, trim_ladder,
-};
+use super::contour_whole::{SAME_LEVEL, check_unread, first_split, match_pick, stopped, trim_ladder};
 use super::contour_whole_fence::{Planned, room};
 use super::contour_whole_gap::say_gap;
-use super::contour_whole_reach::{band_sweep, reach_up};
+use super::contour_whole_reach::{plan_band, reach_up};
+use super::contour_whole_say::{
+    band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at, note_rings_without_floor,
+};
 use super::contour_whole_slice::next_region;
 use super::face::GenError;
 
@@ -57,6 +58,7 @@ pub fn contour_whole_bodies_with_avoid(
         let path = contour_on_bodies_avoid(top_region, part, bodies, p, avoid)?;
         return Ok((path, vec![top_region.clone()]));
     }
+    let _plane_budget = PlaneScope::enter(); // one plane budget for the whole generate (#6534)
     p.validate()?;
     contour_comp::door(p)?;
     if top_region.is_empty() {
@@ -100,26 +102,24 @@ pub fn contour_whole_bodies_with_avoid(
             Some(0) if mid || (band_idx == 0 && !used_fallback) => {
                 let trimmed = trim_ladder(&lad, remaining[0]);
                 let emitted = trimmed.zs.last().is_some_and(|&z| z < ceiling - SAME_LEVEL);
+                let mut kept = None;
                 if emitted {
                     note_rings_without_floor(&band, &lad, &trimmed, remaining[0], ceiling, &mut sink.lead_notes);
-                    forward_band_notes(&band, &lad, last_z, true, ring_notes, &mut sink.lead_notes);
                     walked.push(current_region.clone());
-                    cover = cover.union(&band_sweep(&band.center, r)?)?;
                     ceiling = trimmed.zs.last().copied().unwrap_or(ceiling);
-                    planned.push(Planned { band, lad: trimmed, pick, exit });
+                    kept = Some((band, lad, trimmed, pick, exit));
                 } else if mid {
-                    say(
-                        &mut sink.lead_notes,
-                        format!(
-                            "whole-model contour: the outline changes between Z {:.3} and Z {:.3} but has no floor level there - that wall is not cut; reduce the stepdown",
-                            remaining[0], ceiling
-                        ),
-                    );
+                    say(&mut sink.lead_notes, no_floor_between(remaining[0], ceiling));
                 }
                 used_fallback = true;
                 let (raw, next_mid) = next_region(part, bodies, p, ceiling, remaining[0], emitted)?;
                 mid = next_mid;
                 current_region = area_at(raw)?;
+                if let Some((band, lad, trimmed, pick, exit)) = kept {
+                    let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
+                    forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut sink.lead_notes);
+                    plan_band(&mut planned, &mut cover, Planned { band, lad: trimmed, pick, exit }, r)?;
+                }
             }
             Some(0) => {
                 let msg = format!(
@@ -139,11 +139,8 @@ pub fn contour_whole_bodies_with_avoid(
                         "whole-model contour produced no cut levels above Z {z_next:.3}"
                     )));
                 }
-                forward_band_notes(&band, &lad, last_z, true, ring_notes, &mut sink.lead_notes);
                 walked.push(current_region.clone());
-                cover = cover.union(&band_sweep(&band.center, r)?)?;
                 ceiling = trimmed.zs.last().copied().unwrap_or(remaining[j - 1]);
-                planned.push(Planned { band, lad: trimmed, pick, exit });
                 remaining = &remaining[j..];
                 used_fallback = true;
                 let (raw, next_mid) = next_region(part, bodies, p, ceiling, remaining[0], true)?;
@@ -151,17 +148,18 @@ pub fn contour_whole_bodies_with_avoid(
                 current_region = match area_at(raw) {
                     Ok(r) => r,
                     Err(e) => {
-                        let msg = format!(
-                            "whole-model contour stopped at Z {ceiling:.3} (Bottom Z {:.3}): no machinable region at Z {:.3} ({e})",
-                            p.bottom_z, remaining[0]
-                        );
+                        forward_band_notes(&band, &lad, last_z, Some(&[][..]), ring_notes, &mut sink.lead_notes);
+                        planned.push(Planned { band, lad: trimmed, pick, exit });
                         flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
-                        return Err(stopped(msg, b));
+                        return Err(stopped(no_region_at(ceiling, p.bottom_z, remaining[0], &e), b));
                     }
                 };
+                let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
+                forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut sink.lead_notes);
+                plan_band(&mut planned, &mut cover, Planned { band, lad: trimmed, pick, exit }, r)?;
             }
             None => {
-                forward_band_notes(&band, &lad, last_z, false, ring_notes, &mut sink.lead_notes);
+                forward_band_notes(&band, &lad, last_z, None, ring_notes, &mut sink.lead_notes);
                 planned.push(Planned { band, lad, pick, exit });
                 walked.push(current_region);
                 remaining = &[];
@@ -170,13 +168,9 @@ pub fn contour_whole_bodies_with_avoid(
         }
         band_idx += 1;
     }
-    if let Some(z) = remaining.first() {
-        let msg = format!(
-            "whole-model contour stopped at Z {ceiling:.3} (Bottom Z {:.3}): too many outline changes above Z {z:.3}",
-            p.bottom_z
-        );
+    if let Some(&z) = remaining.first() {
         flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
-        return Err(stopped(msg, b));
+        return Err(stopped(band_limit(ceiling, p.bottom_z, z), b));
     }
     say_gap(&mut sink.lead_notes, &walked, &planned, p)?;
     flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;

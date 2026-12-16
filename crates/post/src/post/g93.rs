@@ -71,7 +71,7 @@ impl AxisSpeedLimits {
 /// Solver tolerances, clamp bounds, and pure-rotary fallback policy.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct G93Options {
-    /// Lower finite `F` clamp (`min^-1`). Default `0.001`.
+    /// The least `F` (`min^-1`) the word takes. Default `0.001`. A block that needs a lower `F` is refused.
     pub f_min: f64,
     /// Upper finite `F` clamp (`min^-1`). Default `60_000.0`.
     pub f_max: f64,
@@ -152,7 +152,7 @@ pub struct G93Timing {
     pub dt_lim_min: f64,
     /// Governing block duration `max(dt_cut_min, dt_lim_min)` (minutes).
     pub dt_min: f64,
-    /// Final clamped inverse-time word `F = clamp(1 / dt_min, f_min, f_max)` (`min^-1`).
+    /// Final inverse-time word `F = min(1 / dt_min, f_max)` (`min^-1`), never under `f_min`.
     pub f_inv_min: f64,
 }
 
@@ -180,6 +180,18 @@ pub enum G93Error {
     InvalidOptions(&'static str),
     #[error("G93 rotary-only reorientation has no positive FeedRate or stated axis speed limit ({context})")]
     MissingFeedAndLimits { context: &'static str },
+    #[error("G93 block of {dt_min} min needs an F under {f_min}, the least the word takes: a higher F moves it faster than its feed or axis limits")]
+    BlockTooSlow { dt_min: f64, f_min: f64 },
+}
+
+/// `F = 1 / dt` (`min^-1`), at most `f_max` (a slower block). Refused under `f_min`: raised to it, the block would
+/// move faster than its feed or its stated axis limits (review of #5629).
+fn inverse_time(dt: f64, opts: &G93Options) -> Result<f64, G93Error> {
+    let f = if dt > 0.0 { 1.0 / dt } else { f64::INFINITY };
+    if f < opts.f_min {
+        return Err(G93Error::BlockTooSlow { dt_min: dt, f_min: opts.f_min });
+    }
+    Ok(f.min(opts.f_max))
 }
 
 fn validate_vec3(v: [f64; 3], field: &'static str) -> Result<(), G93Error> {
@@ -299,7 +311,7 @@ pub fn solve_g93_segment(
             dt_cut_min: 0.0,
             dt_lim_min: dt_lim,
             dt_min: dt_lim,
-            f_inv_min: (1.0 / dt_lim).clamp(opts.f_min, opts.f_max),
+            f_inv_min: inverse_time(dt_lim, opts)?,
         }));
     }
 
@@ -329,12 +341,7 @@ pub fn solve_g93_segment(
     };
 
     let dt_min = dt_cut.max(dt_lim);
-    let f_raw = if dt_min > 0.0 { 1.0 / dt_min } else { opts.f_max };
-    let f_inv_min = if f_raw.is_finite() {
-        f_raw.clamp(opts.f_min, opts.f_max)
-    } else {
-        opts.f_max
-    };
+    let f_inv_min = inverse_time(dt_min, opts)?;
 
     Ok(G93Decision::Feed(G93Timing {
         ds_tip_mm: ds_tip,

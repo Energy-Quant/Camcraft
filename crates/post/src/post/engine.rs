@@ -213,9 +213,13 @@ pub fn run_program_with(
     // #1882: the waterjet header in force and the open contour.
     let mut jet = super::cnc_jet::JetLaw::default();
 
+    let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
     for (i, r) in records.iter().enumerate() {
         let before = s.out_len()?;
         let mut swallow = false;
+        if !matches!(r, Record::Move(_)) {
+            written.clear(); // #3454
+        }
         match r {
             Record::Param { name, value } => 'param: {
                 // #931: the work offset reaches the script as its number
@@ -435,6 +439,7 @@ pub fn run_program_with(
                     if k == 0 && is_false(&s.call("onCommand", &cmd.to_string())?) {
                         swallowed += 1;
                         swallow = true;
+                        written.clear();
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -446,7 +451,12 @@ pub fn run_program_with(
                     } else {
                         "onLinear"
                     };
-                    s.call(hook, "")?;
+                    let extra = trunnion.get(i);
+                    if !written.repeats(piece, extra) {
+                        let lines = s.out_len()?;
+                        s.call(hook, "")?;
+                        written.saw(piece, extra, s.out_len()? > lines);
+                    }
                     at = (piece.x, piece.y, piece.z);
                 }
                 pos = (m.x, m.y, m.z);
@@ -469,12 +479,6 @@ pub fn run_program_with(
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
-                let chain: Vec<_> = records[i + 1..].iter()
-                    .take_while(|r| !matches!(r, Record::Cycle(_) | Record::Section { begin: false }))
-                    .filter_map(|r| match r {
-                        Record::Move(m) if m.kind != MoveKind::Rapid => Some(m),
-                        _ => None,
-                    }).collect();
                 let mut props = c.props();
                 if c.kind == crate::cl::CycleKind::FineBore {
                     // #1445: refused for a script without `fineBoring`;
@@ -482,8 +486,7 @@ pub fn run_program_with(
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     super::fine_bore::voice(s.voices_fine_boring(), c, &records[i + 1..], op, &mut props, &mut warnings);
                 }
-                props.insert("ChainFeedRate".into(), json!(chain.first().and_then(|m| m.feed)));
-                props.insert("ChainBottomZ".into(), json!(chain.iter().map(|m| m.z).reduce(f64::min)));
+                super::fine_bore::chain_props(c, &records[i + 1..], &mut props); // ChainFeedRate, ChainBottomZ, HopZ (#6547)
                 s.set_properties(&merged(&base, &props, pos))?;
                 s.set_current(pos.0, pos.1, pos.2)?;
                 if is_false(&s.call("onCommand", &json!("Drilling").to_string())?) {

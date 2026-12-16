@@ -14,7 +14,7 @@ program on `main` and says plainly where a feature does not exist yet.
 |---|---|---|---|
 | 4-axis indexed (3+1) | One rotary turns to a fixed angle, then 3-axis cutting | A tilted plane (3+2) with the A angle only | [Indexed work](@/guide/multi-axis/indexed.md) |
 | 5-axis indexed (3+2) | Two rotaries hold a fixed orientation, then 3-axis cutting | A tilted plane (3+2) with A and B | [Indexed work](@/guide/multi-axis/indexed.md) |
-| 4-axis continuous | One rotary turns while cutting | Rotary Contour, Rotary Parallel, Rotary Offset, Rotary Flow | [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md) |
+| 4-axis continuous | One rotary turns while cutting | Rotary Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Rotary Guided | [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md) |
 | 5-axis simultaneous | All axes move together | 5-Axis Contour, 5-Axis Parallel, Swarf, Advanced Swarf, 5-Axis Flow, Multi-Axis Rough, Multi-Axis Contour, Multi-Axis Deburr | [Simultaneous 5-axis](@/guide/multi-axis/simultaneous-5-axis.md) |
 
 Read first [Machines, kinematics and TCP](@/guide/multi-axis/machines-and-tcp.md):

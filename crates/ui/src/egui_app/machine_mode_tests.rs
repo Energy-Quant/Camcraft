@@ -67,6 +67,105 @@ fn laser_cutting_mode_mounts_the_laser_template_and_shows_the_laser_profile() {
 }
 
 #[test]
+fn a_mode_switch_over_operations_asks_flags_the_misfits_and_undoes() {
+    // #5489: the seeded Contour1 (a milling op on the default mill).
+    let mut state = State::new();
+    crate::egui_app::world::seed(&mut state);
+    state.drain_actions();
+    let contour = camcraft_app::setup::operation_order(&state.world)
+        .into_iter()
+        .find_map(|(n, e)| (n == "Contour1").then_some(e))
+        .expect("the seed makes Contour1");
+    assert!(!crate::operation_state::OperationState::of(&state.world, &contour).misfit);
+
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    assert!(state.pending.is_empty(), "nothing mounts before the answer");
+    let held = state.mode_prompt.clone().expect("the tab asks first");
+    assert_eq!(held.unfit, vec!["Contour1".to_owned()]);
+    assert_eq!(held.post.as_deref(), Some("Fanuc"));
+    assert_eq!(held.question(), "Switch the document to Wire EDM (Sodick ALC400G)?");
+    assert_eq!(
+        held.findings(),
+        vec![
+            "1 operation does not fit this machine: Contour1".to_owned(),
+            "The post Fanuc does not serve a wire EDM machine".to_owned(),
+        ]
+    );
+
+    run(&mut state, CommandKind::ResolveMachineMode(false));
+    assert!(state.mode_prompt.is_none());
+    assert_eq!(machine::kind_of(&state.world), Kind::Mill, "Cancel keeps the machine");
+
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    run(&mut state, CommandKind::ResolveMachineMode(true));
+    assert_eq!(machine::kind_of(&state.world), Kind::WireEdm, "Switch mounts it");
+    let os = crate::operation_state::OperationState::of(&state.world, &contour);
+    assert!(os.misfit, "the Browser flags the milling op");
+    assert_eq!(os.word, crate::operation_state::Word::Blocked);
+    assert!(os.blocked.as_deref().is_some_and(|w| w.contains("wire EDM")), "{:?}", os.blocked);
+    assert_eq!(machine_modes::post_mismatch(&state.world).map(|(p, _)| p).as_deref(), Some("Fanuc"));
+
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(machine::kind_of(&state.world), Kind::Mill, "one undo: the old machine");
+    assert!(!crate::operation_state::OperationState::of(&state.world, &contour).misfit);
+    assert!(machine_modes::post_mismatch(&state.world).is_none());
+}
+
+#[test]
+fn a_mode_switch_on_one_setup_ignores_unrelated_setups_and_part_in_spindle() {
+    let mut state = State::new();
+    crate::egui_app::world::seed(&mut state);
+    state.drain_actions();
+    let contour = camcraft_app::setup::operation_order(&state.world)
+        .into_iter()
+        .find_map(|(n, e)| (n == "Contour1").then_some(e))
+        .expect("the seed makes Contour1");
+
+    // Materialize Setup1 for Contour1, then add an empty Setup2: switching Setup2
+    // mounts at once without prompting over Setup1.
+    run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+    run(&mut state, CommandKind::CreateSetup { name: Some("Setup2".into()), datum_from: Some("Setup1".into()) });
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    assert!(state.mode_prompt.is_none(), "empty Setup2 switches without asking over Setup1");
+    state.drain_actions();
+    assert_eq!(machine::kind_of_setup(&state.world, Some("Setup2")), Kind::WireEdm);
+    assert_eq!(machine::kind_of_setup(&state.world, Some("Setup1")), Kind::Mill);
+    assert!(!crate::operation_state::OperationState::of(&state.world, &contour).misfit);
+
+    // Add an axial Drill operation on Setup2; switching Setup2 to WireEdm asks for Setup2 only.
+    run(&mut state, CommandKind::LoadBuiltinMachine("VMC 3-axis".into()));
+    let (drill_name, drill_tool) = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Drill)
+        .expect("catalog has a drill");
+    run(&mut state, CommandKind::AddTool { name: drill_name.to_owned(), tool: drill_tool });
+    crate::actions::add_operation(&mut state, OpType::Drill.ordinal());
+    state.drain_actions();
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    let held = state.mode_prompt.clone().expect("Setup2 now has an op, so it asks");
+    assert_eq!(held.question(), "Switch Setup2 to Wire EDM (Sodick ALC400G)?");
+    assert_eq!(held.unfit, vec!["Drill1".to_owned()]);
+    run(&mut state, CommandKind::ResolveMachineMode(false));
+
+    // A part-in-spindle setup answers through its own door and is not flagged as unfit.
+    let holding = camcraft_app::part_in_spindle::Holding { h_register: 255, stick_out: 40.0, collet_od: 30.0 };
+    let pis = camcraft_app::commands::SetPartInSpindle::new(&state.world, "Setup2", Some(holding)).expect("part-in-spindle on");
+    state.history.execute(&state.world, pis);
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    let held = state.mode_prompt.clone().expect("Setup2 still asks over its operation");
+    assert!(held.unfit.is_empty(), "part-in-spindle setup is not flagged in unfit: {:?}", held.unfit);
+    run(&mut state, CommandKind::ResolveMachineMode(false));
+
+    // Setup1 becomes active again: Contour1 misfits WireEdm, and Feeds warning skips a misfit.
+    run(&mut state, CommandKind::ActivateSetup(Some("Setup1".into())));
+    machine_modes::set_machine_mode(&mut state, Kind::WireEdm);
+    run(&mut state, CommandKind::ResolveMachineMode(true));
+    let os = crate::operation_state::OperationState::of(&state.world, &contour);
+    assert!(os.misfit);
+    assert!(super::op_page::feeds_warn(Some(&os)).is_none(), "a machine misfit is not a tool problem");
+}
+
+#[test]
 fn plasma_cutting_mode_shows_the_plasma_profile_and_switching_back_restores_the_mill() {
     let plasma = OpType::PlasmaProfile.ordinal();
     let mut state = State::new();

@@ -17,6 +17,9 @@ use camcraft_app::mcp::Server;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+#[path = "mcp_multiaxis_deburr/obstacles.rs"]
+mod obstacles;
+
 struct Client {
     server: Server,
     next: i64,

@@ -80,6 +80,7 @@ fn pocket2d() -> OpParams {
         tilt: None,
         stepover: 20.0,
         stock_to_leave: 0.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(100.0),
         retract_z: None,
         top_z: Height::fixed(15.6),

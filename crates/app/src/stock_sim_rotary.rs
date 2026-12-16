@@ -79,7 +79,10 @@ pub fn rotary_kind_lift(params: &OpParams) -> Option<Result<(), &'static str>> {
         // `rotary_field_parity.rs`, the note above) - the eye cuts
         // it; the column verdict still refuses it by name, as it
         // refuses every rotary kind.
-        | OpParams::RotaryFlow { .. } => Some(Ok(())),
+        | OpParams::RotaryFlow { .. }
+        // #6462: the guided passes are the same radial pose stream,
+        // measured by the same parity (`rotary_field_parity.rs`).
+        | OpParams::RotaryGuided { .. } => Some(Ok(())),
         _ => None,
     }
 }

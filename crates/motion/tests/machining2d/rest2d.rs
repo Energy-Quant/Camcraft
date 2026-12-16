@@ -484,11 +484,14 @@ fn deep_corner_and_filleted_turns_clear_residue_without_cleared_floor_laps() {
 #[test]
 fn previous_stock_to_leave_drops_cleared_floor_hole_lap() {
     let region = rounded(W, H, CORNER);
-    for leave in [0.3, 5.8] {
+    // 5.8: a ring encloses the cleared stock and the outer pass starts in the band; the plunge is refused (#2032).
+    let no = invalid(rest_pocket(&region, &pp(PocketStrategy::Waterline), &RestParams { previous_stock_to_leave: 5.8, ..prev() }));
+    assert!(no.contains("no proved cleared-space entry") && no.contains("X55.000 Y35.000"), "{no}");
+    for (leave, entry) in [(0.3, Entry3D::Plunge), (5.8, Entry3D::Helix)] {
         let rest = RestParams { previous_stock_to_leave: leave, ..prev() };
         let plan = rest_plan(&region, TOOL_D, 0.0, &rest).unwrap();
         let allowed = plan.rest.offset(TOOL_D * 0.5 + REST_REACH * 0.5 + 0.005).unwrap();
-        let p = pp(PocketStrategy::Waterline);
+        let p = PocketParams { entry, ..pp(PocketStrategy::Waterline) };
         let path = rest_pocket(&region, &p, &rest).unwrap();
         assert_eq!(check(&path, &region, TOOL_D * 0.5), Vec::new(), "leave={leave}");
         let air = cleared_floor_feed_len(&path, p.top_z, &allowed);
@@ -500,12 +503,7 @@ fn previous_stock_to_leave_drops_cleared_floor_hole_lap() {
             for j in 0..=200 {
                 let q = Point2::new(f64::from(i) * 0.2, f64::from(j) * 0.2);
                 if core.contains(q) {
-                    assert!(
-                        cuts.iter().any(|&(a, b)| seg_dist(q, a, b) <= reach),
-                        "leave={leave}: uncut wall stock at ({:.1}, {:.1})",
-                        q.x,
-                        q.y
-                    );
+                    assert!(cuts.iter().any(|&(a, b)| seg_dist(q, a, b) <= reach), "leave={leave}: uncut wall stock at ({:.1}, {:.1})", q.x, q.y);
                 }
             }
         }

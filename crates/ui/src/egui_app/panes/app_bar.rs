@@ -217,7 +217,7 @@ fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 /// (#5959): the same rows, and the same `run_direct` path, as the other
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 
@@ -283,9 +283,11 @@ fn help_result_id() -> Id {
 
 /// The browser worker's answer for Help, as Donate reports its own.
 fn poll_help(ctx: &egui::Context, state: &mut State) {
-    if let Some(Err(error)) = browser_open::take_result(ctx, help_result_id()) {
-        *state.status = format!("Help: Could not open the browser: {error}. Open {HELP_URL}");
-        diag_warn!("{}", state.status);
+    let Some(result) = browser_open::take_result(ctx, help_result_id()) else { return };
+    if let Err(error) = result {
+        state.fail("Browser", "Help: could not open the browser", format!("{error}. Open {HELP_URL}"));
+    } else {
+        state.clear_reason("Browser");
     }
 }
 

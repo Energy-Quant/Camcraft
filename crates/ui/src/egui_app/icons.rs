@@ -162,6 +162,9 @@ icon_table! {
     /// flow lines crossing it - the helical band the picked chains
     /// span.
     RotaryFlow => "op-rotary-flow", "icon-rotary-flow";
+    /// Rotary Guided (#6463): the bar with two passes running its
+    /// length, both bent the same way by the guide they follow.
+    RotaryGuided => "op-rotary-guided", "icon-rotary-guided";
     MultiAxisRough => "op-multiaxis-rough", "icon-multiaxis-rough";
     Flow5D => "op-flow5d", "icon-flow5d";
     MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour";

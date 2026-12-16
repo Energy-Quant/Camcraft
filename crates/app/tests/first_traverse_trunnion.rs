@@ -19,8 +19,8 @@
 use std::collections::BTreeMap;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SelectPost, SetPostScriptOptions, SetStock,
-    TagFixture,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost, SetPostScriptOptions,
+    SetSetupWcsFromPivot, SetStock, TagFixture,
 };
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machine::parse_mch;
@@ -96,6 +96,7 @@ fn face() -> OpParams {
         cut_z: Height::fixed(9.0),
         top_z: None,
         stepdown: None,
+        floor_stock: 0.0,
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
@@ -118,6 +119,10 @@ fn doc(mch: &str, post: PostRef, index: bool, min: Point3, max: Point3) -> World
     }
     let at = Location { pos: Point3::new(60.0, 40.0, 0.0), rot: IDENTITY_Q };
     h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at), "stock"));
+    // #5455: the made-up trunnion's A and B lines meet at the WCS origin
+    // (the file states no line offset), so the setup states it on the pivot.
+    h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
     let t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     h.execute(&world, ok(AddTool::new(&world, "EM-0400-2FL", t), "tool"));
     let clamp = model::spawn(&world, "Clamp1");

@@ -12,6 +12,8 @@ use super::rules_travel::{half_step, rules_travel, travel_unjudged};
 use super::space::quote;
 use super::space::{Ctx, Space};
 use super::trace::trace;
+use super::trace_klartext::trace_klartext;
+use crate::klartext::{parse_klartext_with, KlartextOptions};
 use crate::types::{GcodeError, ParseOptions};
 
 /// The stock of one operation, work frame, mm.
@@ -47,6 +49,9 @@ impl Limits {
 pub struct CheckInput<'a> {
     pub text: &'a str,
     pub options: &'a ParseOptions,
+    /// Some: the program is HEIDENHAIN Klartext and is read with these options (`options` is not
+    /// read). None: the RS-274 / ISO 6983 reader with `options`.
+    pub klartext: Option<&'a KlartextOptions>,
     /// The unit that the caller asked the post to write.
     pub unit: Unit,
     pub plan: &'a ExpectedPlan,
@@ -90,12 +95,16 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         let why = format!("the program has {lines} lines; read-back reads at most {}", input.limits.max_lines);
         return Ok(Report::not_checked(&why));
     }
-    let prog = match crate::parse_with(input.text, input.options) {
+    let read = match input.klartext {
+        Some(k) => parse_klartext_with(input.text, &traverse_end_stated(k)),
+        None => crate::parse_with(input.text, input.options),
+    };
+    let prog = match read {
         Ok(p) => p,
         Err(e) => return Ok(unread(&e, input.text)),
     };
     let src: Vec<&str> = input.text.lines().collect();
-    let tr = trace(&prog, &src);
+    let tr = if input.klartext.is_some() { trace_klartext(&prog, &src) } else { trace(&prog, &src) };
     let mut mo = MatchOut::default();
     let tol = match tr.unit {
         Some((read, line)) => {
@@ -180,6 +189,19 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     report.findings.extend(tolerance);
     report.cap();
     Ok(report)
+}
+
+/// The work-frame Z that read-back gives `M140 MB MAX` when the caller states no traverse end: a
+/// height far above every part. The retract is a machine-frame rapid in the Klartext trace, so no
+/// rule judges a move by this Z, and the axis is unknown until a block states it again.
+pub const READBACK_TRAVERSE_END_Z: f64 = 1.0e5;
+
+/// The Klartext options of read-back: the caller's, with [`READBACK_TRAVERSE_END_Z`] where the
+/// caller states no traverse end of the tool axis.
+fn traverse_end_stated(k: &KlartextOptions) -> KlartextOptions {
+    let mut k = k.clone();
+    k.tool_axis_max_z.get_or_insert(READBACK_TRAVERSE_END_Z);
+    k
 }
 
 /// Fail on a finding; else not checked with the first reason; else pass.

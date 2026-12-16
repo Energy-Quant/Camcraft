@@ -198,6 +198,7 @@ pub fn world_with(model_radius: f64, tools: &[(&str, Tool)]) -> (World, History)
 pub fn make(world: &World, history: &mut History, tool: &str, params: OpParams) -> Toolpath {
     let op = CreateOperation::new(world, "Thread1", tool, SrcRef::Entity("disc".into()), params);
     history.execute(world, op.expect("create op"));
+    regen_paired(world, history, "Drill1");
     history.execute(world, GenerateOperation::new(world, "Thread1").expect("generate op"));
     let e = model::find_by_name(world, "Thread1").expect("op");
     model::toolpath_of(world, &e).expect("cached path").path
@@ -214,6 +215,17 @@ pub fn assert_clean(world: &World) {
     assert_eq!(posting::verification_gate(world), Vec::<String>::new(), "the post gate");
     let sim = simulate_document(world).expect("the thread program simulates");
     assert_eq!(sim.dev.gouge_cells, 0, "worst {:.3} mm at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
+}
+
+/// #6125: a Tap or Thread op made on a tap drill's axis pairs that drill
+/// (an input of its stamp), so the drill `name` reads Stale: generate it
+/// again, as a user does before the post.
+pub fn regen_paired(world: &World, history: &mut History, name: &str) {
+    if let Some(d) = model::find_by_name(world, name)
+        && camcraft_app::operation::status_of(world, &d) == camcraft_app::operation::OpStatus::Stale
+    {
+        history.execute(world, GenerateOperation::new(world, name).expect("regenerate the paired drill"));
+    }
 }
 
 /// #6125: an M8 hole modelled at its minor wall under the step `profile`

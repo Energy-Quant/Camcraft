@@ -114,6 +114,11 @@ pub struct VerifyContext<'a> {
     /// sections' walls as the islands they are. Every 2.5-D op passes
     /// `None` - its laws are byte-identical to what they always were.
     pub model: Option<&'a [crate::geometry::Triangle]>,
+    /// The setup stock solid for milling hidden-rest verification (#5617):
+    /// hidden part surfaces under an overhang only count rest up to the
+    /// stock thickness standing in their recess. `None` keeps the
+    /// stock-free envelope verdict byte-identical.
+    pub stock_model: Option<&'a [crate::geometry::Triangle]>,
     pub tool: &'a ToolGeom,
     /// The real tip of `tool` (M13.7): flat, ball, bull corner or point
     /// cone, read by the solid law (b2). `None` judges with the square
@@ -206,11 +211,23 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
+    /// law (f) measures that path's rest (`shaped_rest`) instead of
+    /// reporting it unmeasured. `None` - every other path - keeps every
+    /// verdict as it was.
+    pub level_stepdown: Option<f64>,
     /// The real stock where the prism footprint `stock` misses it (#5681,
     /// law (d4)): a thin flange or skirt between two footprint slices.
     /// `None` - every prism stock and every kind that names none - keeps
     /// the law silent and every stored verdict byte-identical.
     pub thin_stock: Option<super::thin_stock::ThinStock<'a>>,
+    /// Every solid the corner-max [`Self::stock_top_z`] was raised over,
+    /// in the path's frame (#4816; #5645 review: the stock and the part,
+    /// not the stock alone). A stock conviction from that cap is dropped
+    /// only when the whole band disc stands above all of them, and each
+    /// is a closed shell. A miss of that reading keeps the hit. Empty
+    /// keeps the corner cap, the reading every upright call already had.
+    pub cap_solids: &'a [&'a [crate::geometry::Triangle]],
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -235,6 +252,7 @@ impl Default for VerifyContext<'_> {
             region: &NO_REGION,
             stock: None,
             model: None,
+            stock_model: None,
             tool: &NO_TOOL,
             cutter: None,
             mode: Mode::Area,
@@ -253,7 +271,9 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            level_stepdown: None,
             thin_stock: None,
+            cap_solids: &[],
         }
     }
 }

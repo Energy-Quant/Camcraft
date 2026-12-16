@@ -75,12 +75,12 @@ impl State {
         let text = match project::save_text(&self.world) {
             Ok(text) => text,
             Err(err) => {
-                *self.status = format!("save failed: {err}");
+                self.fail("Save", "save failed", err.to_string());
                 return false;
             }
         };
         if let Err(err) = browser_files::offer(&name, text.as_bytes(), "application/json") {
-            *self.status = format!("save failed: {err}");
+            self.fail("Save", "save failed", err.to_string());
             return false;
         }
         // What the download holds matches the history position (#107).
@@ -99,6 +99,7 @@ impl State {
         match posted {
             Ok(posted) => {
                 self.post_refusal = None;
+                self.clear_reason("Post warning");
                 *self.status = format!(
                     "posted {} op(s), {} lines in {} as {name} (downloaded)",
                     posted.ops,
@@ -106,8 +107,9 @@ impl State {
                     posting::unit_word(self.units())
                 );
                 if let Some(line) = &posted.not_judged {
-                    *self.status = format!("{} - WARNING: {line}", self.status);
+                    self.warn_post(line);
                 }
+                self.append_post_warnings(posted.warnings.iter().map(String::as_str));
                 self.post_view = Some(PostView {
                     path: PathBuf::from(name),
                     program: posted.program,
@@ -120,7 +122,7 @@ impl State {
                 });
             }
             Err(reason) => {
-                *self.status = format!("post refused: {reason}");
+                *self.status = camcraft_app::post_refusal_note::status_line(&reason);
                 self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, PathBuf::from(name), reason));
             }
         }

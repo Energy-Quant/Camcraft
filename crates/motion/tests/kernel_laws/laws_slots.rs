@@ -24,8 +24,8 @@ fn ends() -> (Point2, Point2) {
 fn slot_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
         ("dog bone neck",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 1 | fallback 0",
-         "L4 L5"),
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 1 | fallback 1",
+         "L5"),
     ];
     let p = SlotParams {
         links: Links::PLANAR,

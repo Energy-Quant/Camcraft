@@ -182,14 +182,13 @@ clears the picked closed chains of the letters. A letter's inner loop
 
 ## Typed text for engraving
 
-On the **Stock** page, in the profiles group, **Add text…** opens a form
-for the text, the cap height, the letter spacing, the stock X and Y and
-the angle. **Pick on stock** fills X and Y from a point on the active
-stock top. **Insert text** makes an undoable profile. Choose that profile
-as the **Source** of an Engrave operation and set the tool on the
-operation page. The control is off while the setup has no stock, and a
-refused text stays in the form for you to correct. Opening or starting
-another project clears the text draft.
+Type the text on the Engrave operation page: see
+[Engrave: Typed text](../../operations/operations-2d/#typed-text). On
+the **Stock** page, in the profiles group, **Add text…** opens the same
+form. **Insert text** makes an undoable profile; choose it as the
+**Source** of an Engrave operation. The control is off while the setup
+has no stock, and a refused text stays in the form for you to correct.
+Opening or starting another project clears the text draft.
 
 ## Linked models
 
@@ -197,10 +196,23 @@ A desktop model import from a file records a link to that source file.
 When that file changes, CamCraft imports it again through the normal
 import command. This keeps the model
 identity and makes dependent toolpaths stale. Regenerate and verify the
-job after a source change. Nothing generates or posts automatically.
+job after a source change. By default, nothing generates or posts
+automatically.
 The import is one undo step. Undo keeps the old model until the file
 changes again. A missing or unreadable file keeps the model and reports
 the problem on the status line.
+
+To make the toolpaths follow without a click, turn on **Regenerate
+toolpaths when a linked model changes** on the **Tools and import** page
+of **Settings**. It is off by default. When it is on, CamCraft waits until
+the file has not changed for about a second, imports it again, and then
+regenerates the operations that the change made Stale, as **Regenerate all
+stale** does. An operation that was Stale before the change is left for
+you. An operation that cannot be regenerated keeps its old toolpath, stays
+Stale and is named on the status line. Nothing is posted or saved. The
+regeneration is its own undo step after the import. If the file changes
+while a regeneration runs, CamCraft lets it finish and then imports the
+file and regenerates again.
 
 A model from a SolidCraft `.sc` file keeps its picks across such a
 re-import where it can. A face or patch pick follows the face with the

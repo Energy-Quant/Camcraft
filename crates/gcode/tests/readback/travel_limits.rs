@@ -1,8 +1,8 @@
 //! Tests of rule `travel-limits`: end points and arc quarter points inside the stated stroke, with half an
 //! output step of slack (0.0005 mm in G21, 0.00127 mm in G20). Pocket X runs 4.0..26.0 (written from
-//! line 13 on; line 12 `G00 Z5.` writes no X, and `G28 X0 Y0` is a machine-frame rapid); line 17
-//! `G01 X25.99 ...` is the first X past 20 and line 65 `G00 X26. Y4. Z5.` the first X26.
-//! The inch contour's largest X is 1.7131 in (line 13).
+//! line 12 on; line 9 `G00 G43 H03 Z5.` writes no X, and `G28 X0 Y0` is a machine-frame rapid); line 16
+//! `G01 X25.99 ...` is the first X past 20 and line 64 `G00 X26. Y4. Z5.` the first X26.
+//! The inch contour's largest X is 1.7131 in (line 12).
 
 use camcraft_gcode::readback::{RuleId, Status, Unit, HALF_STEP_MM_INCH, HALF_STEP_MM_METRIC};
 use camcraft_gcode::{Dialect, IndexedA};
@@ -43,7 +43,8 @@ fn an_axis_that_no_move_writes_is_not_checked() {
 fn a_program_written_exactly_at_the_limit_passes() {
     let r = fanuc_pocket().with_travel(x_stroke(4.0, 26.0)).run();
     assert_eq!(status(&r, RuleId::TravelLimits), Status::Pass, "{:#?}", r.findings);
-    let top = 1.7131 * 25.4;
+    // The largest X word of the inch contour: its lead start (#7026).
+    let top = 1.7193 * 25.4;
     let inch = fanuc_contour_inch();
     let r = inch.with_travel(x_stroke(-100.0, top)).run();
     assert_eq!(status(&r, RuleId::TravelLimits), Status::Pass, "{:#?}", r.findings);
@@ -55,27 +56,28 @@ fn half_an_output_step_past_the_limit_passes_and_more_fails_in_mm() {
     let inside = case.with_travel(x_stroke(4.0, 26.0 - HALF_STEP_MM_METRIC * 0.8)).run();
     assert_eq!(status(&inside, RuleId::TravelLimits), Status::Pass, "{:#?}", inside.findings);
     let past = case.with_travel(x_stroke(4.0, 26.0 - HALF_STEP_MM_METRIC * 1.2)).run();
-    assert!(has(&past, RuleId::TravelLimits, 65), "line 65 is the first X26.: {:#?}", past.findings);
+    assert!(has(&past, RuleId::TravelLimits, 64), "line 64 is the first X26.: {:#?}", past.findings);
     let first = past.findings.iter().filter(|f| f.rule == RuleId::TravelLimits).map(|f| f.line).min();
-    assert_eq!(first, Some(65));
+    assert_eq!(first, Some(64));
 }
 
 #[test]
 fn half_an_output_step_past_the_limit_passes_and_more_fails_in_inch() {
-    let top = 1.7131 * 25.4;
+    // The largest X word of the inch contour: its lead start (#7026).
+    let top = 1.7193 * 25.4;
     let case = fanuc_contour_inch();
     let inside = case.with_travel(x_stroke(-100.0, top - HALF_STEP_MM_INCH * 0.8)).run();
     assert_eq!(status(&inside, RuleId::TravelLimits), Status::Pass, "{:#?}", inside.findings);
     let past = case.with_travel(x_stroke(-100.0, top - HALF_STEP_MM_INCH * 1.2)).run();
-    assert!(has(&past, RuleId::TravelLimits, 13), "{:#?}", past.findings);
+    assert!(has(&past, RuleId::TravelLimits, 12), "{:#?}", past.findings);
 }
 
 #[test]
 fn a_program_past_the_stroke_fails_on_its_first_line_outside() {
     let r = fanuc_pocket().with_travel(x_stroke(0.0, 20.0)).run();
-    assert!(has(&r, RuleId::TravelLimits, 17), "{:#?}", r.findings);
+    assert!(has(&r, RuleId::TravelLimits, 16), "{:#?}", r.findings);
     let first = r.findings.iter().filter(|f| f.rule == RuleId::TravelLimits).map(|f| f.line).min();
-    assert_eq!(first, Some(17));
+    assert_eq!(first, Some(16));
     assert_eq!(status(&r, RuleId::TravelLimits), Status::Fail);
     assert!(r.blocks_post());
 }
@@ -122,10 +124,10 @@ fn no_stated_travel_is_not_checked() {
 fn a_g53_rapid_is_not_judged_and_a_g53_feed_is() {
     let case = fanuc_pocket();
     let travel = [W, W, Some((-10.0, 10.0))];
-    let rapid = case.with_text(insert_line(&case.text, 17, "G53 G00 Z50.")).with_travel(travel).run();
+    let rapid = case.with_text(insert_line(&case.text, 16, "G53 G00 Z50.")).with_travel(travel).run();
     assert_eq!(status(&rapid, RuleId::TravelLimits), Status::Pass, "{:#?}", rapid.findings);
-    let feed = case.with_text(insert_line(&case.text, 17, "G53 G01 Z50. F100.")).with_travel(travel).run();
-    assert!(has(&feed, RuleId::TravelLimits, 17), "{:#?}", feed.findings);
+    let feed = case.with_text(insert_line(&case.text, 16, "G53 G01 Z50. F100.")).with_travel(travel).run();
+    assert!(has(&feed, RuleId::TravelLimits, 16), "{:#?}", feed.findings);
 }
 
 #[test]

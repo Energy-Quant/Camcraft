@@ -3,14 +3,20 @@
 //! [`crate::multiaxis::AxisDeburrParams`]. Written from our own design
 //! notes and machine-tool handbook chamfer geometry.
 
-use crate::finishing3d::DeburrParams;
-use crate::geometry::Point3;
+use camcraft_tools::holder_profile::HolderStack;
+
+use crate::cl::{TiltedFrame, Toolpath};
+use crate::finishing3d::{DeburrEdges, DeburrParams};
+use crate::fixture::{FixtureBox, MeshedFixture};
+use crate::geometry::{Point3, Triangle};
 use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
-use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, Shank};
+use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, DeburrBand, DeburrObstacle, Shank, SteelBands};
+use crate::tools::ToolGeom;
 
 use super::kinds::Carried;
 use super::types::OpParams;
+use super::wcs_yaw::WcsYaw;
 
 /// A fresh Multi-Axis Deburr: the Deburr seed's numbers, `Axis5`, no
 /// lean, a 30-degree tilt cap and the holder kept off the part.
@@ -139,8 +145,23 @@ pub fn kernel_params(
         max_tilt_deg: *max_tilt_deg,
         tool_diameter: cone_d,
         shank: Some(shank),
+        bands: None,
         rotary,
     })
+}
+
+/// #5637: the shank and holder of `cutter` as the kernel's bands - the
+/// very bands the verify laws sweep (`Cutter::shank_bands`,
+/// `Cutter::holder_bands`): the stated shank or its drawn neck, stepped
+/// where a holder foot stands beside it, then the holder outline's own
+/// bands. A tool with no body gives its two cylinders. `None` - more
+/// bands than the kernel holds - leaves the two enclosing cylinders of
+/// the kernel's `shank`, which can only over-report.
+#[must_use]
+pub fn steel_bands(cutter: &crate::verify::Cutter) -> Option<SteelBands> {
+    let mut bands = cutter.shank_bands();
+    bands.extend(cutter.holder_bands());
+    SteelBands::new(&bands)
 }
 
 /// The line `Axis4` turns about (#3568), read from the mounted
@@ -235,4 +256,107 @@ pub(super) fn audit_stock(
         ));
     }
     Ok(())
+}
+
+/// Refuse to generate while a fixture's geometry cannot be read: the
+/// ride could not keep the posed tool off that workholding.
+pub(super) fn refuse_unread_fixtures(unread: &[String]) -> Result<(), GenError> {
+    if unread.is_empty() {
+        return Ok(());
+    }
+    Err(GenError::Invalid(format!(
+        "Multi-Axis Deburr cannot verify workholding with unreadable fixture geometry ({}); fix or replace those fixtures before generating",
+        unread.join(", ")
+    )))
+}
+
+/// Ride the edges with the posed tool kept off the part by the holder's
+/// own outline (#5637: [`steel_bands`] of `cutter`) and off `obstacles`
+/// (from [`obstacle_facets`]) by the body `bands` (from [`tool_bands`]).
+pub(super) fn ride(
+    facets: &[Triangle],
+    kp: &AxisDeburrParams,
+    cutter: &crate::verify::Cutter,
+    edges: &DeburrEdges<'_>,
+    obstacles: &[(String, Vec<Triangle>)],
+    bands: &[DeburrBand],
+) -> Result<Toolpath, GenError> {
+    let kp = AxisDeburrParams { bands: steel_bands(cutter), ..*kp };
+    let refs: Vec<_> = obstacles.iter().map(|(name, facets)| DeburrObstacle { name, facets }).collect();
+    crate::multiaxis::multiaxis_deburr_with_obstacles(facets, &kp, edges, &refs, bands)
+}
+
+/// Collect physical obstacles (`fixture` boxes/meshes and `Machine/Table`)
+/// in `m_gen`'s frame using the same mesh-vs-box rules as verification.
+pub(super) fn obstacle_facets(
+    names: &[String],
+    boxes: &[FixtureBox],
+    meshes: &[MeshedFixture],
+    yaw: Option<&WcsYaw>,
+    frame: Option<&TiltedFrame>,
+) -> Vec<(String, Vec<Triangle>)> {
+    let mut out = Vec::with_capacity(names.len().min(boxes.len()));
+    for (name, &bx) in names.iter().zip(boxes.iter()) {
+        let twins = boxes.iter().filter(|&&o| o == bx).count();
+        let mut owners = meshes.iter().filter(|f| f.aabb == bx);
+        let mut tris = match (twins, owners.next(), owners.next()) {
+            (1, Some(mesh), None) if mesh.mesh().is_ok() => mesh.triangles().to_vec(),
+            _ => box_triangles(bx),
+        };
+        if let Some(yw) = yaw {
+            tris = yw.enter_facets(&tris);
+        }
+        if let Some(f) = frame {
+            tris = f.local_facets(&tris);
+        }
+        out.push((name.clone(), tris));
+    }
+    out
+}
+
+/// Build shank, holder, and spindle housing bands matching `verify` for
+/// obstacle checks.
+pub(super) fn tool_bands(
+    geom: &ToolGeom,
+    holder: &HolderStack,
+    spindle: Option<(f64, f64)>,
+) -> Vec<DeburrBand> {
+    let mut bands: Vec<DeburrBand> = holder
+        .shank_bands(geom)
+        .iter()
+        .chain(holder.bands.iter())
+        .map(|b| DeburrBand { z: b.above, radius: b.r, length: b.len })
+        .collect();
+    if let Some((radius, length)) = spindle {
+        bands.push(DeburrBand { z: holder.top, radius, length });
+    }
+    bands
+}
+
+fn box_triangles(b: FixtureBox) -> Vec<Triangle> {
+    let (x0, x1) = (b.min.x.min(b.max.x), b.max.x.max(b.min.x));
+    let (y0, y1) = (b.min.y.min(b.max.y), b.max.y.max(b.min.y));
+    let (z0, z1) = (b.min.z.min(b.max.z), b.max.z.max(b.min.z));
+    let p = [
+        Point3::new(x0, y0, z0),
+        Point3::new(x1, y0, z0),
+        Point3::new(x1, y1, z0),
+        Point3::new(x0, y1, z0),
+        Point3::new(x0, y0, z1),
+        Point3::new(x1, y0, z1),
+        Point3::new(x1, y1, z1),
+        Point3::new(x0, y1, z1),
+    ];
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle { a: p[a], b: p[b], c: p[c] }, Triangle { a: p[a], b: p[c], c: p[d] }];
+    [
+        quad(0, 3, 2, 1),
+        quad(4, 5, 6, 7),
+        quad(0, 1, 5, 4),
+        quad(2, 3, 7, 6),
+        quad(0, 4, 7, 3),
+        quad(1, 2, 6, 5),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }

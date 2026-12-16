@@ -86,14 +86,16 @@ pub(super) fn machine_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 
 /// A library entry's words (#2358): a shipped machine by its name; a
 /// file by its name and file name, so it cannot pass for a shipped one,
-/// and a refused file with its first refusal.
+/// and a refused file with the word "refused" (its reasons are rows of
+/// the Issues card, #6185).
 pub(crate) fn library_label(e: &MachineEntry) -> String {
     let MachineSource::File(p) = &e.source else { return e.name.clone() };
     let file = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
     let session = super::machines_pane::session_suffix(&e.source);
-    match e.refusals.first() {
-        None => format!("{} ({file}){session}", e.name),
-        Some(first) => format!("{} ({file}){session} - refused: {first}", e.name),
+    if e.refusals.is_empty() {
+        format!("{} ({file}){session}", e.name)
+    } else {
+        format!("{} ({file}){session} - refused", e.name)
     }
 }
 

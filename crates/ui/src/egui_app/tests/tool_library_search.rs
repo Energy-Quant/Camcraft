@@ -271,3 +271,23 @@ fn a_focused_row_below_the_fold_scrolls_into_view() {
     assert!(win.contains(after.center()), "the focused row {name} scrolled into view: {after:?} in {win:?}");
     quiet(&h);
 }
+
+/// #6537: the Catalog Add button holds a catalog speed above the mounted
+/// machine's spindle maximum (10000 rpm here) to it, with the feed scaled,
+/// and the status line says so.
+#[test]
+fn the_catalog_add_button_holds_the_speed_to_the_machine_and_says_so() {
+    const TOOL: &str = "EM-0300-2FL";
+    let catalog_rpm = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map_or(0.0, |(_, t)| t.rpm);
+    assert!(catalog_rpm > 10000.0, "the catalog tool starts above the limit: {catalog_rpm}");
+    let mut h = open_on(ToolSource::Catalog);
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::LoadBuiltinMachine("Tormach 770MX (ML)".into()));
+    h.state_mut().state.tool_search = TOOL.to_owned();
+    h.run_steps(3);
+    library_window(&h).get_by_role_and_label(Role::Button, crate::egui_app::tool_library_dialog::list::ADD).click();
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert!(st.status.contains("catalog speed 15000 rpm held to the") && !st.status.contains("will be held"), "{}", st.status);
+    let tool = super::tool_library_editor::tool(&h, TOOL);
+    assert_eq!((tool.rpm, tool.feed), (10000.0, 600.0));
+}

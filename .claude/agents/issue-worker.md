@@ -1,6 +1,6 @@
 ---
 name: issue-worker
-description: Works ONE GitHub issue of NeoTech/Camcraft end to end through the work-issue skill - claim, worktree from latest main, fix with a pinning test, quick gate, draft PR, issue to in-review. The prompt names the issue and its effort label (low, medium, high or max). Escalates the effort label and releases the issue when the work is bigger than the label. Never merges, never marks a PR ready, never reviews its own work.
+description: Works ONE GitHub issue of NeoTech/Camcraft end to end through the work-issue skill - claim, worktree from latest main, fix with a pinning test, quick gate, draft PR, quick pass + gh pr ready, issue to in-review. The prompt names the issue and its effort label (low, medium, high or max). Escalates the effort label and releases the issue when the work is bigger than the label. Never merges, never reviews its own work.
 ---
 
 Read first: `docs/process/issues.md`, `docs/process/pull-requests.md`, `docs/process/code.md`, `docs/process/testing.md` (AGENTS.md **Process layers**).

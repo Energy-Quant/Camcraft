@@ -62,7 +62,7 @@ fn the_lap_spiral_rides_the_closed_lap_without_a_hop() {
     let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
     assert_eq!(plunges, 1, "the spiral lap hopped between passes: {:?}", path.notes);
     let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
-    assert_eq!(rapids, 2, "the spiral lap indexed between passes: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral lap indexed between passes: {:?}", path.notes);
     // The control: the same band with Lift hops at every pass.
     let lifted = rotary_flow(&chains, &facets, &stated_axis(), &params(&tool, Some(0.9)), &AxisControl::default())
         .unwrap();
@@ -126,14 +126,17 @@ fn the_lap_spiral_rides_the_closed_lap_without_a_hop() {
             wind_neg += d;
         }
     }
+    // The climb passes of this +v lap wind -theta (#6288): "forward"
+    // is negative here, a seam against it a positive wind.
     assert!(
-        wind_neg > -0.05,
-        "a seam wound {wind_neg:.3} rad against the pass direction: {:?}",
+        wind_pos < 0.05,
+        "a seam wound {wind_pos:.3} rad against the pass direction: {:?}",
         path.notes
     );
     assert!(
-        wind_pos > spans as f64 * TAU - 0.1,
-        "the passes wound only {wind_pos:.3} rad forward over {spans} passes"
+        -wind_neg > spans as f64 * TAU - 0.1,
+        "the passes wound only {:.3} rad forward over {spans} passes",
+        -wind_neg
     );
     // The feed stays near the Lift control's: the ramps only add their
     // own short rides on top of the passes - never a diagonal back

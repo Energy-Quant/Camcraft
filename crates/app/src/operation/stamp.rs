@@ -30,7 +30,10 @@ use super::*;
 /// the 4 law (#5781 only) reads Stale and the post refuses it.
 /// 6 (#6048): a 2D Pocket step below the 1 um posting lattice is refused
 /// by name; a cache with the old zero-word moves reads Stale.
-pub const GENERATOR_OUTPUT_VERSION: u64 = 6;
+/// 7 (#6138): a lower level's entry rapid of a 2D Contour, Bore, Circular,
+/// Pocket or Adaptive stops at the plunge height over the floor above; a
+/// cache with the old low entry rapid reads Stale.
+pub const GENERATOR_OUTPUT_VERSION: u64 = 7;
 
 #[must_use]
 /// `setup` is the operation's declared setup (M3.2 A): the stock entity,
@@ -53,8 +56,8 @@ pub fn current_stamp(
 thread_local! {
     /// Test seam (#5766): digest as a document saved before the salt did.
     static SKIP_R_PLANE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Test seam (#5636, #5638): the Multi-Axis Deburr salt of a saved era, empty before #5636.
-    static DEBURR_SALT_ERA: std::cell::Cell<&'static [u8]> = const { std::cell::Cell::new(DEBURR_SALT) };
+    /// Test seam (#5617): digest as a document saved before the hidden-rest salt did.
+    static SKIP_HIDDEN_REST_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -68,13 +71,13 @@ const fn skip_r_plane_salt() -> bool {
 }
 
 #[cfg(test)]
-fn deburr_salt() -> &'static [u8] {
-    DEBURR_SALT_ERA.with(std::cell::Cell::get)
+fn skip_hidden_rest_salt() -> bool {
+    SKIP_HIDDEN_REST_SALT.with(std::cell::Cell::get)
 }
 
 #[cfg(not(test))]
-const fn deburr_salt() -> &'static [u8] {
-    DEBURR_SALT
+const fn skip_hidden_rest_salt() -> bool {
+    false
 }
 
 /// The digest at an explicit generator-output version - the test seam for
@@ -112,7 +115,6 @@ fn stamp_salted(
 /// The skin-law salt: #5680, moved by #6190 (a rapid's corner band no
 /// longer reads cleared, so a 5680-era cache reads Stale once).
 const SKIN_SALT: &[u8] = b"pocket3d-skin-lift-6190";
-const DEBURR_SALT: &[u8] = b"multiaxis-deburr-runout-5638";
 
 /// The stamp a project saved under an older skin law carries: `salt` is
 /// that law's salt, empty before #5680 (the test seam of that salt).
@@ -170,8 +172,17 @@ fn stamp_full(
     if kind.mode == crate::verify::Mode::Envelope && kind.section != Section::Turning {
         h.write(b"vertical-rapid-part-4062");
     }
-    // Closed model chamfers now verify the arcs that will post.
-    if matches!(params, OpParams::Chamfer2D { .. }) {
+    // #5617: milling Envelope and Rotary hidden-rest now reads the setup stock
+    // solid; pre-fix saved caches can hold a stale blocking Envelope warning
+    // until regenerated. Turning envelopes use `envelope_scan_turned`.
+    if matches!(kind.mode, crate::verify::Mode::Envelope | crate::verify::Mode::Rotary)
+        && kind.section != Section::Turning
+        && !skip_hidden_rest_salt()
+    {
+        h.write(b"finish-envelope-hidden-rest-stock-5617");
+    }
+    // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
+    if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
     }
     // #4649: published sketch chamfers could cache overlapping rides before
@@ -196,8 +207,9 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole
     // silhouette; only those caches read Stale once.
     super::stamp_air_stock::write(world, setup, params, &mut h);
-    // The traverse-law salts (#2965 to #3100, #6021), in their old order.
-    traverse::write(world, setup, params, &mut h);
+    traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
+    super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
+    super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -255,13 +267,10 @@ fn stamp_full(
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
-    // #5636 / #5638 (DEBURR_SALT): a Multi-Axis Deburr cache saved before the
-    // joined-corner ride, or before the run-out breaks past a piece's ends,
-    // can hold an old path or a false gouge under `OpStatus::Ok`; it reads
-    // Stale once without moving any other operation's stamp.
-    if matches!(params, OpParams::MultiAxisDeburr { .. }) && !deburr_salt().is_empty() {
-        h.write(deburr_salt());
-    }
+    // #5637 (holder's own outline): a Multi-Axis Deburr cache saved before the holder
+    // sweep can hold an old path or a false gouge under `OpStatus::Ok`: Stale once.
+    super::stamp_deburr_holder::salt(world, tool_name, params, &mut h);
+    super::stamp_deburr::write(params, &mut h);
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
@@ -283,194 +292,13 @@ fn stamp_full(
     if matches!(params, OpParams::Part { .. }) {
         h.write(b"part-off-kerf-side-v1");
     }
-    // #326: the setup's part alignment is a moved input for every op of
-    // the setup (the parts it machines, verifies against or measures
-    // heights from). Written only when one is set, so no stamp of an
-    // as-modelled setup changes.
-    if let Some(a) = crate::setup_align::alignment(world, setup) {
-        h.write(b"part-alignment");
-        for v in [a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3]] {
-            w(&mut h, v);
-        }
-    }
-    // #320: a picked stock source is a moved input for every op of the
-    // setup (the material it machines). Written only once picked, so no
-    // stamp of an untouched setup changes.
-    if let Some(src) = crate::setup::effective(world, setup).and_then(|s| crate::setup_stock::stored(world, &s)) {
-        h.write(b"stock-source");
-        h.write(src.word().as_bytes());
-    }
-    // Issue #62: a kind that turns about the spindle measures every
-    // diameter from its work offset's origin, so moving that origin is
-    // a moved input - the op goes Stale. Written only off the world
-    // origin, so no digest of an op on an untouched offset changes.
-    if super::spindle_law::turns(world, setup, params) {
-        let (_, o) = crate::posting::wcs_context(world, setup);
-        if o != [0.0; 3] {
-            h.write(b"spindle-origin");
-            for v in o {
-                w(&mut h, v);
-            }
-        }
-    }
-    if super::wcs_yaw::op_applies(crate::machine::kind_of_setup(world, setup), params)
-        && let Some(deg) = crate::posting::wcs_yaw(world, setup)
-    {
-        let (_, o) = crate::posting::wcs_context(world, setup);
-        h.write(b"wcs-yaw");
-        w(&mut h, deg);
-        w(&mut h, o[0]);
-        w(&mut h, o[1]);
-    }
-    // #2772 parts 1-2: a stated rotation axis is a moved input of the
-    // rotary kinds. The machine's stated lines (and the work offset's
-    // origin each is anchored through) move the axis the path turns
-    // about, so a change stales the cache. Written only when a line
-    // is stated: no stamp of an op on a machine that states none (or
-    // with no machine at all) moves. A garbled or leaning stated line
-    // rides as its own refusal text - the digest of a refused op is
-    // the refusal, never a silent axis.
-    if matches!(
-        params,
-        OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }
-            | OpParams::RotaryFlow { .. }
-    ) {
-        match crate::rotary_stated::axis_lines(world, setup, params) {
-            Some(Ok(lines)) => {
-                h.write(b"rotary-stated-axis");
-                for (_, l) in &lines {
-                    for v in [l.origin.x, l.origin.y, l.origin.z, l.dir.x, l.dir.y, l.dir.z] {
-                        w(&mut h, v);
-                    }
-                }
-                // The anchor itself: a moved work offset moves every
-                // stated line with it.
-                let (_, o) = crate::posting::wcs_context(world, setup);
-                for v in o {
-                    w(&mut h, v);
-                }
-            }
-            Some(Err(e)) => {
-                h.write(b"rotary-stated-axis");
-                h.write(e.to_string().as_bytes());
-            }
-            None => {}
-        }
-    }
-    match src {
-        SrcRef::Stock => {
-            h.write_u8(b'S');
-            let stock_name = crate::setup::stock_entity_name(world, setup);
-            let entity = model::find_by_name(world, &stock_name)?;
-            super::stamp_stock::write_stock_source(world, &entity, &mut h)?;
-        }
-        SrcRef::Entity(name) => {
-            h.write_u8(b'E');
-            h.write(name.as_bytes());
-            let entity = model::find_by_name(world, name)?;
-            if let Some(sketch) = crate::sketch::sketch_of(world, &entity) {
-                let pose = crate::sketch::world_pose(world, &entity)?;
-                for v in [pose.pos.x, pose.pos.y, pose.pos.z, pose.rot[0], pose.rot[1], pose.rot[2], pose.rot[3]] {
-                    w(&mut h, v);
-                }
-                write_sketch_digest(&sketch, &mut h);
-                if sketch_chamfer {
-                    h.write_u64(sketch.data.primitive_signature());
-                }
-            } else {
-                // #326: the pose in the setup's frame (as modelled: the
-                // document `Location`, the bytes every older stamp read).
-                let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-                for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
-                    w(&mut h, v);
-                }
-                // M3.1 A: the revision signature, not count + bounds. Facet
-                // count and AABB are coincidences waiting to happen - a solid
-                // that keeps both while moving material (the diamond where the
-                // cube was) must read Stale, and a re-tessellation of the same
-                // faces must not. Face ids are local-frame content hashes, so
-                // the transform hashed above carries all the placement.
-                h.write_u64(model::geometry_signature(world, &entity)?);
-                crate::model_fidelity::write_stamp(world, &entity, &mut h);
-            }
-        }
-        SrcRef::Selection(items) => {
-            // b'L', not b'S': the Stock arm already owns that byte, and a
-            // digest that collides across source kinds is a staleness bug.
-            h.write_u8(b'L');
-            h.write_usize(items.len());
-            let mut digested: Vec<&str> = Vec::new();
-            for g in items {
-                h.write_u8(match &g.feature {
-                    FeatureSel::Face(_) => 0,
-                    FeatureSel::Chain(_) => 1,
-                    FeatureSel::Patch(_) => 2,
-                    FeatureSel::Vertex(_) => 3,
-                    FeatureSel::SketchChain(_) => 4,
-                    FeatureSel::SketchLayer(_) => 5,
-                });
-                h.write_usize(g.entity.len());
-                h.write(g.entity.as_bytes());
-                match &g.feature {
-                    FeatureSel::SketchChain(id) => h.write(&id.0.to_le_bytes()),
-                    FeatureSel::SketchLayer(layer) => {
-                        h.write_usize(layer.len());
-                        h.write(layer.as_bytes());
-                    }
-                    _ => h.write_u64(g.feature.id()),
-                }
-                let entity = model::find_by_name(world, &g.entity)?;
-                if !digested.contains(&g.entity.as_str()) {
-                    digested.push(g.entity.as_str());
-                    if let Some(sketch) = crate::sketch::sketch_of(world, &entity) {
-                        let pose = crate::sketch::world_pose(world, &entity)?;
-                        for v in [
-                            pose.pos.x,
-                            pose.pos.y,
-                            pose.pos.z,
-                            pose.rot[0],
-                            pose.rot[1],
-                            pose.rot[2],
-                            pose.rot[3],
-                        ] {
-                            w(&mut h, v);
-                        }
-                        if super::wire_sketch::selected(src, params) {
-                            super::wire_sketch::stamp(world, setup, op_name, &sketch, &mut h);
-                        } else {
-                            write_sketch_digest(&sketch, &mut h);
-                        }
-                        if sketch_chamfer {
-                            // This source traversal already digests each
-                            // drawing once, including nonadjacent picks.
-                            h.write_u64(sketch.data.primitive_signature());
-                        }
-                    } else {
-                        let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-                        for v in [
-                            loc.pos.x,
-                            loc.pos.y,
-                            loc.pos.z,
-                            loc.rot[0],
-                            loc.rot[1],
-                            loc.rot[2],
-                            loc.rot[3],
-                        ] {
-                            w(&mut h, v);
-                        }
-                        h.write_u64(model::geometry_signature(world, &entity)?);
-                        crate::model_fidelity::write_stamp(world, &entity, &mut h);
-                    }
-                }
-            }
-        }
-    }
-    // Issue #156 (generalising #77/#91's Drill term): every op whose
-    // verdict reads the setup's stock beside its source - the rapid-in-
-    // stock laws, the prior acquittal, the reach, R-plane and meridian
-    // laws - digests that stock, so a stock edit after generation reads
-    // Stale and the post refuses until it is regenerated. The set is
-    // `stamp_stock::reads_setup_stock`'s.
+    setup_frame::write(world, setup, params, &mut h);
+    source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;
+    // Issue #156 (generalising #77/#91's Drill term): every op whose verdict reads
+    // the setup's stock beside its source - the rapid-in-stock laws, the prior
+    // acquittal, the reach, R-plane and meridian laws - digests that stock, so a
+    // stock edit after generation reads Stale and the post refuses until it is
+    // regenerated. The set is `stamp_stock::reads_setup_stock`'s.
     if super::stamp_stock::reads_setup_stock(src) {
         super::stamp_stock::write_setup_stock(world, setup, &mut h)?;
     }
@@ -486,15 +314,14 @@ fn stamp_full(
     // credits) - each carries the digest (one-time Stale, by design).
     // #319: a posed op in a setup entered with a carried body judges the
     // stock that body spans, so it digests the same chain - only then.
-    let digest = if super::drill_prior::reads_prior(params) {
-        crate::rest::prior_digest(world, op_name, setup)
-    } else {
-        crate::rest::carried_digest(world, op_name, setup)
-    };
+    let digest = super::boundary_ctx::rest_term::term(world, op_name, setup, || {
+        if super::drill_prior::reads_prior(params) { crate::rest::prior_digest(world, op_name, setup) } else { crate::rest::carried_digest(world, op_name, setup) }
+    });
     if let Some(digest) = digest {
         h.write_u8(b'R');
         h.write_u64(digest);
     }
+    super::tap_pair::stamp_into(&mut h, world, op_name, tool_name, params, setup); // #6125
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.
     // Workholding - user fixtures and the machine-derived table and
     // spindle bands - rides the post's LIVE verification gate, exactly
@@ -508,175 +335,19 @@ fn stamp_full(
     Some(GenStamp(h.finish()))
 }
 
-/// Derived status of one entity: never stored, always recomputed from the
-/// cache, the stamp and the live world (AGENTS.md: commands own fields).
-#[must_use]
-pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus {
-    let Some(op) = model::operation_of(world, entity) else {
-        return OpStatus::Never;
-    };
-    let name = model::name_of(world, entity).unwrap_or_default();
-    // #4480: a failure record for the inputs as they are now comes first.
-    // A record about the program ahead applies while it is still not ready.
-    if super::failure_of(world, entity).is_some_and(|f| {
-        Some(f.stamp) == op_stamp(world, &op, &name)
-            && (!f.ahead || super::rest_op::ahead_not_ready(world, &name, &op))
-    }) {
-        return OpStatus::Failed;
-    }
-    if !model::toolpath_nonempty(world, entity) {
-        return OpStatus::Never; // no cache or a cache with no moves is no cache
-    }
-    match (op.stamp, op_stamp(world, &op, &name)) {
-        (Some(stored), Some(now)) if stored == now => OpStatus::Ok,
-        _ => OpStatus::Stale,
-    }
-}
+#[path = "stamp_setup.rs"]
+mod setup_frame;
 
-/// Why an operation reads Stale, phrased for a user who can act on it
-/// (M3.1 C). The stamp is a single digest, so it cannot itself say what
-/// moved; this asks the world the cheap live questions instead - the
-/// ones whose answer is true independent of history: is the tool still
-/// there, does each referenced entity still exist, does each picked
-/// feature id still exist in its entity's live geometry, can every
-/// height still resolve. When none of them fires, the honest answer is
-/// the general one: something the generation read has changed. None
-/// when the operation is not Stale.
-#[must_use]
-pub fn stale_reason(
-    world: &flecs_ecs::prelude::World,
-    entity: &flecs_ecs::prelude::Entity,
-) -> Option<String> {
-    if status_of(world, entity) != OpStatus::Stale {
-        return None;
-    }
-    let op = model::operation_of(world, entity)?;
-    match model::find_by_name(world, &op.tool) {
-        None => return Some(format!("its tool '{}' no longer exists", op.tool)),
-        Some(t) if !model::is_tool(world, &t) => {
-            return Some(format!("'{}' is no longer a tool", op.tool));
-        }
-        _ => {}
-    }
-    if let OpParams::WireContour(w) = &op.params
-        && let Err(why) = super::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, w)
-    {
-        return Some(why);
-    }
-    match &op.src {
-        SrcRef::Stock => {
-            let stock_name = crate::setup::stock_entity_name(world, op.setup.as_deref());
-            if model::find_by_name(world, &stock_name).is_none() {
-                return Some("the stock no longer exists - set it up again".into());
-            }
-        }
-        SrcRef::Entity(name) => {
-            if model::find_by_name(world, name).is_none() {
-                return Some(format!("its geometry source '{name}' was deleted"));
-            }
-        }
-        SrcRef::Selection(items) => {
-            for g in items {
-                let Some(e) = model::find_by_name(world, &g.entity) else {
-                    return Some(format!("'{}' was deleted", g.entity));
-                };
-                if let Some(sketch) = crate::sketch::sketch_of(world, &e) {
-                    let ok = match &g.feature {
-                        FeatureSel::SketchChain(id) => sketch.data.chains().find(*id).is_some(),
-                        FeatureSel::SketchLayer(layer) => sketch.data.layers().iter().any(|l| l == layer),
-                        _ => false,
-                    };
-                    if !ok {
-                        return Some(format!(
-                            "the picked feature of '{}' no longer exists in the DXF profile",
-                            g.entity
-                        ));
-                    }
-                    continue;
-                }
-                let Some(tris) = model::facets_of(world, &e) else {
-                    return Some(format!("'{}' no longer carries geometry", g.entity));
-                };
-                let features = model::features_of_local(&tris);
-                let (present, what) = match g.feature {
-                    FeatureSel::Face(id) => (
-                        revision::face_ids(&features).binary_search(&id).is_ok(),
-                        "face",
-                    ),
-                    FeatureSel::Patch(id) => (
-                        revision::patch_ids(&features).binary_search(&id).is_ok(),
-                        "welded face",
-                    ),
-                    FeatureSel::Chain(id) => (
-                        revision::chain_ids(&features).binary_search(&id).is_ok(),
-                        "edge chain",
-                    ),
-                    FeatureSel::Vertex(id) => (
-                        crate::geometry::feature::vertex_ids(&features).binary_search(&id).is_ok(),
-                        "vertex",
-                    ),
-                    FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => (false, "sketch feature"),
-                };
-                if !present {
-                    return Some(format!(
-                        "the picked {what} of '{}' no longer exists - the geometry moved",
-                        g.entity
-                    ));
-                }
-            }
-        }
-    }
-    for h in collect_heights(&op.params) {
-        if let Some(missing) =
-            missing_source(world, op.setup.as_deref(), Some(&op.src), h.reference)
-        {
-            return Some(format!("a height is measured from {missing}"));
-        }
-    }
-    if let Some(why) = area_stale_reason(world, &op) {
-        return Some(why);
-    }
-    // M3.1 D: the program ahead is the LAST question, and reaching it
-    // forces the answer: every own-input question above came back
-    // clean while the stamp still mismatches, so a cutting
-    // predecessor's recorded path is what moved - whatever its own
-    // status reads.
-    if super::drill_prior::reads_prior(&op.params)
-        && let Some(name) = model::name_of(world, entity)
-        && let Some(why) = crate::rest::prior_stale(world, &name, op.setup.as_deref())
-    {
-        return Some(why);
-    }
-    Some("the geometry or tool inputs changed since it was generated".into())
-}
+#[path = "stamp_source.rs"]
+mod source;
+pub(super) use source::write_sketch_digest;
 
-pub(super) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::DefaultHasher) {
-    h.write(b"sketch-data");
-    if let Some(s) = &sketch.setup {
-        h.write_u8(1);
-        h.write_usize(s.len());
-        h.write(s.as_bytes());
-    } else {
-        h.write_u8(0);
-    }
-    h.write(&sketch.data.join_tolerance().to_bits().to_le_bytes());
-    let layers = sketch.data.layers();
-    h.write_usize(layers.len());
-    for l in layers {
-        h.write_usize(l.len());
-        h.write(l.as_bytes());
-    }
-    let chains = sketch.data.chains();
-    h.write_usize(chains.closed.len());
-    for c in &chains.closed {
-        h.write(&c.id.0.to_le_bytes());
-    }
-    h.write_usize(chains.open.len());
-    for c in &chains.open {
-        h.write(&c.id.0.to_le_bytes());
-    }
-    h.write_usize(chains.rejected.len());
-}
+#[path = "stamp_status.rs"]
+mod status;
+pub use status::{stale_reason, status_of};
+
+#[path = "stamp_stale.rs"] mod stamp_stale;
+pub use stamp_stale::edit_state::{EditState, edit_state_of, kept_overrides};
 
 #[path = "stamp_swarf.rs"]
 mod swarf;
@@ -695,7 +366,6 @@ mod skin_tests;
 #[cfg(test)]
 #[path = "stamp_5681_tests.rs"]
 mod thin_stock_tests;
-
 #[cfg(test)]
-#[path = "stamp_5636_tests.rs"]
-mod deburr_loop_5636_tests;
+#[path = "stamp_5617_tests.rs"]
+mod hidden_rest_5617_tests;

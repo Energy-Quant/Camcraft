@@ -26,6 +26,9 @@ use crate::verify::Mode;
 use super::tool_law as tk;
 use super::types::{Height, HeightReference, OpParams, OpType, RadialHeight, RadialSource, Tilt};
 
+mod section;
+pub use section::{shown_for, Section};
+
 /// The numbers that ride a retype: every kind stores them under the same
 /// name, so the draft rule is one carry, then the row's seed (M1.5.2's
 /// law, here since M5.0.2 - `crates/ui` used to hold this table).
@@ -141,7 +144,8 @@ fn feed_of(p: &OpParams) -> f64 {
         | OpParams::FormTurning { feed, .. }
         // The flow passes feed along their lines like every ride
         // (#2826).
-        | OpParams::RotaryFlow { feed, .. } => *feed,
+        | OpParams::RotaryFlow { feed, .. }
+        | OpParams::RotaryGuided { feed, .. } => *feed,
         // The seek feed is the probe's travel pace (#108).
         OpParams::Probe { fast_feed, .. } => *fast_feed,
         // A blank plasma feed is the controller's (#670): no number.
@@ -224,7 +228,8 @@ fn plunge_of(p: &OpParams) -> f64 {
         | OpParams::Thread { plunge_feed, .. }
         | OpParams::FormTurning { plunge_feed, .. }
         // The flow line's entry off the clearance cylinder (#2826).
-        | OpParams::RotaryFlow { plunge_feed, .. } => *plunge_feed,
+        | OpParams::RotaryFlow { plunge_feed, .. }
+        | OpParams::RotaryGuided { plunge_feed, .. } => *plunge_feed,
         // The measuring re-probe is the slow number (#108).
         OpParams::Probe { slow_feed, .. } => *slow_feed,
         // The torch never plunges into solid: it pierces at the
@@ -318,7 +323,7 @@ fn climb_of(p: &OpParams) -> bool {
         OpParams::VCarve { .. } => true,
         // The flow band walks as picked or reversed (#2826) - the
         // drive-curve walk's own climb law.
-        OpParams::RotaryFlow { climb, .. } => *climb,
+        OpParams::RotaryFlow { climb, .. } | OpParams::RotaryGuided { climb, .. } => *climb,
     }
 }
 
@@ -369,6 +374,7 @@ fn stepover_of(p: &OpParams) -> Option<f64> {
         // The flow band's spacing is derived the same way (#2826):
         // the scallop law authors it until a number is typed.
         | OpParams::RotaryFlow { .. }
+        | OpParams::RotaryGuided { .. }
         // The drive-curve contour has NO spacing at all, and facing
         // none either: one radial pass per station runs the profile's
         // whole width - the stepdown IS the spacing (M5.2 A). The
@@ -476,6 +482,8 @@ fn stepdown_of(p: &OpParams) -> Option<f64> {
         // One ride per flow line is the whole band (#2826): the
         // picks author the depth's extent, no infeed ladder exists.
         | OpParams::RotaryFlow { .. }
+        // One ride per guided pass, end to end (#6462).
+        | OpParams::RotaryGuided { .. }
         // The 2-D chamfer is one ride: between the shoulder and the
         // derived depth there is no infeed to step (M2.4 B). The
         // thread's descent is its PITCH - infeed is its own field,
@@ -557,7 +565,8 @@ pub fn top_of(p: &OpParams) -> Option<Height> {
         OpParams::Face { .. } => None,
         OpParams::Probe { .. } => None,
         // The picks bound the flow band (#2826): no top plane exists.
-        OpParams::RotaryFlow { .. } => None,
+        // The guided passes run the model's axial extent (#6462).
+        OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
         // The plasma cut rides the plate's top (#670).
         OpParams::PlasmaProfile(p) => Some(p.top_z),
         OpParams::WaterjetProfile(p) => Some(p.top_z),
@@ -645,7 +654,7 @@ pub fn bottom_of(p: &OpParams) -> Option<Height> {
         OpParams::Probe { .. } => None,
         // The picks bound the flow band (#2826): no bottom plane
         // exists either.
-        OpParams::RotaryFlow { .. } => None,
+        OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
         // The plate's bottom: the thickness the small-hole rule reads.
         OpParams::PlasmaProfile(p) => Some(p.bottom_z),
         OpParams::WaterjetProfile(p) => Some(p.bottom_z),
@@ -698,7 +707,8 @@ fn retract_of(p: &OpParams) -> Option<Height> {
         | OpParams::MultiAxisContour { retract_z, .. }
         // The flow lines hop between passes on the retract cylinder,
         // the radial reading's own hop (#2826).
-        | OpParams::RotaryFlow { retract_z, .. } => *retract_z,
+        | OpParams::RotaryFlow { retract_z, .. }
+        | OpParams::RotaryGuided { retract_z, .. } => *retract_z,
         // No hop plane to carry: the kernel names its own rapids
         // plane (one infeed and a tool radius off the skin - the
         // facing ladder states it one infeed clear of the profile,
@@ -749,7 +759,7 @@ fn retract_of(p: &OpParams) -> Option<Height> {
 
 fn seed_face(c: &Carried) -> OpParams {
     OpParams::Face {
-        stepover: c.stepover,
+        floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
         cut_z: Height::of(HeightReference::TopOfStock, 0.0),
         // A fresh face cuts one level; staging is opt-in in the
@@ -772,7 +782,7 @@ fn seed_face(c: &Carried) -> OpParams {
 
 fn seed_contour(c: &Carried) -> OpParams {
     OpParams::Contour {
-        side: Side::Auto,
+        floor_stock: 0.0, side: Side::Auto,
         stock_to_leave: 0.0,
         clearance_z: c.clearance,
         retract_z: c.retract,
@@ -794,9 +804,8 @@ fn seed_contour(c: &Carried) -> OpParams {
         helix_radius: 1.0,
         // Turning-point blends are opt-in (M11.1 B), as on Face.
         blend_turns: false, blend_radius: None,
-        // Retract and re-enter: the transition every earlier contour
-        // posted; staying down is the user's pick on Lead in / Lead out.
-        links: crate::links::Links::PLANAR,
+        // #6548: a new Contour starts on level link Auto (a file that states none keeps Clearance).
+        links: crate::links::Links { level: crate::links::Link::Auto, ..crate::links::Links::PLANAR },
         tilt: c.tilt,
         chain_overrides: Vec::new(),
         finish: None,
@@ -807,7 +816,7 @@ fn seed_contour(c: &Carried) -> OpParams {
 
 fn seed_pocket(c: &Carried) -> OpParams {
     OpParams::Pocket {
-        blend_radius: None,
+        floor_stock: 0.0, blend_radius: None,
         rest: None,
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,
@@ -1013,20 +1022,11 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
     }
 }
 
-fn seed_trace(c: &Carried) -> OpParams {
-    OpParams::Trace {
-        clearance_z: c.clearance,
-        retract_z: None,
-        top_z: c.top,
-        bottom_z: c.bottom,
-        stepdown: c.stepdown,
-        feed: c.feed,
-        plunge_feed: c.plunge,
-        climb: c.climb,
-        tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
-    }
-}
+// #6509 review: the Trace seed lives beside its edge-follow record (the
+// 400-line law).
+#[path = "kinds_trace.rs"]
+mod trace;
+use trace::seed_trace;
 
 fn seed_drill(c: &Carried) -> OpParams {
     OpParams::Drill {
@@ -1121,6 +1121,9 @@ fn seed_probe(c: &Carried) -> OpParams {
         dir_y: ProbeDir::YPos,
         target: [0.0, 0.0, 0.0],
         radius: 10.0,
+        // #6144: no rectangle until one is named - a rectangular mode
+        // with no size is refused by name.
+        size: [0.0, 0.0],
         approach: 5.0,
         // #570: a search limit, not a destination - twice the 0.5 mm
         // tolerance below, so a face inside tolerance always trips well
@@ -1218,6 +1221,9 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         gap_link: crate::finishing3d::GapLink::Jump,
         // Steep flanks ride the waterline ring pass by default (#2811).
         waterlines: true,
+        // #1531: a ball's levels follow the scallop law; only a flat or
+        // bull-nose Waterline reads a stated stepdown.
+        stepdown: None,
         // #3362: the outside-in order every earlier finish cut.
         pass_start: crate::machining2d::PassStart::Auto,
         picks: crate::path_picks::PathPicks::default(),
@@ -1833,123 +1839,6 @@ pub struct KindInfo {
     pub tool_kinds: &'static [ToolKind],
 }
 
-/// The catalog's taxonomy, as registry data (M6.2): the five sections
-/// the ROADMAP's Operation Catalog heads divide into, so the ribbon's
-/// family sections and the page's type combo quote the same table the
-/// tree and the sheet already read - no second truth. `Family` (the
-/// two machine kinds, M5.2 stage A) is derived, not stored: Turning is
-/// the lathe's work, the four mill sections are the mill's, and a
-/// mill-turn admits both.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Mill2D,
-    Mill3D,
-    Drilling,
-    MultiAxis,
-    Turning,
-    /// The plasma table's work (#670): the torch's 2D through-cuts.
-    Plasma,
-    /// The wire EDM's work (#532, #290): the wire's through-cuts.
-    WireEdm,
-    /// The sinker EDM's work (#541): an electrode burned down Z.
-    Sinker,
-    /// The waterjet's work (#1883): the abrasive jet's 2D through-cuts.
-    Waterjet,
-    /// The laser cutter's work (#4081): the beam's 2D through-cuts.
-    Laser,
-}
-
-impl Section {
-    /// The catalog's order, which is the ribbon's: the sections appear
-    /// left to right in exactly this sequence, each one's kinds in the
-    /// registry's own order (the row order is the product order).
-    pub const ORDER: [Section; 10] = [
-        Section::Mill2D,
-        Section::Mill3D,
-        Section::Drilling,
-        Section::MultiAxis,
-        Section::Turning,
-        Section::Plasma,
-        Section::WireEdm,
-        Section::Sinker,
-        Section::Waterjet,
-        Section::Laser,
-    ];
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Section::Mill2D => "Milling 2D",
-            Section::Mill3D => "Milling 3D",
-            Section::Drilling => "Drilling",
-            Section::MultiAxis => "Multi-axis",
-            Section::Turning => "Turning",
-            Section::Plasma => "Plasma",
-            Section::WireEdm => "Wire EDM",
-            Section::Sinker => "Sinker EDM",
-            Section::Waterjet => "Waterjet",
-            Section::Laser => "Laser",
-        }
-    }
-
-    /// Whose machine this section's kinds drive - the derivation that
-    /// replaces the stored `family` field (M6.2): one taxonomy column,
-    /// two read-outs, the command door and the ribbon cannot disagree.
-    #[must_use]
-    pub fn family(self) -> Family {
-        match self {
-            Section::Turning => Family::Turn,
-            Section::Plasma => Family::Plasma,
-            Section::WireEdm => Family::WireEdm,
-            Section::Sinker => Family::Sinker,
-            Section::Waterjet => Family::Waterjet,
-            Section::Laser => Family::Laser,
-            _ => Family::Mill,
-        }
-    }
-
-    /// The kinds in this section, as registry indices (product order
-    /// within the section). A surface that lists a section walks this,
-    /// never a hand-typed slice of `KindInfo::ALL`.
-    #[must_use]
-    pub fn kinds(self) -> Vec<usize> {
-        KindInfo::ALL
-            .iter()
-            .enumerate()
-            .filter(|(_, k)| k.section == self)
-            .map(|(i, _)| i)
-            .collect()
-    }
-
-    /// The kinds of this section a document mounted on `machine` may
-    /// create (M13.5 B): `kinds` filtered through [`KindInfo::admits`],
-    /// the command door's own word - so the ribbon's section lists
-    /// and the door cannot disagree about the lathe's Drill cell.
-    #[must_use]
-    pub fn kinds_for(self, machine: crate::machine::Kind) -> Vec<usize> {
-        self.kinds()
-            .into_iter()
-            .filter(|i| KindInfo::ALL.get(*i).is_some_and(|k| k.admits(machine)))
-            .collect()
-    }
-}
-
-/// The sections a machine kind can run, in catalog order: a section
-/// shows when any of its kinds is admitted by [`KindInfo::admits`] -
-/// the mill document's ribbon never shows a Turning section, a
-/// lathe's shows Drilling (the axial Drill, M13.5 A) and Turning, and
-/// a mill-turn shows all five. This is the hiding law's data (M6.2) -
-/// the ribbon's darkening (M3.2 E) is retired because cells for work
-/// the steel cannot spin should not be there to darken. The command
-/// door's `family_gate` reads the same per-kind word.
-#[must_use]
-pub fn shown_for(machine: crate::machine::Kind) -> Vec<Section> {
-    Section::ORDER
-        .into_iter()
-        .filter(|s| !s.kinds_for(machine).is_empty())
-        .collect()
-}
-
 /// The two machine families a document's `.mch` kind can belong to
 /// (M5.2 stage A): a mill and its live tooling speak Mill, a lathe
 /// speaks Turn, and a mill-turn's machine kind admits both. The
@@ -2218,11 +2107,13 @@ impl KindInfo {
             tag: 14,
             // The waterline's verdict is measured, not deduced from
             // tangency: law (f) of `verify` scans the swept ball against
-            // the mesh (the `finish_tol` field carries the budget).
+            // the mesh (the `finish_tol` field carries the budget). A
+            // flat or bull-nose Waterline (#1531) is judged with the
+            // cutter's own solid sweep instead.
             mode: Mode::Envelope,
             section: Section::Mill3D,
             seed: seed_finish3d,
-            tool_kinds: tk::BALL,
+            tool_kinds: tk::FINISH_3D,
         },
         KindInfo {
             ty: OpType::Deburr,
@@ -2572,7 +2463,7 @@ impl KindInfo {
             // the stylus path (`operation::probe_op`), the cutting
             // laws stand down the way they do for the centre-line ride.
             mode: Mode::Engrave,
-            section: Section::Drilling,
+            section: Section::Probing,
             seed: seed_probe,
             tool_kinds: tk::PROBE,
         },
@@ -2750,6 +2641,19 @@ impl KindInfo {
             seed: super::punch_op::seed_center_punch,
             tool_kinds: tk::TORCH,
         },
+        KindInfo {
+            ty: OpType::RotaryGuided,
+            label: "Rotary Guided",
+            caption: "Rotary Guided",
+            tag: 51,
+            // #6462: Rotary Flow's reading - a ball about the stated
+            // axis on radial poses, the passes on the retract
+            // cylinders - so the radial field judges it the same way.
+            mode: Mode::Rotary,
+            section: Section::MultiAxis,
+            seed: super::rotary_guided_arm::seed_rotary_guided,
+            tool_kinds: tk::BALL,
+        },
     ];
 
     /// Whose machine this kind drives - read off the row's section
@@ -2790,6 +2694,7 @@ impl KindInfo {
         !matches!(
             self.ty,
             OpType::RotaryFlow
+                | OpType::RotaryGuided
                 | OpType::MultiAxisContour
                 | OpType::WireContour
                 | OpType::SinkerBurn
@@ -2855,6 +2760,7 @@ pub const ALL_LABELS: [&str; KIND_COUNT] = [
     KindInfo::ALL[48].label,
     KindInfo::ALL[49].label,
     KindInfo::ALL[50].label,
+    KindInfo::ALL[51].label,
 ];
 
 impl OpType {
@@ -2942,6 +2848,9 @@ impl OpType {
             OpType::LaserProfile => 49,
             // #4587: the center punch appends (stored ids never move).
             OpType::CenterPunch => 50,
+            // #6462: the Rotary Guided appends (stored ids never move);
+            // the menu lists it in the Multi-axis section by its row.
+            OpType::RotaryGuided => 51,
         }
     }
 
@@ -2962,20 +2871,14 @@ impl OpType {
 /// for chips to clear, inside the roughing ladders' radius <= tool radius
 /// law), snapped to 0.01 mm. Called where an op is created from a seed
 /// with a known tool (the ribbon's quick-add); explicit params, saved
-/// files and retypes keep their own number.
+/// files and retypes keep their own number. #6953: bounds that never cross
+/// (a radius under the 0.01 snap takes the tool radius; no clamp panic).
 pub fn seed_helix_for_tool(params: &mut OpParams, tool_diameter: f64) {
+    let (OpParams::Pocket { helix_radius, .. } | OpParams::Adaptive2D { helix_radius, .. }
+    | OpParams::Offset2D { helix_radius, .. } | OpParams::Pocket3D { helix_radius, .. }) = params else { return };
     let r = tool_diameter * 0.5;
-    if !(r.is_finite() && r > 0.0) {
-        return;
-    }
-    let want = ((0.4 * r) * 100.0).round() / 100.0;
-    let want = want.clamp(0.01, r);
-    match params {
-        OpParams::Pocket { helix_radius, .. }
-        | OpParams::Adaptive2D { helix_radius, .. }
-        | OpParams::Offset2D { helix_radius, .. }
-        | OpParams::Pocket3D { helix_radius, .. } => *helix_radius = want,
-        _ => {}
+    if r.is_finite() && r > 0.0 {
+        *helix_radius = (((0.4 * r) * 100.0).round() / 100.0).max(0.01).min(r);
     }
 }
 

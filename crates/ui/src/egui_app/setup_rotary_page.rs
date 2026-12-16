@@ -52,8 +52,8 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             ui.label(format!("Raised by {}: {}", shown(s.thickness), s.describe()));
             fresh = fresh.map(|b| b - s.thickness).filter(|v| *v > 0.0);
         }
-        Rise::Refused(why) => {
-            ui.colored_label(ui.visuals().error_fg_color, format!("Index swing refused: {why}"));
+        Rise::Refused(_) => {
+            ui.colored_label(ui.visuals().error_fg_color, "Index swing refused");
         }
     }
     let Some(name) = ctx else {
@@ -68,9 +68,9 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     }
     if let Some(v) = stated
         && base.is_finite()
-        && let Err(why) = rotary_stack::check_stated(&state.world, ctx, v, base)
+        && rotary_stack::check_stated(&state.world, ctx, v, base).is_err()
     {
-        ui.colored_label(ui.visuals().error_fg_color, format!("Index swing refused: {why}"));
+        ui.colored_label(ui.visuals().error_fg_color, "Index swing refused");
     }
     if let Some(v) = stated {
         let id = Id::unique(("setup_nose_to_axis", name));

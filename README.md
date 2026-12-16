@@ -6,6 +6,9 @@ A CAM system that turns 3D models into NC programs (G-code) for CNC milling
 machines and lathes. Written in Rust on a Flecs ECS core with an egui
 interface.
 
+**Website: [camcraft.cc](https://www.camcraft.cc/)** ·
+**Video tutorials: [CamCraft Tutorials on YouTube](https://www.youtube.com/@CamCraftTutorials/)**
+
 CamCraft is a clean-room implementation of HSMWorks' user-visible behavior:
 its operation types, parameters and workflow, specced from published
 documentation and general machining knowledge. "HSMWorks" is a trademark of
@@ -33,6 +36,24 @@ text, assets or post processors were used.
 > hard way.
 
 ![CamCraft main window: the model browser on the left, a 3D viewport in the middle showing a block with a round hole on a vise, and the WCS (G54) properties panel on the right.](screenshot.png)
+
+## Download
+
+The quickest way is the [download page](https://www.camcraft.cc/download/) on
+the website. To get the file from GitHub instead (no account needed), open the
+[latest release](https://github.com/NeoTech/Camcraft/releases/latest), scroll
+to **Assets**, and click the one file for your computer. Ignore the files
+named **Source code**.
+
+| Your computer | The one file to download | Then |
+|---|---|---|
+| Windows | `camcraft-<version>-win-x64-setup.exe`, e.g. `camcraft-0.30.0-win-x64-setup.exe` | Double-click it and follow the installer. If Windows warns you, click **More info**, then **Run anyway**. |
+| Mac with Apple Silicon (M1 or later) | `camcraft-<version>-macos-arm64.dmg`, e.g. `camcraft-0.30.0-macos-arm64.dmg` | Open it and drag CamCraft to Applications. If macOS blocks it, see the steps on the install page. |
+| Linux | `camcraft-<version>-linux-x86_64.AppImage`, for example `camcraft-0.30.0-linux-x86_64.AppImage`, or the `.deb` on Ubuntu or Debian | Allow the file to run as a program, then double-click it. |
+
+Step-by-step instructions, other formats (Snap, Flatpak, Arch, RPM, ZIP) and
+building from source: [the install page](https://neotech.github.io/Camcraft/guide/getting-started/install/).
+Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/bBWjkAgX5).
 
 ## What it does
 
@@ -66,30 +87,9 @@ text, assets or post processors were used.
   order with cut and rapid lengths and estimated time, and **Export setup
   sheets…** writes one text page per setup. Posting does not write them.
 
-## Download
+## For developers
 
-Windows x64, Linux x86_64, and macOS (Apple Silicon) builds are attached to
-[GitHub releases](https://github.com/NeoTech/Camcraft/releases). On Windows,
-unzip the portable archive and run `camcraft-ui.exe`, or use the installer.
-On Linux, install the DEB or RPM and launch **CamCraft** from the application
-menu (or run `camcraft`), or extract the TAR.GZ and run `./camcraft-ui` from
-its extracted directory. The AppImage runs after `chmod +x` and needs no
-installation. To install the Snap downloaded from Releases, run
-`sudo snap install --dangerous ./camcraft-*.snap`; it can then be launched
-with `camcraft`. To install the Flatpak bundle, run
-`flatpak install --user ./camcraft-*.flatpak` and launch it with
-`flatpak run io.github.NeoTech.Camcraft` (the Freedesktop runtime downloads
-separately). On macOS, open the DMG and drag `CamCraft.app` to Applications,
-or extract the ZIP. If macOS 15 or later blocks an ad hoc release, first try
-to open the app. If you trust the download, go to **System Settings →
-Privacy & Security** and choose **Open Anyway**. See [Apple's first-launch
-instructions](https://support.apple.com/en-us/102445). The portable archives
-include the command-line tools and assets. `TESTING.md` in each archive lists
-hand-test checks.
-
-## Build from source
-
-Requires Rust 1.90 or newer (edition 2024).
+To build from source, you need Rust 1.90 or newer (edition 2024).
 
 ```sh
 cargo build --release -p camcraft-ui        # the desktop app
@@ -157,6 +157,9 @@ Actions runs only on a pushed release tag (`release.yml`).
   what was dropped.
 - [Machine onboarding](docs/MACHINE-ONBOARDING.md): source facts, registration,
   software-test seams, and current limitations for machine definitions/posts.
+- [2D Contour on a whole model](docs/user-guide/contour-whole-model.md): how
+  the contour follows lower outlines, the thin strip of a slow chamfer, and
+  its notes.
 - [SolidCraft and CamCraft over MCP](docs/user-guide/solidcraft-camcraft-mcp.md):
   one external agent, a local CAD-to-CAM walkthrough, and cross-app safety limits.
 - `AGENTS.md`: engineering rules (clean-room protocol, the never-crash /

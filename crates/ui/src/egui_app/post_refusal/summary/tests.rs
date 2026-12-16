@@ -115,6 +115,37 @@ fn post_refusal_requires_a_reported_body_hit_to_use_the_flute_cause() {
     assert!(summary.cause.is_none());
 }
 
+/// #5645: an enclosure reading of the shank is a body finding. It takes
+/// the flute cause and groups by move, as a shank hit does.
+#[test]
+fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
+    let flute = Warning::FluteShort {
+        at: 4,
+        flute_mm: 15.0,
+        depth_mm: 32.0,
+    };
+    let enclosure = |at| Warning::ShankEnclosure {
+        at,
+        part: false,
+        over_mm: 1.5,
+    };
+    let first = enclosure(4);
+    let state = with_warnings(&[("Contour1", &[flute, first, enclosure(5)])]);
+    let report = mounted_reason(&[
+        format!("Contour1: {first}"),
+        format!("Contour1: {}", enclosure(5)),
+    ]);
+    let summary = from_reason(&state.world, &report).expect("matched findings");
+    assert!(
+        summary.cause.is_some_and(|cause| cause.contains("15 mm flute")),
+        "the flute cause explains the enclosure"
+    );
+    assert_eq!(
+        summary.findings,
+        [format!("Contour1: {first} — moves 4-5 (2 moves)")]
+    );
+}
+
 #[test]
 fn post_refusal_keeps_compound_diagnostics_and_rejects_ambiguous_boundaries() {
     let chamfer = Warning::StockChamferGouge { at: 4 };

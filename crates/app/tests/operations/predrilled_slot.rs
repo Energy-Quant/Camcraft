@@ -27,6 +27,7 @@ use camcraft_app::operation::{Height, KindInfo, OpParams, SrcRef, seed_params};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{ToolKind, catalog};
+use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 use serde_json::{Value, json};
 
@@ -132,11 +133,17 @@ fn create(world: &World, h: &mut History, name: &str, tool: &str, p: OpParams) {
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
+    let (path, warnings) = generate_warned(world, h, name);
+    assert!(warnings.is_empty(), "{name}: verify silent: {warnings:?}");
+    path
+}
+
+/// The path and Verify's warnings, for a case that must warn.
+fn generate_warned(world: &World, h: &mut History, name: &str) -> (Toolpath, Vec<Warning>) {
     h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
     let tp = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("{name} generated no path"));
-    assert!(tp.warnings.is_empty(), "{name}: verify silent: {:?}", tp.warnings);
-    tp.path.clone()
+    (tp.path.clone(), tp.warnings.clone())
 }
 
 /// The job: the drill (when asked) then the slot; the slot's path.
@@ -202,9 +209,15 @@ fn a_round_floor_slot_keeps_its_entry_and_says_so() {
         *width = 4.0;
     }
     create(&world, &mut h, "S1", "BALL-4", p);
-    let t = generate(&world, &mut h, "S1");
+    let (t, warnings) = generate_warned(&world, &mut h, "S1");
     assert!(noted(&t, "pre-drilled entry is not read on a round-floor slot yet"), "{:?}", t.notes);
     assert!(!plunged_at_centre(&t, 16.0), "{:?}", t.notes);
+    // #5784: a slot as wide as the ball has no room for the asked helix;
+    // its axial dives into the stock are warned of by name, not silent.
+    assert!(
+        matches!(warnings.as_slice(), [Warning::StandInDive { dives, .. }] if *dives >= 1),
+        "S1: one stand-in dive warning: {warnings:?}"
+    );
 }
 
 #[test]

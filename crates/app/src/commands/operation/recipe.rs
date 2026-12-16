@@ -103,7 +103,7 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         // the other fields carry no coordinate.
         OpParams::WaterjetProfile(op) => op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
         OpParams::LaserProfile(op) => op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
-        OpParams::PlasmaProfile(op) => op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
+        OpParams::PlasmaProfile(op) => !op.chain_overrides.is_empty() || op.tabs.as_ref().is_some_and(|t| t.carries_xy()),
         OpParams::Face { .. }
         | OpParams::Engrave { .. }
         | OpParams::VCarve { .. }
@@ -124,6 +124,8 @@ fn has_saved_geometry(params: &OpParams) -> bool {
         // The flow band's guide chains are entity picks on the op's own
         // selection law (op.src), not params coordinates (#2826).
         | OpParams::RotaryFlow { .. }
+        // The guided passes' guides ride the same selection (#6462).
+        | OpParams::RotaryGuided { .. }
         | OpParams::Facing { .. }
         | OpParams::ProfileRough { .. }
         | OpParams::ProfileFinish { .. }

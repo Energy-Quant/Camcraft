@@ -26,7 +26,7 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State) {
     };
     let keys = kit_prompt::takes_keys(state, Prompt::ToolLibraryDelete);
     let ok = kit_prompt::named("Delete", std::slice::from_ref(&name));
-    let labels = Labels { ok: &ok, left: "", cancel: "Cancel" };
+    let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let answer = kit_prompt::ask(ctx, Id::unique("tool-library-delete-prompt"), ("delete", "Delete from My library", Tone::Danger), &labels, keys, |ui| {
         kit_prompt::message(ui, format!("Delete '{name}' from your library file? There is no undo: the file is not the document."));
     });

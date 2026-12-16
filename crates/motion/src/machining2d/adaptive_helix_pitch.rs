@@ -71,13 +71,81 @@ pub(super) fn capped(p: &PocketParams, strategy: PocketStrategy) -> Result<Optio
         )));
     }
     let mut out = *p;
-    out.links.approach.helix_pitch = cap;
-    out.links.approach.helix_angle = 0.0;
-    out.links.helix_pitch = cap;
-    let note = format!(
-        "adaptive: helix pitch held at {cap:.3} mm (it was {:.3} mm for the entry, {:.3} mm for a level change) so that the lap after the helix stays inside the load cap",
-        entry,
-        transition
-    );
+    if entry > cap {
+        out.links.approach.helix_pitch = cap;
+        out.links.approach.helix_angle = 0.0;
+    }
+    if transition > cap {
+        out.links.helix_pitch = cap;
+    }
+    let note = match (entry > cap, transition > cap) {
+        (true, true) => format!(
+            "adaptive: helix pitch held at {cap:.3} mm (it was {entry:.3} mm for the entry, {transition:.3} mm for a level change) so that the lap after the helix stays inside the load cap"
+        ),
+        (true, false) => format!(
+            "adaptive: entry helix pitch held at {cap:.3} mm (it was {entry:.3} mm) so that the lap after the helix stays inside the load cap"
+        ),
+        (false, true) => format!(
+            "adaptive: level-change helix pitch held at {cap:.3} mm (it was {transition:.3} mm) so that the lap after the helix stays inside the load cap"
+        ),
+        (false, false) => unreachable!("checked above"),
+    };
     Ok(Some((out, note)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::links::Links;
+
+    fn base_params() -> PocketParams {
+        PocketParams {
+            tool_diameter: 12.0,
+            stepover: 3.0,
+            stock_to_leave: 0.0,
+            clearance_z: 2.0,
+            retract_z: Some(1.0),
+            top_z: 0.0,
+            bottom_z: -4.0,
+            stepdown: 2.0,
+            feed: 1200.0,
+            plunge_feed: 300.0,
+            climb: true,
+            strategy: PocketStrategy::Adaptive,
+            entry: Entry3D::Helix,
+            helix_radius: 2.5,
+            optimal_load: 1.0,
+            blend_turns: false,
+            blend_radius: None,
+            links: Links::PLANAR,
+        }
+    }
+
+    #[test]
+    fn typed_pitch_below_cap_stays_while_other_pitch_is_held() {
+        // cap = OVERLOAD_CAP (2.0) * optimal_load (1.0) * least_bite (2.0) = 4.0 mm.
+        let mut p = base_params();
+        p.links.approach.helix_pitch = 1.5;
+        p.links.approach.helix_angle = 3.0;
+        p.links.helix_pitch = 6.0;
+        let (out, note) = capped(&p, PocketStrategy::Adaptive)
+            .expect("valid")
+            .expect("transition capped");
+        assert_eq!(out.links.approach.helix_pitch, 1.5);
+        assert_eq!(out.links.approach.helix_angle, 3.0);
+        assert_eq!(out.links.helix_pitch, 4.0);
+        assert!(note.contains("level-change helix pitch held at 4.000 mm"), "{note}");
+
+        let mut q = base_params();
+        q.links.approach.helix_pitch = 6.0;
+        q.links.approach.helix_angle = 0.0;
+        q.links.helix_pitch = 1.5;
+        let (out2, note2) = capped(&q, PocketStrategy::Adaptive)
+            .expect("valid")
+            .expect("entry capped");
+        assert_eq!(out2.links.approach.helix_pitch, 4.0);
+        assert_eq!(out2.links.approach.helix_angle, 0.0);
+        assert_eq!(out2.links.helix_pitch, 1.5);
+        assert!(note2.contains("entry helix pitch held at 4.000 mm"), "{note2}");
+    }
 }

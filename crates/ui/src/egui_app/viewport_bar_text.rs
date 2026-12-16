@@ -165,16 +165,16 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
         },
         Nav::Orbit => {
             if state.nav_tool == Some(DragMode::Orbit) {
-                "Orbit: active (drag to orbit)\nDrag to turn the camera around the model.".to_owned()
+                "Orbit: active for mouse (drag to orbit)\nDrag with the mouse to turn the camera around the model.".to_owned()
             } else {
-                "Orbit: click to latch\nDrag to turn the camera around the model.".to_owned()
+                "Orbit: click to latch for mouse\nMouse drag turns the camera around the model.".to_owned()
             }
         }
         Nav::Pan => {
             if state.nav_tool == Some(DragMode::Pan) {
-                "Pan: active (drag to pan)\nDrag to move the view sideways.".to_owned()
+                "Pan: active for mouse (drag to pan)\nDrag with the mouse to move the view sideways.".to_owned()
             } else {
-                "Pan: click to latch\nDrag to move the view sideways.".to_owned()
+                "Pan: click to latch for mouse\nMouse drag moves the view sideways.".to_owned()
             }
         }
         Nav::Front => "Front view\nLook at the model from the front.".to_owned(),
@@ -188,9 +188,9 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
         Nav::Post => "Post\nPost the NC program (same as the ribbon).".to_owned(),
         Nav::Zoom => {
             if state.nav_tool == Some(DragMode::Zoom) {
-                "Zoom: active (drag to zoom)\nDrag to move the camera closer or farther.".to_owned()
+                "Zoom: active for mouse (drag to zoom)\nDrag with the mouse to move the camera closer or farther.".to_owned()
             } else {
-                "Zoom: click to latch\nDrag to move the camera closer or farther.".to_owned()
+                "Zoom: click to latch for mouse\nMouse drag moves the camera closer or farther.".to_owned()
             }
         }
     }

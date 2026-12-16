@@ -29,9 +29,10 @@ describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work 
    the extra material you want faced off.
 2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
    pass width you want.
-3. Add **Face** on the **2D** tab. On **Heights**, set the top at the stock top
-   and the bottom at the depth to remove. On **Passes**, set **Stepover**
-   and **Stepdown**.
+3. Add **Face** on the **2D** tab. On **Heights**, set **Cut Z** at the depth
+   to remove. To face in several cuts, tick **Stage down to Cut Z** under
+   **Levels**, then set **Top Z (first cut level)** and **Stepdown**. On
+   **Passes**, set **Stepover (Y spacing)**.
 4. Click **Generate**, then **Simulate**: the tool must clear the whole top
    of the stock. **Deviate** shows any material left.
 
@@ -60,12 +61,17 @@ More: [Setups](@/guide/set-up/setups.md).
 1. Import the STEP model and set the stock as above.
 2. Add **Pocket** on the **2D** tab. On **Geometry**, pick the pocket's floor
    face or its loop in the viewport (a click picks the whole face).
-3. On **Heights** set the bottom at the pocket floor. On **Passes** set
-   **Stepover**, **Stepdown** and **Stock to leave** so the roughing leaves
-   material for a finish pass.
+3. On **Heights** set **Bottom Z** at the pocket floor, and set **Stepdown**
+   under **Levels**. On **Passes** set **Stepover** and **Stock to leave** so
+   the roughing leaves material for a finish pass.
 4. Click **Generate**. Add a second **Pocket** or a **Contour** on the same
    geometry with **Stock to leave** at zero for the finish pass, and
-   **Contour** around the outside the same way.
+   **Contour** around the outside the same way. For a single-tool wall
+   finish, you can also turn on **Finish in this operation** in **2D Contour**
+   (**Passes** -> **Finish allowance**, **Finishing passes**, and **Spring passes**)
+   instead of adding a second operation; keep a separate rough and finish
+   operation whenever you need a different tool, a different entry strategy,
+   or a separate **Pocket** finish pass.
 5. **Simulate** and **Deviate**; the **Frame gouge** and **Frame rest**
    buttons take the view to the worst spots.
 

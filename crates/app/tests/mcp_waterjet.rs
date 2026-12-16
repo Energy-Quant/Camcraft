@@ -6,6 +6,9 @@
 //! Provenance: our own MCP tests; the holed plate follows mcp_plasma.rs.
 
 mod pocket_support;
+// #5107: the sheet lead plan on the waterjet profile.
+#[path = "mcp_waterjet/lead_plan.rs"]
+mod lead_plan;
 
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;

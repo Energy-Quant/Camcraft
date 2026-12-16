@@ -131,6 +131,9 @@ fn a_face_left_out_meshes_partially_and_is_named() {
     assert!(!open.left_out[0].reason.is_empty(), "the reason is said");
     assert!(open.mesh.report.open_sides >= 4, "the hole is open: {}", open.mesh.report.open_sides);
     assert!(open.mesh.tri_face.iter().all(|f| *f != 0), "no triangle on the left-out face");
+    // #6594: the entries still index the record, a face that is left out has none.
+    assert_eq!(open.mesh.tri_face.len(), open.mesh.triangles.len());
+    assert!(open.mesh.tri_face.iter().all(|f| (*f as usize) < s.record.faces.len()), "every entry names a record face");
     assert_eq!(open.mesh.report.volume, 0.0);
 }
 

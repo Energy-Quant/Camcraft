@@ -62,6 +62,7 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
     }
     super::delete_prompt::show(ctx, state);
     super::super::guided_tool::window(ctx, state);
+    super::indexable_mill::window(ctx, state);
 }
 
 /// The kit window around the page `face`, placed and sized by `at`

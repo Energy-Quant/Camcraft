@@ -3,7 +3,7 @@
 //! Provenance: CamCraft's own viewport gestures over egui's multi-touch
 //! input.
 
-use egui::{MultiTouchInfo, Rect};
+use egui::{InputState, MultiTouchInfo, Rect};
 
 use crate::state::State;
 
@@ -14,6 +14,17 @@ pub(crate) struct Frame {
     pub active: bool,
     /// This frame promoted an ordinary one-finger press into multitouch.
     pub started: bool,
+}
+
+/// True when this frame carries direct touchscreen input, including an
+/// end event that no longer leaves a finger in egui's active-touch set.
+pub(crate) fn owns_input(input: &InputState) -> bool {
+    input.any_touches()
+        || input
+            .raw
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::Touch { .. }))
 }
 
 /// Apply the two-finger gesture for this frame. `can_start` is true only

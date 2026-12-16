@@ -31,6 +31,7 @@ fn world() -> (World, History) {
 /// Top 5, bottom 0 (a cut depth of 5), clearance 10 above the top.
 fn contour(tab_count: u32, tab_height: f64) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(15.0),
         retract_z: Height::fixed(7.0),
@@ -95,6 +96,7 @@ fn generate_refuses_a_stored_tall_tab() {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     let why = operation::generate(&world, &op, "").map(|_| ()).expect_err("no path").to_string();
     assert!(why.contains(WHY), "{why}");

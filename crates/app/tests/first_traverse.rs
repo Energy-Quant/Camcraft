@@ -32,6 +32,7 @@ const CLEAR: f64 = 30.0;
 
 fn face(clear: f64, tilt: Option<Tilt>, cut: f64) -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt,
         blend_radius: None,
@@ -321,4 +322,39 @@ fn unresolvable_live_first_traverse_evaluation_preserves_cached_verdict() {
         &cached.warnings,
     );
     assert_eq!(effective, cached.warnings);
+}
+
+/// #6648: the probe left Drilling for its own Probing section and keeps
+/// the mill's first-traverse reading - a far clamp over its clearance
+/// plane holds the post by name, as for every hole kind.
+#[test]
+fn the_probe_in_its_own_section_still_reads_the_first_traverse() {
+    use camcraft_app::probing::{ProbeDir, ProbeMode};
+    let (world, mut h) = world();
+    h.execute(&world, AddTool::new(&world, "PROBE-4", camcraft_app::tools::probe_tool(4.0, 30.0)).expect("probe"));
+    far_clamp(&world, &mut h, 40.0);
+    let probe = OpParams::Probe {
+        clearance_z: Height::fixed(CLEAR),
+        mode: ProbeMode::Face,
+        dir: ProbeDir::ZNeg,
+        dir_y: ProbeDir::YPos,
+        target: [60.0, 40.0, 10.0],
+        radius: 0.0,
+        size: [0.0, 0.0],
+        approach: 5.0,
+        overtravel: 2.0,
+        backoff: 1.0,
+        fast_feed: 300.0,
+        slow_feed: 30.0,
+        depth: 3.0,
+        inset: 5.0,
+        set_wcs: None,
+        tolerance: 0.5,
+    };
+    h.execute(&world, CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, probe).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
+    let err = posting::post_setup_unwritten(&world).expect_err("the probe program must not post");
+    for text in ["Probe1", "under the fixture top at Z40.000"] {
+        assert!(err.contains(text), "{text}: {err}");
+    }
 }

@@ -49,6 +49,9 @@ pub(super) enum Stay {
 /// Laps the ramp needs to descend `dz` along a ring of length `len` at
 /// no more than `angle_deg`; `None` when the ring cannot hold it.
 pub(super) fn ramp_laps(len: f64, dz: f64, angle_deg: f64) -> Option<usize> {
+    if !crate::links::valid_ramp_angle(angle_deg) {
+        return None;
+    }
     let tan = angle_deg.to_radians().tan();
     if !(len.is_finite() && len > 1e-6 && dz.is_finite() && dz >= 0.0 && tan.is_finite() && tan > 0.0) {
         return None;
@@ -67,9 +70,9 @@ fn helix_laps(dz: f64, pitch: f64) -> Option<usize> {
 
 /// The one plunge law (`plunge_law`) at a contour plunge onto `(xy, z)`
 /// under the material top `mat_top`.
-pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) {
+pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) -> bool {
     let cc = p.links.approach.center_cutting || !p.over_stock(xy);
-    crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site);
+    crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site)
 }
 
 /// Push the ramp: from the ring's seam `poly[0]` at `z_from`, `laps`
@@ -273,17 +276,7 @@ pub(super) fn wall_arc_hop(b: &mut PathBuilder, p: &ContourParams, hop_z: f64) {
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 }
 
-/// Tab window to tab window: up over the tab, across, down (pecked where
-/// the dive would go deep under the disc, #3678: `uncut` is
-/// `contour_peck::uncut_floor`).
-pub(super) fn tab_window_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, hop_z: f64, lead_top: f64, uncut: Option<f64>) {
-    let cur = b.at();
-    b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
-    b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
-    guard(b, p, e2, lead_top, p.entry_top(), "the dive past a tab");
-    let pf = p.plunge_feed;
-    super::contour_peck::dive(b, p, e2, lead_top, uncut, hop_z, pf, |b, d| plunge_contour(b, p, e2, d, pf));
-}
+pub(super) use super::contour_tab_hop::tab_window_dive;
 
 /// A bore-side ring that follows another one at its level, entered by the
 /// user's arm instead of the pass link's plunge into material.
@@ -312,7 +305,8 @@ pub(super) fn ring_entry(p: &ContourParams, applies: bool, inside: bool, first_l
 /// feeds there when the straight link holds the lead room, crosses no
 /// planned ring, stays under the stay-down limit and no tab stands on
 /// the level; otherwise - and for the retract choices - the hop template
-/// lifts, at the retract plane or clearance.
+/// lifts, at the retract plane or clearance, and dives with `asked` as
+/// `contour_ring_link::ring_dive` reads it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ring_link(
     b: &mut PathBuilder,
@@ -325,6 +319,7 @@ pub(super) fn ring_link(
     tabbed: bool,
     lifted: &mut crate::links::LinkTally,
     enter: bool,
+    asked: Option<Entry3D>,
 ) -> bool {
     let cur = b.at();
     let at = Point2::new(cur.x, cur.y);
@@ -344,21 +339,7 @@ pub(super) fn ring_link(
     if enter {
         return false;
     }
-    if cur.z < hop_z {
-        b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
-    }
-    let clear = p.links.pass == Link::Clearance;
-    if clear {
-        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
-        b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, p.clearance_z), None);
-    }
-    // #4720: a stated feed start takes the dive from the clearance plane.
-    let stated = p.links.approach.feed_start != crate::feed_start::FeedStart::Auto;
-    if !(clear && stated) {
-        b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
-    }
-    guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in");
-    plunge_contour(b, p, e2, z, p.plunge_feed);
+    super::contour_ring_link::ring_dive(b, p, e2, z, hop_z, asked);
     true
 }
 
@@ -385,5 +366,18 @@ fn keep_down_proof(
         Ok(())
     } else {
         Err(crate::links::NOT_PROVED)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ramp_laps;
+
+    #[test]
+    fn ring_ramp_laps_rejects_an_invalid_angle_before_tangent_math() {
+        assert_eq!(ramp_laps(20.0, 10.0, 45.0), Some(1));
+        for angle in [0.0, 90.0, 269.0, f64::NAN] {
+            assert_eq!(ramp_laps(20.0, 10.0, angle), None, "{angle}");
+        }
     }
 }

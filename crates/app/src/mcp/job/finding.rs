@@ -11,6 +11,7 @@ pub(in crate::mcp) fn finding(op: &str, w: &Warning) -> Value {
         Warning::Crossing { moves } => ("crossing", moves[0]),
         Warning::Gouge { at } | Warning::StockChamferGouge { at } | Warning::StockDeburrGouge { at } => ("gouge", *at),
         Warning::ShankHit { at, .. } => ("shank_hit", *at),
+        Warning::ShankEnclosure { at, .. } => ("shank_enclosure", *at),
         Warning::HolderHit { at, .. } => ("holder_hit", *at),
         Warning::SweepHit { at, .. } => ("sweep_hit", *at),
         Warning::RapidInStock { at } => ("rapid_in_stock", *at),
@@ -24,6 +25,8 @@ pub(in crate::mcp) fn finding(op: &str, w: &Warning) -> Value {
         Warning::NonFinite { at } => ("non_finite", *at),
         Warning::Envelope { at, .. } => ("envelope", *at),
         Warning::RestUnjudged { at, .. } => ("rest_unjudged", *at),
+        Warning::EnvelopeUnjudged { at, .. } => ("envelope_unjudged", *at),
+        Warning::RestUnformed { at, .. } => ("rest_unformed", *at),
         Warning::Scallop { at, .. } => ("scallop", *at),
         Warning::ProbeSearch { at, .. } => ("probe_search", *at),
         Warning::SinkerFinishOrder { at, .. } => ("sinker_finish_order", *at),
@@ -39,6 +42,7 @@ pub(in crate::mcp) fn finding(op: &str, w: &Warning) -> Value {
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
         Warning::PlanIncomplete { at, .. } => ("plan_incomplete", *at),
         Warning::KernelExperimental { at } => ("kernel_experimental", *at),
+        Warning::RestMaterialLeft { at, .. } => ("rest_material_left", *at),
     };
     json!({
         "op": op,

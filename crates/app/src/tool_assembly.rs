@@ -214,20 +214,44 @@ fn cut_with_insert(
     diameter: f64,
     corner_r: f64,
 ) -> Result<Tool, String> {
-    let at = nodes.iter().position(|n| n.component.insert().is_some());
+    let mounted_inserts: Vec<(usize, Option<&str>)> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.component.insert().is_some())
+        .map(|(i, n)| (i, n.mount.as_ref().and_then(|m| m.port.as_deref())))
+        .collect();
+    let at = mounted_inserts.first().map(|(i, _)| *i);
     let mut base = current.clone();
+    let mut insert_grade = None;
     if let Some(run) = at.and_then(|i| rows.get(i)).and_then(|r| r.running.as_ref()) {
         base.tool_material = run.tool_material;
         base.cutting = run.cutting.clone();
+        insert_grade.clone_from(&run.insert_grade);
     }
     let parent = at.and_then(|i| nodes[i].mount.as_ref()).and_then(|m| rows.get(m.parent).map(|r| (m.parent, *r)));
     let (Some(i), Some((p, body))) = (at, parent) else {
-        return Ok(Tool { diameter, corner_r, ..base });
+        return Ok(Tool { diameter, corner_r, indexable: None, ..base });
     };
     let Some(spec) = &body.milling else {
-        return Ok(Tool { diameter, corner_r, ..base });
+        return Ok(Tool { diameter, corner_r, indexable: None, ..base });
     };
     let refused = |e: milling_cutter::MillingError| format!("tool '{name}': {e}");
-    let cutter = milling_cutter::derive(&nodes[p].component, spec, &nodes[i].component).map_err(refused)?;
-    cutter.assembled(&base, nodes).map_err(refused)
+    let cutter = if mounted_inserts.len() == 1 {
+        milling_cutter::derive(&nodes[p].component, spec, &nodes[i].component).map_err(refused)?
+    } else {
+        let mut overrides = Vec::with_capacity(mounted_inserts.len());
+        for &(idx, port) in &mounted_inserts {
+            let Some(port) = port else {
+                return Err(format!("tool '{name}': every mounted insert on a multi-seat cutter needs a seat port"));
+            };
+            overrides.push((port.to_owned(), Some(&nodes[idx].component)));
+        }
+        let assignment = milling_cutter::SeatAssignment { group_insert: None, overrides };
+        milling_cutter::derive_seats(&nodes[p].component, spec, &assignment).map_err(refused)?
+    };
+    let mut derived = cutter.assembled(&base, nodes).map_err(refused)?;
+    if let Some(facts) = derived.indexable.as_mut() {
+        facts.insert_grade = insert_grade;
+    }
+    Ok(derived)
 }

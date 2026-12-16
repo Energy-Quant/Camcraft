@@ -134,6 +134,7 @@ fn detects_protected_edge_contact_between_vertical_arc_samples() {
         probes: vec![],
         breaks: vec![],
         plasma: None,
+        skipped: 0,
     };
     let hits = avoid_hits(&path, &xz_spec, AVOID_VERIFY_TOL).expect("verify runs");
     assert_eq!(hits.len(), 1, "XZ vertical arc must catch contact between samples: {hits:?}");

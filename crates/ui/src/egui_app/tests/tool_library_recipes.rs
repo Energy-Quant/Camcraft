@@ -95,7 +95,8 @@ fn suggest_fills_the_draft_and_apply_is_one_undo_step() {
     let done = h.state().state.history.done_len();
     pick_from_menu(&mut h, SUGGEST, &format!("{STAR} {}", WorkMaterial::Aluminium6061.label()));
     let st = &h.state().state;
-    let machine = camcraft_app::machine::of_setup(&st.world, None).1;
+    // #6889: the same judged machine the suggestion reads.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&st.world, None);
     let want = camcraft_app::cutting::compute(
         &name, &before, 3, ToolMaterial::Carbide, WorkMaterial::Aluminium6061, None, machine.as_ref(),
     )
@@ -189,7 +190,7 @@ fn the_document_material_row_is_marked() {
 /// Click the menu button `menu` in the window, then its entry `entry`
 /// (#5959: the kit's menu opens under or over its button, where there is
 /// room; the nearest twin is the entry).
-fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
+pub(super) fn pick_from_menu(h: &mut H, menu: &str, entry: &str) {
     let at = library_window(h).get_by_role_and_label(Role::Button, menu).rect();
     library_window(h).get_by_role_and_label(Role::Button, menu).click();
     h.run_steps(3);

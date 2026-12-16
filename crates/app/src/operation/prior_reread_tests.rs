@@ -40,7 +40,7 @@ fn ridge() -> PriorCell {
     let ridge_top = |d: &Dexel| d.col(crate::geo2d::Point2::new(0.1, 0.0)).map(|k| d.top_at(k));
     assert_eq!(ridge_top(&centre), Some(5.0), "the centre grid hides the ridge");
     assert_eq!(ridge_top(&kept), Some(10.0), "the sure grid keeps the ridge");
-    PriorCell::of_grids(centre, kept)
+    PriorCell::of_grids(Some(centre), Some(kept))
 }
 
 /// A vertical descent at `x` on y = 0 from Z 15 to Z 6, after a rapid

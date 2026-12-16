@@ -45,6 +45,7 @@ fn jet(finish: ContourFinish) -> WaterjetParams {
         model_excess: 0.0,
         voice: Voice::WATERJET,
         finish,
+        leads: Default::default(),
     }
 }
 
@@ -268,6 +269,7 @@ fn the_overcut_runs_past_the_start_of_each_closed_contour() {
         cut_z: 0.0,
         model_excess: 0.0,
         finish,
+        leads: Default::default(),
     };
     let lit = |finish| laser_profile(&square(), &[], &part, &beam(finish)).unwrap();
     assert!((lit_len(&lit(over)) - lit_len(&lit(ContourFinish::default())) - 4.0).abs() < 1e-6);

@@ -39,11 +39,12 @@ pub fn pocket3d_picked(
     seam: &LevelSeam,
 ) -> Result<Toolpath, GenError> {
     guard_input(facets, footprint, p)?;
-    let zs = cut_levels(facets, p, coarse_step(p))?;
+    let step = coarse_step(p);
+    let zs = cut_levels(facets, p, step)?;
     let av = avoid.filter(|a| !a.is_empty());
     let picks = (!seam.is_empty()).then_some(seam);
     let stock = if shell { None } else { stock };
-    let mut path = ladder(facets, footprint, p, &zs, None, mask, home(p), shell, None, stock, av, AdaptiveMethod::Spiral, p.stock_to_leave, picks, &[])?;
+    let mut path = ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, stock, av, AdaptiveMethod::Spiral, p.stock_to_leave, picks, &[])?;
     if let Some(a) = av {
         let _ = elevate_rapid_links(&mut path, a, None, AVOID_PAD);
     }

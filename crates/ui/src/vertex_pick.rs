@@ -129,13 +129,14 @@ pub fn queue_wcs_321(state: &mut State) {
 /// line star half sunk in the corner it marks: at a framed part it
 /// spans ~3 px and z-fights the faces and wire it lies on, so a picked
 /// corner could vanish. This mark is never occluded and keeps its size
-/// at any zoom. Hidden models and stale ids draw nothing.
+/// at any zoom. Hidden models and stale ids draw nothing. The points
+/// are the cached resolved highlight's, so they ride the playhead's
+/// work turn with their steel (#6290).
 pub(crate) fn picked_point_marks(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 2])> {
     let mut out = Vec::new();
-    for g in crate::interact::shown_picks(state) {
-        if matches!(g.feature, FeatureSel::Vertex(_)) {
-            crate::interact::feature_segments(state, &g.entity, g.feature, aspect, &mut out);
-        }
+    let mvp = state.cam.mvp(aspect);
+    for &w in &crate::pick_highlight::resolved_selected(state).vertices {
+        vertex_marker(&mvp, w, aspect, &mut out);
     }
     out
 }

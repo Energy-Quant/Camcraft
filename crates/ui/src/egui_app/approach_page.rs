@@ -311,8 +311,8 @@ pub(crate) fn entry_status_lines(notes: &[String]) -> Vec<String> {
             out.push(format!("warning: {n}"));
             continue;
         }
-        // #4739: the levels a 3D Pocket skipped keep material: say so.
-        if n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) {
+        // #4739: the levels the level ladder skipped keep material: say so.
+        if n.contains(camcraft_app::machining3d::SKIPPED_WORDS) {
             out.push(format!("warning: {n}"));
             continue;
         }
@@ -363,6 +363,11 @@ mod top_stock_tests {
             camcraft_app::machining3d::SKIPPED_LEVELS
         );
         assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        // #4967: the same note with the name of a different operation.
+        for op in ["Multi-Axis Rough", "Rotary Offset"] {
+            let note = format!("{op} {}", camcraft_app::machining3d::SKIPPED_WORDS);
+            assert_eq!(super::entry_status_lines(std::slice::from_ref(&note)), vec![format!("warning: {note}")]);
+        }
     }
 
     /// #3884 pin 3: each stand-in entry that the ladder names is a warning

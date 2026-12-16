@@ -18,6 +18,8 @@ fn bounded(key: &str) -> Vec<Bounded> {
             let cap = crate::multiaxis::MAX_TILT_CAP_DEG;
             vec![("max_tilt_deg", 0.0, cap, "deg"), ("lead_deg", 0.0, cap, "deg"), ("lag_deg", 0.0, cap, "deg")]
         }
+        // #4855: the swarf finish budget (above 0, by `is_sane`).
+        "swarf" | "advanced_swarf" => vec![("tolerance", 0.0, crate::operation::SWARF_TOLERANCE_MAX, "mm")],
         _ => Vec::new(),
     }
 }

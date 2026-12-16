@@ -2,8 +2,8 @@
 //! reamer reams (feed in, feed out) and a counterbore cuts one plunge to
 //! its depth with the stated dwell, never a peck. Each generates, passes
 //! the verifier and simulates on a plate. A counterbore that is wider
-//! than the hole needs a stated depth, and a piloted counterbore is
-//! refused by name: no check reads the pilot yet.
+//! than the hole needs a stated depth. A piloted counterbore cuts in
+//! `piloted_counterbore` (#4990).
 //!
 //! The tools are stated as JSON, the words a library file holds.
 //!
@@ -180,13 +180,6 @@ fn a_changed_lead_or_pilot_makes_the_cached_path_stale() {
     let piloted = tool("EM-1000-4FL", json!({ "kind": "counterbore", "diameter": 11.0, "tip_diameter": 6.0, "width": 3.0 }));
     h.execute(&recess, ChangeTool::new(&recess, COUNTERBORE, piloted).expect("add a pilot"));
     assert_eq!(status(&recess), OpStatus::Stale, "a counterbore's pilot is in the stamp");
-}
-
-#[test]
-fn a_piloted_counterbore_is_refused_by_name() {
-    let (world, mut h) = world(5.5, 6.0);
-    let err = generate(&world, &mut h, PILOTED, drill(hole(5.5, 6.0), None, 0.0)).expect_err("refused");
-    assert!(err.contains("pilot"), "{err}");
 }
 
 #[test]

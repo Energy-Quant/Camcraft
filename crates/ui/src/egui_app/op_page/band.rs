@@ -39,6 +39,7 @@ pub(crate) struct Band {
 pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone, details: Vec<String>) -> Band {
     let moves = os.moves;
     let count = os.warning_count_text();
+    let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
     let sub = match os.word {
         Word::Never => "No toolpath yet. Generate computes it.".to_owned(),
         Word::UpToDate => format!("{moves} moves"),
@@ -51,6 +52,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         // keeps the word and the link.
         // The word and the link are one short row: a long one pushes the page wide.
         Word::PostRefused | Word::Blocked => "See Issues".to_owned(),
+        Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
         Word::Failed => {
             // #5887: the reason is in the Issues card, once.
             if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
@@ -68,7 +70,7 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
 /// pushes the action band off the card. Returns whether the details are
 /// open, and whether the failed band's "See Issues" link was clicked.
 pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui::Id, sub_max: f32) -> (bool, bool) {
-    let inks = text_inks(ui, &state.world);
+    let inks = text_inks(ui, &state.session_prefs);
     let ink = match b.tone {
         Tone::Ok => pal.accent,
         Tone::Warn => inks.warn,
@@ -109,8 +111,10 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             }
         });
         if !failed && !b.sub.is_empty() {
-            ui.horizontal(|ui| {
-                ui.add_space(BAND_BAR_W + ui.spacing().item_spacing.x);
+            // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
+            // The bar's width is a left margin; the text wraps and scrolls only past `sub_max`.
+            let left = (BAND_BAR_W + ui.spacing().item_spacing.x).round().clamp(0.0, 100.0) as i8;
+            egui::Frame::NONE.inner_margin(egui::Margin { left, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
                 ScrollArea::vertical()
                     .id_salt("op_band_sub")
                     .max_height(sub_max.max(16.0))
@@ -139,3 +143,7 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     ui.painter().rect_filled(bar, 1.0, ink);
     (open && !failed && !b.details.is_empty(), see_issues)
 }
+
+#[cfg(test)]
+#[path = "band_tests.rs"]
+mod tests;

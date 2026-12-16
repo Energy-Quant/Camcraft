@@ -141,6 +141,7 @@ pub(crate) fn base_tool(kind: ToolKind, diameter_mm: f64) -> Tool {
         diameter: diameter_mm,
         corner_r,
         tip_angle,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: ThreadHand::Right,
@@ -166,6 +167,7 @@ pub(crate) fn base_tool(kind: ToolKind, diameter_mm: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
 }
 

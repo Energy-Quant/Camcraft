@@ -97,9 +97,44 @@ pub(crate) fn haas_control(v: &Value) -> Result<Option<HaasControl>, String> {
         .map_err(|e| format!("machine file: controller.haas_control: {e}"))
 }
 
+/// Fanuc lathe G code system stated by a machine file (#6321).
+/// The letters stay `A`, `B` and `C`. Unstated is `None`. The Fanuc
+/// lathe post reads unstated as system A and refuses B and C by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GCodeSystem {
+    #[serde(rename = "A")]
+    A,
+    #[serde(rename = "B")]
+    B,
+    #[serde(rename = "C")]
+    C,
+}
+
+impl GCodeSystem {
+    /// The setup-sheet sentence. Our own words. No nested parentheses.
+    #[must_use]
+    pub fn sheet_line(self) -> &'static str {
+        match self {
+            Self::A => "G code system A, parameter 3401 bits 6 and 7 = 0",
+            Self::B => "G code system B, parameter 3401 bit 6 = 1 - the Fanuc lathe post refuses system B",
+            Self::C => "G code system C, parameter 3401 bit 7 = 1 - the Fanuc lathe post refuses system C",
+        }
+    }
+}
+
+pub(crate) fn g_code_system(v: &Value) -> Result<Option<GCodeSystem>, String> {
+    v.pointer("/controller/g_code_system")
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose()
+        .map_err(|e| format!("machine file: controller.g_code_system: {e}"))
+}
+
 /// The installation facts of the file form, by JSON pointer. A file-form
 /// input with one of them is parsed and mirrored, so the script sees each
-/// stated limit.
+/// stated limit. `controller.g_code_system` is not in this list: the post
+/// reads it from the raw file (`script_props`). Listing it would mirror
+/// `lathe.mch` and change words the raw door does not write.
 pub(crate) const FACT_KEYS: [&str; 7] = [
     "/controller/identity",
     "/controller/haas_control",

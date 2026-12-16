@@ -15,7 +15,7 @@
 //! Provenance: our own group over `app::holder_library`; no HSMWorks
 //! material involved.
 
-use egui::{Color32, Ui};
+use egui::Ui;
 
 use camcraft_app::holder_library::{self, Clamp, HolderEntry};
 use camcraft_app::units::{self, Unit};
@@ -32,13 +32,6 @@ pub(crate) const FITS: &str = "Fits:";
 pub(crate) const REFUSED: &str = "Refused by";
 /// #3930: the folded body section's heading, and its AccessKit name.
 pub(crate) const BODY: &str = "Body";
-
-fn warn_ink() -> Color32 {
-    crate::egui_app::theme::current().warn_ink
-}
-fn bad_ink() -> Color32 {
-    crate::egui_app::theme::current().bad_ink
-}
 
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     ui.add_space(8.0);
@@ -96,23 +89,33 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
         }
     });
     let check = clamp_check(&entry, resolved.as_ref().map_err(ToString::to_string), shank, u);
-    let inks = super::super::colorvision::text_inks(ui, &state.world);
+    // The page shows the state words; each reason is a hover text (#6300).
+    // A pick is no issue of the document, so no Issues row.
+    let (mut refused, mut warned) = (false, false);
     match &check {
-        Ok(text) => ui.label(text),
-        Err(text) => ui.colored_label(inks.error, text),
-    };
+        Ok(text) => {
+            ui.label(text);
+        }
+        Err(text) => {
+            state.post_tool_reason(true, "clamp", text.clone());
+            refused = true;
+        }
+    }
     if reseeded {
-        ui.colored_label(
-            warn_ink(),
-            format!("The tool length changed: the stick-out follows the new tool ({}). Apply holder to store it.", l(projection)),
-        );
+        let why = format!("The tool length changed: the stick-out follows the new tool ({}). Apply holder to store it.", l(projection));
+        state.post_tool_reason(false, "reseed", why);
+        warned = true;
     }
     let stored = state.editor_stored_tool();
-    if let Some(taper) = resolved.as_ref().ok().and_then(|e| e.taper)
-        && let Some(mount) = camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount)
+    // The mount is read out first: the posts below borrow the state again.
+    let taper = resolved.as_ref().ok().and_then(|e| e.taper);
+    let mount = taper.and_then(|_| camcraft_app::machine::document_of(&state.world).1.and_then(|m| m.spindle_mount));
+    if let Some(taper) = taper
+        && let Some(mount) = mount
         && !mount.eq_ignore_ascii_case(taper.name)
     {
-        ui.colored_label(warn_ink(), format!("The machine's spindle takes {mount}: this holder has a {} taper.", taper.name));
+        state.post_tool_reason(false, "taper", format!("The machine's spindle takes {mount}: this holder has a {} taper.", taper.name));
+        warned = true;
     }
     // The check line names a shank refusal of the draft; this names the
     // rest of what Apply holder would refuse on the stored tool (another
@@ -123,13 +126,19 @@ fn notes(ui: &mut Ui, state: &mut State, u: Unit) {
     // the draft note judges the unapplied tool numbers only.
     let m = super::model::of(state);
     if let Some(err) = m.holder_err.clone().filter(|_| !(check.is_err() && same_shank)) {
-        ui.colored_label(bad_ink(), format!("Apply holder refuses this: {err}"));
+        state.post_tool_reason(true, "holder", format!("Apply holder refuses this: {err}"));
+        refused = true;
     }
     if let Some(note) = m.draft_err.clone().filter(|_| check.is_ok()) {
-        ui.colored_label(
-            warn_ink(),
-            format!("Draft note: the unapplied tool numbers do not take this holder ({note}). Apply holder checks the stored tool."),
-        );
+        let why = format!("Draft note: the unapplied tool numbers do not take this holder ({note}). Apply holder checks the stored tool.");
+        state.post_tool_reason(false, "draft", why);
+        warned = true;
+    }
+    if refused {
+        super::super::issues_card::tool_library_reasons::word(ui, state, true, super::super::issues_card::tool_library_reasons::DRAFT_REFUSED);
+    }
+    if warned {
+        super::super::issues_card::tool_library_reasons::word(ui, state, false, super::super::issues_card::tool_library_reasons::WARNING);
     }
     if open && let Ok(e) = resolved {
         state.open_holder_in_library(Some(&e.name()));

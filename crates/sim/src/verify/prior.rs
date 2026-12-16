@@ -137,6 +137,13 @@ pub(super) fn acquit_reach_by_prior(
     // upright test below reads only the END pose - a return home from
     // a lean swings the holder through material outside this disc.
     let turning = super::sweep::turning_moves(path);
+    // Exact O(1) upper bound across the entire prior grid: when every finite
+    // column in `prior` sits at or below `global_top` (and no column is
+    // unknown or laid), any band at height >= global_top + z_tol clears all
+    // prior material without scanning thousands of cells per sample point.
+    // The outer move shortcut is strictly limited to straight moves (where Z
+    // is monotonic between endpoints); arcs still sample `reach_points`.
+    let global_top = prior.grid().and_then(|d| crate::stock_sim::sure_top(d, None));
     warns.retain(|w| {
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
@@ -146,8 +153,19 @@ pub(super) fn acquit_reach_by_prior(
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
             return true;
         }
-        let over = reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
+        let over = (m.arc.is_none()
+            && m.from.z.is_finite()
+            && m.to.z.is_finite()
+            && global_top.is_some_and(|g| {
+                bands.iter().all(|&(above, _, _)| m.from.z.min(m.to.z) + above >= g + z_tol)
+            }))
+            || reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
             bands.iter().all(|&(above, band_r, _)| {
+                if let Some(g) = global_top
+                    && z + above >= g + z_tol
+                {
+                    return true;
+                }
                 let rad = band_r + grow;
                 let over = |top: f64| z + above >= top + z_tol;
                 match prior_surface(prior, p, rad) {
@@ -223,20 +241,51 @@ fn past_the_stock(dex: &Columns<'_>, q: Point2, r: f64) -> bool {
 /// conservative surface the rapid law does. Read through the column
 /// seam (#585, M7.3): a rest grid or a field stock answers alike.
 pub fn prior_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
+    visit_disc_columns(dex, q, r, 0.0, |_d2, z| z)
+}
+
+/// The minimum ball-tip height over the prior stock under a ball of
+/// radius `r` centred laterally at `q` (#5837): each column within
+/// horizontal reach `r` (conservatively widening `d` inward by the cell
+/// half-diagonal) places a bottom-hemisphere constraint
+/// `tip_z >= z_col - (r - sqrt(r^2 - d_min^2))`. Returns `None` when
+/// no column lies in range or any height is unreadable.
+pub fn prior_ball_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
+    let cell = dex.cell();
+    let pad = cell * std::f64::consts::FRAC_1_SQRT_2;
+    let r2 = r * r;
+    visit_disc_columns(dex, q, r, pad, |d2, z| {
+        let d_min = (d2.sqrt() - pad).max(0.0);
+        if d_min >= r {
+            z - r
+        } else {
+            z - (r - (r2 - d_min * d_min).max(0.0).sqrt())
+        }
+    })
+}
+
+fn visit_disc_columns(
+    dex: &Columns<'_>,
+    q: Point2,
+    r: f64,
+    pad: f64,
+    needed_tip: impl Fn(f64, f64) -> f64,
+) -> Option<f64> {
     let cell = dex.cell();
     if !(r.is_finite() && r >= 0.0 && cell > 0.0 && q.x.is_finite() && q.y.is_finite()) {
         return None;
     }
     let o = dex.origin();
-    // Every cell whose centre lies in the disc, plus q's own cell (a
-    // disc narrower than a cell still stands on one).
-    let rr = r + cell * 0.5;
+    let reach = r + pad;
+    // Every cell whose centre lies in the padded disc, plus q's own
+    // cell (a disc narrower than a cell still stands on one).
+    let rr = reach + cell * 0.5;
     let lo = |v: f64, o: f64| ((v - rr - o) / cell).floor().max(0.0);
     let hi = |v: f64, o: f64, n: usize| ((v + rr - o) / cell).ceil().min(n as f64);
     let (ix0, ix1) = (lo(q.x, o.x), hi(q.x, o.x, dex.nx()));
     let (iy0, iy1) = (lo(q.y, o.y), hi(q.y, o.y, dex.ny()));
     let mut top: Option<f64> = dex.col(q).map(|(ix, iy)| dex.top_at(ix, iy));
-    let r2 = r * r;
+    let r2 = reach * reach;
     let (mut iy, mut ix);
     iy = iy0;
     while iy < iy1 {
@@ -244,14 +293,16 @@ pub fn prior_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
         while ix < ix1 {
             let c = dex.center(ix as usize, iy as usize);
             let (ex, ey) = (c.x - q.x, c.y - q.y);
-            if ex * ex + ey * ey <= r2
+            let d2 = ex * ex + ey * ey;
+            if d2 <= r2
                 && let Some((cx, cy)) = dex.col(c)
             {
                 let z = dex.top_at(cx, cy);
-                top = Some(top.map_or(z, |t| t.max(z)));
                 if z.is_nan() {
                     return None;
                 }
+                let tip = needed_tip(d2, z);
+                top = Some(top.map_or(tip, |t| t.max(tip)));
             }
             ix += 1.0;
         }

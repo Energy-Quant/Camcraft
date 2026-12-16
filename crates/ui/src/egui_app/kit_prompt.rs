@@ -22,11 +22,11 @@ use egui::{Id, Ui};
 use crate::state::State;
 use solidcraft_ui_kit::{Action, Confirm, Tone};
 
-/// The three answers of a prompt: the primary (rightmost), the secondary
-/// left action (empty: none) and Cancel. None of them is Enter's.
+/// The answers of a prompt: the primary (rightmost), the optional secondary
+/// left action and Cancel. None of them is Enter's.
 pub(crate) struct Labels<'a> {
     pub ok: &'a str,
-    pub left: &'a str,
+    pub left: Option<&'a str>,
     pub cancel: &'a str,
 }
 
@@ -37,21 +37,41 @@ pub(crate) enum Prompt {
     StepUnits,
     DxfUnits,
     Overwrite,
+    MachineMode,
     Unsaved,
     /// The fixture library's Replace and Delete confirms (#5958).
     FixtureLibrary,
     /// The tool library's "Delete from My library" confirm (#6294).
     ToolLibraryDelete,
+    /// The cut recipe windows' Replace and Delete questions (#6301). Their
+    /// draft is window data, not state, so this one is never listed in
+    /// `ORDER`: it takes keys while no listed prompt is open.
+    CutRecipe,
+    /// A live call that waits for the operator's approval (#7033).
+    LiveApproval,
 }
 
-const ORDER: [Prompt; 6] = [Prompt::ToolLibraryDelete, Prompt::FixtureLibrary, Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::Unsaved];
+// The order of `shell_layout`'s draw calls: a change there changes this.
+const ORDER: [Prompt; 8] = [
+    Prompt::ToolLibraryDelete,
+    Prompt::FixtureLibrary,
+    Prompt::StepUnits,
+    Prompt::DxfUnits,
+    Prompt::Overwrite,
+    Prompt::MachineMode,
+    Prompt::LiveApproval,
+    Prompt::Unsaved,
+];
 
 fn active(state: &State, p: Prompt) -> bool {
     match p {
         Prompt::StepUnits => state.step_units_ask.is_some(),
         Prompt::DxfUnits => state.dxf_units_prompt.is_some(),
         Prompt::Overwrite => state.save_guard.held.is_some(),
+        Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::CutRecipe => false,
+        Prompt::LiveApproval => state.live_approval.pending().is_some(),
         Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
         Prompt::FixtureLibrary => matches!(
             state.fixture_lib.as_ref(),
@@ -66,6 +86,12 @@ fn active(state: &State, p: Prompt) -> bool {
 /// True when `me` is the topmost active prompt: only that one takes keys.
 pub(crate) fn takes_keys(state: &State, me: Prompt) -> bool {
     ORDER.iter().rev().find(|p| active(state, **p)).is_none_or(|top| *top == me)
+}
+
+/// True when a prompt that the shell draws over `me` is open: `me` would be
+/// buried and could not take its answer (#7033).
+pub(crate) fn covered(state: &State, me: Prompt) -> bool {
+    ORDER.iter().skip_while(|p| **p != me).skip(1).any(|p| active(state, *p))
 }
 
 /// Draw a modal prompt. Returns the answer of this frame: `Ok`, `Apply`
@@ -93,11 +119,13 @@ pub(crate) fn ask(
         })
     };
     let enter_pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter));
-    let (closed, action) = Confirm::new(id, icon, title)
+    let mut confirm = Confirm::new(id, icon, title)
         .tone(tone)
-        .actions(labels.ok, labels.cancel, (!labels.left.is_empty()).then_some(labels.left))
-        .secondary_left()
-        .show(ctx, true, message);
+        .actions(labels.ok, labels.cancel, labels.left);
+    if labels.left.is_some() {
+        confirm = confirm.secondary_left();
+    }
+    let (closed, action) = confirm.show(ctx, true, message);
     if !held.is_empty() {
         ctx.input_mut(|i| i.events.extend(held));
     }
@@ -128,6 +156,10 @@ pub(crate) fn named(verb: &str, names: &[String]) -> String {
         _ => format!("{verb} {} entries", names.len()),
     }
 }
+
+// #7033: the approval request of a live call.
+#[path = "live_approval_prompt.rs"]
+pub(crate) mod live_approval;
 
 #[cfg(test)]
 #[path = "kit_prompt_pin.rs"]

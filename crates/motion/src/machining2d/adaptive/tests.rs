@@ -108,23 +108,81 @@ fn the_slot_and_its_32_nm_twin_decide_the_same_way() {
     assert_lifted_within_the_load("the opening 32 nm deeper", &reach, &pl);
 }
 
-/// Issue #982's sweep: openings 8 nm to 0.25 um deeper, and the slot
-/// itself 8 nm to 0.51 um wider or narrower. Before the fix the lifted
-/// plan was dropped at 8, 32, 48 and 180 nm of opening and at -125, -62,
-/// -8, +8, +32 and +510 nm of width (Linux x86-64; other platforms'
-/// libm flips other rows). Every twin now decides as the slot does.
-#[test]
-#[ignore = "heavy lane: release --ignored (the slot planned 20 times, ~5 s each in release, minutes in debug)"]
-fn the_slot_keeps_its_verdict_under_sub_micron_perturbations() {
-    for nm in [8.0, 16.0, 24.0, 32.0, 48.0, 62.0, 90.0, 125.0, 180.0, 250.0] {
-        let (reach, pl) = perturbed_slot(nm * 1e-6, 0.0);
-        assert_lifted_within_the_load(&format!("the opening {nm} nm deeper"), &reach, &pl);
-    }
-    for nm in [-250.0, -125.0, -62.0, -32.0, -8.0, 8.0, 32.0, 62.0, 250.0, 510.0] {
-        let (reach, pl) = perturbed_slot(0.0, nm * 1e-6);
-        assert_lifted_within_the_load(&format!("the slot {nm} nm wider"), &reach, &pl);
-    }
+fn check_slot_opening(nm: f64) {
+    let (reach, pl) = perturbed_slot(nm * 1e-6, 0.0);
+    assert_lifted_within_the_load(&format!("the opening {nm} nm deeper"), &reach, &pl);
 }
+
+fn check_slot_width(nm: f64) {
+    let (reach, pl) = perturbed_slot(0.0, nm * 1e-6);
+    assert_lifted_within_the_load(&format!("the slot {nm} nm wider"), &reach, &pl);
+}
+
+/// Issue #982's sweep: openings 8 nm to 0.25 um deeper, and the slot
+/// itself 8 nm to 0.51 um wider or narrower (split per #3430 so each
+/// case runs independently in the heavy lane).
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +180 nm and width -125 nm; twin of _light)"]
+fn the_slot_keeps_its_verdict_under_sub_micron_perturbations() {
+    check_slot_opening(180.0);
+    check_slot_width(-125.0);
+}
+
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +8 nm)"]
+fn the_slot_opening_8nm_keeps_its_verdict() { check_slot_opening(8.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +16 nm)"]
+fn the_slot_opening_16nm_keeps_its_verdict() { check_slot_opening(16.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +24 nm)"]
+fn the_slot_opening_24nm_keeps_its_verdict() { check_slot_opening(24.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +32 nm)"]
+fn the_slot_opening_32nm_keeps_its_verdict() { check_slot_opening(32.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +48 nm)"]
+fn the_slot_opening_48nm_keeps_its_verdict() { check_slot_opening(48.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +62 nm)"]
+fn the_slot_opening_62nm_keeps_its_verdict() { check_slot_opening(62.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +90 nm)"]
+fn the_slot_opening_90nm_keeps_its_verdict() { check_slot_opening(90.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +125 nm)"]
+fn the_slot_opening_125nm_keeps_its_verdict() { check_slot_opening(125.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot opening +250 nm)"]
+fn the_slot_opening_250nm_keeps_its_verdict() { check_slot_opening(250.0); }
+
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width -250 nm)"]
+fn the_slot_width_m250nm_keeps_its_verdict() { check_slot_width(-250.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width -62 nm)"]
+fn the_slot_width_m62nm_keeps_its_verdict() { check_slot_width(-62.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width -32 nm)"]
+fn the_slot_width_m32nm_keeps_its_verdict() { check_slot_width(-32.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width -8 nm)"]
+fn the_slot_width_m8nm_keeps_its_verdict() { check_slot_width(-8.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width +8 nm)"]
+fn the_slot_width_p8nm_keeps_its_verdict() { check_slot_width(8.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width +32 nm)"]
+fn the_slot_width_p32nm_keeps_its_verdict() { check_slot_width(32.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width +62 nm)"]
+fn the_slot_width_p62nm_keeps_its_verdict() { check_slot_width(62.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width +250 nm)"]
+fn the_slot_width_p250nm_keeps_its_verdict() { check_slot_width(250.0); }
+#[test]
+#[ignore = "heavy lane: release --ignored (slot width +510 nm)"]
+fn the_slot_width_p510nm_keeps_its_verdict() { check_slot_width(510.0); }
 
 /// The light twin of the sweep above (#2569): one row of each kind, both
 /// rows that dropped the lifted plan before the #982 fix. It runs at

@@ -4,9 +4,11 @@
 //! post. A real crossing a micron through still reports, at every chord
 //! length; a walk passing through a chord at a vertex a picometre off
 //! its interior still reports (only END points are excused); collinear
-//! overlaps keep the exact reading.
+//! overlaps keep the exact reading. #6233: an end resting a picometre
+//! off a chord's interior, the walk past it not passing through, is a
+//! touch; with no joined walk past it, the exact sign stays.
 //!
-//! Gate map (#1129): covers camcraft_sim::verify (crossing).
+//! Gate map (#1129, #6233): covers camcraft_sim::verify (crossing).
 //!
 //! Provenance: the orientation predicate (O'Rourke, "Computational
 //! Geometry in C") the law already cites; our own fixtures.
@@ -141,5 +143,38 @@ fn a_joint_just_past_the_touch_keeps_the_exact_reading() {
             assert_eq!(pairs(&path(&[ca, cb])), want, "length {len}, jitter {k}");
         }
         assert!(seen > 0, "length {len}: no jitter crossed");
+    }
+}
+
+#[test]
+fn an_end_resting_on_a_chord_a_picometre_off_is_a_touch() {
+    // #6233: a ring that ends on the link back to the centre, turned by
+    // an angle no f64 sine carries exactly. The lap (0,0)-(4,0) is the
+    // link; the ring arrives up X = 2 and ends 0.5 pm off the lap's
+    // interior, then the walk runs back along the lap's line, or turns
+    // back to the side it came from. Neither passes through the lap.
+    for oy in [0.0, 1000.0] {
+        for dy in [-0.5e-9, 0.5e-9] {
+            let (lap, ring) = (((0.0, oy), (4.0, oy)), ((2.0, oy - 1.0), (2.0, oy + dy)));
+            for next in [(0.0, oy), (3.0, oy - 1.0)] {
+                let t = path(&[lap, ring, ((2.0, oy + dy), next)]);
+                assert_eq!(pairs(&t), Vec::<[usize; 2]>::new(), "lap y {oy}, end {dy}, walk on to {next:?}");
+            }
+            // The knife edge is real: the exact sign reads the end that
+            // stands past the lap's line as a crossing.
+            if dy > 0.0 {
+                assert!(exact(ring.0, ring.1, lap.0, lap.1), "lap y {oy}: no crossing in the exact test");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_end_a_picometre_through_with_no_walk_past_it_keeps_the_exact_reading() {
+    // Only a joined walk past the end shows that it does not pass
+    // through: a chord that ends there (a rapid follows) keeps the sign.
+    for oy in [0.0, 1000.0] {
+        let t = path(&[((0.0, oy), (4.0, oy)), ((2.0, oy - 1.0), (2.0, oy + 0.5e-9))]);
+        assert_eq!(pairs(&t), vec![[0, 1]], "lap y {oy}");
     }
 }

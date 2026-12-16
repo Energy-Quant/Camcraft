@@ -210,12 +210,14 @@ fn a_refused_posts_status_is_its_toast_and_another_refusal_still_shows() {
     h.run();
     let refusal = crate::egui_app::post_refusal::PostRefusal::new(&h.state().state, std::path::PathBuf::from("out.nc"), "the tool collides".to_owned());
     h.state_mut().state.post_refusal = Some(refusal);
-    *h.state_mut().state.status = "post refused: the tool collides".to_owned();
+    // #6185: the status is the state word; the refusal's own toast tells the reason.
+    let word = camcraft_app::post_refusal_note::status_line("the tool collides");
+    *h.state_mut().state.status = word.clone();
     h.run_steps(2);
-    assert!(!shows(&h, "post refused: the tool collides"), "the standing refusal's status is told by its own toast");
-    *h.state_mut().state.status = "post refused: the holder collides".to_owned();
+    assert!(!shows(&h, &word), "the standing refusal's status is told by its own toast");
+    *h.state_mut().state.status = "Nothing to post".to_owned();
     h.run_steps(2);
-    assert!(shows(&h, "post refused: the holder collides"), "a refusal with another reason is not hidden");
+    assert!(shows(&h, "Nothing to post"), "another status is not hidden");
 }
 
 #[test]

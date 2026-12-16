@@ -238,23 +238,69 @@ fn builtin_collets() -> Vec<LibraryComponent> {
     out
 }
 
-/// Every built-in, read-only component: the holders, the collets, then
-/// the tools.
+/// #6120: the built-in starter indexable milling cutter bodies and ISO
+/// inserts across the four common milling families.
+pub fn builtin_indexable_mills() -> Result<Vec<LibraryComponent>, String> {
+    let mut out = Vec::new();
+    let bodies = camcraft_tools::indexable_catalog::starter_bodies().map_err(|e| e.to_string())?;
+    for b in bodies {
+        out.push(LibraryComponent { component: b.component, geometry: b.geometry, milling: Some(b.milling), running: None });
+    }
+    let inserts = camcraft_tools::indexable_catalog::starter_inserts().map_err(|e| e.to_string())?;
+    for ins in inserts {
+        let running = InsertRunning {
+            tool_material: Some(ins.tool_material),
+            insert_grade: Some(ins.insert_grade.to_owned()),
+            cutting: ins.cutting,
+        };
+        out.push(LibraryComponent {
+            component: ins.component,
+            geometry: ComponentGeometry::default(),
+            milling: None,
+            running: Some(running),
+        });
+    }
+    Ok(out)
+}
+
+/// Every built-in, read-only component together with any diagnostic from
+/// constructing the starter indexable milling catalog.
 #[must_use]
-pub fn builtins() -> Vec<LibraryComponent> {
+pub fn builtins_checked() -> (Vec<LibraryComponent>, Option<String>) {
     let mut out = builtin_holders();
     out.extend(builtin_collets());
+    let indexable_error = match builtin_indexable_mills() {
+        Ok(items) => {
+            out.extend(items);
+            None
+        }
+        Err(e) => Some(e),
+    };
     out.extend(builtin_tools());
-    out
+    (out, indexable_error)
+}
+
+/// Every built-in, read-only component: the holders, the collets, the
+/// indexable mill bodies and inserts, then the solid tools.
+#[must_use]
+pub fn builtins() -> Vec<LibraryComponent> {
+    builtins_checked().0
+}
+
+/// The library a document syncs from: the built-ins, then the user's
+/// own components, together with any built-in starter catalog diagnostic.
+#[must_use]
+pub fn with_builtins_checked(user: Vec<LibraryComponent>) -> (Vec<LibraryComponent>, Option<String>) {
+    let (mut out, error) = builtins_checked();
+    out.extend(user);
+    (out, error)
 }
 
 /// The library a document syncs from: the built-ins, then the user's
 /// own components.
 #[must_use]
 pub fn with_builtins(user: Vec<LibraryComponent>) -> Vec<LibraryComponent> {
-    let mut out = builtins();
-    out.extend(user);
-    out
+    with_builtins_checked(user).0
 }
 
 /// How a document component stands against the library.

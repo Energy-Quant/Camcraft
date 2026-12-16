@@ -3,7 +3,9 @@
 //! module keeps its own provenance and Gate map.
 
 mod axis_door;
+mod leaning_holder;
 mod envelope_lateral_rapid;
+mod envelope_rapid_depth;
 mod flute_reach;
 mod kerf_helix;
 mod kerf_reach;

@@ -256,6 +256,12 @@ pub(super) fn height_fields(params: &OpParams) -> [(&'static str, &'static str, 
             clearance_z,
             retract_z,
             ..
+        }
+        // #6462: the guided passes state the same two radii.
+        | OpParams::RotaryGuided {
+            clearance_z,
+            retract_z,
+            ..
         } => [
             ("CLR", "Clearance radius", Some(*clearance_z)),
             ("RET", "Retract radius", *retract_z),

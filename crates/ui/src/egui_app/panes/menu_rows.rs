@@ -198,7 +198,7 @@ mod tests {
     fn every_menu_row_has_a_unique_id_and_an_act() {
         let state = State::default();
         let mut rows = Rows::default();
-        let machine = camcraft_app::machine::kind_of(&state.world);
+        let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
         let mut all = Vec::new();
         for m in Menu::ALL {
             all.extend(menu_items(&mut rows, &state, m, machine));

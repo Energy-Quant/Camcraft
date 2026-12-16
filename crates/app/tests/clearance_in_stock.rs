@@ -38,6 +38,7 @@ const LOW: f64 = 8.0;
 
 fn contour(clearance: f64, retract: f64) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(clearance),
@@ -94,6 +95,7 @@ fn slot(clearance: f64) -> OpParams {
 
 fn face(cut: f64) -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -362,4 +364,34 @@ fn the_mcp_create_and_edit_tools_answer_with_the_word() {
     // A second operation has the first ahead of it: no word at creation.
     let next = call("add_operation", json!({ "kind": "Face", "tool": "EM-0600-4FL", "name": "Face2", "params": { "clearance_z": 8.0, "cut_z": 7.0 } }));
     assert!(next.get("warning").is_none(), "{next}");
+}
+
+/// #6648: the probe left Drilling for its own Probing section and keeps
+/// the hole kinds' upright plane - its clearance inside raw stock is
+/// named at creation too.
+#[test]
+fn a_probe_clearance_inside_raw_stock_is_named_when_it_is_made() {
+    use camcraft_app::probing::{ProbeDir, ProbeMode};
+    let probe = |clearance: f64| OpParams::Probe {
+        clearance_z: Height::fixed(clearance),
+        mode: ProbeMode::Face,
+        dir: ProbeDir::ZNeg,
+        dir_y: ProbeDir::YPos,
+        target: [0.0, 0.0, STOCK_TOP],
+        radius: 0.0,
+        size: [0.0, 0.0],
+        approach: 5.0,
+        overtravel: 5.0,
+        backoff: 1.0,
+        fast_feed: 300.0,
+        slow_feed: 30.0,
+        depth: 3.0,
+        inset: 5.0,
+        set_wcs: None,
+        tolerance: 0.5,
+    };
+    let (world, _history) = bench();
+    let why = word(&world, SrcRef::Stock, &probe(LOW)).expect("named for the probe");
+    assert!(why.contains("Clearance Z 8.000 mm is inside the stock"), "{why}");
+    assert_eq!(word(&world, SrcRef::Stock, &probe(STOCK_TOP)), None);
 }

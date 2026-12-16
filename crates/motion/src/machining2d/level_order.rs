@@ -22,6 +22,7 @@ use super::ring_links::{RingLinks, edge_route};
 use super::ring::dist;
 use super::slots::chord_clears;
 use super::waterscan::chord_crosses_path;
+use crate::links::Links;
 
 /// The level of the walls: cut after every ring.
 pub(super) const WALL: u32 = u32::MAX;
@@ -79,8 +80,8 @@ impl Cut {
 }
 
 /// Order `pieces` into passes over `center` for a tool of radius
-/// `tool_r`, with the warnings `side` owes.
-pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &StartSide) -> Result<LevelPlan, GenError> {
+/// `tool_r`, with the warnings `side` owes and `links`'s stay-down limit.
+pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &StartSide, links: &Links) -> Result<LevelPlan, GenError> {
     if !(tool_r.is_finite() && tool_r > 0.0) {
         return Err(GenError::Invalid("the tool radius must be positive and finite".into()));
     }
@@ -117,17 +118,26 @@ pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &Sta
             narrow = Some(narrow.map_or((1, at), |(n, first)| (n + 1, first)));
         }
         let join = match (cur.last(), p.pts.first()) {
-            (Some(&e), Some(&s)) if linkable(e, s, center, &planned, &done, reach, step, air) => Some((e, s, Vec::new())),
+            (Some(&e), Some(&s))
+                if links.within_stay_down(dist(e, s))
+                    && linkable(e, s, center, &planned, &done, reach, step, air) =>
+            {
+                Some((e, s, Vec::new()))
+            }
             (Some(&e), Some(&s)) => air.and_then(|_| {
                 let walks: Vec<&[Point2]> = planned.iter().copied().chain(done.iter().map(|c| c.pts.as_slice())).collect();
                 let mut via = edge_route(e, s, center, reach, &walks, |a, b| {
-                    linkable(a, b, center, &planned, &done, reach, step, air)
+                    links.within_stay_down(dist(a, b))
+                        && linkable(a, b, center, &planned, &done, reach, step, air)
                         && full_width_at(&samples(&[a, b], step), &material, tool_r, |q, d| done.iter().rev().any(|c| c.near(q, d)))
                             .is_none()
                 })?;
                 let mut check = Vec::with_capacity(via.len() + 1);
                 check.push(e);
                 check.extend_from_slice(&via);
+                if !links.within_stay_down(walk_len(&check)) {
+                    return None;
+                }
                 if full_width_at(&samples(&check, step), &material, tool_r, |q, d| done.iter().rev().any(|c| c.near(q, d)))
                     .is_some()
                 {
@@ -156,7 +166,7 @@ pub(super) fn order(pieces: Vec<Piece>, center: &Region, tool_r: f64, side: &Sta
                     passes.push(std::mem::take(&mut cur));
                 }
                 let lead = match p.pts.first() {
-                    Some(&s) if p.level > 0 => lead_in(s, center, &planned, &done, reach, step, air),
+                    Some(&s) if p.level > 0 => lead_in(s, center, &planned, &done, reach, step, air, links),
                     _ => None,
                 };
                 if let (Some(q), Some(&s)) = (lead, p.pts.first()) {
@@ -274,11 +284,16 @@ fn linkable(e: Point2, s: Point2, center: &Region, planned: &[&[Point2]], done: 
         && samples(&[e, s], step).iter().all(|&q| air.is_some_and(|a| a.in_air(q)) || done.iter().rev().any(|c| c.near(q, reach)))
 }
 
+fn walk_len(pts: &[Point2]) -> f64 {
+    pts.windows(2).map(|w| dist(w[0], w[1])).sum()
+}
+
 /// The vertex of a cut already walked nearest the piece start `s` (a
 /// vertex, so the chord meets that cut at a shared point), when a chord
 /// from it to `s` obeys the join law: the pass then starts on cut floor,
 /// its column cleared.
-fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reach: f64, step: f64, air: Option<&RingLinks>) -> Option<Point2> {
+#[allow(clippy::too_many_arguments)]
+fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reach: f64, step: f64, air: Option<&RingLinks>, links: &Links) -> Option<Point2> {
     let mut near: Vec<(f64, Point2)> = done
         .iter()
         .filter(|c| c.near(s, reach))
@@ -286,7 +301,7 @@ fn lead_in(s: Point2, center: &Region, planned: &[&[Point2]], done: &[Cut], reac
         .filter(|(d, _)| *d <= reach && *d > 0.0)
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    near.into_iter().take(8).map(|(_, q)| q).find(|&q| linkable(q, s, center, planned, done, reach, step, air))
+    near.into_iter().take(8).map(|(_, q)| q).find(|&q| links.within_stay_down(dist(q, s)) && linkable(q, s, center, planned, done, reach, step, air))
 }
 
 /// A `Loop` closes implicitly; sample that last-to-first edge too.

@@ -186,11 +186,12 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
     // chords by closed form (convex - the row law's own boundary points
     // certify clean), orbits by the inscribed tessellation (centroids
     // are strictly interior, so a tessellation error can only refuse,
-    // never bless). A channel with no width to certify (h = 0) hands
-    // the ladder nothing, and says so once - the descent it then posts
-    // is the correct one (the starter hole IS the plunge at h=0).
+    // never bless). A channel with no width (h = 0) has no orbit, so a
+    // Helix still dives and says so. A Ramp does not need that area: the
+    // centreline is the cut (#7114), and the ladder proves the ramp on it.
     // A tool that is not centre-cutting needs the stadium under a Plunge
     // entry too, and so does a seated pre-drilled hole (#1449).
+    let axis_ramp = h == 0.0 && p.entry == Entry3D::Ramp;
     let tess = if p.entry == Entry3D::Plunge && p.links.approach.center_cutting && seated.is_none() {
         None
     } else {
@@ -198,14 +199,14 @@ pub fn slot_drilled(a: Point2, b: Point2, p: &SlotParams, holes: &[PreHole]) -> 
             .with_entry(p.entry, p.helix_radius)
             .with_arc_radius(p.tool_diameter);
         let t = stadium_center(a, b, h);
-        if t.is_none() {
+        if t.is_none() && !axis_ramp {
             bld.note(
                 "entry: the channel has no room the descent could stand in - axial dive at the starter end, unchanged",
             );
         }
         t
     };
-    let center = tess.as_ref().map(|t| Cert::Stadium { a, b, h, tess: t });
+    let center = tess.as_ref().map(|t| Cert::Stadium { a, b, h, tess: t }).or(axis_ramp.then_some(Cert::Axis { a, b }));
     // The links' area (M11.2): the same stadium, asked for even under a
     // Plunge entry - only when the user chose something to prove.
     let link_tess = match &tess {

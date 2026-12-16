@@ -9,6 +9,8 @@
 use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 
+mod post_verdict;
+
 use super::tool_library_components::{lib_dir, open_library, pick, shell};
 use super::tool_library_editor::{H, library_window};
 use super::tool_library_holders_ui::{filter_to_holder, open_holders};
@@ -16,10 +18,9 @@ use super::tool_library_mockup::HOLDER;
 use super::*;
 use super::tool_library_editor::click_window_button;
 use crate::egui_app::post_dialog::PostDialogTab;
-use crate::egui_app::post_dialog_tabs::{OPS_HEADS, status_word};
+use crate::egui_app::post_dialog_tabs::OPS_HEADS;
 use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, component_edit, components, holders, list};
 use crate::state::ComponentGroup;
-use camcraft_app::operation::OpStatus;
 
 fn enter(h: &mut H) {
     h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
@@ -48,8 +49,9 @@ fn the_post_operations_tab_lists_each_operation_as_a_kit_row() {
         assert!(h.query_all_by_label(head).next().is_some(), "the head {head:?} shows");
     }
     assert!(h.query_by_role_and_label(Role::Button, "Contour1").is_some(), "the seeded operation is a kit row");
-    // The seeded operation's cells: no setup of its own, its kind, its path.
-    for cell in ["Default", "2D Contour", "Ready"] {
+    // The seeded operation's cells: no setup of its own, its kind, its path
+    // (#6123: the seed's shank hits hold the post, so it is not "Ready").
+    for cell in ["Default", "2D Contour", "Post refused"] {
         assert!(h.query_all_by_label(cell).next().is_some(), "the row reads {cell:?}");
     }
     // A row picks nothing: Enter on it lands no command and keeps the tab.
@@ -60,17 +62,6 @@ fn the_post_operations_tab_lists_each_operation_as_a_kit_row() {
     assert_eq!(calm(&h), before, "Enter on a Post row lands no command");
     let tab = h.state().state.post_dialog.as_ref().map(|d| d.tab);
     assert_eq!(tab, Some(PostDialogTab::Operations), "the dialog stays open on its tab");
-}
-
-/// Each status has its own word, and a suppressed operation says
-/// Suppressed whatever its path.
-#[test]
-fn each_operation_status_has_its_own_word() {
-    let arms = [(OpStatus::Ok, "Ready"), (OpStatus::Stale, "Stale"), (OpStatus::Never, "Ungenerated"), (OpStatus::Failed, "Failed")];
-    for (status, word) in arms {
-        assert_eq!(status_word(false, status), word);
-        assert_eq!(status_word(true, status), "Suppressed", "a suppressed {word} operation");
-    }
 }
 
 /// The taper heading of the mounted machine's taper says so; another

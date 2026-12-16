@@ -132,6 +132,11 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         crate::tools::ToolKind::ThreadMill | crate::tools::ToolKind::ThreadMillSingle => {
             w(h, tool.tip_angle);
             w(h, tool.pitch_min);
+            // #987: the form decides the thread depth - bytes only for a
+            // form that is not the ISO one, so no ISO mill's digest moves.
+            if !tool.thread_form.is_iso60() {
+                h.write_u8(tool.thread_form.stamp());
+            }
         }
         // #3573: a reamer's lead chamfer and a counterbore's pilot are
         // the tool's own shape - a pilot decides if a cycle may run.
@@ -175,10 +180,34 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     if tool.cutter_hand == crate::tools::CutterHand::Left {
         h.write_u8(0xCB);
     }
+    // #6120: indexable cutter facts (APMX, lead angle, max ramp angle)
+    // gate operations; bytes only when present so no solid tool digest moves.
+    if let Some(idx) = &tool.indexable {
+        h.write_u8(0xCA);
+        w(h, idx.nominal_diameter);
+        w(h, idx.max_diameter);
+        w(h, idx.apmx);
+        match idx.lead_angle_deg {
+            Some(k) => {
+                h.write_u8(1);
+                w(h, k);
+            }
+            None => h.write_u8(0),
+        }
+        match idx.max_ramp_angle_deg {
+            Some(r) => {
+                h.write_u8(1);
+                w(h, r);
+            }
+            None => h.write_u8(0),
+        }
+    }
     // #368: a modelled body's envelope - bytes only when there is one,
     // so no digest without a body moves.
     crate::tool_body::digest(world, &tool_entity, h);
     // #852: a drawn neck the stack laws read - bytes only with one.
     crate::tool_cutter::digest(world, &tool_entity, &tool, h);
+    // #3047: the recipe rows a Waterjet Profile reads - bytes only when on.
+    super::waterjet_recipe::stamp_rows(&tool, params, h);
     Some(())
 }

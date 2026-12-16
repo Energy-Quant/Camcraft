@@ -175,6 +175,7 @@ fn a_face_wider_than_the_picomax_x_stroke_is_refused_naming_the_op_and_the_strok
         ),
     );
     let op = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0, clearance_z: Height::fixed(25.0), cut_z: Height::fixed(18.0),
         top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true,

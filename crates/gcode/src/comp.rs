@@ -83,6 +83,13 @@ impl<'a> Interpreter<'a> {
         matches!(self.comp.mode, Mode::Active(_))
     }
 
+    pub(crate) fn held_move_count(&self) -> usize {
+        match &self.comp.mode {
+            Mode::Active(held) => held.body.len() + 1,
+            _ => 0,
+        }
+    }
+
     /// True when `G40` has been read on a block without XY motion and awaits the cancel move or program end (#4785).
     fn comp_has_pending_cancel(&self) -> bool {
         matches!(&self.comp.mode, Mode::Active(h) if h.cancel.is_some())
@@ -323,19 +330,25 @@ impl<'a> Interpreter<'a> {
         }
         let len = self.current.builder.moves_len();
         if cfg.radius > 0.0 && len > first {
-            let programmed = std::iter::once(&engage)
-                .chain(&body)
-                .chain(cancel)
-                .map(|e| {
-                    let m = Move::new(e.kind, e.from, e.to, e.feed);
-                    match e.arc {
-                        Some((c, ccw)) => m.with_arc(c, ccw),
-                        None => m,
-                    }
-                })
-                .collect();
-            let span = CompSpan { side: cfg.side, radius: cfg.radius, wear: false, first, last: len - 1, programmed };
-            self.current.builder.push_comp(span);
+            if let Some(cancel_elem) = cancel {
+                let programmed = std::iter::once(&engage)
+                    .chain(&body)
+                    .chain(std::iter::once(cancel_elem))
+                    .map(|e| {
+                        let m = Move::new(e.kind, e.from, e.to, e.feed);
+                        match e.arc {
+                            Some((c, ccw)) => m.with_arc(c, ccw),
+                            None => m,
+                        }
+                    })
+                    .collect();
+                let span = CompSpan { side: cfg.side, radius: cfg.radius, wear: false, first, last: len - 1, programmed };
+                self.current.builder.push_comp(span);
+            } else {
+                self.current.builder.note(
+                    "compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted",
+                );
+            }
         }
         Ok(())
     }

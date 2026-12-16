@@ -216,7 +216,10 @@ unstated capability into existence.
     negates its A words for the second. `tormach-770mx-microarc4.mch` is
     the shipped 4th-axis mill (an A about X, A travel unstated — PathPilot
     has no A soft limit per Tormach UM10587 / UM10864 / TD10749 and Hub
-    readings, feed 360 deg/min from #796). `resolution` is the
+    readings, feed 360 deg/min from #796).
+    `tormach-770mx-microarc4-right.mch` is the same unit on the right
+    side of the table (#5666): the left-side file with `[-1, 0, 0]`.
+    `resolution` is the
     positioning step (same scaling law as travel).
   - rotary that turns the WORK only (#804): `nose_to_axis` - how far
     the spindle nose sits above the rotary's centerline with Z at

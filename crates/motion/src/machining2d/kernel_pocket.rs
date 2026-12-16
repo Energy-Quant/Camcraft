@@ -145,7 +145,8 @@ pub fn kernel_side(start: PassStart) -> KernelSide {
 #[must_use]
 pub fn link_policy(pass: Link) -> LinkPolicy {
     match pass {
-        Link::Clearance => LinkPolicy::Retract,
+        // #6548: each generator reads `Auto` as `Clearance`.
+        Link::Clearance | Link::Auto => LinkPolicy::Retract,
         Link::Retract | Link::KeepDown => LinkPolicy::StayWhereProved,
     }
 }

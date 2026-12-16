@@ -5,10 +5,14 @@
 //! The law of the mitre. The tip line of a segment is its edge line
 //! moved by the pose's tip offset. Two segments that meet at a vertex
 //! with one axis have tip lines in one plane; where the run turns
-//! toward the tool, the lines cross before the vertex on the first
-//! and after it on the second. The pass turns at that crossing. At
-//! the vertex itself the cone would cut the next break too deep by
-//! `d (1 - cos turn)`, with `d` the distance from the axis to the wall.
+//! toward the tool (#5636), the lines cross before the vertex on the
+//! first and after it on the second. Where the run turns away from
+//! the tool (#5943), they cross past the vertex on the first and
+//! before it on the second (bounded by one tool diameter so sharp
+//! reversals stay separate). The pass turns at that crossing. At the
+//! vertex itself on an inward turn the cone would cut the next break
+//! too deep by `d (1 - cos turn)`, with `d` the distance from the axis
+//! to the wall.
 //!
 //! Provenance: mitred offset of a polyline (elementary line geometry)
 //! and the cone tangency law of `deburr_pose`. Our own design notes;
@@ -19,8 +23,8 @@ use std::collections::HashMap;
 use crate::finishing3d::{crease, DeburrParams};
 use crate::geometry::Point3;
 
-use super::avoid::Shank;
 use super::deburr_clear;
+use super::deburr_params::Steel;
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
 
 /// The most posed stretches one edge segment is cut into.
@@ -46,6 +50,18 @@ pub(super) fn pair<K: Ord>(a: K, b: K) -> (K, K) {
 
 pub(super) fn dist2(a: Point3, b: Point3) -> f64 {
     dot(sub(a, b), sub(a, b))
+}
+
+/// How a joint turns from segment `a` into segment `b` relative to
+/// the tool side of their chamfer planes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Turn {
+    /// Straight or coplanar continuation.
+    Straight,
+    /// Turn toward the tool (concave inner corner, #5636).
+    Toward,
+    /// Turn away from the tool (convex outer corner, #5943).
+    Away,
 }
 
 /// One side of a joint: the segment's plane, generatrix and travel.
@@ -86,11 +102,11 @@ impl Station {
     pub fn tips(&self, lean: &Lean, sk: f64) -> Option<(Point3, Point3)> {
         let own = self.side();
         let start = match &self.from {
-            Some(o) => meet(lean, o, &own, self.p, sk)?,
+            Some(o) => meet(lean, o, &own, self.p, sk)?.0,
             None => lean.tip(&self.cr, &self.pose, self.p, sk),
         };
         let end = match &self.to {
-            Some(o) => meet(lean, &own, o, self.q, sk)?,
+            Some(o) => meet(lean, &own, o, self.q, sk)?.0,
             None => lean.tip(&self.cr, &self.pose, self.q, sk),
         };
         let joined = self.from.is_some() || self.to.is_some();
@@ -98,10 +114,33 @@ impl Station {
     }
 }
 
+/// Classify the turn from `a` into `b` by how each segment's travel
+/// leans relative to the other's outward chamfer normal. `None` for
+/// an inconsistent twist or non-finite input.
+pub(super) fn turn(a: &Side, b: &Side) -> Option<Turn> {
+    let ba = dot(b.t, a.cr.n);
+    let ab = dot(a.t, b.cr.n);
+    if !ba.is_finite() || !ab.is_finite() {
+        return None;
+    }
+    if ba.abs() <= MEET && ab.abs() <= MEET {
+        let dn = sub(a.cr.n, b.cr.n);
+        (dot(dn, dn) <= MEET * MEET).then_some(Turn::Straight)
+    } else if ba > MEET && ab < -MEET {
+        Some(Turn::Toward)
+    } else if ba < -MEET && ab > MEET {
+        Some(Turn::Away)
+    } else {
+        None
+    }
+}
+
 /// The point where the tip line of `a` (which ends at vertex `v`) and
-/// the tip line of `b` (which starts there) meet, for a turn toward
-/// the tool or no turn. `None` for skew lines and for a turn away.
-pub(super) fn meet(lean: &Lean, a: &Side, b: &Side, v: Point3, sk: f64) -> Option<Point3> {
+/// the tip line of `b` (which starts there) meet, together with the
+/// turn direction. `None` for skew lines, reversals, twists, or an
+/// outward mitre that extends past one tool diameter.
+pub(super) fn meet(lean: &Lean, a: &Side, b: &Side, v: Point3, sk: f64) -> Option<(Point3, Turn)> {
+    let kind = turn(a, b)?;
     let off = |s: &Side| sub(scale(s.cr.o1, sk), scale(s.g, 0.5 * lean.flank));
     let (da, db) = (off(a), off(b));
     let w = sub(db, da);
@@ -111,14 +150,20 @@ pub(super) fn meet(lean: &Lean, a: &Side, b: &Side, v: Point3, sk: f64) -> Optio
     let (la, mu) = if det > 1e-12 {
         let (p, q) = (dot(a.t, w), dot(b.t, w));
         ((p - k * q) / det, (k * p - q) / det)
-    } else if k > 0.0 {
+    } else if k > 0.0 && kind == Turn::Straight {
         (0.0, 0.0)
     } else {
         return None;
     };
+    let max_ext = 2.0 * lean.flank * lean.half.sin();
+    let bounds = match kind {
+        Turn::Straight => la.abs() <= MEET && mu.abs() <= MEET,
+        Turn::Toward => la <= MEET && mu >= -MEET,
+        Turn::Away => la >= -MEET && mu <= MEET && la <= max_ext && -mu <= max_ext,
+    };
     let gap = sub(add(da, scale(a.t, la)), add(db, scale(b.t, mu)));
     let m = add(v, add(da, scale(a.t, la)));
-    (la <= MEET && mu >= -MEET && dot(gap, gap) <= MEET * MEET && m.is_finite()).then_some(m)
+    (bounds && dot(gap, gap) <= MEET * MEET && m.is_finite()).then_some((m, kind))
 }
 
 /// One edge segment of the run, in travel order.
@@ -169,8 +214,8 @@ pub(super) fn layout(run: &[Point3], book: &Book, w: f64, step: f64, lean: &Lean
 /// Trim the edge itself along its line until the lowest tool point
 /// (cone, shank and holder) stays above the bottom on every pass.
 /// No endpoint is lowered.
-pub(super) fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, shank: Option<&Shank>) -> Option<Station> {
-    let floor = deburr_clear::tool_floor(lean, pose, shank)?;
+pub(super) fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, steel: Option<&Steel>) -> Option<Station> {
+    let floor = deburr_clear::tool_floor(lean, pose, steel)?;
     let offset = base.sizing.pass_setbacks(st.s).map(|sk| lean.tip(&st.cr, pose, Point3::ZERO, sk).z + floor).fold(f64::INFINITY, f64::min);
     if !offset.is_finite() {
         return None;

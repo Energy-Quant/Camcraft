@@ -164,6 +164,9 @@ fn contour5d_keeps_the_waterlines_notes() {
     );
 }
 
+/// The base notes of the open tube reach the posed path, or the whole
+/// path is refused by name with its diagnostic (#6264): no note is lost
+/// silently.
 #[test]
 fn swarf5d_keeps_the_swarf_rasters_notes() {
     // #6232: with the rings on, the swept flank guard refuses the open
@@ -178,7 +181,15 @@ fn swarf5d_keeps_the_swarf_rasters_notes() {
     let base = finishing3d::swarf(&t, &p, f.ux, f.uy);
     let said = |n: &str| base.as_ref().is_ok_and(|b| b.notes.iter().any(|x| x.starts_with(n)));
     assert!(said("raster:") && said("waterlines off:"), "the fixture makes both base notes speak");
-    assert_carries("swarf5d", base, multiaxis::swarf5d(&t, &p, &control()));
+    // #6264: a swarf rapid not proved between its move ends refuses the
+    // tube by name; else the posted path carries each base note.
+    match multiaxis::swarf5d(&t, &p, &control(), &super::ruling::STACK) {
+        Err(e) if format!("{e:?}").contains("swarf rapid") => {
+            let msg = format!("{e:?}");
+            assert!(msg.contains("refused"), "swarf5d: the refusal names the unproved swarf rapid: {msg}");
+        }
+        posed => assert_carries("swarf5d", base, posed),
+    }
 }
 
 #[test]

@@ -72,6 +72,9 @@ pub struct GenJob {
     /// `contour_sel` / `picked_region` when `src` selects sketch entities).
     pub(super) sketch_contour:
         Option<Result<super::contour_sketch::SketchContourPlan, GenError>>,
+    /// #1870: resolved DXF sketch chains for `PlasmaProfile`.
+    pub(super) sketch_plasma:
+        Option<Result<super::plasma_sketch::SketchPlasmaPlan, GenError>>,
     pub(super) sketch_mark: Option<crate::machining2d::TraceStrokes>,
     pub(super) drive_chains: Option<Result<Vec<Vec<Point3>>, GenError>>,
     /// #1504: a picked Slot's room, read here; the Slot arm confines to it.
@@ -95,6 +98,8 @@ pub struct GenJob {
     pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
+    /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
+    pub(super) tap_pair: Option<super::tap_pair::TapPair>,
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -140,6 +145,8 @@ pub struct GenJob {
     /// #1603: the setup's parts a pocket-family op on the stock must
     /// keep (`keep_law::parts_in_stock`); empty for every other job.
     pub(super) keep_parts: Vec<Triangle>,
+    /// #6853: the facet range of each part in `keep_parts`, in order.
+    pub(super) keep_bodies: Vec<std::ops::Range<usize>>,
     /// #1621: the setup's other parts a part-source op must keep with
     /// the plain solid law (`keep_law::neighbour_parts`); empty for a
     /// stock source and a one-part document.
@@ -209,11 +216,11 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
-    // Raw operations can reach generation without the Create/Edit doors.
-    // Refuse picked Chamfer combinations before a machining frame is built.
-    if matches!(op.params, OpParams::Chamfer2D { .. })
-        && let Some(why) = op.params.pick_refusal()
-    {
+    // Raw operations can reach generation without the Create/Edit doors:
+    // refuse picked Chamfer combinations before a machining frame is built,
+    // and (#4855) a loaded swarf tolerance past its bound, by name.
+    let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten();
+    if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
@@ -277,6 +284,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let fold_frame = opframe.checked_frame().ok().flatten();
     let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
+    // #6120: indexable mill safety guards (lead angle, APMX, plunge, ramp angle).
+    super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?;
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
     let radial = super::radial_heights::resolve_radial(world, setup, Some(&op.src), &op.params)
@@ -319,7 +328,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         }
     }
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
-    let picked_region = if sketch_mark.is_some() || sketch_chamfer || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params) {
+    let sketch_plasma_flag = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    let picked_region = if sketch_mark.is_some()
+        || sketch_chamfer
+        || sketch_plasma_flag
+        || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
+    {
         None
     } else if super::area_sketch::is_sketch_area(world, &op.src, &op.params) {
         Some(super::area_sketch::resolve_region(world, &op.src, &op.params))
@@ -367,6 +381,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
             .then(|| super::contour_sketch::resolve_plan(world, &op.src, &op.params))
     };
+    let sketch_plasma = sketch_plasma_flag
+        .then(|| super::plasma_sketch::resolve_plan(world, &op.src, &op.params));
     let contour_sel = match (&op.params, &op.src) {
         // The plasma cut and 2D Chamfer read their picks the contour's
         // way (#670, #2988): closed rings AND open runs, each cut as
@@ -380,7 +396,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
                 | OpParams::Chamfer2D { .. },
             SrcRef::Selection(items),
         )
-            if wire_ruled.is_none() && sketch_contour.is_none() && wire_sketch.is_none() =>
+            if wire_ruled.is_none()
+                && sketch_contour.is_none()
+                && sketch_plasma.is_none()
+                && wire_sketch.is_none() =>
         {
             Some(selection_geometry_impl(world, setup, items, &op.params, None))
         }
@@ -402,6 +421,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         // #2826: the flow band's guide chains ride the same slot -
         // the WCS yaw turns them with the facets they lie on.
         OpParams::RotaryFlow { .. } => Some(drive_chains_of(world, op)),
+        // #6462 / #6509: the guided passes' guides, and an edge-follow Trace's 3D chains, ride the same slot.
+        OpParams::RotaryGuided { .. } | OpParams::Trace { edge: Some(_), .. } => Some(drive_chains_of(world, op)),
         // #1888: the deburr's picked chains ride the same slot - the
         // WCS yaw turns them with the facets they lie on.
         OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } => Some(super::deburr_picks::chains_of(world, op, exclude_edges)),
@@ -455,13 +476,10 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
             if frame.is_some() {
                 return Err(GenError::Invalid(format!("{op_name}: {}", super::rest_op::tilted_refusal(p))));
             }
-            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup) {
+            if let Some(why) = super::rest_op::previous_ops_refusal(world, op_name, setup, p) {
                 return Err(GenError::Invalid(format!("{op_name}: {why}")));
             }
-            Some(
-                crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5)
-                    .map(|p| if carried.distrust_prior { p.without_grid() } else { p }),
-            )
+            Some(crate::rest::stage_prior(world, op_name, setup, tool.diameter * 0.5).map(|p| if carried.distrust_prior { p.without_grid() } else { p }))
         }
         _ => None,
     };
@@ -572,14 +590,15 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     });
 
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
+    let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     Ok(GenJob {
         op_name: op_name.to_owned(),
+        params: super::waterjet_recipe::resolved(world, op, &tool, &hs)?,
         tool,
         body,
         neck,
         lathe_body,
         tool_name: op.tool.clone(),
-        params: op.params.clone(),
         src: op.src.clone(),
         material,
         frame,
@@ -596,6 +615,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         contour_sel,
         chamfer_edge_z,
         sketch_contour,
+        sketch_plasma,
         sketch_mark,
         drive_chains,
         slot_bound,
@@ -606,6 +626,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         verify_prior,
         drills_ahead,
         turned_ahead,
+        tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -620,7 +641,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         rotary_axis,
         part_solid,
         around_part,
-        keep_parts: super::keep_law::parts_in_stock(world, setup, &op.params, part_solid),
+        keep_parts,
+        keep_bodies,
         neighbour_parts: super::keep_law::neighbour_parts(world, setup, &op.params, &op.src, part_solid),
         area,
         avoid,

@@ -118,7 +118,7 @@ fn a_different_same_name_drop_preserves_the_setup_files_and_history() {
         let mut changed = original.clone();
         changed.extend_from_slice(extra.as_bytes());
         drop_bare(&mut h, vec![(name, changed)]);
-        let status = &h.state().state.status;
+        let status = h.state().state.issues_view.reasons.text();
         assert!(status.contains(name) && status.contains(&format!("different {kind} text")), "{status}");
     }
 
@@ -130,8 +130,10 @@ fn a_different_same_name_drop_preserves_the_setup_files_and_history() {
 
     let st = &mut h.state_mut().state;
     st.history.undo(&st.world);
-    assert_eq!(posting::post_of(&st.world), before_post);
+    // #6542: the machine drop selected the machine's post; undoing the post drop returns to it.
+    assert_eq!(posting::post_of(&st.world), PostRef::Named("Tormach PathPilot".into()));
     st.history.undo(&st.world);
+    assert_eq!(posting::post_of(&st.world), before_post);
     assert_eq!(machine_path(&h), before_mount, "refused drops add no history steps");
 }
 
@@ -164,6 +166,10 @@ fn setup_combos_label_session_entries_and_their_selections() {
         h.run_steps(3);
         h.query_by_label(label).unwrap_or_else(|| panic!("the opened {combo} list should show {label}")).click();
         h.run_steps(3);
+        // #6570: the Machine page is in its window; close it so the Post page's list is not under it.
+        if page == SetupPage::Machine {
+            super::machines_window::close_window(&mut h);
+        }
     }
     assert_eq!(machine_path(&h), "label-3531.mch");
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::File("label-3531.cps".into()));
@@ -185,7 +191,7 @@ fn several_dropped_files_land_and_each_bad_one_is_refused_by_name() {
     );
     let st = &h.state().state;
     for bad in ["multi-2950-bad.mch", "multi-2950-bad.cps"] {
-        assert!(st.status.contains(bad), "{bad} is refused by name: {}", st.status);
+        assert!(st.reason_only_in_card(bad), "{bad} is refused by name: {}", st.status);
     }
     assert!(session_files::machine_names().contains(&"multi-2950-good.mch".to_owned()));
     assert!(session_files::post_names().contains(&"multi-2950-good.cps".to_owned()));
@@ -203,13 +209,13 @@ fn a_malformed_pick_is_refused_by_name_and_changes_nothing() {
     let dirty = h.state().state.history.is_dirty();
     let st = &mut h.state_mut().state;
     st.run(picked(PickFor::Machine, "pick-2950-bad.mch", Ok(b"[]".to_vec())));
-    assert!(st.status.contains("pick-2950-bad.mch"), "{}", st.status);
+    assert!(st.reason_only_in_card("pick-2950-bad.mch"), "{}", st.status);
     st.run(picked(PickFor::Machine, "pick-2950-wrong.cps", Ok(asset("posts/grbl.cps"))));
-    assert!(st.status.contains("pick-2950-wrong.cps is not a machine (.mch) file"), "{}", st.status);
+    assert!(st.reason_only_in_card("pick-2950-wrong.cps is not a machine (.mch) file"), "{}", st.status);
     st.run(picked(PickFor::Post, "pick-2950-bad.cps", Ok(b"throw 1;".to_vec())));
-    assert!(st.status.contains("pick-2950-bad.cps"), "{}", st.status);
+    assert!(st.reason_only_in_card("pick-2950-bad.cps"), "{}", st.status);
     st.run(picked(PickFor::Post, "pick-2950-gone.cps", Err("browser read error".into())));
-    assert!(st.status.contains("pick-2950-gone.cps") && st.status.contains("browser read error"), "{}", st.status);
+    assert!(st.reason_only_in_card("pick-2950-gone.cps") && st.reason_only_in_card("browser read error"), "{}", st.status);
     assert_eq!(machine_path(&h), machine_before);
     let st = &h.state().state;
     assert_eq!(posting::post_of(&st.world), post_before);
@@ -278,7 +284,7 @@ fn same_name_folder_and_picker_leave_the_selected_post_and_history_stable() {
     for purpose in [PickFor::Folder, PickFor::Post] {
         st.run(picked(purpose, "stable-3160.cps", Ok(changed.clone())));
         assert!(
-            st.status.contains("stable-3160.cps") && st.status.contains("different post text"),
+            st.reason_only_in_card("stable-3160.cps") && st.reason_only_in_card("different post text"),
             "{}",
             st.status
         );

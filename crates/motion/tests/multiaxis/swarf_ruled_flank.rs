@@ -19,6 +19,7 @@ use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{swarf5d, AxisControl};
 
+use super::ruling::STACK;
 use super::swarf_refused::posted_or_refused;
 
 const R: f64 = 3.0;
@@ -185,7 +186,7 @@ fn every_posed_swarf_cut_on_a_twisted_blade_is_clear() {
     // under a lying pose stand the flute up to 2.5 mm in the part between
     // their two proved ends. The move-end law is read on the path it
     // refused (the refusal's ghost); any other refusal fails here.
-    let path = posted_or_refused(swarf5d(&facets, &params(), &AxisControl::default()));
+    let path = posted_or_refused(swarf5d(&facets, &params(), &AxisControl::default(), &STACK));
     let mut bad = Vec::new();
     let mut worst = (f64::INFINITY, 0usize, 0.0);
     let mut posed = 0usize;

@@ -1,7 +1,7 @@
 //! Wording of a [`super::warning::Warning`]. Provenance: our own names for the verify laws.
 
 use super::types::{FallbackCause, FixturePart};
-use super::warning::Warning;
+use super::warning::{EnvelopeUnjudgedWhy, Warning};
 
 impl core::fmt::Display for Warning {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -31,6 +31,11 @@ impl core::fmt::Display for Warning {
             Warning::ShankHit { at, part } => write!(
                 f,
                 "shank/holder at move {at} collides with the {}",
+                if *part { "part or an island" } else { "uncut stock" }
+            ),
+            Warning::ShankEnclosure { at, part, over_mm } => write!(
+                f,
+                "shank/holder at move {at} may meet the {} - an enclosure reading, up to {over_mm:.3} mm past the cylinder",
                 if *part { "part or an island" } else { "uncut stock" }
             ),
             Warning::SweepHit { at, part } => write!(
@@ -91,10 +96,24 @@ impl core::fmt::Display for Warning {
                 f,
                 "finish envelope near move {at}: {gouge_mm:.4} mm gouge, {rest_mm:.4} mm rest"
             ),
-            Warning::RestUnjudged { at, cells: 0, claims: 0 } => write!(f, "bull-nose rest unmeasured from move {at}"),
+            Warning::EnvelopeUnjudged { at, why } => write!(
+                f,
+                "finish envelope NOT JUDGED from move {at}: {} - gouge and rest are unknown",
+                match why {
+                    EnvelopeUnjudgedWhy::NoModel => "no model to measure against",
+                    EnvelopeUnjudgedWhy::NoTolerance => "the operation states no finish tolerance",
+                    EnvelopeUnjudgedWhy::ScanRefused => "the envelope scan refused (a model too dense for its budget, or a non-finite input)",
+                    EnvelopeUnjudgedWhy::Unjudgeable => "a move or cutter shape that the law cannot measure (an arc, a tilted move)",
+                }
+            ),
+            Warning::RestUnjudged { at, cells: 0, claims: 0 } => write!(f, "flat or bull-nose rest unmeasured from move {at}"),
             Warning::RestUnjudged { at, cells, claims } => write!(
                 f,
                 "finish envelope from move {at}: hidden rest NOT JUDGED - the scan's budget ran out ({cells} cells, {claims} plane claims); material under an overhang may stand unreported"
+            ),
+            Warning::RestUnformed { at, mm } => write!(
+                f,
+                "{mm:.3} mm left near move {at} where the flat or bull-nose cannot form the model (a corner tighter than the cutter)"
             ),
             Warning::Scallop { at, mm, gate_mm } => write!(
                 f,
@@ -176,6 +195,11 @@ impl core::fmt::Display for Warning {
                 super::plan_incomplete::write_incomplete(f, *gaps, [*x_mm, *y_mm, *z_mm], *cause)
             }
             Warning::KernelExperimental { .. } => super::plan_incomplete::write_experimental(f),
+            Warning::RestMaterialLeft { at, area_mm2 } => write!(
+                f,
+                "rest Adaptive leaves {area_mm2:.2} mm2 of rest material near move {at} where no pass holds the optimal \
+                 load: a finishing pass takes it (the post is not held)"
+            ),
         }
     }
 }

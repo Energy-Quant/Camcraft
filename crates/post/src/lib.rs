@@ -26,6 +26,7 @@ pub mod kinematics;
 pub mod machine;
 pub mod post;
 pub mod session_files;
+pub mod text_pdf;
 
 pub use camcraft_cl::cl;
 pub use camcraft_geometry::{geo2d, geometry};

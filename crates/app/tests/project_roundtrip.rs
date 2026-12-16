@@ -13,21 +13,33 @@ mod model_groups;
 mod shared_geometry;
 #[path = "project_roundtrip/model_duplicates.rs"]
 mod model_duplicates;
-
+#[path = "project_roundtrip/floor_stock.rs"] mod floor_stock;
 #[path = "project_roundtrip/row_checks.rs"]
 mod row_checks;
 // #4303: the 2D Contour finish records and their conditional version step.
 #[path = "project_roundtrip/contour_finish.rs"]
 mod contour_finish;
+// #5172: per-operation spindle speed override and its conditional version step.
+#[path = "project_roundtrip/op_spindle_rpm.rs"]
+mod op_spindle_rpm;
+// Atomic project save: a failed save keeps the old file whole.
+#[path = "project_roundtrip/atomic_save.rs"]
+mod atomic_save;
 // #4480: the stored record of a failed generation.
 #[path = "project_roundtrip/gen_failure.rs"]
 mod gen_failure;
 // #4719: the 2D Pocket vertical retract feed and its conditional version step.
 #[path = "project_roundtrip/pocket_retract_feed.rs"]
 mod pocket_retract_feed;
+// #5790: the session's post and the opened file's post are one program.
+#[path = "project_roundtrip/post_lattice_tie.rs"]
+mod post_lattice_tie;
 // #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
 #[path = "project_roundtrip/cache_compression.rs"]
 mod cache_compression;
+// #6462: the Rotary Guided arm's file grammar.
+#[path = "project_roundtrip/rotary_guided.rs"]
+mod rotary_guided;
 
 use std::path::PathBuf;
 
@@ -398,7 +410,7 @@ fn tools_and_generated_operations_round_trip() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(19.5),
@@ -496,7 +508,7 @@ fn arc_move_round_trips() {
             "Skin1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Contour { tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(20.0),
                 retract_z: Height::fixed(15.0),
@@ -551,10 +563,9 @@ fn a_stated_pose_round_trips_verbatim() {
     // Pose (M5.1 A) in the file: `axis` is an optional key of a move.
     // A prismatic document never writes it (its saves stay byte-shape
     // identical to v21's - the arc-v5 precedent again), and a tilted
-    // one snaps the components ONCE at the write (lattice law) and
-    // attaches them VERBATIM at the read - no re-normalization, or the
-    // file would drift by bits under repeated reopening.
-    use camcraft_app::cl::lattice;
+    // one writes the components exact (#5790) and attaches them
+    // VERBATIM at the read - no re-normalization, or the file would
+    // drift by bits under repeated reopening.
     let path = tmp_path("pose");
     let world = new_world();
     let mut history = History::default();
@@ -578,7 +589,7 @@ fn a_stated_pose_round_trips_verbatim() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 5.0,
                 clearance_z: Height::fixed(15.0),
                 cut_z: Height::fixed(9.0),
@@ -600,7 +611,7 @@ fn a_stated_pose_round_trips_verbatim() {
     assert!(!clean.contains("\"axis\""), "a prismatic cache writes no pose key");
 
     // Lean one move 45 degrees about - the raw 45° pair has off-lattice
-    // tails on purpose, so the write-time snap is the observable.
+    // tails on purpose, so a snap or a re-normalization would show.
     let r45 = 45f64.to_radians();
     let raw = [r45.sin(), 0.0, r45.cos()];
     let e = model::find_by_name(&world, "Face1").expect("op");
@@ -622,8 +633,8 @@ fn a_stated_pose_round_trips_verbatim() {
     let after = model::toolpath_of(&world2, &dst).expect("cache").path;
     assert_eq!(
         after.moves[1].axis,
-        Some([lattice(raw[0]), 0.0, lattice(raw[2])]),
-        "the file's numbers are the law, snapped once at the write"
+        Some(raw),
+        "the file's numbers are the law, and they are the session's bits"
     );
     assert!(after.moves[0].axis.is_none(), "the unleaned moves stay unleaned");
 }
@@ -995,7 +1006,7 @@ fn v5_roundtrips_retract_and_auto() {
             "Pocket1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Pocket { pass_start: Default::default(), rest: None, blend_radius: None, tilt: None,
+            OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, blend_radius: None, tilt: None,
                 links: camcraft_app::links::Links::PLANAR,
                 stepover: 1.0,
                 stock_to_leave: 0.0,
@@ -1034,7 +1045,7 @@ fn v5_roundtrips_retract_and_auto() {
                 feed: 1200.0,
                 plunge_feed: 300.0,
                 climb: true,
-                picks: Default::default(),
+                picks: Default::default(), edge: None,
             },
         )
         .expect("trace"),
@@ -1105,7 +1116,7 @@ fn patch_selection_round_trips() {
                 entity: "boss".into(),
                 feature: FeatureSel::Patch(pid),
             }]),
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(4.5),
@@ -1181,7 +1192,7 @@ fn a_selection_round_trips_and_stays_ok() {
         })
         .map(|c| c.id)
         .expect("a horizontal rim edge");
-    let params = OpParams::Contour { tilt: None,
+    let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
         retract_z: Height::fixed(8.0),
@@ -2696,7 +2707,7 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
             &world,
             ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
         );
-        let params = OpParams::Contour {
+        let params = OpParams::Contour { floor_stock: 0.0,
             tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(10.0),
@@ -2789,7 +2800,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
             "C1",
             "EM-0600-4FL",
             SrcRef::Entity("part".into()),
-            OpParams::Contour { tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
@@ -2867,7 +2878,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
             "C2",
             "EM-0600-4FL",
             SrcRef::Selection(items),
-            OpParams::Contour { tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
@@ -3038,34 +3049,31 @@ fn the_post_choice_round_trips_and_a_v22_file_means_the_built_in() {
 
 #[test]
 fn the_project_file_never_carries_the_theme_and_an_old_theme_key_is_ignored() {
-    // #877: the theme is the user's preference, not the document's. A
-    // save writes no `theme` key whatever theme is worn, and opening an
-    // older file that still carries one - any spelling, even a stranger
-    // name or a gone file - loads cleanly and leaves the user's theme
-    // exactly as it was. Without this, a project could override the
-    // preference again.
-    use camcraft_app::commands::{theme_of, theme_set};
-    use camcraft_app::schema::ThemeRef;
-
+    // #877, #6893: the theme and colour vision are the session's, not the
+    // document's. A save writes no `theme` key whatever the session wears,
+    // and an older file that still carries a theme or colour-vision key -
+    // any spelling, even a stranger name or a gone file - loads cleanly;
+    // the keys are ignored, so the session's choice stays as it was.
+    use camcraft_app::{commands::theme_of, prefs::SessionPrefs, schema::ThemeRef};
+    let session = SessionPrefs { theme: ThemeRef::Named("light".into()), ..SessionPrefs::default() };
     let world = new_world();
-    theme_set(&world, &ThemeRef::Named("light".into()));
     let p = tmp_path("themenone");
     project::save(&world, &p).expect("save");
     let text = std::fs::read_to_string(&p).expect("written");
     let json: serde_json::Value = serde_json::from_str(&text).expect("parses");
-    assert!(json.get("theme").is_none(), "no theme key: {text}");
+    assert!(json.get("theme").is_none() && !text.to_lowercase().contains("vision"), "no theme key: {text}");
 
     for old in [
-        r#"{"version": 41, "theme": {"named": "dark"}, "entities": []}"#,
+        r#"{"version": 41, "theme": {"named": "dark"}, "colorVision": "protan", "entities": []}"#,
         r#"{"version": 41, "theme": {"named": "solarpunk"}, "entities": []}"#,
         r#"{"version": 41, "theme": {"file": "C:/gone/theme.json"}, "entities": []}"#,
-        r#"{"version": 40, "entities": []}"#,
+        r#"{"version": 40, "color_vision": "tritan", "entities": []}"#,
     ] {
         project::open(&world, old).expect("an older file opens");
-        assert_eq!(theme_of(&world), ThemeRef::Named("light".into()), "opening kept the user's theme: {old}");
+        assert_eq!(theme_of(&session), ThemeRef::Named("light".into()), "opening kept the user's theme: {old}");
     }
     project::load(&world, &p).expect("load our own save");
-    assert_eq!(theme_of(&world), ThemeRef::Named("light".into()));
+    assert_eq!(session.color_vision, camcraft_app::schema::ColorVision::Off);
     let _ = std::fs::remove_file(&p);
 }
 
@@ -5578,127 +5586,6 @@ fn finish3d_file_without_waterlines_reads_true() {
     project::open(&world, &finish3d_text("")).expect("an older finish3d file must read");
     assert!(waterlines_of(&world), "absent waterlines key defaults to true");
 }
-
-// ---- Atomic project save: a failed save keeps the old file whole ----
-
-/// An empty folder of its own for one atomic-save test.
-fn atomic_dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("camcraft_proj_atomic_{tag}_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).expect("make the test folder");
-    d
-}
-
-#[test]
-fn a_project_save_replaces_the_file_and_leaves_no_temp_file() {
-    let d = atomic_dir("replace");
-    let path = d.join("job.camproj");
-    project::save(&populated_world(), &path).expect("first save");
-    let second = new_world();
-    project::save(&second, &path).expect("a save over the first file");
-    let want = project::save_text(&second).expect("text");
-    assert_eq!(std::fs::read_to_string(&path).expect("read"), want, "the second save replaced the file");
-    let names: Vec<String> = std::fs::read_dir(&d)
-        .expect("list")
-        .filter_map(Result::ok)
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names, ["job.camproj"], "no temp file left behind");
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-#[test]
-fn a_failed_project_save_keeps_the_old_file() {
-    let d = atomic_dir("failed");
-    let path = d.join("job.camproj");
-    project::save(&populated_world(), &path).expect("first save");
-    let before = std::fs::read(&path).expect("read");
-    // A folder in the temp file's place: the write fails before the rename.
-    let tmp = machine::store::temp_path_for(&path).expect("temp path");
-    std::fs::create_dir_all(&tmp).expect("block the temp file");
-    let err = project::save(&new_world(), &path).expect_err("the save must fail");
-    assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert_eq!(std::fs::read(&path).expect("read"), before, "the old project is whole");
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-#[test]
-fn a_project_save_into_a_missing_folder_is_refused_and_makes_no_folder() {
-    let d = atomic_dir("missing");
-    let missing = d.join("missing");
-    let err = project::save(&populated_world(), &missing.join("job.camproj")).expect_err("refused");
-    assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert!(err.to_string().contains("does not exist"), "the refusal names the folder: {err}");
-    assert!(!missing.exists(), "the save makes no folder");
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-#[test]
-fn a_read_only_project_file_is_refused_and_kept() {
-    let d = atomic_dir("readonly");
-    let path = d.join("job.camproj");
-    project::save(&populated_world(), &path).expect("first save");
-    let before = std::fs::read(&path).expect("read");
-    let original = std::fs::metadata(&path).expect("metadata").permissions();
-    let mut read_only = original.clone();
-    read_only.set_readonly(true);
-    std::fs::set_permissions(&path, read_only).expect("make the file read-only");
-    let result = project::save(&new_world(), &path);
-    let after = std::fs::read(&path).expect("read");
-    std::fs::set_permissions(&path, original).expect("make the file writable again");
-    let err = result.expect_err("a read-only project file is refused");
-    assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert!(err.to_string().contains("read-only"), "the refusal says read-only: {err}");
-    assert_eq!(after, before, "the read-only project is whole");
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-#[cfg(unix)]
-#[test]
-fn a_project_save_over_a_unix_socket_is_refused_and_kept() {
-    use std::os::unix::fs::FileTypeExt;
-    let d = atomic_dir("socket");
-    let path = d.join("job.camproj");
-    // A node that cannot be opened for writing, with a write bit in its
-    // mode: `readonly()` is false, so only the write probe refuses it.
-    let _socket = std::os::unix::net::UnixListener::bind(&path).expect("bind the socket");
-    let before = std::fs::metadata(&path).expect("metadata").len();
-    let err = project::save(&populated_world(), &path).expect_err("a socket is not a writable project");
-    let after = std::fs::metadata(&path).expect("the socket stays");
-    let _ = std::fs::remove_dir_all(&d);
-    assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert!(after.file_type().is_socket(), "the socket is kept, not replaced by the project");
-    assert_eq!(after.len(), before, "the socket node is unchanged");
-}
-
-#[cfg(unix)]
-#[test]
-fn a_project_save_into_a_folder_without_write_access_is_refused_and_kept() {
-    use std::os::unix::fs::PermissionsExt;
-    let d = atomic_dir("nowritefolder");
-    let path = d.join("job.camproj");
-    project::save(&populated_world(), &path).expect("first save");
-    let before = std::fs::read(&path).expect("read");
-    let original = std::fs::metadata(&d).expect("metadata").permissions();
-    let mut locked = original.clone();
-    locked.set_mode(0o555);
-    std::fs::set_permissions(&d, locked).expect("lock the folder");
-    // A process with CAP_DAC_OVERRIDE (root) ignores the folder mode.
-    let bypass = std::fs::write(d.join("probe"), b"x").is_ok();
-    let result = if bypass { Ok(()) } else { project::save(&new_world(), &path) };
-    let _ = std::fs::remove_file(d.join("probe"));
-    std::fs::set_permissions(&d, original).expect("unlock the folder");
-    let after = std::fs::read(&path).expect("read");
-    if bypass {
-        let _ = std::fs::remove_dir_all(&d);
-        return;
-    }
-    let err = result.expect_err("a folder without write access is refused");
-    assert!(matches!(err, ProjectError::Io(_)), "{err}");
-    assert_eq!(after, before, "the old project is whole");
-    let _ = std::fs::remove_dir_all(&d);
-}
-
 
 #[test]
 fn v82_file_and_the_rotary_flow_grammar_round_trips() {

@@ -7,7 +7,8 @@
 //! neck cylinder from `height` up.
 
 use crate::spun::SpunPoint;
-use crate::tools::{Tool, ToolGeom, ToolKind, add_pt, dome_radius};
+pub use crate::fixture_geom::fixture_geom;
+use crate::tools::{Tool, ToolKind, add_pt, dome_radius};
 
 /// The head's shape above the tip.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -263,6 +264,7 @@ pub fn cutter(kind: ToolKind, d: f64, head_h: f64, neck_d: f64, neck_len: f64, a
         diameter: d,
         corner_r: 0.0,
         tip_angle: angle,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -288,33 +290,8 @@ pub fn cutter(kind: ToolKind, d: f64, head_h: f64, neck_d: f64, neck_len: f64, a
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
     }
-}
-
-/// The tool's coaxial stack for the fixture laws: [`Tool::geom`], with
-/// the flute band raised to the head's top. A lollipop's `flute_len` is
-/// where the neck leaves the ball, but the ball goes on to its pole at
-/// `2r`; the plain stack sweeps only the neck there and misses the
-/// upper hemisphere. The raised band encloses the whole ball (and the
-/// neck below the pole, which is narrower). The shank band shrinks by
-/// the same amount, so the neck top and the holder stay where they
-/// are; an accepted stack reaches at least the ball's pole. A sinker
-/// electrode's flute and stem widen to its farthest corner (#4773).
-/// Every other tool, and a refused head, reads [`Tool::geom`] unchanged.
-#[must_use]
-pub fn fixture_geom(tool: &Tool) -> ToolGeom {
-    let g = tool.geom();
-    // #4773: an electrode does not spin; its stack reaches its corners.
-    if let Some(r) = crate::electrode::swept_radius(tool) {
-        return ToolGeom { radius: g.radius.max(r), shank_radius: g.shank_radius.max(r), ..g };
-    }
-    let Some(u) = Undercut::of(tool) else { return g };
-    let top = u.head_top();
-    if top.partial_cmp(&g.flute_len) != Some(std::cmp::Ordering::Greater) {
-        return g;
-    }
-    let neck_top = g.flute_len + g.shank_len;
-    ToolGeom { flute_len: top, shank_len: (neck_top - top).max(0.0), ..g }
 }
 
 /// The head's side view for [`Tool::profile`], from the tip rim up; the

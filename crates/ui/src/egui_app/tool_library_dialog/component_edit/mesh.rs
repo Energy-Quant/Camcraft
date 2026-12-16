@@ -50,11 +50,11 @@ fn stored_line(name: &str, f: &Frame) -> String {
 /// its own accessible name (`field_name`).
 fn vector_row(ui: &mut Ui, n: usize, what: &str, unit: &str, v: &mut [f64; 3]) {
     prop_row(ui, &format!("Frame {n} {what}{unit}"), |ui| {
-        // Right to left: Z first, so X reads first.
-        for (k, axis) in [(2, "Z"), (1, "Y"), (0, "X")] {
+        // Left to right (#5962): X, Y, Z, each axis letter before its number.
+        for (k, axis) in [(0, "X"), (1, "Y"), (2, "Z")] {
             let field = Field { max_decimals: Some(4), ..Field::new(0.1) };
-            let r = drag_row(ui, &mut v[k], UNBOUNDED, field);
             ui.label(axis);
+            let r = drag_row(ui, &mut v[k], UNBOUNDED, field);
             let name = field_name(n, what, axis);
             r.ctx.accesskit_node_builder(r.id, |node| node.set_label(name));
         }

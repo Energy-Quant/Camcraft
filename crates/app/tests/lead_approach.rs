@@ -30,6 +30,7 @@ use flecs_ecs::prelude::World;
 
 fn contour_op(lead: Lead, links: Links) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 20.5),
         retract_z: Height::of(HeightReference::TopOfStock, 13.5),
@@ -61,7 +62,7 @@ fn contour_op(lead: Lead, links: Links) -> OpParams {
 /// level descent pitch 1.0, keep down between levels, retract plane
 /// between passes, top = model top.
 fn pocket_op(links: Links) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         stepover: 2.4,
         stock_to_leave: 0.0,
@@ -116,6 +117,25 @@ fn beside_the_cut_part(warns: Vec<String>) -> Vec<String> {
     warns
 }
 
+/// #6262: the one warning a silent Contour may carry is the stand-in
+/// dive advice (#5730) for a named axial drop into uncut stock at a wall
+/// arc's start (as `wall_arc_entry::hazards`). Every other warning still
+/// fails. Checks that the advice, when present, is one warning whose dive
+/// count matches the named dives in the notes, and returns the rest.
+fn hazards(t: &Toolpath, warns: Vec<String>) -> Vec<String> {
+    let named = t.notes.iter().filter(|n| n.contains("axial dive into uncut stock instead")).count();
+    let advice: Vec<&String> = warns.iter().filter(|w| w.starts_with("StandInDive {")).collect();
+    match advice.as_slice() {
+        [] => assert_eq!(named, 0, "a named dive with no StandInDive warning: {:?}", t.notes),
+        [w] => {
+            let dives = w.split("dives: ").nth(1).and_then(|s| s.trim_end_matches(" }").parse::<usize>().ok());
+            assert_eq!(dives, Some(named), "{w} / {:?}", t.notes);
+        }
+        _ => panic!("more than one StandInDive warning: {advice:?}"),
+    }
+    warns.into_iter().filter(|w| !w.starts_with("StandInDive {")).collect()
+}
+
 fn with(a: Approach) -> Links {
     Links { approach: a, ..Links::PLANAR }
 }
@@ -129,10 +149,12 @@ fn an_axis_aligned_lead_start_posts_the_users_arc_entry_as_g18_or_g19() {
     let lead = Lead::Tangential { radius: 5.0 };
     // Today: the outer ring enters 4.4 degrees off X - chords, said once.
     let (_w, base, warns) = user_job("EM-1000-4FL", true, contour_op(lead, Links::PLANAR));
+    let warns = hazards(&base, warns);
     assert!(warns.is_empty(), "{warns:?}");
     assert_eq!(vertical_arcs(&base), 0);
     let a = Approach { axis_start: true, ..Approach::DEFAULT };
     let (world, t, warns) = user_job("EM-1000-4FL", true, contour_op(lead, with(a)));
+    let warns = hazards(&t, warns);
     assert!(warns.is_empty(), "verify silent against the part: {warns:?} / {:?}", t.notes);
     assert!(vertical_arcs(&t) > 0, "true vertical arcs now: {:?}", t.notes);
     let nc = std::env::temp_dir().join(format!("camcraft-lead-approach-g18-{}.nc", std::process::id()));
@@ -153,6 +175,7 @@ fn every_lead_option_on_the_users_part_verifies_silent() {
         Approach { arc_radius: 8.0, arc_sweep: 45.0, ..Approach::DEFAULT },
     ] {
         let (_w, t, warns) = user_job("EM-1000-4FL", true, contour_op(lead, with(a)));
+        let warns = hazards(&t, warns);
         assert!(warns.is_empty(), "{a:?}: {warns:?} / {:?}", t.notes);
         assert!(t.is_chained() && t.all_finite());
     }
@@ -164,6 +187,7 @@ fn every_lead_option_on_the_users_part_verifies_silent() {
         *entry = Entry3D::Plunge;
     }
     let (_w, t, warns) = user_job("EM-1000-4FL", true, op);
+    let warns = hazards(&t, warns);
     assert!(warns.is_empty(), "{warns:?} / {:?}", t.notes);
     let ramped = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z).count();
     assert!(ramped > 0, "the lead-in descends: {:?}", t.notes);

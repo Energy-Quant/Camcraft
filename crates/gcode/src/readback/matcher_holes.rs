@@ -9,6 +9,7 @@ use super::matcher::MatchOut;
 use super::report::RuleId;
 use super::space::{window_end, Ctx, Space};
 use super::trace::{motion_code, motion_name, ReadMove};
+use super::trace_klartext::klartext_cycle_of;
 use crate::types::{ParsedSection, SpindleDir};
 
 /// The hole motion found for each planned cycle, in the order of `Space::holes`.
@@ -164,6 +165,9 @@ fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, r: &ReadMove, spindle
     if word == 0 || plain {
         return;
     }
+    if let Some(n) = klartext_cycle_of(word) {
+        return compare_klartext_cycle(ctx, kind, op, r, n, spindle, out);
+    }
     let allowed = cycle_words(kind);
     let list = allowed.iter().map(|&(a, b)| motion_name(motion_code(a, b))).collect::<Vec<_>>().join(" or ");
     if !allowed.iter().any(|&(a, b)| motion_code(a, b) == word) {
@@ -171,6 +175,50 @@ fn compare_cycle(ctx: &Ctx<'_>, kind: CycleKind, op: &str, r: &ReadMove, spindle
         out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
     } else if matches!(kind, CycleKind::Tap | CycleKind::FloatingTap) && spindle != Some(SpindleDir::Cw) {
         let what = format!("taps with {} and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})", motion_name(word));
+        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
+    }
+}
+
+/// The Klartext cycles that write a planned cycle kind (iTNC 530 cycles 200 DRILLING, 203 UNIVERSAL
+/// DRILLING, 205 UNIVERSAL PECKING, 206 TAPPING and 207 RIGID TAPPING). Cycle 200 with a plunging
+/// depth Q202 below the whole depth retracts to the set-up clearance after each peck, as a deep
+/// cycle does. A planned rigid tap may be written as 206 when the holder floats; a floating tap
+/// is never 207. The reader reads no cycle that writes a bore, a back-bore or a ream.
+fn klartext_cycles(kind: CycleKind) -> &'static [u16] {
+    match kind {
+        CycleKind::Spot | CycleKind::Drill => &[200, 203],
+        CycleKind::Peck => &[203, 205],
+        CycleKind::Deep => &[200, 203, 205],
+        CycleKind::Tap => &[207, 206],
+        CycleKind::FloatingTap => &[206],
+        CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore => &[],
+    }
+}
+
+/// A hole written as Klartext cycle `n` must use a cycle of its planned kind. Cycle 206 taps in the
+/// spindle's direction, so a planned (right-hand) tap with 206 needs the spindle clockwise (M3);
+/// cycle 207 turns the spindle itself, right-hand for a positive pitch Q239 (the reader refuses a
+/// negative one).
+fn compare_klartext_cycle(
+    ctx: &Ctx<'_>,
+    kind: CycleKind,
+    op: &str,
+    r: &ReadMove,
+    n: u16,
+    spindle: Option<SpindleDir>,
+    out: &mut MatchOut,
+) {
+    let allowed = klartext_cycles(kind);
+    if !allowed.contains(&n) {
+        let list = if allowed.is_empty() {
+            "no Klartext cycle".to_string()
+        } else {
+            allowed.iter().map(|c| format!("CYCL DEF {c}")).collect::<Vec<_>>().join(" or ")
+        };
+        let what = format!("drills with CYCL DEF {n}; the plan's cycle is {kind:?} ({list}) ({op})");
+        out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
+    } else if n == 206 && spindle != Some(SpindleDir::Cw) {
+        let what = format!("taps with CYCL DEF 206 and the spindle not clockwise (M3): a left-hand tap; the plan's tap is right-hand ({op})");
         out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what));
     }
 }

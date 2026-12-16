@@ -59,6 +59,8 @@
 
 
 mod arc_true;
+// #6555: the stock at the start of one operation, and the first-level law.
+mod at_start;
 mod backend;
 mod backend_build;
 mod backend_edit;
@@ -89,6 +91,8 @@ mod dexel_outline;
 mod deviate;
 mod edge_break;
 mod corner_relief;
+// #7091: a through bore is air on its true circle, not on its chords.
+mod true_bore;
 mod wall_anchor;
 // #1595: the mark an Engrave or Trace declared.
 mod mark;
@@ -96,6 +100,7 @@ mod display;
 mod dual;
 // #2626: the f32 twin of the GPU cell cut and its brick work list.
 mod cut_twin;
+mod cut_twin_dist;
 mod cut_twin_work;
 // #2629 (GPU stock sim S3b): the playback layer of the twin-able ops.
 mod layer_play;
@@ -140,6 +145,8 @@ mod ridge_scan;
 mod scan;
 mod scan_arc;
 mod scan_hidden;
+mod scan_hidden_solid;
+mod scan_hidden_stock;
 mod scan_near;
 mod scan_turned;
 // #6224: the sure cut, a column grid that bounds each whole cell from above.
@@ -154,17 +161,19 @@ pub use carry::{Body, LatticeTurn, CARRY_TURN_REFUSAL};
 pub use carry_boundary::RegionStock;
 pub use carried_boundary_scan::{boundary_box_penetration, boundary_mesh_penetration};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
+pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
 pub(crate) use cut::{check_ops, subtract_moves};
-pub use sure::simulate_sure;
-pub use deviate::{color_classes, deviate, Deviation, DEV_TOL, ProgramSim, SimSurface};
+pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
+pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;
 pub use corner_relief::credit_corner_reliefs;
+pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
 pub use wall_anchor::{models_a_bevel, on_walls};
 pub use mark::{credit_marks, Mark};
 // The floor a mark must leave on the part's underside (#1595).
@@ -191,5 +200,8 @@ pub use field_rotary::{rotary_chords, rotary_chords_law, ChordLaw, RotaryChordSt
 pub use gouge::dist_seg_tri;
 pub use kernel::{cells_across, measure, part_surface, StockError, StockReport};
 pub use preview::{preview, Preview, PreviewCamera};
-pub use scan::{envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_within, EnvelopeReport};
+pub use scan::{
+    envelope_scan, envelope_scan_centers, envelope_scan_turned, envelope_scan_with_stock,
+    envelope_scan_within, EnvelopeReport,
+};
 pub use scan_hidden::{HiddenRest, ScanBudget};

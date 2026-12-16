@@ -75,7 +75,9 @@ fn a_tilt_on_a_machine_with_no_a_about_x_is_refused() {
 #[test]
 fn an_index_on_a_machine_with_no_safe_z_is_refused() {
     let mut v: Value = serde_json::from_str(shipped_text(HRT)).expect("the HRT210 file is JSON");
-    let z = v.pointer_mut("/kinematics/default/parts/0/parts/0").and_then(Value::as_object_mut).expect("the Z part");
+    // #4124: the table slides come first under the base, then Z with the head.
+    let z = v.pointer_mut("/kinematics/default/parts/0/parts/1").and_then(Value::as_object_mut).expect("the Z part");
+    assert_eq!(z.get("name"), Some(&json!("Z")));
     assert_eq!(z.remove("safe_retract"), Some(json!(0.0)));
     let m = machine::mirror(&parse_mch(&v.to_string()).expect("reads without a safe Z"));
     refused(&m, &tilted_stream([90.0, 0.0, 0.0]), "states no safe Z retract");

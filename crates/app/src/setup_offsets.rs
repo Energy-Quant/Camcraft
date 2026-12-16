@@ -250,12 +250,22 @@ pub fn legacy_slot(word: &str) -> Option<usize> {
 /// naming the setup and the post: an offset above the post's maximum,
 /// or above 6 on a post that cannot be read.
 pub fn check(world: &World, setup: &str, n: u32) -> Result<(), String> {
-    let post = crate::setup_mount::post_of(world, Some(setup));
+    check_context(world, Some(setup), n)
+}
+
+/// [`check`] for a declared setup (`Some(name)`) or a setup-free document
+/// (`None`, #6132).
+pub fn check_context(world: &World, setup: Option<&str>, n: u32) -> Result<(), String> {
+    let post = crate::setup_mount::post_of(world, setup);
+    let who = match setup {
+        Some(s) => format!("setup {s}"),
+        None => "the document".to_owned(),
+    };
     let max = match table_of(&post) {
         Ok(t) => t.max,
         Err(why) if n > work_offset::DEFAULT_MAX => {
             return Err(format!(
-                "setup {setup} uses work offset {n}, but its post cannot be read to confirm it has that many ({why})"
+                "{who} uses work offset {n}, but its post cannot be read to confirm it has that many ({why})"
             ));
         }
         Err(_) => return Ok(()),
@@ -263,19 +273,20 @@ pub fn check(world: &World, setup: &str, n: u32) -> Result<(), String> {
     if n == 0 || n > max {
         let label = crate::posting::post_ref_label(&post);
         return Err(format!(
-            "setup {setup} uses work offset {n}, but its post {label} expresses work offsets 1-{max} only - \
-             pick one of those on the Setups page or use a post with more offsets"
+            "{who} uses work offset {n}, but its post {label} expresses work offsets 1-{max} only - \
+             pick one of those or use a post with more offsets"
         ));
     }
     Ok(())
 }
 
-/// The post-time gate (#931): every setup with an operation in the
-/// program, judged against its own post. An index the post cannot
-/// express blocks the post by setup name - never posted at offset 1.
+/// The post-time gate (#931, #6132): every setup (or the setup-free
+/// document) with an operation in the program, judged against its own
+/// post. An index the post cannot express blocks the post by name -
+/// never posted at offset 1.
 #[must_use]
 pub fn range_problems(world: &World) -> Vec<String> {
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: Vec<Option<String>> = Vec::new();
     let mut out = Vec::new();
     for (_, e) in crate::setup::operation_order(world) {
         let Some(op) = crate::model::operation_of(world, &e) else {
@@ -284,14 +295,12 @@ pub fn range_problems(world: &World) -> Vec<String> {
         if op.suppressed {
             continue;
         }
-        let Some(name) = crate::setup::effective(world, op.setup.as_deref()) else {
-            continue; // no setup: the unset pick, offset 1
-        };
+        let name = crate::setup::effective(world, op.setup.as_deref());
         if seen.contains(&name) {
             continue;
         }
         seen.push(name.clone());
-        if let Err(why) = check(world, &name, index(world, Some(&name))) {
+        if let Err(why) = check_context(world, name.as_deref(), index(world, name.as_deref())) {
             out.push(why);
         }
     }

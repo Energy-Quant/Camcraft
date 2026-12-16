@@ -28,6 +28,7 @@
 
 pub(crate) mod api;
 mod generate;
+mod op_view;
 mod model_import;
 mod call;
 // #1862: `cam.importDxf` and the profile view.
@@ -41,8 +42,11 @@ mod dts;
 use dts::DTS_TYPES;
 // #3608: the overwrite guard of `cam.save` and `save_project`.
 mod save_guard;
+pub(crate) mod window;
 #[cfg(test)]
 mod step_source_tests;
+#[cfg(test)]
+mod load_forget_tests;
 
 use crate::commands::History;
 use crate::world;
@@ -104,6 +108,8 @@ pub(crate) struct Env {
     /// it (it asks the user first), a headless MCP server only when its
     /// person starts it with `--allow-post-save`. Off by default.
     pub post_save: bool,
+    /// The window whose link takes the verbs (#3850); `None`: this run's world.
+    pub window: Option<crate::mcp::link_client::Session>,
 }
 
 /// The `cam` methods, as data: name, arity, TypeScript line, and the
@@ -158,6 +164,7 @@ impl Env {
             selection: None,
             user_posts: None,
             post_save: false,
+            window: None,
         }
     }
 }
@@ -270,7 +277,7 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
         env.errors.push(line.clone());
         return err_envelope(line);
     }
-    match (verb.f)(&mut env, list) {
+    match window::verb(&mut env, verb, list) {
         Ok(v) => {
             env.last_value = v.clone();
             drop(env);

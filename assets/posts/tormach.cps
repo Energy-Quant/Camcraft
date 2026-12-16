@@ -225,7 +225,8 @@ function msg(s) {  // counted warning where the host offers message()
 var tapRefused = false;   // the rigid-tap refusal, once per program
 
 // #1357: a cut needs a turning spindle. spindleOn is true from the
-// preamble's S.. M3 to the next M5 (every section end); a touch probe's
+// preamble's S.. M3 to the next M5 (a section end, or the next section's
+// start when the spindle runs on into it, #6139); a touch probe's
 // section feeds its stylus with the spindle stopped on purpose. A
 // section is a probe's only when it states 0 rpm (#574) AND its tool is
 // a touch probe (PARAM ToolKind) - a cutter whose speed reads 0 is not
@@ -377,7 +378,7 @@ function headTitle(nm) {
 // controls, so all three become spaces; printable ASCII only, capped at
 // 40 characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -404,6 +405,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   secOp = opName;
@@ -415,9 +419,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -686,7 +692,7 @@ function stationPreamble() {
   spindleOn = false;
   block(["(MSG, LOAD STOCK" + (setupName ? " FOR " + setupName : "") + " - G43 H" + ni(pisH) + ")"]);
   block(["M0"]);
-  toolKind = ""; toolCr = 0;  // the tool is named above; no T word is written
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";  // the tool is named above; no T word is written
   block(["G43", "H" + ni(pisH)]);
   liftZ();
   toolWait = false;
@@ -694,8 +700,42 @@ function stationPreamble() {
   xyUnknown = true;
 }
 
+// #6139: a section end holds its spindle and coolant stop (held). The
+// next section runs on without them only when nothing about the spindle
+// changes: the same tool already loaded (#1626, no stop since it), the
+// same stated rpm and direction, the same setup and work offset, and no
+// part-in-spindle station. Then no M5, no S M3 and no trip to the top of
+// Z travel: the first traverse rapids to the section's own clearance
+// height (#1614, xyFirst). Every other case writes the held stop first.
+var held = null;           // { coolant, rpm, rev, wcs } of the section that ended
+function stopCoolant(c) {
+  // #4519: PathPilot's through-spindle coolant (M207, the 1500MX) has
+  // its own stop word, M210 (Tormach's "Supported M-Codes Reference").
+  // No Tormach page says that M9 stops it, so M210 goes first and M9
+  // stays. A shop's own through-spindle word keeps M9 only: never guessed.
+  if (c === "M207") block(["M210"]);
+  if (c) block(["M9"]);
+}
+function stopHeld() {
+  var h = held;
+  if (!h) return;
+  held = null;
+  stopCoolant(h.coolant);
+  block(["M5"]);
+  spindleOn = false;
+}
+function keepSpindle() {
+  var h = held;
+  if (!h || !(h.rpm > 0) || pisH > 0) return false;
+  if (!toolWait || loadedTool === null || tNo !== loadedTool) return false;
+  if (!spindleWait || sRpm !== h.rpm || spinRev !== h.rev) return false;
+  return wcsWord === h.wcs && setupName === setupSaid;
+}
+
 function startPreamble() {
   if (sectionOpen) return;
+  var kept = keepSpindle() ? held : null;
+  if (kept) held = null; else stopHeld();
   sectionOpen = true;
   var secIdx = secStarted;
   secStarted += 1;
@@ -703,6 +743,7 @@ function startPreamble() {
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
   var probeStop = spindleWait && !(sRpm > 0);
+  var stopped = false;       // the probe's M5 is written
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
@@ -724,6 +765,9 @@ function startPreamble() {
       block(["T" + ni(tNo), "M6"]);
       loadedTool = tNo;
     }
+    // #6525: the G53 lift below moves Z, so a probe's stop comes first -
+    // right after the tool change (or before G43 when the tool stays).
+    if (probeStop) { block(["M5"]); spindleOn = false; stopped = true; }
     xyUnknown = true;        // restate clearance after G43/lift, even without a change
     block(["G43", "H" + ni(tNo)]);
     // #1596: Z straight up again (G53, so the G43 just applied does not
@@ -732,7 +776,9 @@ function startPreamble() {
     // the part top (a PathPilot Hub run had machine Z -1.5611) would
     // otherwise carry the tool sideways at that height into the part or
     // the vise. Also after a non-G30 retract: M6 may move Z.
-    liftZ();
+    // #6139: a kept spindle had no G30 and no M6; the tool stands where
+    // the last section left it, and xyFirst rapids Z to the clearance.
+    if (!kept) liftZ();
     toolWait = false;
   }
   // A touch probe (#108, #362) states 0 rpm: no spindle start, no belt
@@ -741,16 +787,22 @@ function startPreamble() {
   if (pis && !(spindleWait && sRpm > 0)) {
     msg("part-in-spindle section" + inOp() + " states no spindle speed - the part must turn under a table tool");
   }
-  if (spindleWait && sRpm > 0) {
+  if (spindleWait && sRpm > 0 && !kept) {
     block([beltNote(sRpm)]);
     block(["S" + ni(sRpm), pis ? pisSpin : (spinRev ? "M4" : "M3")]);
     spindleOn = true;
   }
-  if (probeStop) { block(["M5"]); spindleOn = false; }
+  if (probeStop && !stopped) { block(["M5"]); spindleOn = false; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
-  coolant = touchProbe ? "" : coolantFor(coolantAsk);
-  if (coolant) block([coolant]);
+  var want = touchProbe ? "" : coolantFor(coolantAsk);
+  // #6139: a kept spindle keeps its coolant when the ask is the same code;
+  // a different one stops the old code and starts the new one.
+  if (!(kept && want === kept.coolant)) {
+    if (kept) stopCoolant(kept.coolant);
+    if (want) block([want]);
+  }
+  coolant = want;
   smoothOn();
 }
 
@@ -761,8 +813,9 @@ function endPreamble() {
     compG = ""; compD = ""; compOn = false;
   }
   compNoted = false;
+  var revWas = spinRev;
   spinRev = false;
-  restorePlane();            // the plane never leaks past its section
+  restorePlane();           // the plane never leaks past its section
   g94();                     // #796: no section leaves G93 behind
   sectionOpen = false;
   if (aSection !== null) previousA = aSection;
@@ -775,15 +828,11 @@ function endPreamble() {
   smoothOff();
   if (inCycle) block(["G80"]);
   inCycle = false;
-  // #4519: PathPilot's through-spindle coolant (M207, the 1500MX) has
-  // its own stop word, M210 (Tormach's "Supported M-Codes Reference").
-  // No Tormach page says that M9 stops it, so M210 goes first and M9
-  // stays. A shop's own through-spindle word keeps M9 only: never guessed.
-  if (coolant === "M207") block(["M210"]);
-  if (coolant) block(["M9"]);
+  // #6139: the M9 / M5 are held until the next section shows whether it
+  // runs on (keepSpindle). A stop, a setup change, the program end and
+  // every other next section write them, in the place they always had.
+  held = { coolant: coolant, rpm: (spindleOn && !probeSection) ? sRpm : 0, rev: revWas, wcs: wcsWord };
   coolantAsk = "flood";      // #3446: the next section states its own ask
-  block(["M5"]);
-  spindleOn = false;
   probeSection = false;
   kindProbe = false;         // the next section states its own tool kind
   afterOp();
@@ -800,6 +849,9 @@ function afterOp() {
   var next = setupNext;
   afterAsk = "";
   setupNext = "";
+  // #6139: a stop or a setup change after the op stops the spindle and
+  // the coolant first, as before; only a plain run-on is held.
+  if (ask || next) stopHeld();
   if (!ask) return;
   if (ask !== "optional-stop" && ask !== "stop") {
     msg(ask === "home"
@@ -885,11 +937,19 @@ function inOp() { return secOp ? " in operation " + secOp : ""; }
 // C spins the part about Z, which this machine cannot do.
 function toolAngle(a0, b0, c0) {
   if (Math.abs(c0) > A_EPS) return null;
-  var r = Math.PI / 180;
-  var sa = Math.sin(a0 * r), ca = Math.cos(a0 * r), sb = Math.sin(b0 * r), cb = Math.cos(b0 * r);
-  var ax = ca * sb, ay = -sa, az = ca * cb;
-  if (Math.abs(ax) > 1e-9) return null;
-  var a = Math.atan2(-ay, az) / r;
+  var a;
+  if (Math.abs(b0) <= 1e-9) {
+    a = a0 - 360 * Math.round(a0 / 360);
+  } else if (Math.abs(Math.abs(b0) - 180) <= 1e-9) {
+    a = 180 - a0;
+    a = a - 360 * Math.round(a / 360);
+  } else {
+    var r = Math.PI / 180;
+    var sa = Math.sin(a0 * r), ca = Math.cos(a0 * r), sb = Math.sin(b0 * r), cb = Math.cos(b0 * r);
+    var ax = ca * sb, ay = -sa, az = ca * cb;
+    if (Math.abs(ax) > 1e-9) return null;
+    a = Math.atan2(-ay, az) / r;
+  }
   if (a <= -180 + A_EPS) a = 180;     // one name for the face underneath
   return Math.abs(a) < 1e-9 ? 0 : a;
 }
@@ -1587,14 +1647,18 @@ function onCycle() {
 //   the control stores #5221.. in (the reference does not say) - G10 L2
 //   from #5221 + 20 x slot would mix units on a G21 program run on an
 //   inch-configured control.
-// - #575: each axis's deviation (#190.., found - expected: the value the
-//   G10 L20 write subtracts) is reported, after its tolerance test and
-//   before the offset write (or the measure-only stop), as a
+// - #575, #6140: each axis's deviation (#190.., found - expected: the value
+//   the G10 L20 write subtracts) is reported as a
 //   (DEBUG, PROBE <axis> ERROR #19n MM) comment - IN in a G20 program:
-//   the value is in the program's unit, and the line says which. The LinuxCNC G-code
-//   reference ("Messages" / "Comments" section): DEBUG shows its text like
-//   MSG - in the operator's status display, without stopping the program -
-//   with each #n / #<name> in it replaced by the parameter's value.
+//   the value is in the program's unit, and the line says which. In a
+//   set-WCS op it goes after the tolerance test (inside #<_task> EQ 1) and
+//   before G10 L20. In a measure-only op (#6140) it goes before the
+//   tolerance test so an out-of-tolerance M2 stop still shows the value,
+//   inside its own #<_task> EQ 1 test (#6142).
+//   The LinuxCNC G-code reference ("Messages" / "Comments" section): DEBUG
+//   shows its text like MSG - in the operator's status display, without
+//   stopping the program - with each #n / #<name> in it replaced by the
+//   parameter's value.
 // - arming: PathPilot's probe input is always live (the probe type is a
 //   Settings-tab choice); no M-code arms it, and none is written.
 var probeBase = 100;
@@ -1646,17 +1710,42 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=[" + mean + op + fu(Math.abs(ex)) + "]"]);
+    if (!setOffset) {
+      // #575, #6140: in a measure-only op, report the deviation before the
+      // tolerance test so an out-of-tolerance M2 still shows the value, in
+      // the program's own unit (the G20/G21 onOpen wrote). #6142: inside
+      // #<_task> EQ 1, so the preview interpreter prints no unprobed value.
+      var m = nextO();
+      block([m, "if", "[#<_task> EQ 1]"]);
+      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
+      block([m, "endif"]);
+    }
     var o = nextO();
     block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
-    block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE)"]);
+    block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE" + (setOffset ? "" : " - CHECK DEBUG") + ")"]);
     block(["M2"]);
     block([o, "endif"]);
-    if (!setOffset) {
-      // #575: the deviation that passed is reported before the measure-only stop,
-      // in the program's own unit (the G20/G21 onOpen wrote), named so the
-      // operator never reads an inch value as mm.
-      block(["(DEBUG, PROBE " + a.Axis + " ERROR #" + (dev + i) + (inch ? " IN" : " MM") + ")"]);
-    }
+  }
+  // #6143: a bore or a boss also reports its diameter error on each axis
+  // that two opposite touches measure, in the next #19n after the
+  // deviations: the trip span (High - Low) minus the nominal span. The
+  // nominal trips stand a ball diameter inside a bore's walls and outside
+  // a boss's, so the ball drops out and the value is the measured diameter
+  // minus the nominal one, in the program's unit. Reported only: no
+  // tolerance test, no offset write.
+  var sizes = p.Sizes || [];
+  var sizeVar = [];
+  for (var s = 0; s < sizes.length; s++) {
+    var z = sizes[s];
+    var zi = probeAxis(z.Axis);
+    sizeVar.push(dev + axes.length + s);
+    block(["#" + sizeVar[s] + "=[[#" + (probeBase + 3 * z.High + zi) + "-#" + (probeBase + 3 * z.Low + zi) + "]-" + fu(z.Span) + "]"]);
+  }
+  function sizeReport(r) {
+    block(["(DEBUG, PROBE " + sizes[r].Axis + " DIA ERROR #" + sizeVar[r] + (inch ? " IN" : " MM") + ")"]);
+  }
+  function sizeReports() {
+    for (var r = 0; r < sizes.length; r++) sizeReport(r);
   }
   if (setOffset) {
     // #2683: the write is exact (target = active offset + deviation) only
@@ -1693,6 +1782,7 @@ function onProbeResult() {
       // in the program's own unit (the G20/G21 onOpen wrote).
       block(["(DEBUG, PROBE " + axes[d].Axis + " ERROR #" + (dev + d) + (inch ? " IN" : " MM") + ")"]);
     }
+    sizeReports();
     var words = ["G10", "L20", "P" + (Number(p.SetWorkOffset) + 1)];
     for (var j = 0; j < axes.length; j++) {
       words.push(axes[j].Axis + "[#" + (5420 + probeAxis(axes[j].Axis)) + "-#" + (dev + j) + "]");
@@ -1700,7 +1790,18 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
-    block(["(MSG, CHECK PROBE RESULT #" + dev + "..)"]);
+    for (var r = 0; r < sizes.length; r++) {
+      // #4521: the preview interpreter has no trips, so its report is not
+      // shown. #6142: each measure-only DEBUG line has its own task test,
+      // as the deviation lines above.
+      var m = nextO();
+      block([m, "if", "[#<_task> EQ 1]"]);
+      sizeReport(r);
+      block([m, "endif"]);
+    }
+    // #6141: MSG shows its text as written (only DEBUG puts in a value), so
+    // a `#190..` here would read as a value. The values are on the DEBUG lines.
+    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
     block(["M0"]);
     loadedTool = null;       // a probe check gives the operator access to the tool
   }
@@ -1737,7 +1838,8 @@ function endUnitsWord() {
 }
 function onClose() {
   endPreamble();
-  liftZ();               // #1594: straight up and stay there - no G30
+  stopHeld();            // #6139: the last section's M9 / M5
+  liftZ();              // #1594: straight up and stay there - no G30
   var u = endUnitsWord();
   if (u) block([u]);
   block(["M30"]);

@@ -13,7 +13,8 @@
 //! numbers, no real machine's data) and a made-up block of stock.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetPostOptions, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetPostOptions,
+    SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -67,10 +68,18 @@ fn doc(station: &str, h: f64, lens: &[f64]) -> World {
     hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
     let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() });
     hist.execute(&world, ok(stock, "stock"));
+    hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
+    on_pivot(&world, &mut hist, "Setup1");
     for (i, len) in lens.iter().enumerate() {
         add_op(&world, &mut hist, i, *len, h);
     }
     world
+}
+
+/// #5455: each block stands on the pivot, so the setup states its WCS
+/// origin on it.
+fn on_pivot(world: &World, hist: &mut History, setup: &str) {
+    hist.execute(world, ok(SetSetupWcsFromPivot::new(world, setup, Some([0.0; 3])), "pivot"));
 }
 
 /// One 10 mm end mill `len` long (nose to tip), tool EM`i`, and op OP`i`
@@ -127,7 +136,8 @@ fn two_setups(h1: f64, h2: f64) -> World {
     hist.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(m)), "machine"));
     for (i, (h, len)) in [(h1, 100.0), (h2, 150.0)].into_iter().enumerate() {
         hist.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+        on_pivot(&world, &mut hist, &format!("Setup{}", i + 1));
+        let at =Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
         hist.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: h }, at), "stock"));
         add_op(&world, &mut hist, i, len, h);
     }

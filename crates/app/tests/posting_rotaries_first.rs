@@ -14,7 +14,10 @@
 //! Gate map (#3100): covers app::posting, post::dialect
 //! (turns_rotaries_first), post::post (tormach.cps, haas.cps).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SelectPost, SetStock};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost, SetSetupWcsFromPivot,
+    SetStock,
+};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
 use camcraft_app::machining3d::Entry3D;
@@ -85,6 +88,9 @@ fn turns_a_first(machine: &str, post: &str) {
     h.execute(&world, SelectPost::new(&world, PostRef::Named(post.into())).expect("post"));
     let at = Location { pos: Point3::new(20.0, 0.0, -25.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 50.0, dz: 50.0 }, at).expect("stock"));
+    // #5455: the block is centred on the A line, so the WCS origin is on the pivot.
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
     t.diameter = 6.0;
     t.shank_d = 6.0;
@@ -113,7 +119,7 @@ fn turns_a_first(machine: &str, post: &str) {
 
 #[test]
 fn grblhal_posts_a_generated_index_after_the_setup_states_its_swing_clearance() {
-    use camcraft_app::commands::{CreateSetup, SetSetupNoseToAxis};
+    use camcraft_app::commands::SetSetupNoseToAxis;
 
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
@@ -131,6 +137,8 @@ fn grblhal_posts_a_generated_index_after_the_setup_states_its_swing_clearance() 
     h.execute(&world, CreateOperation::new(&world, "A30", TOOL, SrcRef::Stock, slot(30.0)).expect("slot"));
     h.execute(&world, GenerateOperation::new(&world, "A30").expect("generate"));
     h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("setup"));
+    // #5455: the block is centred on the A line, so the WCS origin is on the pivot.
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
 
     let out = std::env::temp_dir().join(format!("camcraft_grblhal_714_{}.nc", std::process::id()));
     let error = posting::post_setup(&world, &out).expect_err("missing sweep measurement");

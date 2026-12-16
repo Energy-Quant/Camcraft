@@ -76,6 +76,9 @@ pub struct PlasmaOp {
     /// of single contours and the manual cut sequence (#4586). The
     /// default is the arc leads, the automatic start and order.
     pub leads: LeadPlan,
+    /// Per-chain side and direction overrides for DXF sketch contours (#1870);
+    /// empty by default so existing operations stamp identically.
+    pub chain_overrides: Vec<super::sel::ChainOverride>,
     /// Corner loops at the sharp outside corners, and the overcut past
     /// the start of each closed contour, mm (#4584).
     pub finish: crate::sheet::ContourFinish,
@@ -126,6 +129,7 @@ impl PlasmaOp {
             && self.rules_refusal().is_none()
             && self.tabs_refusal().is_none()
             && self.leads_refusal().is_none()
+            && super::sel::chain_overrides_sane(&self.chain_overrides)
     }
 
     /// The by-name refusal of the tabs' numbers (#4585), the same words

@@ -16,10 +16,12 @@
 use egui::{Id, RichText, ScrollArea, TextEdit};
 
 use camcraft_app::fixture_library::DatumChoice;
+use camcraft_app::units::Unit;
 
 use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
 
-use super::fields::{num_by, num_plain_by};
+use super::fields::{num_plain_row, num_row};
+use super::layout::prop_row;
 use super::fixture_profile_dialog::ProfileDialogAct;
 use solidcraft_ui_kit::Action;
 
@@ -65,7 +67,7 @@ fn footer(dialog: &FixtureLibDialog) -> (&'static str, &'static str, Option<&'st
 }
 
 /// What a footer answer asks for.
-fn footer_act(dialog: &FixtureLibDialog, answer: Action) -> Option<Act> {
+fn footer_act(dialog: &mut FixtureLibDialog, answer: Action, ctx: &egui::Context, u: Unit) -> Option<Act> {
     match (answer, dialog) {
         (Action::Cancel, _) => Some(Act::Close),
         (Action::Ok, FixtureLibDialog::Save(_)) => Some(Act::Save { replace: false }),
@@ -73,7 +75,7 @@ fn footer_act(dialog: &FixtureLibDialog, answer: Action) -> Option<Act> {
         (Action::Ok, FixtureLibDialog::Plate(d)) => Some(Act::Insert(Box::new(super::fixture_plate_dialog::place_command(d)))),
         (Action::Ok, FixtureLibDialog::Vise(d)) => Some(Act::Insert(Box::new(super::fixture_vise_dialog::place_command(d)))),
         (Action::Ok, FixtureLibDialog::Accessory(d)) => Some(Act::Insert(Box::new(super::fixture_accessory_dialog::place_command(d)))),
-        (Action::Ok, FixtureLibDialog::Profile(d)) => Some(Act::Insert(Box::new(super::fixture_profile_dialog::insert_command(d)))),
+        (Action::Ok, FixtureLibDialog::Profile(d)) => super::fixture_profile_dialog::settled_insert(ctx, u, d).map(|c| Act::Insert(Box::new(c))),
         (Action::Apply, FixtureLibDialog::Insert(d)) => d.selected.is_some().then_some(Act::AskDelete),
         (Action::Apply, FixtureLibDialog::Vise(d)) => Some(Act::OpenStock(d.setup.clone())),
         _ => None,
@@ -89,7 +91,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     if let FixtureLibDialog::Vise(d) = dialog {
         let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
-        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup));
+        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup, d.yaw_deg));
     }
     let mut act: Option<Act> = None;
     let title = match &*dialog {
@@ -150,18 +152,12 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     }
                 });
                 ui.label(format!("Datum at (into {})", setup_label(&d.setup)));
-                egui::Grid::new("fixture-lib-datum").num_columns(2).show(ui, |ui| {
-                    for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
-                        let l = ui.label(*axis);
-                        num_by(ui, u, &mut d.pos[k], l.id);
-                        ui.end_row();
-                    }
-                    for (k, axis) in ["Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"].iter().enumerate() {
-                        let l = ui.label(*axis);
-                        num_plain_by(ui, &mut d.rpy_deg[k], l.id);
-                        ui.end_row();
-                    }
-                });
+                for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
+                    prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
+                }
+                for (k, axis) in ["Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"].iter().enumerate() {
+                    prop_row(ui, axis, |ui| num_plain_row(ui, &mut d.rpy_deg[k]));
+                }
                 if let Some(err) = &d.error {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }
@@ -169,7 +165,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         }
     });
     if act.is_none() {
-        act = if closed { Some(Act::Close) } else { state.fixture_lib.as_ref().and_then(|d| footer_act(d, answer)) };
+        act = if closed { Some(Act::Close) } else { state.fixture_lib.as_mut().and_then(|d| footer_act(d, answer, ctx, u)) };
     }
     match act {
         Some(Act::Close) => state.fixture_lib = None,
@@ -205,7 +201,7 @@ fn confirms(ctx: &egui::Context, state: &mut State) {
     };
     if let Some(taken) = replace {
         let ok = kit_prompt::named("Replace", &taken);
-        let labels = Labels { ok: &ok, left: "", cancel: "Cancel" };
+        let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
         let answer = kit_prompt::ask(ctx, Id::unique("fixture-replace-prompt"), ("status_warning", "Replace in the library", Tone::Warning), &labels, keys, |ui| {
             kit_prompt::message(ui, format!("Replace {} in the library?", taken.join(", ")));
         });
@@ -221,7 +217,7 @@ fn confirms(ctx: &egui::Context, state: &mut State) {
     }
     if let Some(name) = delete {
         let ok = kit_prompt::named("Delete", std::slice::from_ref(&name));
-        let labels = Labels { ok: &ok, left: "", cancel: "Cancel" };
+        let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
         let answer = kit_prompt::ask(ctx, Id::unique("fixture-delete-prompt"), ("delete", "Delete from the library", Tone::Danger), &labels, keys, |ui| {
             kit_prompt::message(ui, format!("Delete '{name}' from the library? This edits the file and cannot be undone."));
         });

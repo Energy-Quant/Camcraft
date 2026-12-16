@@ -55,7 +55,7 @@ fn setup_world() -> (flecs_ecs::prelude::World, History) {
 }
 
 fn pocket_params(strategy: PocketStrategy) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(),
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
         links: Links::PLANAR,
         stepover: 2.0,
         stock_to_leave: 0.0,
@@ -90,7 +90,7 @@ fn raw_operation(params: OpParams) -> camcraft_app::schema::Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

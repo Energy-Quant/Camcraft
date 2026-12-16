@@ -126,3 +126,98 @@ fn fluidnc_lifts_in_the_work_offset_on_a_machine_with_no_safe_retract() {
     assert_eq!(lines[lines.len() - 2], "G0 Z25", "{}", out.program);
     assert_eq!(lines[lines.len() - 1], "M30", "{}", out.program);
 }
+
+fn post_on_3040_with(stream: &str, options: serde_json::Value) -> engine::PostOutput {
+    let mch = parse_mch(&read("assets/machines/fluidnc-3040.mch")).expect("the 3040 machine reads");
+    engine::run_with(&read("assets/posts/fluidnc.cps"), &machine::mirror(&mch), stream, &options).expect("the post runs")
+}
+
+/// #6663: the "Tool change" option set to T M6. Each tool, the first
+/// included, is one `T<n> M6` block with Z up before it, and no `M0` and
+/// no new-Z-zero note: the controller (manual ATC, changer, macro or
+/// spindle select) does the change.
+#[test]
+fn fluidnc_m6_option_writes_t_m6_for_each_tool_after_a_lift() {
+    let out = post_on_3040_with(&two_tools(), serde_json::json!({ "toolChange": "m6" }));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let p = &out.program;
+    let lines: Vec<&str> = p.lines().collect();
+    for t in ["T1", "T2"] {
+        let at = lines.iter().position(|l| *l == format!("{t} M6")).unwrap_or_else(|| panic!("{t} M6: {p}"));
+        assert_eq!(lines[at - 1], "G0 Z25", "Z up before {t} M6: {p}");
+        assert!(lines[at + 1].ends_with("M3"), "the spindle starts after {t} M6: {p}");
+    }
+    assert_eq!(lines.iter().filter(|l| words(l).iter().any(|w| w == "M6")).count(), 2, "{p}");
+    for l in &lines {
+        assert!(!words(l).iter().any(|w| w == "M0"), "no M0 from the post with T M6: {l}");
+        assert!(!l.contains("SET Z ZERO") && !l.contains("LOAD T"), "no manual-change note with T M6: {l}");
+    }
+}
+
+/// #6663 with #3445: a tool that stays in the spindle gets no second M6.
+#[test]
+fn fluidnc_m6_option_writes_no_second_m6_for_the_same_tool() {
+    let sec = "PARAM SpindleSpeed 12000\nTOOL 1 FLAT\nPARAM ClearancePlane 25\nPARAM RetractPlane 5\nSECTION\n\
+        Rapid 20000 10000 2000\nPlunge 20000 10000 -1000 F300000\nRapid 20000 10000 5000\nENDSECTION\n";
+    let out = post_on_3040_with(&sec.repeat(2), serde_json::json!({ "toolChange": "m6" }));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(out.program.lines().filter(|l| *l == "T1 M6").count(), 1, "{}", out.program);
+}
+
+/// #6663: the option is declared, and its default is the M0 stop, so a
+/// post without the option is the program the goldens pin.
+#[test]
+fn fluidnc_tool_change_option_defaults_to_the_m0_stop() {
+    let schema = camcraft_post::post::options::declared_options(&read("assets/posts/fluidnc.cps")).expect("the schema reads");
+    let opt = schema.iter().find(|o| o.key == "toolChange").expect("toolChange is declared");
+    assert_eq!(opt.default, camcraft_post::post::options::OptionValue::Str("m0".into()), "{opt:?}");
+    let camcraft_post::post::options::OptionKind::Enum { choices } = &opt.kind else { panic!("an enum: {opt:?}") };
+    assert_eq!(choices.len(), 2, "{opt:?}");
+    let default = post_on_3040(&two_tools()).program;
+    let stated = post_on_3040_with(&two_tools(), serde_json::json!({ "toolChange": "m0" })).program;
+    assert_eq!(default, stated);
+}
+
+/// #6663 review: with T M6, a machining `TOOL 0` is refused by name, a
+/// counted warning that blocks the post. FluidNC's manual ATC reads
+/// `T0 M6` as a tool unload and a reset of the length offset, so the
+/// post writes no `T0 M6` before a spindle start and a cut.
+#[test]
+fn fluidnc_m6_option_refuses_tool_zero() {
+    let stream = two_tools().replacen("TOOL 1 FLAT", "TOOL 0 FLAT", 1);
+    let out = post_on_3040_with(&stream, serde_json::json!({ "toolChange": "m6" }));
+    assert!(
+        out.warnings.iter().any(|w| w.contains("tool number 0") && w.contains("T M6")),
+        "{:?}",
+        out.warnings
+    );
+    assert!(!out.program.lines().any(|l| l.trim() == "T0 M6"), "{}", out.program);
+    assert_eq!(out.program.lines().filter(|l| l.trim() == "T2 M6").count(), 1, "{}", out.program);
+}
+
+/// #6663 review: the same `TOOL 0` refusal through the standalone post
+/// binary. The binary names the refusal as a counted warning on stderr,
+/// and the program it writes has no `T0 M6`.
+#[test]
+fn fluidnc_m6_option_refuses_tool_zero_in_the_post_binary() {
+    let dir = std::env::temp_dir().join(format!("camcraft_fluidnc_t0_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temporary directory");
+    let input = dir.join("input.cnc");
+    let output = dir.join("output.nc");
+    std::fs::write(&input, two_tools().replacen("TOOL 1 FLAT", "TOOL 0 FLAT", 1)).expect("stream");
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_post"))
+        .arg("--machine")
+        .arg(recorded::repo().join("assets/machines/fluidnc-3040.mch"))
+        .arg("--option")
+        .arg("toolChange=m6")
+        .arg(recorded::repo().join("assets/posts/fluidnc.cps"))
+        .arg(&input)
+        .arg(&output)
+        .output()
+        .expect("run post");
+    let written = std::fs::read_to_string(&output).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("warning: tool number 0") && stderr.contains("T M6"), "{stderr}");
+    assert!(!written.lines().any(|l| l.trim() == "T0 M6"), "{written}");
+}

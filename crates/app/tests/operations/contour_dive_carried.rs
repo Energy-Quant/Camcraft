@@ -110,6 +110,7 @@ pub(super) fn carried_dive_in(
         AddTool::new(&world, em_name, em.clone()).expect("end mill"),
     );
     let face = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false,
@@ -182,6 +183,7 @@ pub(super) fn carried_dive_in(
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     };
     operation::generate(&world, &op, "contour")
         .map(|(path, warnings)| (path, warnings.iter().map(ToString::to_string).collect()))

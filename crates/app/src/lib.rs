@@ -5,6 +5,8 @@
 //! literature. No HSMWorks source, binaries, or assets were consulted.
 
 pub use camcraft_cl::cl;
+// #5855: the program's membership, shared by the post and `verify`.
+pub mod active_program;
 pub mod cli;
 pub mod cli_skill;
 pub mod cli_ui;
@@ -15,6 +17,8 @@ pub mod cut_recipe;
 pub mod cutting;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
+// #6889: the stated machine limits a feeds-and-speeds edit is judged by.
+pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
 pub mod cutting_turn;
 pub mod smoothing;
@@ -27,6 +31,8 @@ pub mod fixture_library;
 // #3645: the user tool component library and its sync status.
 pub mod component_library;
 pub mod step_source;
+// #6374: the modeled threads that a STEP import found.
+pub mod modeled_threads;
 pub mod model_source;
 pub mod fixture_carried;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
@@ -51,6 +57,8 @@ pub use camcraft_motion::multiaxis;
 pub use camcraft_motion::turning;
 /// #4055: the path kernel, through motion (no direct app edge).
 pub use camcraft_motion::pathkernel;
+// #6891: the one generation job service of the GUI and MCP.
+pub mod jobs;
 pub mod logging;
 pub mod machine;
 // #25: deviation classes on the machined mesh.
@@ -70,6 +78,8 @@ pub mod mesh_open;
 pub mod mesh_solids;
 // #3915: the SolidCraft face names of a model's facets.
 pub mod source_faces;
+// #6594: the B-rep faces and edges behind a STEP model's facets.
+pub mod brep_faces;
 pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
@@ -78,12 +88,21 @@ pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;
 pub mod posting;
+// #5859: the read-back of a posted program as structured findings.
+pub mod posting_readback;
+// #2070: the user post store and the read-only post preview service.
+pub mod post_preview;
+pub mod post_store;
 // #6239: the line on the old NC file in a post refusal.
 pub mod post_refusal_note;
+// #6126: a long warning list of a blocked post, grouped.
+pub mod post_refusal_groups;
 // #2950: the browser's own .mch and .cps files, kept for the session.
 pub use camcraft_post::session_files;
-// #530: the op-family door at post.
-mod posting_family;
+// #530: the op-family door at post; #5489: `misfit` flags one op.
+pub mod posting_family;
+// #6372: the program Z of a world Z, for the playback readout.
+pub mod posting_program_z;
 /// Which spindle a lathe post turns for a section, and the door that
 /// keeps a milling operation off the work spindle (#1190).
 pub mod lathe_voice;
@@ -139,6 +158,8 @@ pub mod setup_trunnion;
 pub mod rotary_stated;
 pub mod schema;
 pub mod script;
+// #6892: the document session (world, history, path, stamp, revision).
+pub mod session;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.
 pub use camcraft_geometry::sketch_data;
 // #4581: layer moves and part splits of a sketch.
@@ -148,6 +169,8 @@ pub use camcraft_geometry::sketch_recipe;
 // #1863: the DXF primitives a sketch's data holds, for the viewport's drawing.
 pub use camcraft_geometry::dxf;
 pub mod sketch;
+// #4476: hole patterns on the stock - the door of MCP and the Stock page.
+pub mod hole_pattern_op;
 mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;
@@ -156,6 +179,8 @@ pub mod setup_offsets;
 pub mod setup_align;
 // #343: each setup's own machine and post, and the one-mount law.
 pub mod setup_mount;
+// #6542: where a setup's post came from (machine, user or default).
+pub mod post_source;
 // #2410: the router options that a machine kind offers (UI and MCP).
 pub mod router_offer;
 // #870: the WCS origin said in words ("top of stock, front-left corner").
@@ -171,6 +196,7 @@ pub mod setup_post_options;
 pub mod setup_workholding;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
+pub mod sheet_report;
 // #3406: part-in-spindle mode on a mill - lathe tools on the table.
 pub mod part_in_spindle;
 pub mod setup_sheet;
@@ -218,6 +244,9 @@ pub use camcraft_tools::undercut;
 pub use camcraft_tools::orientation;
 pub use camcraft_tools::catalog_fields;
 pub use camcraft_tools::cutting_rows as tool_cutting_rows;
+// #6889: the pure cutting formulas (rpm, feed) and their inverses (Vc, fz).
+pub use camcraft_tools::cutting as tool_cutting;
+pub use camcraft_tools::cutting_inverse as tool_cutting_inverse;
 pub use camcraft_tools::turning_data;
 pub use camcraft_tools::waterjet as waterjet_tools;
 // #4081: the laser head's constructor and door.
@@ -248,7 +277,7 @@ pub use camcraft_tools::{component, component_geometry, connection_code};
 // tool library window (the UI reaches the tools crate through app only);
 // `milling_cutter` for a row's #3646 cutter facts, `lathe_assembly` for its
 // #4278 lathe body.
-pub use camcraft_tools::{component_fit, frame, insert_iso1832, insert_seat, lathe_assembly, milling_cutter};
+pub use camcraft_tools::{component_fit, frame, indexable_catalog, insert_iso1832, insert_seat, lathe_assembly, milling_cutter};
 // #371: the editor's placement preview and picks, the sim's posed body.
 pub mod tool_body_view;
 // #369: lathe-held tool bodies (the turning tool frame).

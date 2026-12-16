@@ -151,6 +151,28 @@ fn layout_window_overwrite_prompt() {
 }
 
 #[test]
+fn layout_window_machine_mode_prompt() {
+    // #5489: switching mode over existing operations opens the kit Confirm prompt.
+    let _g = snapshot_guard();
+    let mut h = shell_harness();
+    h.run_steps(2);
+    crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::WireEdm);
+    h.run_steps(3);
+    assert_modal_layout(
+        &h,
+        "machine-mode-prompt",
+        "Machine mode modal",
+        &[
+            "Switch machine mode",
+            "Switch the document to Wire EDM (Sodick ALC400G)?",
+            "1 operation does not fit this machine: Contour1",
+            "The post Fanuc does not serve a wire EDM machine",
+        ],
+        "Cancel",
+    );
+}
+
+#[test]
 fn layout_window_step_units_prompt() {
     // #1874, #3659: a STEP file with no length unit opens the unit prompt.
     let _g = snapshot_guard();

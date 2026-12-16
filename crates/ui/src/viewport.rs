@@ -88,6 +88,11 @@ pub struct GpuPart {
     /// Empty means "no verdict rendered" - the part uploads class 0
     /// everywhere and paints exactly as an ordinary stock part.
     pub classes: Vec<f32>,
+    /// The source face of each facet (three `verts` each, in facet
+    /// order), when the import knows them (#6582): the boundary between
+    /// two source faces draws as an edge, tangent or not. `None` keeps
+    /// the mesh rule.
+    pub source: Option<camcraft_app::pick::SourcePartition>,
 }
 
 pub struct View3D {

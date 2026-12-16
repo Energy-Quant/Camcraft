@@ -56,8 +56,7 @@ use super::icons::{Icon, IconSet};
 use super::panes::{self, Cmd};
 use super::tree_rows;
 use super::shell::{Tab, headless, shell_layout};
-use super::viewport_hud;
-use super::viewport_bar;
+use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
 mod gpu_meshes;
@@ -79,10 +78,14 @@ mod pick_mode;
 mod spindle_row;
 mod kit_review_5268;
 mod kit_rows_surfaces;
+mod fixture_dialog_rows;
 mod stock_size;
 mod dxf_profile;
 mod dxf_profile_off_stock_frame;
+mod svg_profile;
 mod stock_text;
+mod engrave_text;
+mod engrave_text_shots;
 mod stock_sketch_edit;
 mod stock_quick_op;
 mod stock_axis;
@@ -90,6 +93,7 @@ mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
 mod machine_page;
+mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
@@ -102,6 +106,7 @@ mod fold_card;
 mod fold_shots;
 mod issues_shots;
 mod double_click_pick;
+mod pick_toggle_deselect;
 mod compass;
 mod page_layout_fold;
 mod issues_card;
@@ -119,12 +124,16 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer;
-mod first_setup;
+mod first_setup; mod first_steps;
 mod guided_setup;
 mod guided_setup_layout;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
+// #6868: the generated machine model of a 3-axis mill in the viewport.
+mod machine_view;
+mod machine_view_display;
+mod machine_view_shots;
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
@@ -136,6 +145,8 @@ mod structural;
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #6463: the Rotary Guided page - rows, window, two guides, generate.
+mod rotary_guided_page;
 // #2181: the transport row of the calculation before playback.
 mod transport_precalc;
 // #4266: the sim playback's work turn as the scene draws it.
@@ -162,9 +173,12 @@ mod pocket_climb;
 mod contour_climb;
 mod contour_page;
 mod page_layout_contour;
+// #7195: the Engrave page with its text form open.
+mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
@@ -189,6 +203,8 @@ mod tool_library_recipes;
 mod tool_library_recipe_speeds;
 // #3898: the copies, the add's undo step and the caches (review of #4271).
 mod tool_library_component_copies;
+// #6120: the visible "New indexable mill…" path in the tool library.
+mod tool_library_indexable;
 // #3897 (U6 of #3663): the Holders page and the mock-up gaps.
 mod tool_library_holders_ui;
 // #4338 (U12 of #3663): the holder search and the holder form.
@@ -261,6 +277,7 @@ mod display_menu;
 // #5231: revD slice 5 - the Display pill, the hint line, the heights key.
 mod viewport_overlays;
 mod touch_viewport;
+mod touch_mouse_viewport;
 mod trackpad_viewport;
 // #2834 and #2958: the Display menu's Look at entries, and the line width
 // and anti-aliasing of the Settings window.
@@ -277,6 +294,8 @@ mod setup_picks_disarm;
 mod points_vertex_pick;
 // #1171: real clicks state a wire sync pair.
 mod wire_sync_viewport;
+// #6918: a real click on a face sets the Tilted plane's A and B.
+mod tilt_face_pick;
 // #1448: real viewport clicks pick the Contour's start and exit points.
 mod start_exit_viewport;
 mod one_wcs;
@@ -285,14 +304,13 @@ mod wcs_page_picks;
 // #343: the per-setup browser tree.
 mod setup_tree;
 mod mcp_live;
-// #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
-mod ui_link;
+mod ui_link; // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 // #389: per-setup post options and the tool-list export.
+mod post_process_window;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
-// #821: the raised-rotary rows of a setup's Machine page.
-mod setup_rotary;
+mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;
@@ -340,7 +358,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_rows;
+mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
 mod model_groups;
@@ -409,6 +427,10 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6907: cancelling any viewport picker clears its pick highlight.
+mod pick_cancel_highlight;
+// #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
+mod wcs_bake_warning;
 
 /// What the per-frame state of `Shell` is, minus the GPU half: the fields
 /// `shell_layout` touches, so the harness exercises the window's real body.
@@ -790,7 +812,7 @@ fn file_ops_round_trip_through_commands() {
         .state_mut().state.pending
         .push_back(CommandKind::SaveProjectFile(bad_path));
     harness.run();
-    assert!(harness.state().state.status.starts_with("save failed:"));
+    assert!(harness.state().state.status.starts_with("save failed") && harness.state().state.issues_view.reasons.get("Save").is_some_and(|r| r.contains("I/O error: folder") && r.contains("does not exist")), "{:?}", harness.state().state.issues_view.reasons);
     assert_eq!(harness.state().state.project_path.as_ref(), Some(&path));
     assert_eq!(harness.state().state.window_title(), saved_title);
 
@@ -871,10 +893,11 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
     harness.run();
     {
         let st = &harness.state().state;
+        let why = st.post_refusal.as_ref().map(|r| r.reason.clone()).unwrap_or_default();
         assert!(
-            st.status.contains("post refused") && st.status.contains("post blocked")
-                && st.status.contains("Contour1") && st.status.contains("shank"),
-            "a warned path must block the gate (status: {})",
+            st.status.starts_with("Post refused") && why.contains("post blocked")
+                && why.contains("Contour1") && why.contains("shank"),
+            "a warned path must block the gate (status: {}, reason: {why})",
             st.status
         );
         assert!(!path.exists(), "a blocked post is never written");
@@ -939,11 +962,10 @@ fn post_cell_queues_and_the_file_arm_runs_the_gate() {
         .push_back(CommandKind::PostProgramFile(path.clone()));
     harness.run();
     let st = &harness.state().state;
+    let why = st.post_refusal.as_ref().map(|r| r.reason.clone()).unwrap_or_default();
     assert!(
-        st.status.contains("post refused")
-            && st.status.contains("Contour1")
-            && st.status.contains("regenerate"),
-        "a stale post must refuse by name (status: {})",
+        st.status.starts_with("Post refused") && why.contains("Contour1") && why.contains("regenerate"),
+        "a stale post must refuse by name (status: {}, reason: {why})",
         st.status
     );
     assert_eq!(
@@ -1147,8 +1169,7 @@ fn every_field_lives_on_exactly_one_section() {
     let mut harness = shell_harness();
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
-    // `retype` is the law the quick-adds and the retype menu's command
-    // run, so the draft takes the same shape the buttons drive it into.
+    // `retype` points at the app's retype law, which both doors run (#6882).
     let table = [
         (
             "Face",
@@ -2132,7 +2153,7 @@ fn egui_shell_snapshot_light() {
     let _gpu = super::gpu_test_lock::gpu_guard(); // #3379
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     assert_eq!(theme::current(), theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     // The ROADMAP's sentence, checked on the table that is on screen:
@@ -2147,7 +2168,7 @@ fn egui_shell_snapshot_light() {
         &egui_kittest::SnapshotOptions::new()
             .threshold(egui_kittest::OsThreshold::<f32>::default().linux(1.0)),
     );
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1); // leave LIVE dark for whatever frame follows.
 }
 
@@ -2761,6 +2782,9 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     assert!(ys.windows(2).all(|w| w[0] < w[1]), "the modes run top to bottom: {ys:?}");
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
     harness.run_steps(2);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    harness.get_by_label("Switch").click();
+    harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),
         Kind::Lathe,
@@ -3262,7 +3286,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer or counterbore in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;
@@ -5299,3 +5323,4 @@ mod kit_prompts;
 mod kit_editor_windows;
 mod kit_windows;
 mod chord_row;
+mod stepdown_row;

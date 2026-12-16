@@ -38,7 +38,7 @@ enum Step {
     Change {
         name: String,
         prev: Tool,
-        next: Tool,
+        next: Box<Tool>,
         prev_number: Option<u32>,
         next_number: Option<u32>,
         body: Option<Box<(Option<ToolBody>, ToolBody)>>,
@@ -176,7 +176,12 @@ impl ImportTools {
             if let Some(err) = reserved(world, &name) {
                 return Err(err);
             }
-            if let Some(why) = tool.why_not_sane() {
+            // #7153: a controller table without a pitch column lands its
+            // thread mills with the pitch not set; the operation that uses
+            // the mill asks for the pitch. Every other rule still refuses.
+            // The formats that can state a pitch refuse a 0 pitch at their
+            // own reader, so this check only meets the not-set state.
+            if let Some(why) = tool.why_not_sane_with_the_pitch_unknown() {
                 return Err(CommandError::Invalid(format!("tool '{name}': {why}")));
             }
             if let Some(c) = &cutter
@@ -252,7 +257,16 @@ impl ImportTools {
                     // clears a stack its record no longer comes from).
                     landing.extend(assembly);
                     let assembly = (doc_stack != lib_stack).then(|| Box::new((doc_stack, lib_stack)));
-                    steps.push(Step::Change { name, prev, next: tool, prev_number, next_number, body, cutter, assembly });
+                    steps.push(Step::Change {
+                        name,
+                        prev,
+                        next: Box::new(tool),
+                        prev_number,
+                        next_number,
+                        body,
+                        cutter,
+                        assembly,
+                    });
                 }
                 (Some(_), None) if mode != ImportMode::Add => {
                     return Err(CommandError::Invalid(format!(

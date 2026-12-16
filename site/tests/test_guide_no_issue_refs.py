@@ -25,6 +25,10 @@ ALLOWED = [
     ("check-and-post/posting.md", "#190", "G-code macro variables, not issues"),
     ("check-and-post/posting.md", "#999", "G-code macro variables, not issues"),
     ("check-and-post/posting.md", "#3026", "G-code macro variables, not issues"),
+    ("operations/operations-probing.md", "#190", "G-code macro variables, not issues"),
+    ("operations/operations-probing.md", "#191", "G-code macro variables, not issues"),
+    ("operations/operations-probing.md", "#192", "G-code macro variables, not issues"),
+    ("operations/operations-probing.md", "#193", "G-code macro variables, not issues"),
     ("operations/operations-turning.md", "#2580", "main's text cites its research issue"),
     ("reference/troubleshooting.md", "#53", "face number, not an issue"),
 ]

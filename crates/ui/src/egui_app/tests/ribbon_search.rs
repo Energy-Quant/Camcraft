@@ -176,6 +176,8 @@ fn the_fold_state_stays_for_the_session() {
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
     h.run_steps(2);
     crate::machine_modes::set_machine_mode(&mut h.state_mut().state, camcraft_app::machine::Kind::Lathe);
+    // #5489: the seed has operations, so the switch asks first.
+    crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
     h.run_steps(3);
     assert!(h.state().state.ribbon_view.folded);
     // Search still runs a command on a folded ribbon.
@@ -243,3 +245,6 @@ fn s_opens_the_search_while_a_workflow_tab_holds_the_focus() {
     assert!(h.state().state.ribbon_view.search_open, "S opens the search from a focused tab");
     assert!(h.state().state.ribbon_view.search.is_empty(), "the S itself is not typed");
 }
+
+// #6443: the field rows of the open operation, through the real search.
+mod op_field_search;

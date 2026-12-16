@@ -1,19 +1,19 @@
 //! The continuous spiral on the ROTORS that lie down: an X-axis rotor
-//! rides its arcs in YZ, a Y-axis rotor in XZ - and an XZ plane's
-//! center words are `(x, z)` while its right-handed `(u, v)` frame
-//! reads `(z, x)`, so the fit must convert the stated origin through
-//! `ArcPlane::center_uv`, never hand-swap it. The pins: an asymmetric
-//! Y-axis origin still reads one constant radius about its own center
-//! (the arcs exist), a posed vertical arc never spans a Z extremum
-//! (the split vertex carries the pose that station holds, and the
-//! swept pin reads it), and a tilted axis control - lead or lag - keeps
-//! every station a straight chord, the fitted circle being a
-//! pure-radial law.
+//! winds in YZ, a Y-axis rotor in XZ. Since #6324 a fitted run whose
+//! radial pose turns - every posed run about the axis - emits straight
+//! chords, so these rotors pin that no arc turns the rotary and that
+//! the chords still ride the stated origin's own circle: an asymmetric
+//! Y-axis origin reads one wall radius about (x, z), never a hand-swapped
+//! (z, x), and the X-axis wind keeps it over the top and the bottom of
+//! its circle. A tilted axis control - lead or lag - keeps every station
+//! a straight chord, the fitted circle being a pure-radial law. The arc
+//! center read and the Z-extremum split have no posed fixture left that
+//! reaches them (#6324's decision record).
 //!
 //! Gate map: covers camcraft_motion::multiaxis (rotary_flow_spiral,
 //! rotary_flow_helix, rotary_flow_emit) on this crate's own fixtures.
 
-use camcraft_motion::cl::{ArcPlane, MoveKind, Toolpath};
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::axis::Axis;
 use camcraft_motion::multiaxis::{AxisControl, RotaryLinkStyle, rotary_flow};
@@ -111,7 +111,7 @@ fn axis_y(origin: Point3) -> Axis {
 }
 
 /// The retraction-count minimum of a one-band spiral: one plunge in,
-/// two rapids (the opening pose and the exit).
+/// one rapid (the opening pose; the exit feeds out, #6323).
 fn retraction_counts(path: &Toolpath) -> (usize, usize) {
     let plunges = path
         .moves
@@ -122,16 +122,73 @@ fn retraction_counts(path: &Toolpath) -> (usize, usize) {
     (plunges, rapids)
 }
 
+/// A point's axial station and radial vector about the rotor's stated
+/// axis (its radius in the rotor's own plane, its angle by direction).
+fn cyl(ax: &Axis, q: Point3) -> (f64, Point3) {
+    let d = q - ax.origin;
+    let v = d.dot(ax.dir);
+    (v, d - p(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v))
+}
+
+/// Every cutting feed chord's two ends read the wall's own radius `r`
+/// about the rotor's stated axis: the wind keeps its circle with no arc
+/// to carry it. The exit is no cutting chord (#6323): it is the feed
+/// that leaves the last cutting chord's end, with only a rapid (or
+/// nothing) after it, and it must run out along that end's own radial -
+/// same axial station, same angle - from `r` to `exit_r`, the
+/// clearance cylinder's tip radius.
+fn feeds_ride_radius(path: &Toolpath, ax: &Axis, r: f64, exit_r: f64) {
+    let feeds: Vec<_> = path
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.kind == MoveKind::Feed)
+        .collect();
+    let Some((&(at, exit), cuts)) = feeds.split_last() else {
+        panic!("the wind posted no feed chord: {:?}", path.notes);
+    };
+    assert!(!cuts.is_empty(), "the wind posted no cutting chord: {:?}", path.notes);
+    for (_, m) in cuts {
+        for q in [m.from, m.to] {
+            let w = cyl(ax, q).1;
+            let rho = w.dot(w).sqrt();
+            assert!(
+                (rho - r).abs() < 0.05,
+                "a cutting feed station read radius {rho:.4} - not the wall's own circle {r}"
+            );
+        }
+    }
+    let last_cut = cuts.last().expect("a cutting chord").1;
+    assert!(
+        (exit.from - last_cut.to).dot(exit.from - last_cut.to) < 1e-18,
+        "the exit does not leave the last cutting chord's end: {:?}",
+        path.notes
+    );
+    assert!(
+        path.moves[at + 1..].iter().all(|m| m.kind == MoveKind::Rapid),
+        "the exit feed is not the last move before the rapid out: {:?}",
+        path.notes
+    );
+    let ((v0, w0), (v1, w1)) = (cyl(ax, exit.from), cyl(ax, exit.to));
+    let (r0, r1) = (w0.dot(w0).sqrt(), w1.dot(w1).sqrt());
+    assert!(
+        (v1 - v0).abs() < 1e-6 && (w0.dot(w1) / (r0 * r1) - 1.0).abs() < 1e-9,
+        "the exit left its station's radial: axial {v0:.4} -> {v1:.4}, radius {r0:.4} -> {r1:.4}"
+    );
+    assert!(
+        (r0 - r).abs() < 0.05 && (r1 - exit_r).abs() < 0.05,
+        "the exit fed from radius {r0:.4} to {r1:.4}, not {r} to the clearance tip {exit_r}"
+    );
+}
+
 #[test]
-fn the_y_axis_rotor_s_xz_arcs_read_their_own_center() {
+fn the_y_axis_rotor_s_wind_rides_chords_about_its_own_center() {
     // The review's own numbers: a Y-axis rotor stated at origin
     // (10, 0, 0), wall R 10, ball centers riding R 13. An XZ center's
     // words are (x, z) = (10, 0) but the (u, v) frame reads (z, x): a
-    // hand swap read the words as the frame and measured
-    // hypot(z - 10, x - 0) - 20 mm at the seam, 10 at the quarter
-    // turn - so nearly every run broke and the wind stayed chords.
-    // The center_uv read keeps one radius and the revolution part's
-    // helix rides its arcs.
+    // hand swap measured hypot(z - 10, x - 0) - 20 mm off at the seam.
+    // Since #6324 the posed wind rides chords, so the pin reads every
+    // feed station about the stated (x, z) center instead of an arc's.
     let origin = p(10.0, 0.0, 0.0);
     let facets = cylinder_y(origin, 180, 10.0, 0.0, 20.0);
     let chains = vec![
@@ -148,45 +205,32 @@ fn the_y_axis_rotor_s_xz_arcs_read_their_own_center() {
     no_swept_gouge(&path, &facets, 3.0);
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
-    let arcs: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .filter_map(|m| m.arc.as_ref())
-        .collect();
-    assert!(
-        !arcs.is_empty(),
-        "the Y-axis rotor's helix rode no arcs - the center read broke the runs: {:?}",
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
+    // #6324: every fitted run turns the radial pose - the rotary the
+    // post reads it as - so the wind rides straight chords, never an
+    // arc.
+    let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
+    assert_eq!(
+        arcs, 0,
+        "the Y-axis rotor's helix rode {arcs} arcs that turn the rotary: {:?}",
         path.notes
     );
-    assert!(
-        arcs.iter().all(|a| a.plane == ArcPlane::Xz),
-        "an arc left the XZ plane"
-    );
-    // Every arc reads one radius about the stated origin - the tips
-    // ride the wall circle the ball center circle mirrors.
-    for m in path.moves.iter().filter(|m| m.arc.is_some()) {
-        let arc = m.arc.as_ref().expect("the arc");
-        let (radius, sweep) = arc.radius_sweep(m.from, m.to);
-        assert!(
-            (radius - 10.0).abs() < 0.05 && sweep > 0.0,
-            "an arc read radius {radius:.4}, sweep {sweep:.4} - not the wall's own circle"
-        );
-    }
+    // The chords ride the stated origin's own circle: every cutting feed
+    // station reads one radius about (x, z) = (10, 0), never about a
+    // hand-swapped (z, x) center.
+    // No stock stated: the exit feeds out to clearance 20 less the
+    // ball's radius 3 - a tip radius of 17 (#6323).
+    feeds_ride_radius(&path, &axis_y(origin), 10.0, 17.0);
 }
 
 #[test]
-fn the_x_axis_rotor_s_arcs_split_at_the_z_extremum_and_hold_their_pose() {
-    // An X-axis rotor rides its arcs in YZ, where Z is the circle's
-    // own v: a full wind crosses the top and the bottom of the circle,
-    // and a posed arc through its own Z extremum is no longer one
-    // G2/G3-with-Z - the builder's split stamped the run's end pose on
-    // the extremum vertex, a pose that station never held, and the
-    // vertex's ball center dipped inside the ball-center cylinder.
-    // The emission splits first, every piece carrying the poses of
-    // its own two ends, so no arc spans an extremum and the swept pin
-    // reads the vertex's own pose.
+fn the_x_axis_rotor_s_wind_rides_chords_over_its_z_extremum() {
+    // An X-axis rotor winds in YZ, where Z is the circle's own v: a
+    // full wind crosses the top and the bottom of the circle. A posed
+    // arc there once had to split at its Z extremum; since #6324 the
+    // posed wind rides chords, each carrying the poses of its own two
+    // ends, so the swept pin reads every vertex's own pose and the
+    // chords keep the wall's circle over both extrema.
     let origin = p(0.0, 2.0, 3.0);
     let facets = cylinder_x(origin, 180, 10.0, 0.0, 20.0);
     let chains = vec![
@@ -205,36 +249,20 @@ fn the_x_axis_rotor_s_arcs_split_at_the_z_extremum_and_hold_their_pose() {
     no_swept_gouge(&path, &facets, 3.0);
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
-    // Every vertical arc is Z-monotone: none turns past the top or
-    // the bottom of its circle inside its own sweep.
-    let mut arcs = 0usize;
-    for m in &path.moves {
-        let Some(arc) = m.arc.as_ref() else {
-            continue;
-        };
-        if arc.plane.is_xy() {
-            continue;
-        }
-        arcs += 1;
-        let mid = arc
-            .point_at(m.from, m.to, 0.5)
-            .expect("the arc states its own midpoint");
-        let (z0, z1, zm) = (m.from.z, m.to.z, mid.z);
-        assert!(
-            zm >= z0.min(z1) - 1e-9 && zm <= z0.max(z1) + 1e-9,
-            "an arc turned past its Z extremum: z {z0:.4} -> {zm:.4} -> {z1:.4}"
-        );
-        assert!(
-            arc.plane == ArcPlane::Yz,
-            "an X-axis rotor's arc left the YZ plane"
-        );
-    }
-    assert!(
-        arcs > 0,
-        "the X-axis rotor's helix rode no arcs at all: {:?}",
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
+    // #6324: no posed arc turns the rotary - the wind rides chords,
+    // so no G2/G3 spans a Z extremum at all.
+    let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
+    assert_eq!(
+        arcs, 0,
+        "the X-axis rotor's helix rode {arcs} arcs that turn the rotary: {:?}",
         path.notes
     );
+    // The chords ride the stated origin's own circle in YZ, over the
+    // top and the bottom of the wind alike.
+    // No stock stated: the exit feeds out to clearance 20 less the
+    // ball's radius 3 - a tip radius of 17 (#6323).
+    feeds_ride_radius(&path, &axis_x(origin), 10.0, 17.0);
 }
 
 #[test]
@@ -280,5 +308,5 @@ fn a_tilted_control_keeps_the_spiral_s_stations_chords() {
     );
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
 }

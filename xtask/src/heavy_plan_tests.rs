@@ -51,7 +51,8 @@ fn reach_follows_the_crate_dependencies() {
     // #4055: the path kernel sits between geometry and motion; it reaches motion, app and ui only.
     assert_eq!(reach["pathkernel"], set(&["app", "motion", "pathkernel", "ui"]));
     // gpu (#2620) and ui-kit (#4394) have no camcraft-* dependency: the kernel reaches every crate but them.
-    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit")).map(|d| (*d).to_string());
+    // gpu (#2620), ui-kit (#4394) and i18n (#853) have no camcraft-* dependency; the kernel reaches every other crate.
+    let all_but_gpu = plan::ALL_CRATES.iter().filter(|d| !matches!(**d, "gpu" | "ui-kit" | "i18n")).map(|d| (*d).to_string());
     assert_eq!(reach["kernel"], all_but_gpu.collect::<BTreeSet<_>>());
     assert_eq!(reach["gpu"], set(&["gpu", "ui"]));
     assert_eq!(reach["ui-kit"], set(&["ui", "ui-kit"]));

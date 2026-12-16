@@ -281,7 +281,8 @@ pub fn rotary_axis_of(
     op: &crate::schema::Operation,
 ) -> Option<camcraft_sim::verify::RotaryAxis> {
     use crate::operation::{OpParams, SrcRef};
-    let flow = matches!(op.params, OpParams::RotaryFlow { .. });
+    // #6462: the guided passes read their axis the flow band's way.
+    let flow = matches!(op.params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. });
     if !matches!(
         op.params,
         OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. }

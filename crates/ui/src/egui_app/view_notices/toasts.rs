@@ -104,7 +104,7 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     st.expired = st.life.as_mut().is_some_and(|life| life.advance(now, held));
     // While an import runs its progress row says what an ordinary status
     // would; the standing post refusal's own status is told by its toast.
-    let refusal_said = state.post_refusal.as_ref().is_some_and(|r| st.text == format!("post refused: {}", r.reason));
+    let refusal_said = state.post_refusal.as_ref().is_some_and(|r| st.text == camcraft_app::post_refusal_note::status_line(&r.reason));
     let quiet = (!st.alert && state.import_in_progress()) || refusal_said;
     let shown = if st.text.is_empty() || st.closed || st.expired || quiet {
         None

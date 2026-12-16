@@ -27,6 +27,7 @@ fn face(feed: f64) -> OpParams {
         blend_turns: false,
         blend_radius: None,
         tilt: None,
+        floor_stock: 0.0,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),

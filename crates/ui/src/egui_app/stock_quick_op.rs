@@ -15,6 +15,9 @@ use crate::state::{CommandKind, State};
 use super::fields::{combo, combo_owned, num_valid, numeric};
 use super::layout::{CTRL_W, button_enabled, prop_row, text_row};
 
+pub(super) mod hole_pattern;
+pub(super) mod hole_pattern_run;
+
 pub(super) const GROUP: &str = "Quick op";
 
 const SHAPES: [&str; 4] = ["Rectangle", "Circle", "Obround", "Polygon"];

@@ -101,7 +101,7 @@ macos="$app/Contents/MacOS"
 resources="$app/Contents/Resources"
 mkdir -p "$macos" "$resources/assets"
 
-for binary in camcraft-ui camcraft-cli post; do
+for binary in camcraft-ui camcraft-cli camcraft-sim post; do
     arm="target/aarch64-apple-darwin/release/$binary"
     if $universal; then
         intel="target/x86_64-apple-darwin/release/$binary"
@@ -232,7 +232,7 @@ else
     echo "macOS release: unsigned for distribution (ad hoc app, no notarization)"
 fi
 # Sign subsidiary executables before sealing the bundle and its main executable.
-for binary in camcraft-cli post; do
+for binary in camcraft-cli camcraft-sim post; do
     codesign --force "${app_signing[@]}" "$macos/$binary"
 done
 codesign --force "${app_signing[@]}" "$app"

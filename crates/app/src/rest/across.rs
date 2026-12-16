@@ -307,6 +307,14 @@ pub fn entered_body(
     carried_body(world, &chain, min_r, false).map(|b| Some((origin, b)))
 }
 
+/// #6387: does the chain ahead of `name` cross a carried boundary, or does
+/// its carry refuse? Then its digest term holds more than the program
+/// ahead (the origin stock, the turns, the refusal text).
+#[must_use]
+pub fn crosses_setup(world: &World, name: &str, setup: Option<&str>) -> bool {
+    chain_of(world, name, setup, false).map_or(true, |c| c.crosses())
+}
+
 /// The rest digest of an operation whose verdict does not otherwise read
 /// the program ahead (a posed op, #319): written exactly when its setup
 /// is entered with a carried body (or the carry refuses), because its

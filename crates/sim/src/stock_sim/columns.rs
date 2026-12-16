@@ -24,12 +24,12 @@
 //!   (`-inf`) says the same, so both arms abstain alike.
 
 use super::backend::Stock;
-use super::dexel::{strip, Dexel};
+use super::dexel::{strip_loop, Dexel};
 use super::field::{center_of, SdfField};
 use super::kernel::StockError;
 use super::march::{lattice_of, march, world, Read};
 
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::{Loop, Point2, Region};
 
 /// What a column reader reads: a column store, or a field (#585 -
 /// a bare `Dexel` the program-ahead rest grid still is, read through
@@ -226,7 +226,7 @@ pub(super) fn above_strips(
     top: impl Fn(usize) -> f64,
     z: f64,
 ) -> Result<Region, StockError> {
-    let mut acc: Option<Region> = None;
+    let mut strips: Vec<Loop> = Vec::new();
     for iy in 0..ny {
         let mut run: Option<usize> = None;
         for ix in 0..=nx {
@@ -234,16 +234,15 @@ pub(super) fn above_strips(
             match (run, over) {
                 (None, true) => run = Some(ix),
                 (Some(a), false) => {
-                    let r = strip(x0, y0, cell, a, ix, iy)?;
-                    acc = Some(match acc {
-                        None => r,
-                        Some(g) => g.union(&r).map_err(StockError::Geo)?,
-                    });
+                    strips.push(strip_loop(x0, y0, cell, a, ix, iy)?);
                     run = None;
                 }
                 _ => {}
             }
         }
     }
-    Ok(acc.unwrap_or_else(Region::empty))
+    if strips.is_empty() {
+        return Ok(Region::empty());
+    }
+    Region::union_all(strips).map_err(StockError::Geo)
 }

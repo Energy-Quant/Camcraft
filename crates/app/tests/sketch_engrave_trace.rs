@@ -2,18 +2,25 @@
 //! project storage, verification and posting.
 //!
 //! Gate map (M4.4): covers app::operation (job, generate, mark_law),
-//! app::sketch_model, app::project, app::stock_sim, app::posting, app::mcp.
+//! app::sketch_model, app::project, app::stock_sim, app::posting, app::mcp,
+//! motion::machining2d (edge_trace, #6509).
 //! Provenance: original fixtures using public DXF group codes and planar geometry.
 
 mod common;
 #[path = "sketch_engrave_trace/avoid.rs"]
 mod avoid;
+// #6509: the Trace's 3D edge follow.
+#[path = "sketch_engrave_trace/edge_follow.rs"]
+mod edge_follow;
 #[path = "sketch_engrave_trace/mcp.rs"]
 mod mcp;
 #[path = "sketch_engrave_trace/precision.rs"]
 mod precision;
 #[path = "sketch_engrave_trace/safety.rs"]
 mod safety;
+// #7134: V-Carve on a whole outline-text profile.
+#[path = "sketch_engrave_trace/v_carve.rs"]
+mod v_carve;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -114,6 +121,7 @@ fn params(kind: OpType, climb: bool, depth: f64, stepdown: f64) -> OpParams {
             climb,
             tilt,
             picks: Default::default(),
+            edge: None,
         },
         _ => panic!("expected one of the mark kinds"),
     }

@@ -5,6 +5,22 @@
 
 use super::types::{FallbackCause, FixturePart};
 
+/// Why the envelope law could not judge a path (#7036).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvelopeUnjudgedWhy {
+    /// The verifier was given no model to measure against.
+    NoModel,
+    /// The operation states no finish tolerance.
+    NoTolerance,
+    /// The envelope scan refused: a model too dense for its work budget,
+    /// a lattice too large, or a non-finite input.
+    ScanRefused,
+    /// The move or the cutter has a shape the law cannot measure: an arc,
+    /// a tilted or non-finite move, or a cutter it has no atoms for.
+    Unjudgeable,
+}
+
 /// Serde derives: the operation layer persists warnings with the cached
 /// path (project v3 `OperationDto.cache`), so the enum is also a file
 /// format - variant names are that contract, keep them stable.
@@ -22,6 +38,11 @@ pub enum Warning {
     /// whether the offended material is the part/an island (never to be
     /// cut) rather than stock the op simply has not cleared yet.
     ShankHit { at: usize, part: bool },
+    /// #5645: move `at` was read by the enclosing column because the
+    /// tool axis is no direction, so the cylinder could not be judged.
+    /// `over_mm` is how far that column may stand past the cylinder.
+    /// It holds the post: an unreadable pose fails closed.
+    ShankEnclosure { at: usize, part: bool, over_mm: f64 },
     /// The assembly swept through material DURING a turn (M5.1 stage
     /// G): the move commands a new pose, and somewhere in the swing -
     /// with the table partway along and the head partway round, in
@@ -95,6 +116,17 @@ pub enum Warning {
     /// Zero cells and claims mark the bull-nose sweep, which measures no
     /// rest. Reported at the first cutting move; holds the post.
     RestUnjudged { at: usize, cells: usize, claims: usize },
+    /// The envelope law could not judge the path at all (#7036): `why`
+    /// names the missing input or the scan's refusal. No gouge was
+    /// measured, so it never reads as one; reported at the first cutting
+    /// move, which locates nothing. Holds the post.
+    EnvelopeUnjudged { at: usize, why: EnvelopeUnjudgedWhy },
+    /// A flat or bull-nose Waterline leaves `mm` (worst) where its cutter
+    /// cannot form the model - a corner tighter than the cutter (#1531):
+    /// posed to touch the point, the cutter would enter the model. Measured
+    /// against this operation's own cuts, at the cutting move nearest it.
+    /// Holds the post.
+    RestUnformed { at: usize, mm: f64 },
     /// A 3-D finish's spacing left a scallop past tolerance (M13.9,
     /// the ridge flank law): `mm` standing outside every ball at a
     /// point the pass flanked, against the `gate_mm` the scan holds
@@ -220,6 +252,10 @@ pub enum Warning {
     /// and simulated as experimental; the post is held until the kind's
     /// switch PR (decision 4882, D3).
     KernelExperimental { at: usize },
+    /// #3696: a 2D Adaptive rest pass held back `area_mm2` of rest
+    /// material near move `at` where no pass held the optimal load.
+    /// Advisory: a finishing pass takes it; does not hold the post.
+    RestMaterialLeft { at: usize, area_mm2: f64 },
 }
 
 impl Warning {
@@ -241,7 +277,8 @@ impl Warning {
                 | Warning::EntryStandIn { .. }
                 | Warning::PlungeIntoStock { .. }
                 | Warning::StandInDive { .. }
-                | Warning::EngagementExceeded { .. })
+                | Warning::EngagementExceeded { .. }
+                | Warning::RestMaterialLeft { .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that

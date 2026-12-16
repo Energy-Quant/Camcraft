@@ -31,6 +31,9 @@ struct Ring {
     /// selects its text (a typed number replaces it, as after a click),
     /// and after egui applied its own Shift+Tab (`id_next_frame`).
     pending: Option<Id>,
+    /// #6443: the row being drawn is the one that the command search
+    /// asked for; its first control takes the focus.
+    want: bool,
 }
 
 fn key() -> Id {
@@ -69,6 +72,20 @@ pub fn register(ui: &Ui, field: Id) {
             r.fields.push((field, g));
         }
     });
+    claim_focus(ui, field);
+}
+
+/// #6443: the row being drawn was asked for by the command search.
+pub fn want_focus(ui: &Ui, on: bool) {
+    with(ui.ctx(), |r| r.want = on);
+}
+
+/// #6443: give `id` the focus if the row being drawn asked for it. Focus
+/// only: no value is read or written, so no command is queued.
+pub fn claim_focus(ui: &Ui, id: Id) {
+    if with(ui.ctx(), |r| std::mem::take(&mut r.want)) {
+        ui.memory_mut(|m| m.request_focus(id));
+    }
 }
 
 /// Draw a group's body with `group` as the group of the fields in it.

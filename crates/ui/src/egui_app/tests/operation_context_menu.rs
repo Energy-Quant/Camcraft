@@ -14,9 +14,14 @@ use super::{
     Event, Harness, Key, Modifiers, Queryable, ShellUi, SrcRef, TreeMenuTarget, click_viewport,
     model, shell_harness, vp_center,
 };
+use crate::egui_app::browser_pane::cut_recipe_dialog::prompts::REPLACE_ID;
 use crate::egui_app::browser_pane::cut_recipe_dialog::{APPLY_TITLE, SAVE_TITLE, set_test_library_path};
 
-fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) {
+// #6301: the prompt tests of the recipe windows share these helpers.
+#[path = "cut_recipe_windows.rs"]
+mod cut_recipe_windows;
+
+pub(super) fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) {
     let dir = std::env::temp_dir().join(format!(
         "camcraft-ui-cut-recipe-{tag}-{}",
         std::process::id()
@@ -31,7 +36,7 @@ fn recipe_harness(tag: &str) -> (Harness<'static, ShellUi>, PathBuf) {
     (h, path)
 }
 
-fn from_context_menu(h: &mut Harness<'static, ShellUi>, row: &str, item: &str) {
+pub(super) fn from_context_menu(h: &mut Harness<'static, ShellUi>, row: &str, item: &str) {
     h.get_by_label(row).click_secondary();
     h.run();
     h.get_by_label(item).click();
@@ -39,11 +44,11 @@ fn from_context_menu(h: &mut Harness<'static, ShellUi>, row: &str, item: &str) {
 }
 
 /// The kit window (#5958) titled `title`: AccessKit role Window, labelled by its title.
-fn kit_window<'a>(h: &'a Harness<'static, ShellUi>, title: &str) -> Option<egui_kittest::Node<'a>> {
+pub(super) fn kit_window<'a>(h: &'a Harness<'static, ShellUi>, title: &str) -> Option<egui_kittest::Node<'a>> {
     h.query_all_by_role(Role::Window).find(|n| n.accesskit_node().label().as_deref() == Some(title))
 }
 
-fn click_save_dialog_button(h: &mut Harness<'static, ShellUi>, label: &str) {
+pub(super) fn click_save_dialog_button(h: &mut Harness<'static, ShellUi>, label: &str) {
     kit_window(h, SAVE_TITLE)
         .expect("the recipe save kit window")
         .get_by_role_and_label(Role::Button, label)
@@ -51,8 +56,13 @@ fn click_save_dialog_button(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.run();
 }
 
-fn enter_recipe_name(h: &mut Harness<'static, ShellUi>, name: &str) {
-    h.get_by_role_and_label(Role::TextInput, "Recipe name")
+pub(super) fn enter_recipe_name(h: &mut Harness<'static, ShellUi>, name: &str) {
+    enter_text(h, "Recipe name", name);
+}
+
+/// Replace the text of the field `label` with `name`.
+pub(super) fn enter_text(h: &mut Harness<'static, ShellUi>, label: &str, name: &str) {
+    h.get_by_role_and_label(Role::TextInput, label)
         .click();
     h.run();
     h.input_mut()
@@ -69,7 +79,7 @@ fn enter_recipe_name(h: &mut Harness<'static, ShellUi>, name: &str) {
     h.input_mut()
         .events
         .push(Event::ModifiersChanged(Modifiers::NONE));
-    h.get_by_role_and_label(Role::TextInput, "Recipe name")
+    h.get_by_role_and_label(Role::TextInput, label)
         .type_text(name);
     h.run();
 }
@@ -128,8 +138,11 @@ fn saved_cut_recipe_menu_saves_and_confirms_replacement() {
             cut_recipe::load(&library).expect("existing recipe"),
             std::slice::from_ref(&previous)
         );
-        click_save_dialog_button(&mut h, decision);
+        cut_recipe_windows::click_prompt(&mut h, REPLACE_ID, &if decision == "Cancel" { decision.to_owned() } else { format!("Replace {name}") });
         if decision == "Cancel" {
+            click_save_dialog_button(&mut h, "Cancel");
+            h.run_steps(3);
+            assert!(kit_window(&h, SAVE_TITLE).is_none(), "Cancel of the window closes it");
             assert_eq!(
                 cut_recipe::load(&library).expect("canceled replacement"),
                 std::slice::from_ref(&previous)

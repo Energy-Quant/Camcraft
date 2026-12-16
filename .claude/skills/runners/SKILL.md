@@ -34,11 +34,11 @@ details. If the two disagree, AGENTS.md is correct.
   JSON `runner` inputs (default: its GitHub-hosted label; no new self-hosted
   label without the maintainer). `ci.yml`, `nightly.yml` and `aur-package.yml`
   are removed.
-- `cut.yml` (#1413) runs the release tier of a cut on the cut runner, and
-  tags the gated tip of the release branch. It starts `release.yml`; it does
-  not replace it. Its tag `split/vX.Y.0` does not match the tag filter of
-  `release.yml`. `.github/scripts/test-cut-branch-check.sh` tests its branch
-  rule.
+- `cut.yml` (#1413) runs the release tier of a cut in lanes on the
+  self-hosted runners of the `CUT_GATE_RUNNERS` variable, and tags the gated
+  tip of the release branch. It starts `release.yml`; it does not replace
+  it. Its tag `split/vX.Y.0` does not match the tag filter of `release.yml`.
+  `.github/scripts/test-cut-branch-check.sh` tests its branch rule.
 - Billed minutes of one cut: `cut.yml` 0 (self-hosted). `release.yml` and
   its `build-*.yml` sub-workflows about 230 by the job times of v0.18.0 (Linux jobs about 50, Windows 10 x2, macOS
   16 x10). The measured value is still to be recorded from the release run
@@ -46,8 +46,10 @@ details. If the two disagree, AGENTS.md is correct.
 
 ## The cut runner (#1413)
 
-The jobs of `cut.yml` run on `runs-on: [self-hosted, camcraft-cut]`, never on a
-GitHub-hosted runner (#3253: `[self-hosted, linux]` matched every post-merge runner).
+The verdict job and the tag stage of `cut.yml` run on
+`runs-on: [self-hosted, camcraft-cut]`, never on a GitHub-hosted runner
+(#3253: `[self-hosted, linux]` matched every post-merge runner). The gate
+stage is sharded (#5153, "The gate lanes" below).
 
 **One cuts, the others serve main (#5684).** More than one runner can have
 the label `camcraft-cut`, and such a runner can also have
@@ -111,6 +113,32 @@ Safety:
   workflows (Settings -> Actions -> General).
 - Never approve the workflow run of a fork PR that adds or changes a file
   in `.github/workflows/`. Such a file can name `self-hosted`.
+
+## The gate lanes (#5153)
+
+The gate stage of `cut.yml` runs one job for each entry of the repository
+variable `CUT_GATE_RUNNERS`, a JSON list of runner label lists. When the
+variable is unset, the list is the cut runner alone: one job, as before.
+
+- Setting it: Settings -> Secrets and variables -> Actions -> Variables ->
+  New repository variable. Name: `CUT_GATE_RUNNERS`. Value, for example:
+  `[["self-hosted","camcraft-cut"],["self-hosted","camcraft-post-merge"]]`.
+  The order fixes the lane number: lane 1 is the first entry.
+- The allowed runner classes, the maintainer-only variable and the `guard`
+  job are in AGENTS.md "The cut runner". The guard refuses any other entry
+  before a lane starts.
+- Each lane runs `cargo xtask gate release --no-snapshots --lane k/n`. The
+  release plan is the same, and every step is in exactly one lane.
+- A lane is one job on one machine. Each machine builds its own `target/`,
+  so the two builds of the plan (about 10 and 9 min on the v0.29.0 gate) are
+  made in each lane. The steps after them are divided.
+- The `verdict` job runs on `camcraft-cut`. It needs one green lane record
+  from each lane (`cargo xtask gate-verdict`), and it records the tested tip
+  only when every lane tested the same commit. The tag stage also stays on
+  `camcraft-cut`, so a cut needs a cut runner even when every lane names a
+  post-merge runner.
+- Fewer machines than lanes: the extra lanes wait. A lane with no step is an
+  error, and the verdict is red.
 
 ## The post-merge gate (#1451)
 

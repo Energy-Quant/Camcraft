@@ -144,7 +144,7 @@ fn bore_posts_in_mm_on_a_metric_machine() {
 fn without_an_offset_to_set_it_stops_for_the_operator() {
     let prog = post_ok(&mx770(), &stream("bore", None));
     assert!(!prog.contains("G10"), "nothing is set");
-    assert!(prog.contains("(MSG, CHECK PROBE RESULT #190..)\nM0\n"), "{prog}");
+    assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
 }
 
 /// LinuxCNC evaluates arithmetic only inside brackets: a parameter

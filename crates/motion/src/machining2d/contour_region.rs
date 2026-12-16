@@ -113,8 +113,8 @@ pub(super) fn plan_ring_band(
     let band = prepare_band(region, p)?;
     let refs: Vec<&Loop> = band.loops.iter().collect();
     // #1448: the user's start point re-sequences its ring instead.
-    let pick = contour_start::pick_ring(&refs, p)?;
-    let exit = contour_start::pick_exit(&refs, p)?; // #1473
+    let pick = contour_start::pick_ring(&refs, p)?.transpose()?;
+    let exit = contour_start::pick_exit(&refs, p)?.transpose()?; // #1473
     let flat = p.ring_levels()?;
     let r = p.tool_diameter * 0.5;
     let d = r + p.stock_to_leave;

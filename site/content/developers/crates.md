@@ -19,6 +19,7 @@ CamCraft is a Cargo workspace. Each crate holds one concern.
 | `crates/gcode` | `camcraft-gcode` | Parser of 3-axis milling G-code (RS-274/NGC, ISO 6983) into CL toolpaths |
 | `crates/pathkernel` | `camcraft-pathkernel` | The stage types of one 2D path planner (region, guide curves, load control, order, link, entry and exit) and their laws |
 | `crates/gpu` | `camcraft-gpu` | The headless GPU compute seam: device policy, capability probe, CPU fallback |
+| `crates/i18n` | `camcraft-i18n` | Interface languages: the catalogue, its parser and the `tr!` lookup seam |
 | `crates/ui-kit` | `camcraft-ui-kit` | The design system of the shell: theme tokens and files, contrast checks, the `ui-kit-gallery` binary |
 | `crates/app` | `camcraft-app` | Document model on a Flecs ECS world, commands with undo/redo, operations, posting, the `camcraft-cli` binary and its MCP server |
 | `crates/ui` | `camcraft-ui` | The egui desktop interface |

@@ -21,3 +21,11 @@ pub use crate::schema::GenFailure;
 pub fn failure_of(world: &World, entity: &Entity) -> Option<GenFailure> {
     entity.entity_view(world).try_get::<&GenFailure>(Clone::clone)
 }
+
+/// The count of edge stretches that the stored path of `entity` skipped
+/// as out of reach (#5942): 0 without a path. More than 0 marks a path
+/// that is correct but incomplete.
+#[must_use]
+pub fn skipped_of(world: &World, entity: &Entity) -> u32 {
+    entity.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| t.path.skipped).unwrap_or(0)
+}

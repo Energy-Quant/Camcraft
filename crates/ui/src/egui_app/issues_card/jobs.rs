@@ -88,7 +88,8 @@ fn standing_of(st: OperationState) -> Option<Standing> {
         Word::Failed => (JobEnd::Failed, st.failure.unwrap_or_else(|| "its generation was refused".to_owned())),
         Word::PostRefused => (JobEnd::Refused, format!("the post refuses its toolpath: {}", st.refusal_line().unwrap_or_default())),
         Word::Blocked => (JobEnd::Refused, st.blocked.unwrap_or_else(|| "the tool law refuses it".to_owned())),
-        Word::Never | Word::Stale | Word::Review | Word::UpToDate => return None,
+        // #5942: an incomplete path is current and posts; it is no failed job.
+        Word::Never | Word::Stale | Word::Incomplete | Word::Review | Word::UpToDate => return None,
     };
     Some(Standing { end, why, in_issues: true })
 }
@@ -109,7 +110,7 @@ pub(crate) fn collect(state: &State) -> Vec<JobRow> {
     for (name, e) in program_entry::sequence(w) {
         if model::is_operation(w, &e)
             && !program_entry::is_entry(w, &e)
-            && let Some(s) = standing_of(OperationState::of(w, &e))
+            && let Some(s) = standing_of(OperationState::read(state, &e))
         {
             out.push(JobRow { name: name.clone(), kind: JobKind::Standing(s) });
             standing.push(name);
@@ -219,7 +220,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, pal: &Tokens) -> Option<JobAsk> {
         ui.label(RichText::new("No generation runs or waits.").color(pal.text_dim));
         return None;
     }
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     let mut ask = None;
     for row in &rows {
         ui.horizontal(|ui| {

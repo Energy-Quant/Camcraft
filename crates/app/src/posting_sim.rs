@@ -49,6 +49,9 @@ use crate::model;
 use crate::operation::{self, OpStatus};
 use flecs_ecs::prelude::*;
 
+#[path = "posting_sim_named.rs"]
+mod named;
+
 /// The prefix every not-judged line carries, said once.
 pub const NOT_JUDGED: &str = "stock sim did not judge this program";
 
@@ -105,7 +108,13 @@ fn judge_clause(world: &World) -> SimClause {
             // already blocks, so it never refuses a program on its own.
             // #2313: and a stock-source chamfer or deburr convicted at
             // generation names the part it breaks into, and the way out.
-            let moved = kept_moved(world).or_else(|| stock_edge_named(world)).map(|why| format!(" - {why}")).unwrap_or_default();
+            // #6545: and the ops whose moves reach the worst cell, so the
+            // refusal never leaves the user hunting for the cause.
+            let moved = kept_moved(world)
+                .or_else(|| stock_edge_named(world))
+                .or_else(|| named::gouge_ops(world, dev.max_gouge_at))
+                .map(|why| format!(" - {why}"))
+                .unwrap_or_default();
             SimClause {
                 problem: Some(format!(
                     "gouge: program cuts below the model in {} cell(s), worst {} {}{at}{}{moved}",

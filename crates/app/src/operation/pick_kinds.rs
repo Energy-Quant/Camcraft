@@ -144,6 +144,9 @@ impl KindInfo {
             // #2826: the flow band's own start and exit ride its
             // picked chains' own ends, the planner's choice.
             | OpType::RotaryFlow
+            // #6462: the guided passes start and exit where the kernel
+            // plans them; user start and exit picks are #3330.
+            | OpType::RotaryGuided
             | OpType::VCarve => PickCapability::NotTaken(PICK_OWED),
         }
     }
@@ -202,7 +205,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }
@@ -261,7 +264,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&mut p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }

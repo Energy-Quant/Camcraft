@@ -27,6 +27,7 @@ fn dive(z0: f64, z1: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -95,6 +96,7 @@ fn feed_dive(z0: f64, z1: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -196,6 +198,7 @@ fn pass_in_front(x0: f64) -> Toolpath {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
+        skipped: 0,
     }
 }
 
@@ -255,6 +258,22 @@ fn a_disc_whose_rim_is_within_a_cell_of_the_block_is_not_past_it() {
     // is not air.
     assert!(!past_the_stock(&cols, Point2::new(0.0, 0.0), 15.0));
     assert!(!past_the_stock(&cols, Point2::new(0.0, -40.0), f64::NAN));
+}
+
+#[test]
+fn prior_ball_surface_accounts_for_spherical_clearance_near_step() {
+    use super::prior_ball_surface;
+    let d = faced(15.0);
+    let cols = Columns::of_grid(&d);
+    // Directly over the Z15 block: ball tip must sit at Z15.
+    assert_eq!(prior_ball_surface(&cols, Point2::new(0.0, 0.0), 3.0), Some(15.0));
+    // Just outside y = -20 (stock stops at y = -20) by 2.5 mm: a flat
+    // disc of radius 3.0 reports Z15, while a ball of radius 3.0 sits
+    // lower beside the wall (`tip_z + 3 - sqrt(9 - d^2) >= 15`).
+    let q = Point2::new(0.0, -22.5);
+    assert_eq!(prior_surface(&cols, q, 3.0), Some(15.0));
+    let ball = prior_ball_surface(&cols, q, 3.0).expect("within ball radius");
+    assert!(ball < 14.5 && ball > 12.5, "ball tip over Z15 wall at d~2.5: {ball}");
 }
 
 /// #5622: `prior_material_top` reads retained continuous carried spans so a
@@ -335,4 +354,66 @@ fn prior_material_top_reads_carried_gap_and_cut_through_overhang() {
     assert_eq!(prior_material_top(&one_cols, hole_xy, 5.0, 1e-6), Some(f64::NEG_INFINITY));
     // Off-grid remains unreadable (`None`), never air.
     assert_eq!(prior_material_top(&one_cols, Point2::new(200.0, 200.0), 5.0, 1e-6), None);
+}
+
+#[test]
+fn a_dipping_vertical_arc_is_not_acquitted_by_its_endpoints() {
+    use crate::cl::ArcPlane;
+    // G18 XZ semicircle dipping from Z=11 down to Z=5 and back to Z=11:
+    // holder starts 10 mm above the tip (Z=21 at endpoints, Z=15 at apex).
+    let m = Move::new(MoveKind::Feed, Point3::new(-6.0, 0.0, 11.0), Point3::new(6.0, 0.0, 11.0), Some(500.0))
+        .with_arc_in(Point2::new(0.0, 11.0), false, ArcPlane::Xz);
+    let min_z = m.segments3(0.01).iter().map(|(a, b)| a.z.min(b.z)).fold(f64::INFINITY, f64::min);
+    assert!(min_z < 5.2, "arc must dip below both endpoints: min_z={min_z}");
+    let path = Toolpath::new(vec![m]);
+    // Faced to Z=20: endpoints clear (21 >= 20), but the apex dips to 15 < 20.
+    assert_eq!(reach_after(&path, &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false }]);
+    // Faced to Z=14: even the apex clears (15 >= 14.001).
+    assert_eq!(reach_after(&path, &faced(14.0)), Vec::new());
+}
+
+#[test]
+fn verify_prior_ceiling_acquits_faced_stock_but_keeps_standing_walls() {
+    use super::super::engine::verify_bodies_with_prior;
+    use super::super::types::{Mode, ToolGeom};
+    use crate::geo2d::{Loop, Region};
+
+    let rect = |lo: f64, hi: f64| {
+        let lp = Loop::new(vec![Point2::new(lo, lo), Point2::new(hi, lo), Point2::new(hi, hi), Point2::new(lo, hi)]).expect("rect");
+        Region::new(vec![lp]).expect("region")
+    };
+    let tool = ToolGeom {
+        radius: 1.5, nose_radius: 0.0, flute_len: 9.0,
+        shank_radius: 3.0, shank_len: 10.0, holder_radius: 15.0, holder_len: 30.0,
+    };
+    let (region, stock) = (rect(-6.0, 6.0), rect(-20.0, 20.0));
+    let path = Toolpath::new(vec![Move::new(
+        MoveKind::Feed, Point3::new(-4.0, 0.0, 15.5), Point3::new(4.0, 0.0, 15.5), Some(500.0),
+    )]);
+    let cx = VerifyContext {
+        region: &region, stock: Some(&stock), tool: &tool,
+        stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, mode: Mode::Area, ..Default::default()
+    };
+    let (faced_clear, faced_shallow) = (faced(24.0), faced(24.8));
+    let clear = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&faced_clear)), 1e-3);
+    assert!(!clear.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "faced top Z=24.0 must acquit: {clear:?}");
+    let hit = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&faced_shallow)), 1e-3);
+    assert!(hit.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "standing top Z=24.8 must convict: {hit:?}");
+}
+
+#[test]
+fn verify_prior_ceiling_keeps_hidden_in_annulus_backstop_when_band_dips() {
+    use super::super::{engine::verify_bodies_with_prior, types::{Mode, ToolGeom}};
+    use crate::{geo2d::{Loop, Region}, geometry::Triangle};
+    // Closed overhang roof [2..6]x[-6..6]x[24.7..25.0] leaves scan_plane empty at Z=15.5; only hidden_in_annulus convicts.
+    let v = [[2., -6., 24.7], [6., -6., 24.7], [6., 6., 24.7], [2., 6., 24.7], [2., -6., 25.], [6., -6., 25.], [6., 6., 25.], [2., 6., 25.]].map(|p| Point3::new(p[0], p[1], p[2]));
+    let roof: Vec<Triangle> = [(0, 3, 2), (0, 2, 1), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7), (1, 2, 6), (1, 6, 5)].into_iter().map(|(a, b, c)| Triangle { a: v[a], b: v[b], c: v[c] }).collect();
+    let region = Region::new(vec![Loop::new(vec![Point2::new(-20., -20.), Point2::new(20., -20.), Point2::new(20., 20.), Point2::new(-20., 20.)]).expect("r")]).expect("reg");
+    let tool = ToolGeom { radius: 1.5, nose_radius: 0.0, flute_len: 9.0, shank_radius: 3.5, shank_len: 0.15, holder_radius: 1.5, holder_len: 0.0 };
+    let path = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(-1.0, 0.0, 15.5), Point3::new(-1.0, 1.0, 15.5), Some(500.0))]);
+    let cx = VerifyContext { region: &region, stock: Some(&region), model: Some(&roof), tool: &tool, stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, mode: Mode::Area, ..Default::default() };
+    let (clear_grid, dip_grid) = (faced(24.0), faced(24.8));
+    assert!(!verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&clear_grid)), 1e-3).iter().any(|w| matches!(w, Warning::ShankHit { .. })));
+    let hit = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&dip_grid)), 1e-3);
+    assert!(hit.contains(&Warning::ShankHit { at: 0, part: false }), "backstop must convict hidden stock below faced ceiling: {hit:?}");
 }

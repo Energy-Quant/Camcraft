@@ -108,7 +108,9 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             MoveKind::Plunge => "Plunge",
         };
         let mut arc = String::new();
-        if let Some(a) = m.arc {
+        // #3491: a record has no start, and the reader would take an arc
+        // under the floor back as a full turn: it is the straight move.
+        if let Some(a) = m.arc.filter(|_| !super::arc_floor::move_under_floor(m)) {
             k = "Arc";
             let (l0, l1) = a.plane.center_letters();
             let sense = if a.ccw { 1 } else { -1 };

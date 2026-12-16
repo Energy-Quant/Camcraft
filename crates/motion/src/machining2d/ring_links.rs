@@ -47,7 +47,8 @@ pub(crate) const NO_AREA: &str = "no area was certified to prove an in-plane lin
 #[derive(Clone, Default)]
 pub(super) struct RingLinks {
     air: Option<Region>,
-    fixtures: Option<Region>,
+    pub(super) fixtures: Option<Region>,
+    pub(super) circular: Option<super::circular::circular_flat::CircularDisk>,
 }
 
 impl RingLinks {
@@ -67,10 +68,7 @@ impl RingLinks {
             Some(s) if !s.is_empty() => Some(s.offset(AIR * tool_r)?),
             _ => None,
         };
-        Ok(Self {
-            air,
-            fixtures: fixtures.filter(|f| !f.is_empty()),
-        })
+        Ok(Self { air, fixtures: fixtures.filter(|f| !f.is_empty()), circular: None })
     }
 
     /// Does a centre at `q` stand in air (its disc mostly off the stock)?

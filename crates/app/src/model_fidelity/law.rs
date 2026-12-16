@@ -1,7 +1,7 @@
 //! Fidelity refusal and program verdicts. Provenance: our own laws from maintainer decisions #864 and #2996.
 
 use super::report::within;
-use super::{Coarse, advice_for, cause_of, chord_of, coarse_source, excess, file_tolerance_of, is_unknown, too_coarse};
+use super::{Coarse, advice_with_tolerance, cause_of, chord_of, coarse_source, excess, file_tolerance_of, is_unknown, too_coarse};
 use crate::model;
 use crate::operation::{SrcRef, fidelity_law};
 use crate::schema::Operation;
@@ -53,7 +53,7 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
     if !fidelity_law::excess_aware(&op.params) {
         return Some(format!(
             "{name}: model '{model}' was imported at reduced fidelity ({said}) and this kind of operation cannot be verified against it; {}",
-            advice_for(cause)
+            advice_with_tolerance(cause, file_tolerance)
         ));
     }
     // #2996: a kind whose laws also guard a holder, bar, shank or stylus

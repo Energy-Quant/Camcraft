@@ -19,7 +19,8 @@ use camcraft_post::machine::{MovingSide, PartKind, TreePart};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::machine_model::{
-    generate, Body, BodyKind, BodySource, JointKind, MachineModel, MachineSpec, PartSpec, SpindleSpec, ToolStationSpec,
+    generate, spec_of_tree, Body, BodyKind, BodySource, JointKind, MachineModel, SpindleSpec, ToolStationSpec, TreeKind, TreeRow, TreeSide,
+    TreeSpec,
 };
 
 use super::frames::span;
@@ -40,65 +41,35 @@ const MOVE_DUST: f64 = 1e-6;
 /// The not-judged contacts named one by one; the rest are counted.
 const UNPROVED_SHOWN: usize = 10;
 
-/// The letter (0 = X, 1 = Y, 2 = Z) that a linear part drives: its name, else its id.
-fn letter(p: &TreePart) -> Option<usize> {
-    [&p.name, &p.id].iter().find_map(|w| match w.to_ascii_uppercase().as_str() {
-        "X" => Some(0),
-        "Y" => Some(1),
-        "Z" => Some(2),
-        _ => None,
-    })
+/// The part tree as the rows of the shared map
+/// (`machine_model::spec_of_tree`, #6868): each fact copied, none decided.
+fn rows(m: &MachineFile) -> Vec<TreeRow<'_>> {
+    m.tree.parts.iter().map(row).collect()
 }
 
-/// The model input of the tree, and for each part its pose letter and
-/// sign; a refusal names the part.
-/// For each part: the program letter it drives and the sign of its value.
-type Drives = Vec<Option<(usize, f64)>>;
-
-fn spec(m: &MachineFile) -> Result<(MachineSpec, Drives), String> {
-    let mut parts = Vec::with_capacity(m.tree.parts.len());
-    let mut drives = Vec::with_capacity(m.tree.parts.len());
-    for p in &m.tree.parts {
-        let joint = match p.kind {
-            PartKind::Table | PartKind::Head => JointKind::Fixed,
-            PartKind::Linear => JointKind::Linear,
-            PartKind::Rotary => JointKind::Rotary,
-        };
-        let mut s = PartSpec::new(&p.id, p.parent, joint);
-        s.travel = p.travel;
-        s.pivot = p.pivot;
-        s.offset = p.offset.unwrap_or([0.0; 3]);
-        s.axis = p.axis;
-        let mut drive = None;
-        if p.kind == PartKind::Linear {
-            let k = letter(p).ok_or_else(|| format!("linear part {} names no X, Y or Z", p.id))?;
-            let mut axis = p.axis.unwrap_or_else(|| {
-                let mut a = [0.0; 3];
-                a[k] = 1.0;
-                a
-            });
-            // A part on the table side moves the work: it runs against the program axis.
-            if p.moving_side == Some(MovingSide::Table) {
-                axis = [-axis[0], -axis[1], -axis[2]];
-            }
-            s.axis = Some(axis);
-            drive = Some((k, p.direction.sign()));
-        }
-        if p.kind == PartKind::Head {
-            let b = p.spindle_body.unwrap_or_default();
-            s.spindle = Some(SpindleSpec { diameter: b.diameter, length: b.length });
-            s.tool_station = p.tool_station.map(|t| ToolStationSpec { max_tool_length: t.max_tool_length, max_tool_diameter: t.max_tool_diameter });
-        }
-        parts.push(s);
-        drives.push(drive);
+fn row(p: &TreePart) -> TreeRow<'_> {
+    TreeRow {
+        id: &p.id,
+        name: &p.name,
+        kind: match p.kind {
+            PartKind::Table => TreeKind::Table,
+            PartKind::Head => TreeKind::Head,
+            PartKind::Linear => TreeKind::Linear,
+            PartKind::Rotary => TreeKind::Rotary,
+        },
+        parent: p.parent,
+        travel: p.travel,
+        axis: p.axis,
+        pivot: p.pivot,
+        offset: p.offset,
+        side: p.moving_side.map(|s| match s {
+            MovingSide::Tool => TreeSide::Tool,
+            MovingSide::Table => TreeSide::Table,
+        }),
+        sign: p.direction.sign(),
+        spindle: p.spindle_body.map(|b| SpindleSpec { diameter: b.diameter, length: b.length }),
+        tool_station: p.tool_station.map(|t| ToolStationSpec { max_tool_length: t.max_tool_length, max_tool_diameter: t.max_tool_diameter }),
     }
-    Ok((MachineSpec { parts }, drives))
-}
-
-/// For each part: whether it is on the spindle side - a head, or an axis
-/// that moves the tool (#2583's moving side). A table is on the work side.
-fn head_side(m: &MachineFile) -> Vec<bool> {
-    m.tree.parts.iter().map(|p| p.kind == PartKind::Head || p.moving_side == Some(MovingSide::Tool)).collect()
 }
 
 /// For each pose key (a part id, or an axis letter on a URDF model): the
@@ -127,7 +98,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
     if m.tree.parts.is_empty() {
         return report.not_judged(CHECK, &format!("{} states no part tree (kinematics.default.parts): no model is generated", m.name));
     }
-    let (spec, drives) = match spec(m) {
+    let TreeSpec { spec, drives, head_side } = match spec_of_tree(&rows(m)) {
         Ok(s) => s,
         Err(e) => return report.not_judged(CHECK, &format!("{}: {e}", m.name)),
     };
@@ -145,7 +116,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
         .filter(|(part, _)| part.joint != JointKind::Fixed)
         .map(|(part, d)| (part.id.clone(), *d))
         .collect();
-    sweep(program, m, &model, &head_side(m), &keys, BodySource::Generated, report);
+    sweep(program, m, &model, &head_side, &keys, BodySource::Generated, report);
 }
 
 /// What a move does to the two sides of the model.

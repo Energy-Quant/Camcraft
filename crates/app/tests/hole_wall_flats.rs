@@ -221,6 +221,7 @@ fn thread_solid(model_hole: &[P2], minor: f64) -> usize {
         through_run: None,
         holes: vec![ThreadHole { xy: Point2::new(0.0, 0.0), radius: minor, top_z: 20.0, floor_z: 10.0, stepped: false, through: false }],
         pitch: 1.0,
+        form: Default::default(),
         tool_diameter: 6.0,
         // #894: a 25 mm multi-form mill of pitch 1 carries 25 rows.
         rows: 25,

@@ -87,7 +87,12 @@ fn fanuc_aicc_on_brackets_each_operation() {
     for tool in ["T12 M6", "T13 M6"] {
         let t = idx(&lines, 0, tool);
         let on = idx(&lines, t, "G05.1 Q1");
-        let first_move = idx(&lines, t, "G00 ");
+        // #6320: the preamble's G43 block (`G00 G43 H.. Z..`) is not the
+        // operation's first move.
+        let first_move = lines[t..]
+            .iter()
+            .position(|l| l.contains("G00 ") && !l.contains("G43"))
+            .map_or(usize::MAX, |i| i + t);
         let off = idx(&lines, on, "G05.1 Q0");
         let stop = idx(&lines, on, "M5");
         assert!(t < on && on < first_move, "{tool}: on after the preamble, before the first move:\n{p}");

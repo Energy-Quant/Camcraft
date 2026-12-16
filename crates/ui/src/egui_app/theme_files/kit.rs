@@ -45,7 +45,8 @@ fn read_builtins() -> (Vec<KitTheme>, Vec<String>) {
     for &(id, text) in solidcraft_look::themes::BUILTIN {
         let origin = format!("built-in theme {id}");
         let file = without_icon_palette(text)
-            .and_then(|(text, _)| kit_files::read_builtin(&[(id, text.as_str())]))
+            .and_then(|(text, _)| with_colour_fixes(id, text))
+            .and_then(|text| kit_files::read_builtin(&[(id, text.as_str())]))
             .and_then(|mut files| files.pop().ok_or_else(|| "no theme".to_owned()))
             .map_err(|why| format!("{origin}: {why}"));
         let order = serde_json::from_str::<serde_json::Value>(text)
@@ -108,6 +109,38 @@ fn without_icon_palette(text: &str) -> Result<(String, bool), String> {
         return Ok((text.to_owned(), false));
     }
     serde_json::to_string(&value).map(|t| (t, true)).map_err(|e| e.to_string())
+}
+
+/// CamCraft's colour corrections of kit built-in themes that read under
+/// its contrast floor (`camcraft_ui_kit::contrast::readable`), by theme id:
+/// `(colour key, new value)` in the theme's `colors` table (#6623).
+///
+/// `solarized-light` as SolidCraft ships it: body text `#536970` reads
+/// 4.27:1 on its panel header `#e3ddc9` (floor 4.5), and its accent
+/// `#268bd2`, the selection stroke, reads 2.71:1 there (floor 3.0). The
+/// darker text reads 4.9:1 and the darker accent 4.0:1, in the same hues.
+/// Remove an entry when the kit's own colours pass (the test
+/// `every_kit_built_in_theme_is_listed_and_resolves_by_its_id` keeps each
+/// built-in at the floor either way).
+const KIT_COLOUR_FIXES: &[(&str, &[(&str, &str)])] =
+    &[("solarized-light", &[("text", "#4c5f66"), ("accent", "#1f6fa8")])];
+
+/// The built-in theme's text with CamCraft's colour corrections for its id
+/// ([`KIT_COLOUR_FIXES`]); the text unchanged for every other id. A theme
+/// with a correction but no `colors` table is refused by name.
+fn with_colour_fixes(id: &str, text: String) -> Result<String, String> {
+    let Some((_, fixes)) = KIT_COLOUR_FIXES.iter().find(|(fix_id, _)| *fix_id == id) else {
+        return Ok(text);
+    };
+    let mut value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("not a theme file: {e}"))?;
+    let Some(colors) = value.get_mut("colors").and_then(serde_json::Value::as_object_mut) else {
+        return Err("no colors table for CamCraft's contrast correction".to_owned());
+    };
+    for &(key, colour) in *fixes {
+        colors.insert(key.to_owned(), serde_json::Value::String(colour.to_owned()));
+    }
+    serde_json::to_string(&value).map_err(|e| e.to_string())
 }
 
 /// Read one `solidcraft-theme/1` file: the kit's parse and resolve (its

@@ -174,6 +174,8 @@ pub fn link_swings(
             let mut retract = Move::new(MoveKind::Rapid, m.from, tip_out, None);
             retract.axis = held;
             out.push(retract);
+            // #6264: a swing the rapid model does not prove here is lifted
+            // over the part by `stamp_rapid::lift_turns`.
             let mut swing = Move::new(MoveKind::Rapid, tip_out, tip_swung, None);
             swing.axis = m.axis;
             out.push(swing);

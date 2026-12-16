@@ -282,3 +282,25 @@ fn an_unknown_machine_haas_control_is_refused_by_name() {
     let err = err.to_string();
     assert!(err.contains("controller.haas_control") && err.contains("unknown"), "{err}");
 }
+
+/// A right-hand rigid tap on the shipped classic machine (#5410): the post
+/// writes the same G84 block as for NGC, with the O word of the classic
+/// control. The pitch is F over S (1 mm: F600 at S600).
+#[test]
+fn classic_posts_a_right_hand_tap_as_g84_on_the_shipped_machine() {
+    let text = std::fs::read_to_string(repo("assets/machines/haas-vf7-classic.mch")).expect("shipped machine");
+    let mch = machine::mirror(&parse_mch(&text).expect("shipped machine parses"));
+    let stream = "; HSMW-CNC v1\nPARAM WorkOffset G54\nPARAM ClearancePlane 45.000000\n\
+        PARAM OperationName Tap1\nPARAM SpindleSpeed 600.000000\nPARAM RetractPlane 20.000000\nTOOL 3 TAP-RH\nSECTION\n\
+        Rapid X 30000 Y 0 Z 45000\nRapid X 30000 Y 0 Z 20000\n\
+        CYCLE TAP X 30000 Y 0 Z 8000 R 20000 ENTRY 0 Q 0 P 0 F 600000\n\
+        Plunge X 30000 Y 0 Z 8000 F 600000\nPlunge X 30000 Y 0 Z 20000 F 600000\nRapid X 30000 Y 0 Z 45000\nENDSECTION\n";
+    let tap = post(&mch, stream, None);
+    clean(&tap, "classic tap");
+    assert_eq!(tap.program.lines().nth(1), Some("O00001 (HAAS VF-7 CLASSIC)"), "{}", tap.program);
+    let starts: Vec<&str> = tap.program.lines().filter(|l| l.starts_with('S')).collect();
+    assert_eq!(starts, ["S600 M3"], "{}", tap.program);
+    let taps: Vec<&str> = tap.program.lines().filter(|l| l.starts_with("G84")).collect();
+    assert_eq!(taps, ["G84 X30. Y0. Z8. R20. F600."], "{}", tap.program);
+    assert_eq!(count_blocks(&tap.program, "G80"), 1, "the cycle is cancelled once:\n{}", tap.program);
+}

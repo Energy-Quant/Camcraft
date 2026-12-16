@@ -1,9 +1,7 @@
 //! One entry point per command: what every surface (ribbon, tree,
 //! shortcuts) fires, so no surface forks command-queue logic of its own.
-//! The menu surface retired with the imgui shell at M-g; two menu-only
-//! helpers (`new_operation`, `delete_operation`) left with it - the
-//! ribbon's Create/Delete cells already cover both effects through this
-//! same module.
+//! The menu surface retired with the imgui shell at M-g; two menu-only helpers
+//! (`new_operation`, `delete_operation`) left with it - the ribbon's Create/Delete cells cover both.
 //!
 //! Provenance: our own module, the standard "actions layer" pattern of CAM
 //! shells. The rule it exists to enforce: a surface never pushes a
@@ -47,8 +45,7 @@ pub(crate) fn post_program(state: &mut State) {
 }
 
 /// Close the app through the same queue as everything else (the window
-/// button and, since M-g, Ctrl+Q both land here; the imgui File menu that
-/// used to was retired with that shell).
+/// button and, since M-g, Ctrl+Q both land here).
 pub(crate) fn quit(state: &mut State) {
     state.pending.push_back(CommandKind::Quit);
 }
@@ -83,8 +80,7 @@ pub(crate) fn paste_operation(state: &mut State) {
     state.paste_operation();
 }
 
-/// View: reframe the camera on the whole document (ephemeral, like the
-/// camera itself - no command).
+/// View: reframe the camera on the whole document (ephemeral, no command).
 pub(crate) fn frame_all(state: &mut State) {
     state.pending.push_back(CommandKind::FrameAll);
 }
@@ -113,8 +109,8 @@ pub(crate) fn toggle_deviate(state: &mut State) {
     }
     match camcraft_app::stock_sim::simulate_document(&state.world) {
         Ok(sim) => {
-            let u = state.units();
-            *state.status = deviate_readout(&sim.dev, u);
+            let u = state.units(); state.clear_reason("Deviate");
+            *state.status = crate::program_readout::program_readout(&sim, u); // #7052: the off-part clause too
             // The machine's vote joins the verdict when a machine is
             // mounted (stage C) - the clause law lives in `machine_vote`.
             if let Some(vote) = machine_vote(&state.world) {
@@ -128,7 +124,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
         }
         Err(err) => {
             state.program_sim = None;
-            *state.status = format!("deviate refused: {err}");
+            state.fail("Deviate", "deviate refused", err.to_string());
         }
     }
 }
@@ -325,17 +321,21 @@ pub(crate) fn toggle_projection(state: &mut State) {
     };
 }
 
-/// Point the context panes at `t`. Pure view state: the panes read it
-/// through `State::pane_target`, which validates it against the world each
-/// frame. Surfaces that also change what the world highlights (tree nodes,
-/// viewport picks) push a `Select` alongside; a bare retarget never does.
+/// Point the context panes at `t`. Pure view state: the panes read it through
+/// `State::pane_target`, which validates it each frame. A surface that also changes
+/// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
     // A retarget ends the blank new-tool form (#2397).
     state.new_tool_form = false;
+    // #6571: the Post node opens the Post process window.
+    if state.post_node_opens_window(&t) {
+        return;
+    }
+    if state.machine_node_opens_window(&t) {
+        return;
+    }
     if let UiTarget::Tool(name) = &t {
-        // #3892: the empty name is the tool library. Every door (the
-        // ribbon's Tools cell, the View menu, the gate route) opens its
-        // window and keeps the Properties subject.
+        // #3892: the empty name is the tool library: every door opens its window.
         if name.is_empty() {
             state.open_tool_library();
             return;
@@ -408,33 +408,20 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         return;
     };
     let mut params = quick_params(kind);
-    // #535 / #2011: a quick-add wire contour picks the first condition compatible
-    // with its mounted wire tool (falling back to the first stated condition so the
-    // command refuses with a helpful message if none match).
-    let active_setup = camcraft_app::setup::active(&state.world);
-    if let camcraft_app::operation::OpParams::WireContour(w) = &mut params {
-        let conds = camcraft_app::operation::wire_op::conditions_of(&state.world, active_setup.as_deref());
-        w.condition = conds
-            .iter()
-            .find(|id| {
-                let mut probe = w.clone();
-                probe.condition.clone_from(id);
-                camcraft_app::operation::wire_op::condition_of(&state.world, active_setup.as_deref(), &tool, &probe).is_ok()
-            })
-            .cloned()
-            .or_else(|| conds.into_iter().next())
-            .unwrap_or_default();
-    }
-    // M11.3: the seed helix radius follows the op's tool (0.4 x radius).
+    // #6882: the one seed chain and the one wire condition seed, through
+    // the app's doors - MCP `add_operation` applies the same two, so both
+    // doors give the same operation for the same request. (#535 / #2011:
+    // a quick-add wire contour picks the first condition compatible with
+    // its mounted wire tool, falling back to the first stated condition so
+    // the command refuses with a helpful message if none match; M11.3,
+    // #3475, #1531 and #890: each seed acts only on the kinds it speaks
+    // to.)
     if let Some(t) = camcraft_app::model::find_by_name(&state.world, &tool)
         .and_then(|e| camcraft_app::model::tool_of(&state.world, &e))
     {
-        camcraft_app::operation::seed_helix_for_tool(&mut params, t.diameter);
-        // #3475: a new Slot is at least as wide as its tool.
-        camcraft_app::operation::seed_slot_for_tool(&mut params, t.diameter);
-        // #890: and its feed, from the tool's row for the document material.
-        camcraft_app::cutting_rows::seed_feed_for_tool(&state.world, &mut params, &t);
+        camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
     }
+    camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

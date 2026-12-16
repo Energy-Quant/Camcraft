@@ -29,7 +29,12 @@
 //! most `stepdown` above T on anything raised (the rest-material bullet,
 //! M2.1's simulation work, is what reads that staircase later; a flat
 //! floor at `bottom_z` comes out exact, the last level snapped there by
-//! the same `cut_levels` law the 2.5-D pockets use). The ε probe means a
+//! the same `cut_levels` law the 2.5-D pockets use). A flat up-facing face
+//! adds its own level at `face + stock_to_leave` (#2088). That level cuts
+//! only the face plus the tool's radial reach, and the air outside the
+//! stock outlines, where it is entered from (#5446). A ladder plane within
+//! one axial allowance under the flat gives that band
+//! to the flat level and keeps the stepdown everywhere else. The ε probe means a
 //! shelf within one lattice micron of the plane is cut tangentially -
 //! quantization noise, never a silent gouge: the reach law verifies the
 //! chords at their Z.
@@ -97,6 +102,7 @@
 
 mod descent;
 mod descent_place;
+mod descent_retry;
 mod empty_reason;
 mod entry;
 mod feed;
@@ -116,6 +122,7 @@ mod rest;
 mod shell;
 mod short_moves;
 mod skin_lift;
+mod thin_rest;
 mod tool_fit;
 mod troch;
 
@@ -143,5 +150,7 @@ pub use picked::pocket3d_picked;
 pub use predrilled::{PREDRILLED_HSM, PREDRILLED_NOT_CENTER_CUTTING, PREDRILLED_PASS_START, pocket3d_predrilled};
 pub use rest::material_above;
 pub use skin_lift::{feed_through_skin, SkinFeeds, SKIN_CLEAR, SKIN_FED};
-pub use tool_fit::{FIT_STEP, SKIPPED_LEVELS};
+pub use thin_rest::THIN_REST;
+pub(crate) use tool_fit::name_skips;
+pub use tool_fit::{FIT_STEP, NO_LEVEL_ON_MODEL, SKIPPED_LEVELS, SKIPPED_WORDS};
 pub use troch::{TROCH_SETTINGS, pocket3d_trochoidal};

@@ -191,6 +191,7 @@ fn an_empty_upright_section_cannot_clear_the_previous_pose_or_declare_the_next_s
     let result = cnc::Record::Found(probe_rec::FoundRec {
         set_wcs: Some(0), tol_mm: 0.1,
         axes: vec![probe_rec::FoundAxisRec { axis: 2, expected: 4.0, measures: vec![0] }],
+        sizes: Vec::new(),
     });
     records.extend(section("Next", vec![touch(), retreat, result, mv(MoveKind::Rapid, 7.0, Some([45.0, 0.0, 0.0]))]));
     let out = run_records(&records);

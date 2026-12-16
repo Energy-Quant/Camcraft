@@ -28,6 +28,8 @@ pub(crate) struct Trace {
     pub moves: Vec<ReadMove>,
     /// The first `G20` or `G21` word of the program and its 1-based line.
     pub unit: Option<(Unit, usize)>,
+    /// The program is HEIDENHAIN Klartext: its source lines are read by `trace_klartext`.
+    pub klartext: bool,
 }
 
 impl Trace {
@@ -78,7 +80,7 @@ pub(crate) fn trace(prog: &ParsedProgram, lines: &[&str]) -> Trace {
         _ => 1.0,
     };
     intermediate_legs(&mut moves, prog, lines, scale);
-    Trace { moves, unit }
+    Trace { moves, unit, klartext: false }
 }
 
 /// A `G28`/`G30` line goes first to its intermediate point, a work-frame position named by the
@@ -154,8 +156,12 @@ pub(crate) const fn motion_code(major: u16, minor: u16) -> u16 {
     major.saturating_mul(10).saturating_add(minor).saturating_add(1)
 }
 
-/// The text of a motion code, for a message (`843` gives `"G84.2"`).
+/// The text of a motion code, for a message (`843` gives `"G84.2"`, a Klartext cycle code
+/// `"CYCL DEF 200"`).
 pub(crate) fn motion_name(code: u16) -> String {
+    if let Some(n) = super::trace_klartext::klartext_cycle_of(code) {
+        return format!("CYCL DEF {n}");
+    }
     let v = code.saturating_sub(1);
     if v.is_multiple_of(10) { format!("G{}", v / 10) } else { format!("G{}.{}", v / 10, v % 10) }
 }

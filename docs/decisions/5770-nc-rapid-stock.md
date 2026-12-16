@@ -1,8 +1,0 @@
-## #5770 - Check external NC rapids against the evolving dexel stock grid
-
-- **What was decided**: Add `camcraft_sim::verify::simulate_and_check_rapids` in `crates/sim/src/verify/nc_rapids.rs` to probe each `MoveKind::Rapid` against the `Dexel` stock grid in program order using lazy slice subtraction per section, add `NcFindingKind::RapidInStock` in `crates/app/src/nc_sim/mod.rs`, and wire `nc_sim::simulate_nc` to run it instead of the single batch `stock_sim::simulate` call.
-- **Why**: `nc_sim::simulate_nc` previously simulated all sections in one batch and only ran `solid_hits` and fixture checks per section, leaving rapids beside the target model unjudged against standing stock. Probing directly against the evolving `Dexel` grid in `camcraft-sim` keeps domain logic in `camcraft-sim` (`docs/process/code.md`), accounts for both prior sections and prior cutting moves in the same section using the real cutter shape (`Cutter::lift_at`), and avoids quadratic `carry_history` re-evaluation via lazy slice flushing.
-- **What was considered and dropped**:
-  - Calling `stock_sim::simulate` per move: would be quadratic when `dex.history` is active and unnecessary since `nc_sim` only needs final column heights for `deviate`.
-  - Mapping `Warning::RapidInStock` to `NcFindingKind::Path`: adding `NcFindingKind::RapidInStock` matches `NcFindingKind::RapidInPart` so callers can distinguish stock rapid collisions from target rapid collisions or generic path warnings.
-- **Cost to change later**: Low — `simulate_and_check_rapids` is isolated behind one helper in `camcraft_sim::verify` and `nc_sim::simulate_nc`.

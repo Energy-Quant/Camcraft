@@ -117,7 +117,7 @@ fn post_downloads_the_gated_program_and_a_refusal_offers_nothing() {
     h.run();
     {
         let st = &h.state().state;
-        assert!(st.status.starts_with("post refused: "), "status: {}", st.status);
+        assert!(st.status.starts_with("Post refused"), "status: {}", st.status);
         assert!(st.post_refusal.is_some(), "the reason gets its window");
         assert!(browser_files::take_offered().is_empty(), "a refused post offers nothing");
     }
@@ -255,6 +255,7 @@ fn faced_state() -> State {
     let loc = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         stepover: 3.0,

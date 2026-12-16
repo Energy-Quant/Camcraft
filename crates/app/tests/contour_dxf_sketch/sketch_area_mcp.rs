@@ -39,6 +39,16 @@ impl Client {
         assert!(err, "{name} should have refused, got {body}");
         body.as_str().unwrap_or_default().to_owned()
     }
+
+    fn ok_wire(&mut self, name: &str, arguments: &str) -> Value {
+        let id = self.next;
+        self.next += 1;
+        let request = format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"{name}","arguments":{arguments}}}}}"#);
+        let reply = self.server.handle_line(&request).expect("a request gets a response");
+        let reply: Value = serde_json::from_str(&reply).expect("JSON-RPC response");
+        assert_ne!(reply["result"]["isError"], true, "{name} refused: {reply}");
+        reply["result"]["structuredContent"].clone()
+    }
 }
 
 /// A 300 x 240 x 10 mm sheet stock and one 4 mm endmill, and no drawing yet.
@@ -147,4 +157,73 @@ fn over_mcp_an_open_chain_pick_is_refused_by_name() {
     assert!(why.contains(". Pick closed chains or a layer to pocket"), "{why}");
     let report = c.ok("verify", json!({}));
     assert_eq!(report["ok"], json!(false), "an operation with no toolpath never passes the post gate");
+}
+
+#[test]
+fn over_mcp_floor_stock_is_a_signed_parameter_and_can_return_to_zero() {
+    let mut c = sheet_client();
+    let catalog = c.ok("list_operation_types", json!({}));
+    let kinds = catalog["kinds"].as_array().expect("operation kinds");
+    for key in ["face", "pocket", "contour"] {
+        let kind = kinds.iter().find(|row| row["key"] == key).expect("operation kind");
+        let fields = kind["fields"].as_array().expect("parameter fields");
+        let field = fields.iter().find(|row| row["name"] == "floor_stock").expect("floor stock field");
+        assert_eq!(field["type"], "number");
+        assert_eq!(field["default"].as_f64(), Some(0.0));
+    }
+
+    let mut params = pocket_params();
+    params.insert("floor_stock".into(), json!(0.3));
+    c.ok("add_operation", json!({ "kind": "2D Pocket", "tool": TOOL, "name": "Pocket", "params": params }));
+    let changed = c.ok("edit_operation", json!({ "name": "Pocket", "params": { "floor_stock": -0.2 } }));
+    assert_eq!(changed["params"]["pocket"]["floor_stock"].as_f64(), Some(-0.2));
+    assert_eq!(changed["params"]["pocket"]["bottom_z"], stock_height(-3.0));
+    let reset = c.ok("edit_operation", json!({ "name": "Pocket", "params": { "floor_stock": 0.0 } }));
+    assert!(reset["params"]["pocket"].get("floor_stock").is_none(), "{reset}");
+}
+
+#[test]
+fn over_mcp_face_floor_stock_requires_top_z_in_the_resulting_pair() {
+    let mut c = sheet_client();
+    let top = stock_height(0.0);
+    let cut = stock_height(-5.0);
+    let add = |name: &str, params: Value| json!({ "kind": "Face", "tool": TOOL, "name": name, "params": params });
+    let edit = |params: Value| json!({ "name": "Face", "params": params });
+    let want = "Face floor stock requires Top Z";
+
+    for floor in [0.5, -0.5] {
+        let refusal = c.refused("add_operation", add("Missing Top", json!({ "cut_z": cut, "floor_stock": floor })));
+        assert!(refusal.contains(want), "{refusal}");
+    }
+    c.ok("add_operation", add("Face", json!({ "cut_z": cut })));
+
+    let refusal = c.refused("edit_operation", edit(json!({ "floor_stock": -0.5 })));
+    assert!(refusal.contains(want), "{refusal}");
+    c.ok("edit_operation", edit(json!({ "top_z": top, "stepdown": 2.0 })));
+    let changed = c.ok("edit_operation", edit(json!({ "floor_stock": -0.5 })));
+    assert_eq!(changed["params"]["face"]["floor_stock"].as_f64(), Some(-0.5));
+    assert_eq!(changed["params"]["face"]["top_z"], top);
+
+    let refusal = c.refused("edit_operation", edit(json!({ "top_z": null, "stepdown": null })));
+    assert!(refusal.contains(want), "{refusal}");
+    let reset = c.ok("edit_operation", edit(json!({ "top_z": null, "stepdown": null, "floor_stock": 0.0 })));
+    assert!(reset["params"]["face"]["top_z"].is_null());
+    assert!(reset["params"]["face"].get("floor_stock").is_none());
+
+    // Send both object orders in JSON-RPC text. The parser can canonicalize
+    // map keys. The tool validates the complete pair after parsing.
+    for (index, pair) in [format!(r#""floor_stock":0.5,"top_z":{top}"#), format!(r#""top_z":{top},"floor_stock":0.5"#)]
+        .into_iter()
+        .enumerate()
+    {
+        let name = format!("Staged {index}");
+        let add_args = format!(r#"{{"kind":"Face","tool":"{TOOL}","name":"{name}","params":{{"cut_z":{cut},"stepdown":2.0,{pair}}}}}"#);
+        assert_eq!(c.ok_wire("add_operation", &add_args)["operation"], name);
+
+        let edit_args = format!(r#"{{"name":"Face","params":{{"stepdown":2.0,{pair}}}}}"#);
+        let staged = c.ok_wire("edit_operation", &edit_args);
+        assert_eq!(staged["params"]["face"]["floor_stock"].as_f64(), Some(0.5));
+        assert_eq!(staged["params"]["face"]["top_z"], top);
+        c.ok("edit_operation", edit(json!({ "top_z": null, "stepdown": null, "floor_stock": 0.0 })));
+    }
 }

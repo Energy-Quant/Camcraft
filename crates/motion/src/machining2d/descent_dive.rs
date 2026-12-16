@@ -16,7 +16,7 @@ use crate::geometry::Point3;
 use crate::links::helix_turns;
 
 use super::axial_entry::rapid_to_feed_start;
-use super::descent::{Cuts, Descent, Lvl, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
+use super::descent::{Cuts, Descent, Lvl, helix_link_arc, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
 use super::descent_pass_room::{along_pass, links_to};
 use super::levels::{Cert, Motion};
 
@@ -27,7 +27,7 @@ use super::levels::{Cert, Motion};
 /// under the retract plane, then the feed. A zero plunge height feeds
 /// the whole way, as every pre-M11.3 path did.
 pub(super) fn feed_down(b: &mut PathBuilder, xy: Point2, z: f64, mat_top: f64, m: &Motion, feed: f64) {
-    feed_down_over(b, xy, z, mat_top, m, feed, true);
+    feed_down_over(b, xy, z, mat_top, m, feed, m.over_stock(xy));
 }
 
 /// [`feed_down`] with an explicit `over_stock` signal (#5438): callers that
@@ -87,7 +87,10 @@ pub(super) fn link_at_depth(
         // A second dive into solid refuses a tool that is not
         // centre-cutting, by the one plunge law.
         let cc = m.links.approach.center_cutting;
-        plunge_law::guard(b, cc, m.tool_r(), e, z, mat_top, "the second dive at the pass start");
+        let over_stock = m.over_stock(e);
+        if over_stock {
+            plunge_law::guard(b, cc, m.tool_r(), e, z, mat_top, "the second dive at the pass start");
+        }
         b.note(format!(
             "entry: a second dive at the pass start ({:.3}, {:.3}) - the link from the entry at ({:.3}, {:.3}) \
              is not proved clear at depth",
@@ -95,7 +98,7 @@ pub(super) fn link_at_depth(
         ));
         crate::fed_retract::lift_approach(b, m.hop_z, mat_top, m.hop_z, &m.links.approach);
         b.push(MoveKind::Rapid, Point3::new(e.x, e.y, m.hop_z), None);
-        feed_down(b, e, z, mat_top, m, m.links.approach.plunge(m.plunge_feed));
+        feed_down_over(b, e, z, mat_top, m, m.links.approach.plunge(m.plunge_feed), over_stock);
     }
 }
 
@@ -192,7 +195,7 @@ pub(super) fn helix_cross_fallback(b: &mut PathBuilder, l: &Lvl, e: Point2, z: f
         b.note_once("entry: the helix crosses an earlier cut - ramp along the pass instead");
         return push(b, &r, l, z, safe_tz, m);
     }
-    if !m.links.approach.center_cutting {
+    if !m.links.approach.center_cutting && m.over_stock(dive_point(l, e, m).unwrap_or(e)) {
         b.note_once(&format!("{CENTER_CUT_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
         return Vec::new();
     }
@@ -215,8 +218,13 @@ pub(super) fn moves_clear(b: &PathBuilder, d: &Descent, l: &Lvl, z: f64, plane: 
         .is_some_and(|moves| !super::arc_cross::moves_cross_prior(moves, b.moves()))
 }
 
-fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
+pub(super) fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
     let Some((s, c, from, turns, _)) = helix_parts(d) else { return true };
+    if let Some((arc_c, arc_ccw)) = helix_link_arc(d) {
+        return super::circular::circular_flat::helix_link_clears_prior(
+            prior, s, c, from, turns, l.pass.first().copied(), arc_c, arc_ccw, z, m,
+        );
+    }
     helix_clears_prior(prior, l, s, c, from, z, turns, m)
 }
 

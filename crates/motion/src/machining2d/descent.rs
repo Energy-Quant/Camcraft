@@ -38,13 +38,16 @@ use super::descent_xy::{XyArc, push_xy, with_arc};
 pub(super) use super::descent_dive::{dive_link, dive_point, entry_restart, feed_down, feed_down_over, restart, substituted_dive};
 
 /// One helix: the near-side start (the pass start where it fits there),
-/// the orbit's center, the turns, the radius, the plane it starts on.
+/// the orbit's center, the turns, the radius, the plane it starts on, and
+/// an optional planar tangent arc (`center`, `ccw`) joining `start` to the
+/// pass start at depth (#5872).
 pub(super) struct Hel {
     pub start: Point2,
     pub center: Point2,
     pub turns: f64,
     pub r: f64,
     pub from: f64,
+    pub link_arc: Option<(Point2, bool)>,
 }
 
 /// A planned descent onto the pass start `e` at plane `z`.
@@ -151,7 +154,7 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
     {
         return Descent::Named(Box::new(r), format!("entry: {why} - the helix stands down to a ramp along the first cut"));
     }
-    let Some(why) = axial_why(&d, l).filter(|_| !m.links.approach.center_cutting) else {
+    let Some(why) = axial_why(&d, l).filter(|_| !m.links.approach.center_cutting && axial_over_stock(&d, l, m)) else {
         return d;
     };
     if arm != Entry3D::Helix
@@ -163,6 +166,17 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
         return Descent::Named(Box::new(r), format!("{NOT_CENTER_CUTTING} ({why}) - ramp along the first cut instead"));
     }
     Descent::Refused(format!("{CENTER_CUT_REFUSAL} - {why}, and no helix or ramp fits onto Z {z:.3}"))
+}
+
+fn axial_over_stock(d: &Descent, l: &Lvl, m: &Motion) -> bool {
+    let at = match (d, l.pass.first().copied()) {
+        (Descent::Plunge(dp), _) => Some(*dp),
+        (Descent::Sub(_), Some(e)) => Some(dive_point(l, e, m).unwrap_or(e)),
+        (Descent::Arc(lead, _), _) => Some(lead.start),
+        (Descent::Ramp(s, _), _) => Some(*s),
+        (_, e) => e,
+    };
+    at.is_none_or(|p| m.over_stock(p))
 }
 
 /// #5612: an entry Ramp with no angle (not a transition, ring or Bore ramp):
@@ -287,8 +301,11 @@ pub(super) fn start(d: &Descent, l: &Lvl, leg: Point2, m: &Motion) -> Point2 {
 pub(super) fn helix_parts(d: &Descent) -> Option<(Point2, Point2, f64, f64, f64)> {
     match d { Descent::Helix(h) => Some((h.start, h.center, h.from, h.turns, h.r)), _ => None }
 }
+pub(super) fn helix_link_arc(d: &Descent) -> Option<(Point2, bool)> {
+    match d { Descent::Helix(h) => h.link_arc, _ => None }
+}
 pub(super) fn make_helix(start: Point2, center: Point2, from: f64, turns: f64, r: f64) -> Descent {
-    Descent::Helix(Hel { start, center, turns, r, from })
+    Descent::Helix(Hel { start, center, turns, r, from, link_arc: None })
 }
 
 /// Post a planned descent. `tz` is the plane the tool traverses at to
@@ -342,12 +359,16 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
         }
         Descent::Helix(h) => {
             let mut chosen = (h.start, h.center, h.turns, h.r);
-            if m.solid_restart && !super::descent_dive::helix_clears_prior(b.moves(), l, h.start, h.center, h.from, z, h.turns, m) {
+            let mut use_link_arc = h.link_arc;
+            if m.solid_restart && !super::descent_dive::helix_is_clear(b.moves(), l, d, z, m) {
                 let zig = m.links.transition == Some(Entry3D::Helix)
                     && crate::links::helix_turns(h.from - z, h.r, m.links.helix_pitch)
                         .is_some_and(|t| (t - h.turns).abs() < 1e-9);
                 match super::descent_dive::find_clear_helix_raw(b.moves(), l, h.from, z, zig, m, !a.center_cutting) {
-                    Some(found) => chosen = found,
+                    Some(found) => {
+                        chosen = found;
+                        use_link_arc = None;
+                    }
                     None => return super::descent_dive::helix_cross_fallback(b, l, e, z, h.from, tz, m),
                 }
             }
@@ -370,7 +391,12 @@ pub(super) fn push(b: &mut PathBuilder, d: &Descent, l: &Lvl, z: f64, tz: f64, m
             }
             crate::fed_retract::lift_approach(b, h.from, l.lift_mat_top, m.hop_z, a);
             helix_about(b, start, center, h.from, z, turns, fd, !a.helix_cw);
-            link(dive_link(b, l, start, e, z, m))
+            match use_link_arc {
+                Some((arc_c, arc_ccw)) => {
+                    super::circular::circular_flat::push_helix_link(b, start, e, arc_c, arc_ccw, z, a.lead_feed(m.feed))
+                }
+                None => link(dive_link(b, l, start, e, z, m)),
+            }
         }
         Descent::Arc(lead, zf) => {
             push_arc_lead(b, lead, tz, *zf, fd, a.plunge(m.plunge_feed));

@@ -11,82 +11,7 @@ use crate::multiaxis::RotaryLinkStyle;
 use super::height::{Height, RadialHeight};
 use super::sel::{GeoSel, OpType};
 
-/// The 3+2 index of a planar operation (M5.1 stage B): the tool holds
-/// one pose for the whole path - commanded by the RS-274 letters A and
-/// B (degrees, [`crate::cl::pose`]'s convention, C left to the machine's
-/// table spin), with the cut plane anchored at `origin` in world mm.
-/// Stored, stamped and posted, never normalized: the letters ARE the
-/// claim, and [`Tilt::frame`] is the one reading of them. `None` in a
-/// parameter field is no index - the ordinary prismatic op.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tilt {
-    /// 0 preserves the pre-#2133 frame; 1 ignores trigonometric dust.
-    pub basis_version: u8,
-    pub a_deg: f64,
-    pub b_deg: f64,
-    pub origin: [f64; 3],
-}
-
-impl Tilt {
-    /// The frame this index commands under its persisted basis version.
-    /// Non-finite angles or an unsupported version return None; the
-    /// parameter door refuses these before generation.
-    #[must_use]
-    pub fn frame(&self) -> Option<crate::cl::TiltedFrame> {
-        crate::cl::TiltedFrame::from_angles_versioned(
-            crate::geometry::Point3::new(self.origin[0], self.origin[1], self.origin[2]),
-            self.a_deg,
-            self.b_deg,
-            self.basis_version,
-        )
-    }
-
-    /// By-name refusal behind [`Tilt::is_sane`] (#2133): names the out-of-range
-    /// field, gives the canonical bounds (A in -90..90, B in -180..180), and
-    /// explains that the face opposite the top is A 0 B 180.
-    #[must_use]
-    pub fn refusal(&self) -> Option<String> {
-        if self.basis_version > 1 {
-            return Some("Tilted plane: unsupported frame basis version".into());
-        }
-        if !self.a_deg.is_finite() || !self.b_deg.is_finite() {
-            return Some(
-                "Tilted plane (3+2): Tool axis A and Tool axis B must be finite numbers (A -90..90 deg, B -180..180 deg)"
-                    .into(),
-            );
-        }
-        if !(-90.0..=90.0).contains(&self.a_deg) {
-            return Some(format!(
-                "Tilted plane (3+2): Tool axis A ({} deg) must be in -90..90 deg (Tool axis B -180..180 deg) - for the face opposite the top, use Tool axis A 0 and Tool axis B 180",
-                self.a_deg
-            ));
-        }
-        if !(-180.0..=180.0).contains(&self.b_deg) {
-            return Some(format!(
-                "Tilted plane (3+2): Tool axis B ({} deg) must be in -180..180 deg (Tool axis A -90..90 deg) - for the face opposite the top, use Tool axis A 0 and Tool axis B 180",
-                self.b_deg
-            ));
-        }
-        if !self.origin.iter().all(|v| v.is_finite() && v.abs() < 1e9) {
-            return Some(
-                "Tilted plane (3+2): Plane origin X, Y and Z must be finite numbers within 1e9 mm"
-                    .into(),
-            );
-        }
-        None
-    }
-
-    /// Door sanity (M5.1 stage B): every number finite, the anchor
-    /// stably small, and the letters canonical - A in [-90, 90] and B
-    /// in [-180, 180] - because [`crate::cl`]’s pose convention maps any OTHER
-    /// letter pair is already the axis of one of these, and storing a
-    /// non-canonical pose would give the same machine position two
-    /// file identities (a stamp that changes for no motion).
-    #[must_use]
-    pub fn is_sane(&self) -> bool {
-        self.refusal().is_none()
-    }
-}
+pub use super::tilt_basis::Tilt;
 
 /// Everything an operation needs beyond its tool and source. The tool
 /// diameter is deliberately absent - it lives in the tool definition and
@@ -97,6 +22,8 @@ impl Tilt {
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpParams {
     Face {
+        /// Signed axial allowance above Cut Z, in mm.
+        floor_stock: f64,
         stepover: f64,
         clearance_z: Height,
         cut_z: Height,
@@ -132,6 +59,8 @@ pub enum OpParams {
         picks: crate::path_picks::PathPicks,
     },
     Contour {
+        /// Signed axial allowance above Bottom Z, in mm.
+        floor_stock: f64,
         stock_to_leave: f64,
         clearance_z: Height,
         retract_z: Height,
@@ -191,6 +120,8 @@ pub enum OpParams {
         picks: crate::path_picks::PathPicks,
     },
     Pocket {
+        /// Signed axial allowance above Bottom Z, in mm.
+        floor_stock: f64,
         stepover: f64,
         stock_to_leave: f64,
         clearance_z: Height,
@@ -429,6 +360,44 @@ pub enum OpParams {
         /// [`Self::RotaryContour`]'s `stated_axis`.
         stated_axis: Option<[f64; 3]>,
     },
+    /// Rotary Guided (#6462, slice 2 of #6460): a ball-nose finish
+    /// whose passes run end to end over the model's whole axial extent
+    /// about the STATED axis (Rotary Flow's law), STEERED by the picked
+    /// guide chains - the guides set the pass direction only, never
+    /// the area (see [`crate::multiaxis::rotary_guided`]). Picks that
+    /// connect end to end join into one guide (#6091's grouping). The
+    /// heights read as BALL-CENTER RADII about the axis, as Rotary
+    /// Flow's do; the passes link with Lift hops on the retract
+    /// cylinder. The tool poses on the radial: lead and lag stay
+    /// refused until the shank sweep of #6467.
+    RotaryGuided {
+        /// Scallop height and chord budget, mm.
+        tolerance: f64,
+        /// Stepover between neighbouring passes' ball centres, mm,
+        /// measured on the surface; `None` follows the scallop law
+        /// from the tolerance.
+        stepover: Option<f64>,
+        /// Ball-center radius of the clearance cylinder.
+        clearance_z: Height,
+        /// Ball-center radius of the pass-link cylinder; `None` links
+        /// at clearance.
+        retract_z: Option<Height>,
+        feed: f64,
+        plunge_feed: f64,
+        climb: bool,
+        /// #6037: the lateral tool shift, mm (Rotary Flow's law).
+        lateral_shift: f64,
+        /// The optional axial window `[from, to]`, mm along the axis
+        /// from the work offset origin (the axis's dominant component
+        /// read positive: an X axis reads WCS X). `None` machines the
+        /// model's whole axial extent.
+        axial_window: Option<[f64; 2]>,
+        lead_deg: f64,
+        lag_deg: f64,
+        max_tilt_deg: f64,
+        /// #2772 parts 1-2: the op's own stated rotation axis.
+        stated_axis: Option<[f64; 3]>,
+    },
     /// 2D chamfer (M2.4 B): one ride whose center line stands so the
     /// taper tool's CONE lies on the chamfer face the two authored
     /// numbers state - `width` along the top plane, `angle_deg` off it.
@@ -595,6 +564,9 @@ pub enum OpParams {
         /// 3+2 index; see [`OpParams::Face`]'s field.
         tilt: Option<Tilt>,
         picks: crate::path_picks::PathPicks,
+        /// #6509: ride the picked 3D edges with a control point; `None`
+        /// is the planar trace.
+        edge: Option<super::EdgeFollow>,
     },
     /// Hole machining. The hole list is params data - recognized from the
     /// model by an action in the panel, or typed - so it is undoable,
@@ -706,9 +678,11 @@ pub enum OpParams {
     /// Ball-nose surface finishing. The model is the finished
     /// surface. `Waterline`: each ring is the ball-center tangent
     /// locus of the forbidden region at its center plane, levels
-    /// stepped by the scallop law - `Δz = 2√(r·tol)` - so there is no
-    /// stepdown field: the tolerance IS the depth increment's author
-    /// (see [`crate::finishing3d`]). `Parallel`/`ParallelMulti`/
+    /// stepped by the scallop law - `Δz = 2√(r·tol)` - so a ball reads
+    /// no stepdown: the tolerance IS the depth increment's author
+    /// (see [`crate::finishing3d`]). A flat end mill or bull-nose cuts
+    /// the Waterline pattern only, at its stated `stepdown` (#1531,
+    /// `finishing3d::shaped_waterline`). `Parallel`/`ParallelMulti`/
     /// `Scallop`: a Z-following raster over the shallow terrain (once
     /// at the direction angle, crossed along the axes or the diagonals),
     /// then the same scallop ladder's rings on the steep flanks - the
@@ -807,6 +781,11 @@ pub enum OpParams {
         /// older operation; `false` cuts the shallow pass only and
         /// notes any steep flanks left uncut.
         waterlines: bool,
+        /// The Z step between levels, mm (#1531), read by the Waterline
+        /// pattern with a flat end mill or bull-nose, which needs it
+        /// stated. A ball's levels follow the scallop law, and a ball
+        /// refuses a stated one by name. `None` is every older file.
+        stepdown: Option<f64>,
         /// Where the nested offset loops start (#3362, the shared
         /// parameter of #3316): read by Contour and Flat only. `Auto`
         /// is every earlier file, byte for byte.
@@ -1637,11 +1616,12 @@ pub enum OpParams {
         picks: crate::path_picks::PathPicks,
     },
     /// Probing (#108): a spindle touch probe finds a face, an edge, an
-    /// outside corner or a bore / boss centre, then sets a work offset
-    /// or stops for the operator (see [`crate::probing`]). It cuts
-    /// nothing: every move is a protected probe move. `target` is the
-    /// expected contact (face), the picked edge point / vertex (edge /
-    /// corner) or the circle centre at its rim (bore / boss).
+    /// outside corner, a bore / boss centre or a rectangular boss /
+    /// pocket centre and size (#6144), then sets a work offset or stops
+    /// for the operator (see [`crate::probing`]). It cuts nothing: every
+    /// move is a protected probe move. `target` is the expected contact
+    /// (face), the picked edge point / vertex (edge / corner) or the
+    /// feature centre at its top (bore / boss / rectangle).
     Probe {
         clearance_z: Height,
         mode: crate::probing::ProbeMode,
@@ -1649,6 +1629,9 @@ pub enum OpParams {
         dir_y: crate::probing::ProbeDir,
         target: [f64; 3],
         radius: f64,
+        /// Rectangular boss / pocket (#6144): the nominal size in X and
+        /// in Y, mm; 0 skips that axis (a web or a slot).
+        size: [f64; 2],
         approach: f64,
         overtravel: f64,
         backoff: f64,
@@ -1752,6 +1735,7 @@ impl OpParams {
             OpParams::SlotUndercut(_) => OpType::SlotUndercut,
             OpParams::TrochoidalSlot { .. } => OpType::TrochoidalSlot,
             OpParams::RotaryFlow { .. } => OpType::RotaryFlow,
+            OpParams::RotaryGuided { .. } => OpType::RotaryGuided,
         }
     }
 
@@ -1851,7 +1835,8 @@ impl OpParams {
             // Rotary Flow is the stated-axis answer the same way
             // (#2826): the kernel poses radially about the stated
             // line, per move - an index would fight the pose law.
-            | OpParams::RotaryFlow { .. } => None,
+            | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. } => None,
         }
     }
 
@@ -1911,7 +1896,8 @@ impl OpParams {
             | OpParams::Probe { clearance_z, .. }
             // The radial reading's own number (#2826, #2774): the
             // clearance cylinder's radius about the stated axis.
-            | OpParams::RotaryFlow { clearance_z, .. } => *clearance_z,
+            | OpParams::RotaryFlow { clearance_z, .. }
+            | OpParams::RotaryGuided { clearance_z, .. } => *clearance_z,
         }
     }
 
@@ -1993,7 +1979,7 @@ impl OpParams {
             // The flow band's picks are its extent (#2826): no
             // section plane exists, so the shadow draws at the
             // clearance radius's plane - the probe's own answer.
-            OpParams::RotaryFlow { clearance_z, .. } => *clearance_z,
+            OpParams::RotaryFlow { clearance_z, .. } | OpParams::RotaryGuided { clearance_z, .. } => *clearance_z,
         }
     }
 
@@ -2190,7 +2176,8 @@ impl OpParams {
             // The radial heights (#2826): the clearance and retract
             // radii alone - the picks bound the band, no window pair
             // exists to visit.
-            OpParams::RotaryFlow { clearance_z, retract_z, .. } => {
+            OpParams::RotaryFlow { clearance_z, retract_z, .. }
+            | OpParams::RotaryGuided { clearance_z, retract_z, .. } => {
                 f(*clearance_z);
                 opt(retract_z, &mut f);
             }
@@ -2199,3 +2186,8 @@ impl OpParams {
 
     // (the world-feeding stamp_with stays in the parent module)
 }
+
+// #6509 review: the per-chain override doors live in their own file (the
+// 400-line law).
+#[path = "params_chains.rs"]
+mod chains;

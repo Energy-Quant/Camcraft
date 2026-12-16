@@ -340,7 +340,10 @@ fn step_err(text: &str) -> String {
 }
 
 /// #912: one unparsable entity in the middle of DATA - the refusal names
-/// that entity's `#id` and its real line, not `DATA;`.
+/// that entity's `#id` and its real line, not `DATA;`. #6304: the defect is
+/// a missing comma after a reference. From solidcore 3e0426aa a quote that
+/// is not followed by `,` or `)` stays in its string, so a missing comma
+/// after a string parses as one string.
 #[test]
 fn step_parse_error_names_the_bad_entity_and_line() {
     let path = testdata("bad_entity_mid_data.step");

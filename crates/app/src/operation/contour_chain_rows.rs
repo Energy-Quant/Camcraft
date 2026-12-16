@@ -24,7 +24,7 @@ fn has_profile(world: &World, src: &SrcRef) -> bool {
     !crate::sketch_model::source_profiles(world, src).is_empty()
 }
 
-fn refusal(world: &World, rows: &[ChainOverride], picked: &[(String, ChainId)], explicit: bool) -> Option<String> {
+fn refusal(world: &World, rows: &[ChainOverride], picked: &[(String, ChainId)], explicit: bool, allow_open_sides: bool) -> Option<String> {
     for row in rows {
         let pick = GeoSel { entity: row.entity.clone(), feature: FeatureSel::SketchChain(row.chain) };
         let label = crate::pick::geo_label(world, &pick);
@@ -43,6 +43,12 @@ fn refusal(world: &World, rows: &[ChainOverride], picked: &[(String, ChainId)], 
             return Some(format!("{label}: the per-chain override no longer names a chain; re-pick it"));
         };
         if let Some(side) = row.side {
+            if !allow_open_sides && matches!(side, ChainSide::Left | ChainSide::Right) {
+                return Some(format!(
+                    "{label}: {} side compensation is not allowed on Plasma Profile - choose Inside, Outside, or Auto (open chains cut on centerline only)",
+                    side.word()
+                ));
+            }
             let valid = match side {
                 ChainSide::Inside | ChainSide::Outside => chain.is_closed(),
                 ChainSide::Left | ChainSide::Right => !chain.is_closed(),
@@ -57,16 +63,16 @@ fn refusal(world: &World, rows: &[ChainOverride], picked: &[(String, ChainId)], 
     None
 }
 
-fn checked_rows(world: &World, src: &SrcRef, rows: &[ChainOverride], explicit: bool) -> Result<Option<String>, GenError> {
+fn checked_rows(world: &World, src: &SrcRef, rows: &[ChainOverride], explicit: bool, allow_open_sides: bool) -> Result<Option<String>, GenError> {
     if rows.is_empty() { return Ok(None) }
     match selected(world, src) {
-        Ok(picked) => Ok(refusal(world, rows, &picked, explicit)),
+        Ok(picked) => Ok(refusal(world, rows, &picked, explicit, allow_open_sides)),
         // A failed walk is not a complete list of what the source picks. Keep
         // its own error for sided instructions; legacy rows defer to base flow.
         Err(error) if has_profile(world, src) => {
             if explicit || rows.iter().any(sided) { Err(error) } else { Ok(None) }
         }
-        Err(_) => Ok(refusal(world, rows, &[], explicit)),
+        Err(_) => Ok(refusal(world, rows, &[], explicit, allow_open_sides)),
     }
 }
 
@@ -75,21 +81,25 @@ fn message(error: GenError) -> String {
 }
 
 pub(super) fn generation_refusal(world: &World, src: &SrcRef, params: &OpParams) -> Option<String> {
-    let OpParams::Contour { chain_overrides, .. } = params else { return None };
-    checked_rows(world, src, chain_overrides, false).unwrap_or_else(|error| Some(message(error)))
+    let rows = params.chain_overrides();
+    if rows.is_empty() { return None }
+    let allow_open = matches!(params, OpParams::Contour { .. });
+    checked_rows(world, src, rows, false, allow_open).unwrap_or_else(|error| Some(message(error)))
 }
 
 /// The common generation door retains the reader's exact error and kind.
 pub(super) fn generation_check(world: &World, src: &SrcRef, params: &OpParams) -> Result<(), GenError> {
-    if let OpParams::Contour { chain_overrides, .. } = params
-        && let Some(why) = checked_rows(world, src, chain_overrides, false)?
-    { return Err(GenError::Invalid(why)) }
+    let rows = params.chain_overrides();
+    let allow_open = matches!(params, OpParams::Contour { .. });
+    if !rows.is_empty() && let Some(why) = checked_rows(world, src, rows, false, allow_open)? {
+        return Err(GenError::Invalid(why));
+    }
     Ok(())
 }
 
 /// Reconcile inherited rows in the same operation swap as the new picks/source.
 pub(crate) fn reconcile_chain_rows(world: &World, src: &SrcRef, params: &mut OpParams) {
-    let OpParams::Contour { chain_overrides, .. } = params else { return };
+    let Some(chain_overrides) = params.chain_overrides_mut() else { return };
     let picked = match selected(world, src) {
         Ok(keys) => keys,
         Err(_) if has_profile(world, src) => return,
@@ -100,18 +110,22 @@ pub(crate) fn reconcile_chain_rows(world: &World, src: &SrcRef, params: &mut OpP
 
 /// Rows explicitly submitted with MCP picks must all name a selected chain.
 pub(crate) fn side_pick_sane(world: &World, params: &OpParams, src: &SrcRef) -> Option<String> {
-    if let OpParams::Contour { chain_overrides, .. } = params
-        && let Some(why) = checked_rows(world, src, chain_overrides, true).unwrap_or_else(|error| Some(message(error)))
+    let rows = params.chain_overrides();
+    let allow_open = matches!(params, OpParams::Contour { .. });
+    if !rows.is_empty()
+        && let Some(why) = checked_rows(world, src, rows, true, allow_open).unwrap_or_else(|error| Some(message(error)))
     { return Some(why) }
     super::contour_sketch_open::whole_source_refusal(world, src, params)
 }
 
 /// An unrelated parameter edit cannot be held by an unchanged override row.
 pub(crate) fn side_edit_sane(world: &World, params: &OpParams, prev: &OpParams, src: &SrcRef) -> Option<String> {
-    if let OpParams::Contour { chain_overrides, .. } = params {
-        let old = match prev { OpParams::Contour { chain_overrides, .. } => chain_overrides.as_slice(), _ => &[] };
-        let changed: Vec<_> = chain_overrides.iter().filter(|row| !old.contains(row)).cloned().collect();
-        if let Some(why) = checked_rows(world, src, &changed, true).unwrap_or_else(|error| Some(message(error))) { return Some(why) }
+    let rows = params.chain_overrides();
+    if !rows.is_empty() {
+        let old = prev.chain_overrides();
+        let allow_open = matches!(params, OpParams::Contour { .. });
+        let changed: Vec<_> = rows.iter().filter(|row| !old.contains(row)).cloned().collect();
+        if let Some(why) = checked_rows(world, src, &changed, true, allow_open).unwrap_or_else(|error| Some(message(error))) { return Some(why) }
     }
     super::contour_sketch_open::whole_source_refusal(world, src, params)
 }

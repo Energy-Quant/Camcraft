@@ -1,6 +1,7 @@
 //! #5603: a work frame turned a quarter turn about Z gives the same verify
 //! findings as no turn - on a Bore with rings (fixed by #5651) and on a 2D
-//! Contour that finishes the walls of seven pockets.
+//! Contour that finishes the walls of seven pockets. #6233: the Bore also
+//! verifies the same under turns with no exact sine (30, 45, -17.3 degrees).
 //!
 //! Provenance: our own made-up parts after the issue's steps; no vendor
 //! material consulted.
@@ -122,6 +123,20 @@ fn ring_bores_verify_the_same_under_a_quarter_turned_wcs() {
     assert_eq!(turned, vec![unturned; turns.len()], "G54s {turns:?}");
 }
 
+/// #6233: turns about Z with no exact sine or cosine (30, 45 and -17.3
+/// degrees, one with a G54 off the world origin). No snap can carry these
+/// exactly, so each ring's end lands a rounding off the link back to the
+/// centre; verify must still read that as the touch it is.
+#[test]
+fn ring_bores_verify_the_same_under_an_off_quarter_turned_wcs() {
+    let unturned = ring_bores_under([0.0; 3], IDENTITY_Q);
+    assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
+    for (origin, deg) in [([0.0; 3], 30.0), ([0.0; 3], 45.0), ([12.3, -4.56, 7.0], -17.3f64)] {
+        let turned = ring_bores_under(origin, quat_from_euler(0.0, 0.0, deg.to_radians()));
+        assert_eq!(turned, unturned, "G54 at {origin:?} turned {deg} degrees");
+    }
+}
+
 /// The block's top, and the pockets' floor 10 below it.
 const TOP: f64 = 40.0;
 const FLOOR: f64 = 30.0;
@@ -172,6 +187,7 @@ fn wall_contour(lead: Lead, links: Links) -> OpParams {
     OpParams::Contour {
         tilt: None,
         stock_to_leave: 0.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(50.0),
         retract_z: Height::fixed(43.0),
         top_z: Height::fixed(TOP),

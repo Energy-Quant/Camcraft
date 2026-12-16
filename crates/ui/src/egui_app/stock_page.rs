@@ -54,6 +54,8 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     group(ui, super::stock_quick_op::GROUP, None, |ui| super::stock_quick_op::group_body(ui, state));
     // #3196: face this block to height from numbers, one undo step.
     group(ui, super::stock_face_to_size::GROUP, None, |ui| super::stock_face_to_size::group_body(ui, state));
+    // #4476: a Drill, Bore or Thread from a hole pattern, one undo step.
+    group(ui, super::stock_quick_op::hole_pattern::GROUP, None, |ui| super::stock_quick_op::hole_pattern::group_body(ui, state));
 }
 
 /// Units, the shape choice and the models' size it is sized against.

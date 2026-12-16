@@ -86,3 +86,7 @@ fn list_operation_types_states_the_deburr_angle_ranges() {
     }
     assert_eq!(kind["fields"].as_array().map(|f| f.iter().filter(|f| f.get("range").is_some()).count()), Some(3));
 }
+
+// #5637: declared here so the 972-line mcp list does not grow.
+#[path = "multiaxis_deburr_holder.rs"]
+mod multiaxis_deburr_holder;

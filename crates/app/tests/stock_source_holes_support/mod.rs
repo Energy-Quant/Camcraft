@@ -236,6 +236,7 @@ pub fn chamfer(width: f64) -> OpParams {
 /// warnings.
 pub fn generated(world: &World, h: &mut History, tool: &str, params: OpParams) -> Vec<Warning> {
     h.execute(world, CreateOperation::new(world, "S1", tool, SrcRef::Stock, params).expect("create"));
+    regen_paired(world, h);
     h.execute(world, GenerateOperation::new(world, "S1").expect("generate"));
     let e = model::find_by_name(world, "S1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
@@ -283,6 +284,7 @@ pub fn thread_refused_on_a_turned_stock(world: &World, h: &mut History, cut: Cut
     h.execute(world, CreateOperation::new(world, "S0", TAP_DRILL, SrcRef::Stock, ahead).expect("create drill"));
     h.execute(world, GenerateOperation::new(world, "S0").expect("generate drill"));
     h.execute(world, CreateOperation::new(world, "S1", THREAD, SrcRef::Stock, thread(cut)).expect("create"));
+    regen_paired(world, h);
     match GenerateOperation::new(world, "S1") {
         Ok(_) => panic!("a thread off a turned stock generated"),
         Err(e) => format!("{e:?}"),
@@ -356,8 +358,8 @@ pub fn mcp_verify(tag: &str, half: f64, kind: &str, tool: &str, params: Value) -
     call(&mut s, &mut id, "add_tool", json!({ "catalog": tool }));
     call(&mut s, &mut id, "add_operation", json!({ "kind": kind, "tool": tool, "name": "S1", "params": params }));
     let g = call(&mut s, &mut id, "generate", json!({}));
-    assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
     let ver = call(&mut s, &mut id, "verify", json!({}));
+    crate::common::status_word::assert_word(&g["generated"][0], &ver);
     let _ = std::fs::remove_dir_all(&dir);
     ver
 }
@@ -367,4 +369,15 @@ pub fn op_gouges(ver: &Value) -> usize {
     ver["findings"]
         .as_array()
         .map_or(0, |f| f.iter().filter(|x| x["kind"] == json!("gouge") && x["op"] == json!("S1") && x["blocks_post"] == json!(true)).count())
+}
+
+/// #6125: a tap or thread made on the drill ahead's axis pairs it (an
+/// input of its stamp), so "S0" reads Stale: generate it again, as a user
+/// does before the post.
+pub fn regen_paired(world: &World, h: &mut History) {
+    if let Some(e) = camcraft_app::model::find_by_name(world, "S0")
+        && camcraft_app::operation::status_of(world, &e) == camcraft_app::operation::OpStatus::Stale
+    {
+        h.execute(world, GenerateOperation::new(world, "S0").expect("regenerate the paired drill"));
+    }
 }

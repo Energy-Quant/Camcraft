@@ -2,16 +2,18 @@
 //! Sutherland-Hodgman polygon clipping. The cone/cylinder polyhedra
 //! enclose the real tool; support offsets enclose its complete sweep.
 //! Only the finite triangular prism of the requested chamfer is excused,
-//! and for a stretch that rides through a joint of its run (#5636) the
-//! prisms of the joined neighbours, never deeper than any of their
-//! chamfer planes.
+//! and for a stretch that rides through a joint of its run (#5636, #5943)
+//! the joined removal region in `deburr_region`.
 //! Provenance: elementary convex geometry and our own chamfer model.
 
 use crate::geometry::{Point3, Triangle};
 
-use super::avoid::{shank_hits_at, Shank};
+use super::avoid::bands_hit_at;
+use super::deburr_params::Steel;
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
-use super::facet_clip::{all_inside, covered_by_union, intersection, Plane};
+use super::deburr_region::BreakRegion;
+use super::deburr_station::Turn;
+use super::facet_clip::{intersection, Plane};
 
 const SIDES: usize = 32;
 const EPS: f64 = 1e-9;
@@ -29,11 +31,11 @@ pub(super) fn cone_floor(lean: &Lean, pose: &Pose) -> f64 {
 /// Lowest point of the complete posed tool, relative to its tip: the
 /// cone, and the shank and holder bands when they are given (#3568).
 /// `None` for a band with a non-finite or negative dimension.
-pub(super) fn tool_floor(lean: &Lean, pose: &Pose, shank: Option<&Shank>) -> Option<f64> {
+pub(super) fn tool_floor(lean: &Lean, pose: &Pose, steel: Option<&Steel>) -> Option<f64> {
     let radial_z = (1.0 - pose.a[2] * pose.a[2]).max(0.0).sqrt();
     let mut floor = cone_floor(lean, pose);
-    if let Some(sh) = shank {
-        for (z, r, len) in [(sh.flute_len, sh.shank_r, sh.shank_len), (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len)] {
+    if let Some(st) = steel {
+        for &(z, r, len) in &st.bands {
             if [z, r, len].iter().any(|v| !v.is_finite() || *v < 0.0) {
                 return None;
             }
@@ -61,10 +63,10 @@ pub(super) fn above(tip: Point3, a: [f64; 3], z: f64, diameter: f64) -> Option<P
 
 /// A height that keeps the whole tool above every facet for any
 /// upward pose, including intermediate orientations of an air turn.
-pub(super) fn air_height(lean: &Lean, shank: Option<&Shank>, facets: &[Triangle]) -> Option<f64> {
+pub(super) fn air_height(lean: &Lean, steel: Option<&Steel>, facets: &[Triangle]) -> Option<f64> {
     let mut radius = lean.flank * lean.half.sin();
-    if let Some(sh) = shank {
-        radius = radius.max(sh.shank_r).max(sh.holder_r);
+    if let Some(st) = steel {
+        radius = st.bands.iter().fold(radius, |m, b| m.max(b.1));
     }
     let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     let air = sky + radius + 1.0;
@@ -73,13 +75,13 @@ pub(super) fn air_height(lean: &Lean, shank: Option<&Shank>, facets: &[Triangle]
 
 /// One break of the run that a joined stretch may also enter: the
 /// chamfer plane and the whole edge of a segment, in travel order.
-/// `joined` says that the next entry goes on from this one at their
-/// common vertex (`deburr_ride`).
+/// `joint` gives the turn kind into the next entry at their common
+/// vertex (`deburr_ride`).
 #[derive(Clone, Copy)]
 pub(super) struct Near {
     pub cr: Cross,
     pub edge: (Point3, Point3),
-    pub joined: bool,
+    pub joint: Option<Turn>,
 }
 
 /// Cut, entry and exit are checked separately with one constant pose.
@@ -94,19 +96,19 @@ pub(super) fn clear(
     edge: (Point3, Point3),
     tips: (Point3, Point3),
     clearance: f64,
-    shank: Option<&Shank>,
+    steel: Option<&Steel>,
     facets: &[Triangle],
     near: &[Near],
 ) -> bool {
-    let Some(air) = air_height(lean, shank, facets) else { return false };
+    let Some(air) = air_height(lean, steel, facets) else { return false };
     if clearance <= air {
         return false;
     }
     let diameter = 2.0 * lean.flank * lean.half.sin();
-    if shank.is_some_and(|sh| !holder_compatible(tips, pose.a, diameter * 0.5, sh, facets)) {
+    if steel.is_some_and(|st| !holder_compatible(tips, pose.a, diameter * 0.5, st, facets)) {
         return false;
     }
-    let Some(floor) = tool_floor(lean, pose, shank) else { return false };
+    let Some(floor) = tool_floor(lean, pose, steel) else { return false };
     let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     // Every rapid and every axis change then stands wholly above
     // the part, including intermediate positions between runs.
@@ -118,8 +120,23 @@ pub(super) fn clear(
     };
     [(tips.0, tips.1), (start, tips.0), (tips.1, end)]
         .into_iter()
-        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, shank, facets, Some(near)))
-        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), shank, facets, None))
+        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, steel, facets, Some(near)))
+        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), steel, facets, None))
+}
+
+/// The outer polyhedron of one cylindrical body band swept along
+/// `sweep`, with the exact support toward the chamfer plane `cr_n`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn band_planes(sweep: (Point3, Point3), a: Point3, v: Point3, side: Point3, cr_n: Point3, z: f64, radius: f64, length: f64) -> Vec<Plane> {
+    let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
+    // Axial/radial supports alone lose their correlation during
+    // a sweep. Preserve the exact support toward the chamfer so
+    // a tangent cutting flute does not falsely enter the part.
+    let n = scale(cr_n, -1.0);
+    let na = dot(n, a);
+    let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
+    band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
+    band
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -130,7 +147,7 @@ fn sweep_clear(
     setback: f64,
     edge: (Point3, Point3),
     sweep: (Point3, Point3),
-    shank: Option<&Shank>,
+    steel: Option<&Steel>,
     facets: &[Triangle],
     excuse: Option<&[Near]>,
 ) -> bool {
@@ -167,29 +184,20 @@ fn sweep_clear(
     if !facets.iter().all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || excused_poly(&poly))) {
         return false;
     }
-    let Some(sh) = shank else { return true };
+    let Some(st) = steel else { return true };
     // All physical bands matter, including radii no wider than the
     // cutter. The ball-kerf discount is invalid for a tilted cone.
-    let bands = [
-        (h, r, (sh.flute_len - h).max(0.0), true),
-        (sh.flute_len, sh.shank_r, sh.shank_len, false),
-        (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len, false),
-    ];
-    bands.into_iter().all(|(z, radius, length, cutting)| {
+    // #5637: each band of a holder outline is swept at its own height.
+    let flute = std::iter::once((h, r, (st.flute_len - h).max(0.0), true));
+    let mut bands = flute.chain(st.bands.iter().map(|&(z, radius, length)| (z, radius, length, false)));
+    bands.all(|(z, radius, length, cutting)| {
         if length <= 0.0 || radius <= 0.0 {
             return true;
         }
         if [z, radius, length].iter().any(|v| !v.is_finite()) {
             return false;
         }
-        let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
-        // Axial/radial supports alone lose their correlation during
-        // a sweep. Preserve the exact support toward the chamfer so
-        // a tangent cutting flute does not falsely enter the part.
-        let n = scale(cr.n, -1.0);
-        let na = dot(n, a);
-        let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
-        band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
+        let mut band = band_planes(sweep, a, v, side, cr.n, z, radius, length);
         band.extend(others().map(|k| toward(k, a, sweep, z, z + length, radius, radius)));
         facets.iter().all(|f| {
             intersection(f, &band).is_some_and(|poly| {
@@ -203,7 +211,7 @@ fn sweep_clear(
 
 /// Retain the verifier's conservative holder-column verdict as an
 /// additional filter. Continuous physical sweeps remain mandatory.
-fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, facets: &[Triangle]) -> bool {
+fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, st: &Steel, facets: &[Triangle]) -> bool {
     let boxes: Vec<_> = facets
         .iter()
         .map(|f| {
@@ -222,7 +230,7 @@ fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, 
     let axis = Point3::new(a[0], a[1], a[2]);
     (0..=n).all(|i| {
         let tip = add(p, scale(d, i as f64 / n as f64));
-        !shank_hits_at(add(tip, scale(axis, r)), a, r, sh, facets, &boxes)
+        !bands_hit_at(add(tip, scale(axis, r)), a, r, st.flute_len, &st.bands, facets, &boxes)
     })
 }
 
@@ -230,7 +238,7 @@ fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, 
 /// Moving each support plane by its maximum endpoint projection
 /// encloses every intermediate translated solid, not only endpoints.
 #[allow(clippy::too_many_arguments)]
-fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
+pub(super) fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
     let delta = sub(q, p);
     let mut out = Vec::with_capacity(2 * SIDES + 2);
     let mut push = |n: Point3, offset: f64| {
@@ -281,86 +289,4 @@ fn in_section(q: Point3, cr: &Cross, s: f64, (p, end): (Point3, Point3)) -> Opti
 /// part of the requested chamfer and receives no exemption.
 fn in_break(q: Point3, cr: &Cross, s: f64, edge: (Point3, Point3)) -> bool {
     in_section(q, cr, s, edge).is_some_and(|(inside, along, len)| inside && along >= -EPS && along <= len + EPS)
-}
-
-/// The removal region of a joined stretch (#5636): the convex `above`
-/// halfspaces (not deeper than any neighbour chamfer plane) intersected with
-/// the non-convex union of each neighbour's finite removal prism and each
-/// joined corner zone. Proving `poly` is covered by subtracting every convex
-/// piece guarantees no obstacle interior spanning across an opening can be
-/// excused merely because its vertices touch wall prisms.
-struct BreakRegion {
-    above: Vec<Plane>,
-    pieces: Vec<Vec<Plane>>,
-}
-
-impl BreakRegion {
-    fn new(s: f64, near: &[Near]) -> Option<Self> {
-        let mut above = Vec::with_capacity(near.len());
-        let mut segs = Vec::with_capacity(near.len());
-        for k in near {
-            let (p, end) = k.edge;
-            let t = unit(sub(end, p))?;
-            let depth = k.cr.depth(s);
-            let chord = k.cr.chord(s);
-            let spread = 0.5 * chord / depth;
-            if ![depth, chord, spread].iter().all(|v| v.is_finite() && *v > 0.0) {
-                return None;
-            }
-            let neg_n = scale(k.cr.n, -1.0);
-            let below_plane = Plane { n: neg_n, d: dot(neg_n, p) + depth + EPS };
-            above.push(below_plane);
-            let n3 = add(k.cr.c, scale(k.cr.n, spread));
-            let n4 = add(scale(k.cr.c, -1.0), scale(k.cr.n, spread));
-            let section = [
-                below_plane,
-                Plane { n: k.cr.n, d: dot(k.cr.n, p) + EPS },
-                Plane { n: n3, d: dot(n3, p) + EPS },
-                Plane { n: n4, d: dot(n4, p) + EPS },
-            ];
-            segs.push((p, end, t, chord, section));
-        }
-        let mut pieces = Vec::with_capacity(near.len() * 3);
-        for &(p, end, t, _, section) in &segs {
-            let neg_t = scale(t, -1.0);
-            let mut prism = Vec::with_capacity(6);
-            prism.extend_from_slice(&section);
-            prism.push(Plane { n: neg_t, d: dot(neg_t, p) + EPS });
-            prism.push(Plane { n: t, d: dot(t, end) + EPS });
-            pieces.push(prism);
-        }
-        // Each joined corner ends one chord from the vertex, as the declared
-        // cap does (`cl::EdgeBreakVolume`), so a sharp reversal has no tongue.
-        // A wrapped closed span sets `joined` on its last entry too.
-        if near.len() >= 2 {
-            for (i, k) in near.iter().enumerate() {
-                if !k.joined {
-                    continue;
-                }
-                let j = (i + 1) % near.len();
-                let (_, end0, t0, chord0, sec0) = segs[i];
-                let (p1, _, t1, _, sec1) = segs[j];
-                let far = chord0 + EPS;
-                let neg_t0 = scale(t0, -1.0);
-                let neg_t1 = scale(t1, -1.0);
-                let slab = [
-                    Plane { n: neg_t0, d: dot(neg_t0, end0) + EPS },
-                    Plane { n: t0, d: dot(t0, end0) + far },
-                    Plane { n: t1, d: dot(t1, p1) + EPS },
-                    Plane { n: neg_t1, d: dot(neg_t1, p1) + far },
-                ];
-                for sec in [sec0, sec1] {
-                    let mut corner = Vec::with_capacity(8);
-                    corner.extend_from_slice(&sec);
-                    corner.extend_from_slice(&slab);
-                    pieces.push(corner);
-                }
-            }
-        }
-        Some(Self { above, pieces })
-    }
-
-    fn covers(&self, poly: &[Point3]) -> bool {
-        all_inside(poly, &self.above) == Some(true) && covered_by_union(poly, &self.pieces)
-    }
 }

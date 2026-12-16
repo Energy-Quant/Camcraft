@@ -10,7 +10,7 @@ use egui::{TextEdit, Ui};
 
 use crate::state::ToolUi;
 
-use super::layout::{CTRL_W, prop_row, row_label_id, text_row};
+use super::layout::{CTRL_W, name_by_row, prop_row, text_row};
 
 /// The rows, in the Catalog group of the settings grid. #4336: without
 /// the helix angle (`helix` false) where the caller draws [`helix_row`].
@@ -22,12 +22,9 @@ pub(super) fn catalog_rows(ui: &mut Ui, t: &mut ToolUi, helix: bool) {
         text_row(ui, "Helix angle (deg)", &mut t.helix_deg, "tool_helix", CTRL_W);
     }
     prop_row(ui, "Notes", |ui| {
-        let mut r = ui
+        let r = ui
             .add(TextEdit::multiline(&mut t.notes).id_salt("tool_notes").desired_width(CTRL_W * 1.3).desired_rows(2));
-        if let Some(l) = row_label_id(ui) {
-            r = r.labelled_by(l);
-        }
-        r
+        name_by_row(ui, r)
     });
 }
 
@@ -36,12 +33,10 @@ pub(super) fn catalog_rows(ui: &mut Ui, t: &mut ToolUi, helix: bool) {
 /// number is refused by name at Apply, never dropped.
 pub(super) fn helix_row(ui: &mut Ui, t: &mut ToolUi) {
     prop_row(ui, HELIX, |ui| {
+        // Left to right (#5962): the field, then its unit.
+        let r = ui.add(TextEdit::singleline(&mut t.helix_deg).id_salt("tool_helix").desired_width(CTRL_W - 30.0));
         ui.weak("deg");
-        let mut r = ui.add(TextEdit::singleline(&mut t.helix_deg).id_salt("tool_helix").desired_width(CTRL_W - 30.0));
-        if let Some(l) = row_label_id(ui) {
-            r = r.labelled_by(l);
-        }
-        r
+        name_by_row(ui, r)
     });
 }
 

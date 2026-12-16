@@ -17,6 +17,13 @@
 //! pickable. Here an edge is a feature edge only when it separates two
 //! welded faces (or bends past the crease angle inside one), or bounds an
 //! open sheet, or is a non-manifold fold.
+//!
+//! #6582: when the import knows each facet's source face (a STEP B-rep
+//! face table, a SolidCraft face record: [`SourcePartition`]), an edge
+//! between two different source faces is a feature edge too, also where
+//! they are tangent (a fillet meeting its wall). Inside one source face the
+//! rule above stays, so a faceted cylinder wall still shows no seam. The
+//! welded faces do not change: a click on a face picks what it picked.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -27,6 +34,9 @@ use crate::model;
 use crate::operation::FeatureSel;
 
 use super::feature_arc::{ArcCentre, fit_arc};
+use super::source_partition::SourcePartition;
+
+pub use super::graph_cache::{feature_graph_cached, feature_graph_cached_in, feature_graph_shared, feature_graph_shared_in};
 
 /// Dihedral angle past which an edge inside one welded face still counts
 /// as a crease (degrees). Matches `geometry::feature`'s weld rule, so the
@@ -128,85 +138,19 @@ impl FeatureGraph {
 /// input: empty or garbage facets give an empty or partial graph.
 #[must_use]
 pub fn feature_graph(tris: &[Triangle]) -> FeatureGraph {
-    graph_of(model::features_of_local(tris), tris)
+    feature_graph_in(tris, None)
 }
 
-thread_local! {
-    /// Cap-8 MRU of graphs keyed by the facets' content digest, the same
-    /// key and policy as `model::features_of_local` (pure fuel: a miss
-    /// only recomputes).
-    static GRAPH_CACHE: std::cell::RefCell<Vec<(u64, Arc<FeatureGraph>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// [`feature_graph`], memoized by content - what a per-frame hover calls.
+/// [`feature_graph`] with the facets' source faces (#6582): a partition
+/// that does not tile `tris` is no partition.
 #[must_use]
-pub fn feature_graph_cached(tris: &[Triangle]) -> Arc<FeatureGraph> {
-    if tris.is_empty() {
-        return Arc::new(FeatureGraph::default());
-    }
-    let key = feature::digest_of(tris);
-    GRAPH_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
-            let entry = cache.remove(i);
-            cache.push(entry.clone());
-            return entry.1;
-        }
-        let g = Arc::new(feature_graph(tris));
-        if cache.len() >= 8 {
-            cache.remove(0);
-        }
-        cache.push((key, g.clone()));
-        g
-    })
+pub fn feature_graph_in(tris: &[Triangle], part: Option<&SourcePartition>) -> FeatureGraph {
+    graph_of(model::features_of_local(tris), tris, tiling(part, tris))
 }
 
-/// How many live meshes [`feature_graph_shared`] remembers.
-const SHARED_CAP: usize = 32;
-
-/// One shared-cache entry: the mesh allocation (weak) and its graph.
-type SharedEntry = (std::sync::Weak<[Triangle]>, Arc<FeatureGraph>);
-
-thread_local! {
-    /// Graphs keyed by the facet allocation itself (#692 step 2): an
-    /// entity's `Facets` is an immutable `Arc<[Triangle]>` that every
-    /// landing replaces, so a live allocation at the same address IS the
-    /// same geometry. Entries whose mesh is gone are dropped on the next
-    /// call; a hit costs a pointer compare, never a re-hash of the facets.
-    static SHARED_CACHE: std::cell::RefCell<Vec<SharedEntry>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// [`feature_graph_cached`] for a mounted mesh, memoized by its shared
-/// allocation first - what the per-frame hover pick calls for every body.
-#[must_use]
-pub fn feature_graph_shared(tris: &Arc<[Triangle]>) -> Arc<FeatureGraph> {
-    if tris.is_empty() {
-        return Arc::new(FeatureGraph::default());
-    }
-    let key = Arc::downgrade(tris);
-    let hit = SHARED_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        cache.retain(|(w, _)| w.strong_count() > 0);
-        let i = cache.iter().position(|(w, _)| w.ptr_eq(&key))?;
-        let entry = cache.remove(i);
-        let g = entry.1.clone();
-        cache.push(entry); // MRU bump
-        Some(g)
-    });
-    if let Some(g) = hit {
-        return g;
-    }
-    let g = feature_graph_cached(tris);
-    SHARED_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if cache.len() >= SHARED_CAP {
-            cache.remove(0);
-        }
-        cache.push((key, g.clone()));
-    });
-    g
+/// `part` when it tiles `tris`, else none.
+pub(super) fn tiling<'a>(part: Option<&'a SourcePartition>, tris: &[Triangle]) -> Option<&'a SourcePartition> {
+    part.filter(|p| p.tiles(tris.len()))
 }
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -276,7 +220,7 @@ fn has_area(tris: &[Triangle], t: u32) -> bool {
 }
 
 /// Is `features.edges[i]` a real model edge (see the module doc)?
-fn is_feature_edge(f: &Features, tris: &[Triangle], i: usize) -> bool {
+fn is_feature_edge(f: &Features, tris: &[Triangle], part: Option<&SourcePartition>, i: usize) -> bool {
     let Some(e) = f.edges.get(i) else { return false };
     let incident = &e.facets[..(e.n_facets.min(3) as usize)];
     let real = incident.iter().filter(|&&t| has_area(tris, t)).count();
@@ -293,12 +237,17 @@ fn is_feature_edge(f: &Features, tris: &[Triangle], i: usize) -> bool {
             if root(t0) != root(t1) {
                 return true; // two welded faces meet here
             }
-            // One welded face: a crease only if it really bends.
             let (Some(a), Some(b)) = (tris.get(t0 as usize), tris.get(t1 as usize)) else {
                 return false;
             };
-            cos_between(facet_normal(a), facet_normal(b))
-                .is_some_and(|c| c < CREASE_DEG.to_radians().cos())
+            let Some(c) = cos_between(facet_normal(a), facet_normal(b)) else { return false };
+            // Two source faces meet here, tangent or not - unless coplanar,
+            // as the wire draws it (#6582).
+            if c < feature::SOURCE_SPLIT_MAX_COS && part.is_some_and(|p| p.splits(t0 as usize, t1 as usize)) {
+                return true;
+            }
+            // One welded face: a crease only if it really bends.
+            c < CREASE_DEG.to_radians().cos()
         }
     }
 }
@@ -309,16 +258,24 @@ fn is_feature_edge(f: &Features, tris: &[Triangle], i: usize) -> bool {
 /// from the digest caches, whose facet order can be another mesh's.
 #[must_use]
 pub fn feature_edges_of(features: &Features, tris: &[Triangle]) -> Vec<u32> {
+    feature_edges_in(features, tris, None)
+}
+
+/// [`feature_edges_of`] with the facets' source faces (#6582); a partition
+/// that does not tile `tris` is no partition.
+#[must_use]
+pub fn feature_edges_in(features: &Features, tris: &[Triangle], part: Option<&SourcePartition>) -> Vec<u32> {
+    let part = tiling(part, tris);
     (0..features.edges.len())
-        .filter(|&i| is_feature_edge(features, tris, i))
+        .filter(|&i| is_feature_edge(features, tris, part, i))
         .filter_map(|i| u32::try_from(i).ok())
         .collect()
 }
 
-fn graph_of(features: Arc<Features>, tris: &[Triangle]) -> FeatureGraph {
+fn graph_of(features: Arc<Features>, tris: &[Triangle], part: Option<&SourcePartition>) -> FeatureGraph {
     let f = &*features;
     let (face_of_facet, faces) = welded_faces(f);
-    let edges: Vec<u32> = feature_edges_of(f, tris);
+    let edges: Vec<u32> = feature_edges_in(f, tris, part);
 
     // Vertex -> incident feature edges.
     let mut incident: HashMap<u32, Vec<u32>> = HashMap::new();

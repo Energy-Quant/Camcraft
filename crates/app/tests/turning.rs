@@ -44,6 +44,8 @@ mod turning_face_seed;
 mod turning_form;
 #[path = "turning/final_picks.rs"]
 mod final_picks;
+#[path = "turning/haas_lathe_dry_run.rs"]
+mod turning_haas_lathe_dry_run;
 #[path = "turning/hidden_floor.rs"]
 mod turning_hidden_floor;
 #[path = "turning/holder.rs"]
@@ -58,6 +60,8 @@ mod turning_profile;
 mod turning_stock_approach;
 #[path = "turning/thread.rs"]
 mod turning_thread;
+#[path = "turning/thread_fit.rs"]
+mod turning_thread_fit;
 #[path = "turning/thread_helical.rs"]
 mod turning_thread_helical;
 #[path = "turning/thread_infeed.rs"]
@@ -224,6 +228,7 @@ fn a_lathe_shuts_the_mill_door_and_a_millturn_opens_both() {
     mount(&world, &mut history, "lathe");
     add_tool(&world, &mut history, "EM-0400-2FL");
     let contour = OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),

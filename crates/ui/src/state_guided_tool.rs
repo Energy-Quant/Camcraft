@@ -260,6 +260,16 @@ impl GuidedTool {
 }
 
 impl State {
+    /// #6537: a catalog tool added from the tool library: like `AddTool`,
+    /// then its speed above the machine's spindle limit is held to it.
+    pub(super) fn add_catalog_tool(&mut self, name: &str, tool: Tool) {
+        let command = AddTool::with_holder(&self.world, name, tool, HolderPick::MachineDefault).map(|mut c| {
+            c.clamp_to_spindle(&self.world);
+            c
+        });
+        self.land_added_tool(name, command);
+    }
+
     pub(super) fn land_added_tool(
         &mut self,
         name: &str,
@@ -271,6 +281,7 @@ impl State {
                 let notes: Vec<String> = command
                     .note()
                     .into_iter()
+                    .chain(command.clamp_note())
                     .chain(command.warning())
                     .collect();
                 self.history.execute(&self.world, command);
@@ -313,10 +324,20 @@ impl State {
         let command = input.command(self);
         let name = input.draft.name.trim();
         if self.land_added_tool(name, command) {
+            self.clear_reason("Guided tool");
             crate::actions::target(self, UiTarget::Tool(name.to_owned()));
         } else {
-            guide.finish_error = Some(self.status.clone());
+            // #6300: the window and the status line say the word; the
+            // reason is the row "Guided tool" of the Issues card.
+            let why = self.error_for(ErrorScope::Tool).map_or_else(|| self.status.to_string(), str::to_owned);
+            self.feedback = None;
+            self.fail("Guided tool", "tool not added", why);
+            guide.finish_error = Some(crate::status_reasons::word_line("tool not added"));
             self.guided_tool = Some(guide);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "state_guided_tool_tests.rs"]
+mod reasons_tests;
