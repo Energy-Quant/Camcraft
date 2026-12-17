@@ -29,6 +29,9 @@ mod thread_external;
 // #1511: stock soft-jaw presets, by command, MCP and script.
 #[path = "mcp/soft_jaw_presets.rs"]
 mod soft_jaw_presets;
+// #1511 part 3: a nest cut into a soft jaw.
+#[path = "mcp/soft_jaw_nest.rs"]
+mod soft_jaw_nest;
 #[path = "mcp/add_tool_spindle_warning.rs"]
 mod add_tool_spindle_warning;
 #[path = "mcp/cutting_default_machine.rs"]
