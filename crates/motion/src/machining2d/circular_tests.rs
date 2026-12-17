@@ -4,6 +4,7 @@
 
 use super::*;
 use super::circular_levels::{levels_from, under_top};
+use super::super::arcs::Seg;
 use super::super::levels::cut_levels;
 
 /// #2004: the rim ring and a flat disk start a stepdown under Top Z;
