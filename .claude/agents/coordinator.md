@@ -27,10 +27,8 @@ and report them together.
    skill. Read each merge loop condition at GitHub before each merge. A
    report or a message replaces none of them. Do not wait for a second
    session: it is optional. Before each merge, the **Post-merge hold**
-   applies. A process file change gets its `PROCESS_VERSION` PR. For an
-   outside PR, order the outside audit from a collaborator agent that is
-   not its author, its reviewer or you, when its counted review is posted.
-   Merge it only under AGENTS.md **Outside merge by the merger**.
+   applies. A process file change gets its `PROCESS_VERSION` PR. An outside
+   PR follows the same path as each other PR.
 2. **Our own PRs.** Send a worker to each of our own PRs that has
    `needs-rework`, or that conflicts and is next to merge.
    Before each dispatch for a new issue, apply AGENTS.md **Own blocked PRs

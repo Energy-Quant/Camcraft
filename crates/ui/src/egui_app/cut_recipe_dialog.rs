@@ -10,6 +10,7 @@ use camcraft_app::{model, sketch};
 use egui::{Context, Id, ScrollArea, Ui};
 
 use crate::egui_app::{error_text, kit_window, layout};
+use solidcraft_ui_kit::Action;
 use crate::state::{CommandKind, GeoPick, State, UiTarget};
 
 #[derive(Clone)]
@@ -32,13 +33,15 @@ struct ApplyDraft {
     recipes: Result<Vec<CutRecipe>, String>,
     selected: Option<usize>,
     pick: Option<(SrcRef, String)>,
+    /// The recipe being renamed: its name and the typed new name (#6301).
+    rename: Option<(String, String)>,
+    /// The recipe that waits for its Delete answer (#6301).
+    delete: Option<String>,
+    error: Option<String>,
 }
 
-enum Action {
-    Cancel,
-    Save,
-    Apply(SrcRef),
-}
+#[path = "cut_recipe_prompts.rs"]
+pub(in crate::egui_app) mod prompts;
 
 fn draft_id() -> Id {
     Id::unique("cut-recipe-draft")
@@ -82,6 +85,9 @@ pub(in crate::egui_app) fn open_apply(ctx: &Context, state: &State) {
         recipes,
         selected: None,
         pick: current_pick(state),
+        rename: None,
+        delete: None,
+        error: None,
     };
     ctx.data_mut(|data| data.insert_temp(draft_id(), Some(Dialog::Apply(draft))));
 }
@@ -142,66 +148,50 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
     };
     let _span = crate::frame_cost::span("browser/cut_recipe_dialog");
     let id = Id::unique("cut-recipe-dialog");
-    let mut action = None;
-    // #5958: the kit Window draws the title row and its close. The save
-    // dialog holds a typed name, so only its title-row close drops it.
-    let closed = match &mut draft {
+    // #6301: both windows keep their buttons in the kit footer (the kit
+    // order: confirm, Cancel, left action); the title-row close or Escape
+    // drops the draft. A typed name or a pending question is dropped by
+    // the same close, and nothing is written.
+    let (closed, answer) = match &mut draft {
         Dialog::Save(save) => {
-            kit_window::editor(ctx, id, ("settings", SAVE_TITLE), WIDTH, ("", None), |ui| {
-                action = draw_save(ui, save);
-            })
-            .0
+            let valid = !save.name.trim().is_empty() || save.replace.is_some();
+            let (closed, answer) = kit_window::dialog(ctx, id, ("settings", SAVE_TITLE), WIDTH, ("Save", "Cancel", None), valid, |ui| draw_save(ui, save));
+            (closed, answer)
         }
-        Dialog::Apply(apply) => kit_window::closable(ctx, id, ("settings", APPLY_TITLE), WIDTH, |ui| {
-            action = draw_apply(ui, apply);
-        }),
+        Dialog::Apply(apply) => {
+            let footer = apply.footer();
+            let valid = apply.footer_valid();
+            let (closed, answer) = kit_window::dialog(ctx, id, ("settings", APPLY_TITLE), WIDTH, footer, valid, |ui| draw_apply(ui, apply));
+            (closed, answer)
+        }
     };
-    let close = closed
-        || match (&mut draft, action) {
-        (_, Some(Action::Cancel)) => true,
-        (Dialog::Save(save), Some(Action::Save)) => save.submit(ctx, state),
-        (Dialog::Apply(apply), Some(Action::Apply(src))) => {
-            if let Ok(recipes) = &apply.recipes
-                && let Some(recipe) = apply.selected.and_then(|index| recipes.get(index))
-            {
-                state.pending.push_back(CommandKind::ApplyCutRecipe {
-                    recipe: Box::new(recipe.clone()),
-                    src,
-                });
+    let mut close = closed || matches!(draft, Dialog::Save(_)) && answer == Action::Cancel;
+    match &mut draft {
+        Dialog::Save(save) if !closed => {
+            if answer == Action::Ok && save.replace.is_none() {
+                close = save.submit(ctx, state);
             }
-            true
+            close |= save.ask_replace(ctx, state);
         }
-        _ => false,
-    };
+        Dialog::Apply(apply) if !closed => {
+            close |= apply.answer(ctx, answer, state);
+            apply.ask_delete(ctx, state);
+        }
+        _ => {}
+    }
     if !close {
         ctx.data_mut(|data| data.insert_temp(draft_id(), Some(draft)));
     }
 }
 
-fn draw_save(ui: &mut Ui, draft: &mut SaveDraft) -> Option<Action> {
-    let (label, enabled) = if let Some(recipe) = &draft.replace {
-        ui.label(format!("Replace '{}' in the recipe library?", recipe.name));
-        ("Replace", true)
-    } else {
-        let name = layout::text_row(ui, "Recipe name", &mut draft.name, "cut-recipe-name", 210.0);
-        if std::mem::take(&mut draft.focus_name) {
-            name.request_focus();
-        }
-        ("Save", !draft.name.trim().is_empty())
-    };
+fn draw_save(ui: &mut Ui, draft: &mut SaveDraft) {
+    let name = layout::text_row(ui, "Recipe name", &mut draft.name, "cut-recipe-name", 210.0);
+    if std::mem::take(&mut draft.focus_name) {
+        name.request_focus();
+    }
     if let Some(error) = &draft.error {
         error_text::error_text(ui, ui.visuals().error_fg_color, error);
     }
-    ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
-            Some(Action::Save)
-        } else if ui.button("Cancel").clicked() {
-            Some(Action::Cancel)
-        } else {
-            None
-        }
-    })
-    .inner
 }
 
 impl SaveDraft {
@@ -235,9 +225,140 @@ impl SaveDraft {
             }
         }
     }
+
+    /// The Replace question (a kit prompt over the window, #6301). Only a
+    /// click on "Replace <name>" writes; Enter, Escape and Cancel keep the
+    /// stored recipe. Returns whether the window closes.
+    fn ask_replace(&mut self, ctx: &Context, state: &mut State) -> bool {
+        let Some(name) = self.replace.as_ref().map(|r| r.name.clone()) else {
+            return false;
+        };
+        match prompts::replace(ctx, state, &name) {
+            Some(Action::Ok) => {
+                let saved = self.submit(ctx, state);
+                if !saved {
+                    self.replace = None;
+                }
+                saved
+            }
+            Some(_) => {
+                self.replace = None;
+                false
+            }
+            None => false,
+        }
+    }
 }
 
-fn draw_apply(ui: &mut Ui, draft: &mut ApplyDraft) -> Option<Action> {
+impl ApplyDraft {
+    fn selected_name(&self) -> Option<String> {
+        let recipes = self.recipes.as_ref().ok()?;
+        recipes.get(self.selected?).map(|r| r.name.clone())
+    }
+
+    /// The kit footer: renaming asks for the new name; otherwise the apply
+    /// to the stock is the confirm and the apply to the pick the left action.
+    fn footer(&self) -> (&'static str, &'static str, Option<&'static str>) {
+        if self.rename.is_some() {
+            ("Rename", "Cancel", None)
+        } else {
+            ("Apply to Stock", "Cancel", Some("Apply to Current Pick"))
+        }
+    }
+
+    fn footer_valid(&self) -> bool {
+        match &self.rename {
+            Some((_, to)) => !to.trim().is_empty(),
+            None => self.selected.is_some(),
+        }
+    }
+
+    /// Reload the library after a rename or delete; a failed load shows its text.
+    fn reload(&mut self, ctx: &Context) {
+        self.recipes = library_path(ctx).and_then(|path| cut_recipe::load(&path).map_err(|e| e.to_string()));
+        self.selected = None;
+    }
+
+    /// Run `edit` on the library file; its error text shows in the window.
+    fn edit_library(&mut self, ctx: &Context, edit: impl FnOnce(&std::path::Path) -> Result<(), LibraryError>) -> bool {
+        match library_path(ctx).and_then(|path| edit(&path).map_err(|e| e.to_string())) {
+            Ok(()) => {
+                self.error = None;
+                self.reload(ctx);
+                true
+            }
+            Err(error) => {
+                self.error = Some(error);
+                false
+            }
+        }
+    }
+
+    /// The footer answer of this frame. Returns whether the window closes.
+    /// Cancel while renaming drops only the typed name.
+    fn answer(&mut self, ctx: &Context, answer: Action, state: &mut State) -> bool {
+        if self.delete.is_some() {
+            return false;
+        }
+        if let Some((from, to)) = self.rename.clone() {
+            match answer {
+                Action::Ok => {
+                    if self.edit_library(ctx, |path| cut_recipe::rename(path, &from, &to)) {
+                        self.rename = None;
+                    }
+                }
+                Action::Cancel => self.rename = None,
+                _ => {}
+            }
+            return false;
+        }
+        let src = match answer {
+            Action::Cancel => return true,
+            Action::Ok => SrcRef::Stock,
+            Action::Apply => match &self.pick {
+                Some((src, _)) => src.clone(),
+                None => return false,
+            },
+            _ => return false,
+        };
+        if let Ok(recipes) = &self.recipes
+            && let Some(recipe) = self.selected.and_then(|index| recipes.get(index))
+        {
+            state.pending.push_back(CommandKind::ApplyCutRecipe { recipe: Box::new(recipe.clone()), src });
+        }
+        true
+    }
+
+    /// The Delete question (a kit prompt over the window, #6301): only a
+    /// click on "Delete <name>" removes the recipe.
+    fn ask_delete(&mut self, ctx: &Context, state: &State) {
+        let Some(name) = self.delete.clone() else {
+            return;
+        };
+        match prompts::delete(ctx, state, &name) {
+            Some(Action::Ok) => {
+                self.delete = None;
+                self.edit_library(ctx, |path| cut_recipe::remove(path, &name));
+            }
+            Some(_) => self.delete = None,
+            None => {}
+        }
+    }
+}
+
+fn draw_apply(ui: &mut Ui, draft: &mut ApplyDraft) {
+    if let Some((from, to)) = &mut draft.rename {
+        ui.label(format!("Rename '{from}'"));
+        layout::text_row(ui, "New name", to, "cut-recipe-new-name", 210.0);
+    } else {
+        draw_list(ui, draft);
+    }
+    if let Some(error) = &draft.error {
+        error_text::error_text(ui, ui.visuals().error_fg_color, error);
+    }
+}
+
+fn draw_list(ui: &mut Ui, draft: &mut ApplyDraft) {
     match &draft.recipes {
         Ok(recipes) if recipes.is_empty() => {
             ui.label("The recipe library is empty.");
@@ -245,10 +366,7 @@ fn draw_apply(ui: &mut Ui, draft: &mut ApplyDraft) -> Option<Action> {
         Ok(recipes) => {
             ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                 for (index, recipe) in recipes.iter().enumerate() {
-                    if ui
-                        .selectable_label(draft.selected == Some(index), &recipe.name)
-                        .clicked()
-                    {
+                    if ui.selectable_label(draft.selected == Some(index), &recipe.name).clicked() {
                         draft.selected = Some(index);
                     }
                 }
@@ -258,35 +376,23 @@ fn draw_apply(ui: &mut Ui, draft: &mut ApplyDraft) -> Option<Action> {
             error_text::error_text(ui, ui.visuals().error_fg_color, error);
         }
     }
-    if let Some((_, label)) = &draft.pick {
-        ui.label(format!("Current pick is {label}"));
-    }
-    ui.horizontal_wrapped(|ui| {
-        let selected = draft.selected.is_some();
-        let use_pick = ui.add_enabled(
-            selected && draft.pick.is_some(),
-            egui::Button::new("Apply to Current Pick"),
-        );
-        let use_pick = if draft.pick.is_some() {
-            use_pick
-        } else {
-            use_pick
-                .on_disabled_hover_text("Pick a model or operation geometry and reopen this list.")
-        };
-        if use_pick.clicked()
-            && let Some((src, _)) = &draft.pick
+    let name = draft.selected_name();
+    ui.horizontal(|ui| {
+        if ui.add_enabled(name.is_some(), egui::Button::new("Rename…")).clicked()
+            && let Some(name) = &name
         {
-            Some(Action::Apply(src.clone()))
-        } else if ui
-            .add_enabled(selected, egui::Button::new("Apply to Stock"))
-            .clicked()
-        {
-            Some(Action::Apply(SrcRef::Stock))
-        } else if ui.button("Cancel").clicked() {
-            Some(Action::Cancel)
-        } else {
-            None
+            draft.rename = Some((name.clone(), name.clone()));
         }
-    })
-    .inner
+        if ui.add_enabled(name.is_some(), egui::Button::new("Delete…")).clicked() {
+            draft.delete = name;
+        }
+    });
+    match &draft.pick {
+        Some((_, label)) => {
+            ui.label(format!("Current pick is {label}"));
+        }
+        None => {
+            ui.label("Apply to Current Pick needs a pick: pick a model or operation geometry and reopen this list.");
+        }
+    }
 }

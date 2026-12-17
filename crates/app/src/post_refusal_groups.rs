@@ -60,7 +60,10 @@ fn groups(warnings: &[String]) -> Vec<Group<'_>> {
     let mut groups: Vec<Group<'_>> = Vec::new();
     for line in warnings {
         let split = move_index(line);
-        let around = split.map(|(before, _, after)| (before, after));
+        // #6716: a ShankHit's named tail (its spot and cause) measures
+        // where this instance struck; it leaves the key so the moves of
+        // one cause group together.
+        let around = split.map(|(before, _, after)| (before, finding_core(after)));
         let found = groups.iter().position(|g| match (g.around, around) {
             (Some(a), Some(b)) => a == b,
             (None, None) => g.first == line.as_str(),
@@ -99,6 +102,25 @@ fn move_index(line: &str) -> Option<(&str, usize, &str)> {
         from = digits_at;
     }
     None
+}
+
+/// #6716: the ShankHit finding's named tail - the spot (` at X.. Y.. Z..`)
+/// and the cause after it - measures where this instance struck; it is not
+/// part of the finding's identity. Cut it from the grouping key at the
+/// point's own ` at X` marker (followed by a coordinate digit or sign - the
+/// one place a warning text renders it, the ShankHit spot), so the moves of
+/// one cause group together. The verify report, the pane and the refusal
+/// summary carry the name; this list stays the compact summary it is.
+fn finding_core(after: &str) -> &str {
+    let mut from = 0;
+    while let Some(p) = after[from..].find(" at X") {
+        let at = from + p + " at X".len();
+        if after[at..].starts_with(|c: char| c.is_ascii_digit() || c == '-') {
+            return &after[..from + p];
+        }
+        from = at;
+    }
+    after
 }
 
 impl Group<'_> {

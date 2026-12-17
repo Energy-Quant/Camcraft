@@ -10,7 +10,7 @@ use crate::state::State;
 
 /// The rows of the failed actions that stand, in the order of the areas.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    state
+    let mut out: Vec<IssueRow> = state
         .issues_view.reasons
         .iter()
         .map(|(area, reason)| {
@@ -21,5 +21,8 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             };
             IssueRow { level, cause: text, fix: Fix::Dismiss(area.to_owned()), op: None }
         })
-        .collect()
+        .collect();
+    // #6300 slice B3: the open EDM operation page's refusals.
+    out.extend(super::edm_reasons::rows(state));
+    out
 }

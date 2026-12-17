@@ -66,6 +66,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
         | Warning::RestUnjudged { at, .. }
+        | Warning::EnvelopeUnjudged { at, .. }
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
@@ -135,7 +136,9 @@ pub(super) fn verify_sections(
 /// speed, and each move's feed and travel, named by NC line.
 pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> (Vec<NcFinding>, Vec<String>) {
     let mut program = MachineCheck::default();
-    let mut names: Vec<&str> = sections.iter().map(|s| s.tool.name.as_str()).collect();
+    // #7127: a tool loaded by hand takes no changer pocket.
+    let mut names: Vec<&str> =
+        sections.iter().filter(|s| !s.tool.tool.manual_load).map(|s| s.tool.name.as_str()).collect();
     names.dedup();
     program.check_tool_count(machine, &names);
     let mut out = Vec::new();

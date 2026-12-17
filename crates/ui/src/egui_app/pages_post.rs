@@ -72,7 +72,7 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     });
     if let Some(why) = &scan.problem {
         let msg = super::super::post_pick::folder_problem(why);
-        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
+        super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.session_prefs).error, &msg);
     }
     // #110: post the program straight through - every operation keeps
     // its stop or trip home, the post leaves them all out. A command.
@@ -88,15 +88,10 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
     // (a folder at post time). A command, like the switch above.
     let per_op = posting::post_options(&state.world).per_op;
     let mut pick = per_op;
+    let rows = [(false, "One program".to_owned(), None), (true, "One file per operation".to_owned(), None)];
     ui.horizontal(|ui| {
         let lab = ui.label("Output");
-        let r = egui::ComboBox::from_id_salt("post_output")
-            .selected_text(if per_op { "One file per operation" } else { "One program" })
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick, false, "One program");
-                ui.selectable_value(&mut pick, true, "One file per operation");
-            })
-            .response
+        let r = super::super::layout::kit_choice(ui, "post_output", &mut pick, &rows, 140.0)
             .on_hover_text("one file per operation writes each operation as its own standalone program into a folder, so it can be rerun on its own");
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);

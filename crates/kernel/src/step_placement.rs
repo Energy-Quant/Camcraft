@@ -14,7 +14,7 @@
 
 use std::collections::BTreeMap;
 
-use solidcore_step::p21::Exchange;
+use solidcore_record::step::product::ProductStructure;
 
 /// A body placement in the file's world frame, in millimetres, as
 /// `solidcore_ops::placed_bodies` writes it: rows 0 to 2 the images of x, y
@@ -34,11 +34,14 @@ pub(crate) struct Placements {
 }
 
 impl Placements {
-    /// Reads the product structure of `ex` and expands it into body
+    /// Expands the product structure of a file, as
+    /// `solidcore_record::step::product::read` gave it, into body
     /// placements. A file with no product structure places no body.
-    pub(crate) fn read(ex: &Exchange) -> Self {
-        let placed = solidcore_record::step::product::read(ex)
-            .and_then(|s| solidcore_ops::placed_bodies(&s));
+    pub(crate) fn read(structure: &Result<ProductStructure, String>) -> Self {
+        let placed = structure
+            .as_ref()
+            .map_err(String::clone)
+            .and_then(solidcore_ops::placed_bodies);
         match placed {
             Ok(placed) => {
                 let mut by_item: BTreeMap<u64, Vec<Matrix4>> = BTreeMap::new();

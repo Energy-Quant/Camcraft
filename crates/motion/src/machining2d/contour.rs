@@ -13,13 +13,13 @@ use super::arcs::push_segs;
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, wall_arc_top};
 use super::contour_comp::{self, SpanCtx};
-use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
+use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, wall_arc_hop};
 use super::contour_peck::uncut_floor;
 use super::contour_ring_link::ring_dive;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
-use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut};
+use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut, ride_leads};
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::{FilletTally, fillet_floor};
@@ -129,7 +129,9 @@ pub(super) fn emit_band(
     let (tab_levels, mut fits) = super::tab_band::band_fits(band, lad, pick, p, &legal);
     // The cut order, and where the stay-down link joins it (contour_link).
     let (sched, stay) = plan_links(p, lad, &band.plan, lead_notes);
+    crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
     for (si, &(z, li)) in sched.iter().enumerate() {
+        crate::cancel::check()?; // #6956: a cancelled job stops at the next ring
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         // A standing tab is material at its window, so a tabbed level never
@@ -190,7 +192,7 @@ pub(super) fn emit_band(
             // (lead_fit.rs), meet the wall on its own tangent, and stay
             // off each other at the seam (contour_entry::seam_leads); the
             // extensions ride the same room (lead_ext).
-            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally) else {
+            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally).map(|c| ride_leads(c, k, keeps.len())) else {
                 continue;
             };
             if picked.is_some() && k == 0 && at_seat(&ring, ke) {
@@ -309,7 +311,8 @@ pub(super) fn emit_band(
                     dives.1.push(vec![d, e2]);
                 }
             } else {
-                tab_window_dive(b, p, e2, hop_z, lead_top, uncut_floor(p, rz, rzi));
+                let over = (keeps.get(k - 1).map_or(ke.0, |kp| kp.1), ke.0); // #7117: over the tab on the same pass
+                super::contour_tab_ride::tab_ride(b, p, &ring, over, e2, (z, lead_top), (hop_z, rz), uncut_floor(p, rz, rzi), legal.air_left);
             }
             first_entry = false;
             let at = b.at();
@@ -377,7 +380,6 @@ pub(super) fn finish_contour(
     }
     Ok(path)
 }
-
 
 /// Which side of travel is air: climb travel (M3, #1555) keeps the
 /// material on the right, so air is left; conventional flips both.

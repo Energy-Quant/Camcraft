@@ -12,7 +12,7 @@ use flecs_ecs::prelude::World;
 
 use super::tool_gate;
 use super::tool_law::cutting_radius;
-use super::{holes_of, seed_params, KindInfo, OpParams, OpType, SrcRef};
+use super::{free_name_avoiding, holes_of, seed_for_tool, seed_params, KindInfo, OpParams, OpType, SrcRef};
 use crate::commands::{BatchCommand, Command, CreateOperation};
 use crate::drilling::{
     classify_hole, group_holes, CycleChoice, Hole, HoleGroup, HoleType, TAP_MATCH_TOL,
@@ -232,7 +232,8 @@ pub fn pick_tool_for_hole_group(
             if let Some((name, _)) = drills.first() {
                 return Some((*name).to_owned());
             }
-            // Exclude ToolKind::Tap and oversized cutters from Drill fallback.
+            // Exclude ToolKind::Tap, the tools that only spot (#5776, #897),
+            // a center drill and oversized cutters from Drill fallback.
             KindInfo::ALL.get(OpType::Drill as usize).and_then(|k| {
                 tool_gate::fitting_tools(world, k)
                     .into_iter()
@@ -241,7 +242,7 @@ pub fn pick_tool_for_hole_group(
                         model::find_by_name(world, name)
                             .and_then(|e| model::tool_of(world, &e))
                             .is_some_and(|t| {
-                                t.kind != ToolKind::Tap
+                                !matches!(t.kind, ToolKind::Tap | ToolKind::Taper | ToolKind::SpotDrill | ToolKind::CenterDrill)
                                     && t.diameter.is_finite()
                                     && t.diameter > 0.0
                                     && t.diameter <= max_dia
@@ -276,17 +277,11 @@ pub fn pick_tool_for_hole_group(
     }
 }
 
-fn free_op_name(world: &World, prefix: &str, reserved: &[String]) -> String {
-    (1..)
-        .map(|n| format!("{prefix}{n}"))
-        .find(|cand| model::name_is_free(world, cand) && !reserved.contains(cand))
-        .unwrap_or_else(|| prefix.to_owned())
-}
-
 /// Plan one operation for `group`.
 ///
 /// # Errors
-/// Returns an error if no fitting tool exists or if a custom name is taken.
+/// Returns an error if no fitting tool exists, if a custom name is
+/// taken, or if no free name exists (#6882).
 pub fn plan_hole_group_operation(
     world: &World,
     src: &SrcRef,
@@ -313,11 +308,15 @@ pub fn plan_hole_group_operation(
             }
             n.clone()
         }
-        None => free_op_name(world, op_kind.label(), reserved),
+        // #6882: the one free-name rule; the batch reserves each name it
+        // plans, inside one undo step.
+        None => free_name_avoiding(world, op_kind.label(), reserved).ok_or_else(|| format!("no free name for {}", op_kind.label()))?,
     };
     let mut params = seed_params(op_kind.op_type() as usize);
     if let Some(t) = model::find_by_name(world, &tool).and_then(|e| model::tool_of(world, &e)) {
-        crate::cutting_rows::seed_feed_for_tool(world, &mut params, &t);
+        // #6882: the one seed chain; for a Drill, Tap or Thread kind only
+        // its feed seed acts, as before.
+        seed_for_tool(world, &mut params, &t);
     }
     match &mut params {
         OpParams::Drill { holes, cycle, .. } => {

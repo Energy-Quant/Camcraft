@@ -40,6 +40,15 @@ pub(super) fn acquit_undercut(path: &Toolpath, geom: &ToolGeom, cutter: Cutter, 
     verify::acquit_undercut_by_prior(path, &judged, &Columns::of_grid(dex), Z_TOL, GOUGE_TOL, warns);
 }
 
+/// #7112: a sketch mark's depth convictions against the raw stock re-read
+/// on what the program ahead SURELY left (a faced top), so the budget is
+/// measured from the surface the mark is cut into. `tool_r` is the
+/// cutter's widest cutting radius. No sure grid: the convictions stand.
+pub(super) fn acquit_marks(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, budget: f64, deep: &mut Vec<Warning>) {
+    let Some(dex) = prior.sure() else { return };
+    verify::acquit_marks_by_prior(path, &Columns::of_grid(dex), tool_r, budget, GOUGE_TOL, deep);
+}
+
 #[cfg(test)]
 #[path = "prior_reread_tests.rs"]
 mod tests;

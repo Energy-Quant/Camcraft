@@ -33,6 +33,9 @@ pub(super) enum Cert<'a> {
     /// Cutter-center disk of a Circular vault band or the authored rim.
     RingDisk { center: Point2, radius: f64, tess: &'a Region },
     Stadium { a: Point2, b: Point2, h: f64, tess: &'a Region },
+    /// Centreline of a slot the tool fills (#7114). A chord is legal
+    /// only on `a -> b`. There is no area, so an orbit cannot stand.
+    Axis { a: Point2, b: Point2 },
 }
 
 impl Cert<'_> {
@@ -41,6 +44,8 @@ impl Cert<'_> {
         match self {
             Cert::Region(r) => r,
             Cert::Stadium { tess, .. } | Cert::RingDisk { tess, .. } => tess,
+            // No area: `dive_room` finds no triangle and refuses the orbit.
+            Cert::Axis { .. } => empty_room(),
         }
     }
 
@@ -57,8 +62,16 @@ impl Cert<'_> {
             Cert::Stadium { a, b, h, .. } => {
                 dist_to_seg(p, *a, *b) <= h + 1e-7 && dist_to_seg(q, *a, *b) <= h + 1e-7
             }
+            Cert::Axis { a, b } => dist_to_seg(p, *a, *b) <= 1e-7 && dist_to_seg(q, *a, *b) <= 1e-7,
         }
     }
+}
+
+/// An empty region. An orbit asked of a centreline (#7114) has nowhere
+/// to stand; `dive_room` returns `None` and the caller says so.
+fn empty_room() -> &'static Region {
+    static EMPTY: std::sync::OnceLock<Region> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(Region::default)
 }
 
 /// Distance from `p` to the segment `a -> b`: the stadium membership

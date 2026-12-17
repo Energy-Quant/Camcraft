@@ -32,8 +32,8 @@ pub(super) use crate::state::State;
 pub(super) use super::heights_page::{HEIGHT_SRC_ID, LEVELS, corner_note, height_editor, radial_row, radial_rows, retract_hop, retract_note, retract_radius_hop};
 pub(super) use super::kind_editors::*;
 pub(super) use super::layout::{
-    CTRL_W, auto_opt, auto_value, button, button_enabled, check_row, consequence, drag_row, drag_sized_row, group,
-    hint, list_row, list_row_truncated, prop_row, radio_pair, small_button, small_button_enabled, text_row,
+    CTRL_W, Look, Seg, auto_opt, auto_value, button, button_enabled, check_row, consequence, drag_row, drag_sized_row, group,
+    hint, list_row, list_row_truncated, prop_row, small_button, small_button_enabled, text_row, kit_segments,
 };
 pub(super) use super::lead_page;
 pub(super) use super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
@@ -269,6 +269,7 @@ pub(super) fn orientation_editor(ui: &mut Ui, u: Unit, tilt: &mut Option<Tilt>) 
         if let Some(t) = tilt.as_mut() {
             prop_row(ui, "Tool axis A", |ui| num_unit(ui, &mut t.a_deg, "°"));
             prop_row(ui, "Tool axis B", |ui| num_unit(ui, &mut t.b_deg, "°"));
+            super::tilt_pick_row::row(ui); // #6918: A and B from a picked face
             prop_row(ui, "Plane origin X", |ui| num(ui, u, &mut t.origin[0]));
             prop_row(ui, "Plane origin Y", |ui| num(ui, u, &mut t.origin[1]));
             prop_row(ui, "Plane origin Z", |ui| num(ui, u, &mut t.origin[2]));

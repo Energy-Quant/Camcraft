@@ -1,6 +1,6 @@
 //! #6387 slice 2: the words of a stale operation row, one message for each
 //! edit state that the post gate's verdict gives (`EditState`): a path to
-//! regenerate, an unresolved selection, and the typed heights that a
+//! regenerate, a check to rerun, an unresolved selection, and the typed heights that a
 //! re-pick keeps. The reason stays in the Issues card only.
 //! Provenance: our own wording over our own edit state; no HSMWorks material.
 
@@ -18,6 +18,10 @@ pub(super) fn lead_and_fix(name: &str, words: &StaleWords) -> (String, Fix) {
         EditState::UnresolvedSelection(_) => (
             format!("{name}: the geometry that you chose is gone: {}. Choose it again, then generate the path again.{kept}", words.why),
             Fix::Reselect(name.to_owned()),
+        ),
+        EditState::RerunCheck => (
+            format!("{name}: only the earlier operations changed: {}. Its stock check is out of date. Generate it again to check the path against the new stock.{kept}", words.why),
+            Fix::Regenerate(name.to_owned()),
         ),
         _ => (
             format!("{name} is stale: {}. Generate it again to make the path current.{kept}", words.why),

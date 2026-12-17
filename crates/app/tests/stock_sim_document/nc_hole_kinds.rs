@@ -1,6 +1,7 @@
 //! #3573: the reamer and the counterbore in the NC program simulation.
 //! A square-front reamer and an unpiloted counterbore sweep their body
-//! cylinder. Unsupported lead chamfers and pilots are refused by name.
+//! cylinder. An unsupported lead chamfer is refused by name. A piloted
+//! counterbore is swept stepped (#4990, `drill_prior::piloted_counterbore`).
 //!
 //! Gate map (#3573): covers camcraft_app::nc_sim (tools).
 //!
@@ -39,21 +40,6 @@ fn nc_a_square_front_reamer_and_a_counterbore_sweep_their_body_cylinder() {
 }
 
 #[test]
-fn nc_a_piloted_counterbore_is_refused_by_name() {
-    let world = world();
-    let (text, _) = face(7, 18.0, [0.0; 3], false);
-    let mut piloted = tool("CB-1100");
-    piloted.tip_diameter = 6.0;
-    piloted.width = 3.0;
-    assert_eq!(piloted.why_not_sane(), None, "the tool itself is sane");
-    let err = run(&world, &text, &mapped("CB-P", piloted)).expect_err("no check reads the pilot");
-    match &err {
-        NcSimError::Refused(why) => assert!(why.contains("T7 'CB-P'") && why.contains("pilot"), "{why}"),
-        other => panic!("wrong refusal: {other}"),
-    }
-}
-
-#[test]
 fn nc_a_chamfered_reamer_is_refused_by_name() {
     let world = world();
     let text = "G21 G17 G90 G94 G54\nT7 M6\nG0 X0 Y0 Z25\nG1 Z6 F100\nM30";
@@ -79,4 +65,31 @@ fn assert_lead_refusal(err: NcSimError) {
         }
         other => panic!("wrong refusal: {other}"),
     }
+}
+
+fn spot(kind: camcraft_app::tools::ToolKind) -> camcraft_app::tools::Tool {
+    let mut t = tool("DR-0600");
+    t.kind = kind;
+    t.tip_angle = 90.0;
+    t.flute_len = 12.0;
+    if kind == camcraft_app::tools::ToolKind::CenterDrill {
+        t.tip_angle = 60.0;
+        t.tip_diameter = 2.0;
+        t.width = 3.0;
+    }
+    t
+}
+
+#[test]
+fn nc_a_spot_drill_is_swept_and_a_center_drill_is_refused_by_name() {
+    // #897: a spot drill sweeps its point cone; a center drill's pilot has no atom yet.
+    let world = world();
+    let (text, _) = face(7, 18.0, [0.0; 3], false);
+    let opts = mapped("SD", spot(camcraft_app::tools::ToolKind::SpotDrill));
+    let report = run(&world, &text, &opts).expect("a spot drill is swept");
+    assert_eq!(report.sections[0].tool, "SD");
+    let err = run(&world, &text, &mapped("CD", spot(camcraft_app::tools::ToolKind::CenterDrill))).expect_err("refused");
+    // The center drill is not a swept kind: the program's T7 stays unmapped, by name.
+    let why = err.to_string();
+    assert!(why.contains("T7") && why.contains("'CD'") && why.contains("center drill"), "{why}");
 }

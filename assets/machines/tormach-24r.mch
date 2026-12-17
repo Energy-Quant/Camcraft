@@ -4,14 +4,15 @@
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -6.7, "max": 6.7 }, "safe_retract": 0.0, "parts": [
-          { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -55.75, "max": 55.75 }, "parts": [
-            { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -24.75, "max": 24.75 } }
+        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -55.75, "max": 55.75 }, "parts": [
+          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -24.75, "max": 24.75 }, "parts": [
+            { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -6.7, "max": 6.7 }, "safe_retract": 0.0, "parts": [
+              { "id": "head", "name": "head", "type": "head",
+                "spindle": { "min_speed": 10000.0, "max_speed": 24000.0, "power": 1.5,
+                  "rigid_tapping": false } }
+            ] }
           ] }
-        ] },
-        { "id": "head", "name": "head", "type": "head",
-          "spindle": { "min_speed": 10000.0, "max_speed": 24000.0, "power": 1.5,
-            "rigid_tapping": false } }
+        ] }
       ] }
     ] } },
   "controller": { "post": "Tormach PathPilot", "synced_configuration": { "parts": {

@@ -373,3 +373,7 @@ fn a_same_held_setup_picked_what_setup1_leaves_reads_its_cuts() {
     let problems = posting::verification_report(&world).problems;
     assert!(problems.iter().any(|p| p == want), "{problems:?}");
 }
+
+// #6387: a carried setup's rest term never reads "check to rerun".
+#[path = "rest_across_setups/edit_state.rs"]
+mod edit_state;

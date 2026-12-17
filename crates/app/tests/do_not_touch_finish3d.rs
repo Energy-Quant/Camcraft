@@ -188,20 +188,25 @@ fn finish3d_lifts_links_above_a_protected_face_higher_than_clearance() {
 
 #[test]
 fn finish3d_rotated_wcs_keeps_the_protected_face_in_setup_coordinates() {
-    let (dir, mut c, op, face, _) = setup("finish-yaw");
-    let half = 15.0_f64.to_radians();
-    c.ok("set_wcs", json!({
-        "origin": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, half.sin(), half.cos()]
-    }));
-    c.ok("generate", json!({ "name": op }));
-    let original = saved_path(&mut c, &dir, &op);
-    let centre = [20.0, 20.0, 40.0];
-    c.ok("move_model", json!({ "name": "tower", "position": [20.0, 20.0, 16.0] }));
-    protect(&mut c, &op, &face, 1.0);
-    c.ok("generate", json!({ "name": op }));
-    let protected = saved_path(&mut c, &dir, &op);
-    assert!(!protected.moves.is_empty(), "the safe part of the cut remains");
-    assert_ne!(protected.moves, original.moves, "the asymmetric guard clips the rotated raster");
-    assert_face_clear(&protected, centre);
-    std::fs::remove_dir_all(dir).expect("remove fixture");
+    for (tag, deg, origin) in [
+        ("finish-yaw", 30.0_f64, [0.0, 0.0, 0.0]),
+        ("finish-yaw-neg", -30.0_f64, [25.0, -15.0, 0.0]),
+    ] {
+        let (dir, mut c, op, face, _) = setup(tag);
+        let half = (deg * 0.5).to_radians();
+        c.ok("set_wcs", json!({
+            "origin": origin, "rotation": [0.0, 0.0, half.sin(), half.cos()]
+        }));
+        c.ok("generate", json!({ "name": op }));
+        let original = saved_path(&mut c, &dir, &op);
+        let centre = [20.0, 20.0, 40.0];
+        c.ok("move_model", json!({ "name": "tower", "position": [20.0, 20.0, 16.0] }));
+        protect(&mut c, &op, &face, 1.0);
+        c.ok("generate", json!({ "name": op }));
+        let protected = saved_path(&mut c, &dir, &op);
+        assert!(!protected.moves.is_empty(), "{tag}: the safe part of the cut remains");
+        assert_ne!(protected.moves, original.moves, "{tag}: the asymmetric guard clips the rotated raster");
+        assert_face_clear(&protected, centre);
+        std::fs::remove_dir_all(dir).expect("remove fixture");
+    }
 }

@@ -96,8 +96,11 @@ pub struct Pocket {
     pub slot: Option<SlotShape>,
 }
 
-/// The pockets and slots of one named model, ordered by floor Z (deepest
-/// first) then by position, so the list reads the same every call.
+/// The pockets and slots of one named model, in the active setup's frame
+/// (its part alignment composed onto the document pose, or the document
+/// pose alone when nothing is aligned, the frame `detect_holes` reads),
+/// ordered by floor Z (deepest first) then by position, so the list reads
+/// the same every call.
 ///
 /// # Errors
 /// A name that is no model, or a model with no usable geometry.
@@ -119,7 +122,16 @@ pub fn pockets_of(world: &World, name: &str) -> Result<Vec<Pocket>, String> {
     if let Some(why) = winding_refusal(verdict) {
         return Err(format!("'{name}' {why}"));
     }
-    let loc = model::transform_of(world, &e).unwrap_or_default();
+    // #7120: weld keys stay on the file-frame corners. Only the pose
+    // that places those corners changes, the same compose hole
+    // recognition uses for the active setup.
+    let own = model::transform_of(world, &e).unwrap_or_default();
+    let loc = match crate::setup_align::alignment(world, crate::setup::active(world).as_deref())
+        .filter(|_| crate::setup_align::is_part(world, &e))
+    {
+        Some(a) => crate::setup_align::compose(a, own),
+        None => own,
+    };
     let mesh = walls::Mesh::new(&tris, &loc);
     if mesh.usable == 0 {
         return Err(format!("'{name}' has no usable facets (every one degenerate or non-finite)"));

@@ -249,6 +249,10 @@ icon_table! {
     // and a counterbore - a wide flat cutter over a narrow pilot.
     ToolReamer => "tool-reamer", "icon-tool-reamer";
     ToolCounterbore => "tool-counterbore", "icon-tool-counterbore";
+    // #897: a spot drill - a stubby 90 degree point - and a center drill -
+    // a narrow pilot under a cone.
+    ToolSpotDrill => "tool-spot-drill", "icon-tool-spot-drill";
+    ToolCenterDrill => "tool-center-drill", "icon-tool-center-drill";
     // The operation page's section tabs (M1.4's named sections), one
     // per tab the page shows; drawn from what each section is.
     SecGeometry => "sec-geometry", "icon-sec-geometry";

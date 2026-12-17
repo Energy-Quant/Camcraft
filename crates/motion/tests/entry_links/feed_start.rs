@@ -377,7 +377,7 @@ fn feed_start_accepts_the_limit_and_refuses_values_beyond_it() {
 
 #[test]
 fn feed_start_governs_tab_window_dives_and_repeat_pecks() {
-    for (tab_height, depths) in [(1.0, vec![-2.0, -3.0, -4.0, -2.0, -4.0]), (3.0, vec![-1.0, -2.0, -2.0, -4.0, -4.0])] {
+    for (tab_height, depths, ride_depths) in [(1.0, vec![-2.0, -3.0, -4.0], vec![-4.0]), (3.0, vec![-1.0, -2.0, -4.0], vec![-2.0, -4.0])] {
         let mut p = ContourParams {
             lead: Lead::Perpendicular { length: 4.0 },
             tab_count: 2,
@@ -385,16 +385,25 @@ fn feed_start_governs_tab_window_dives_and_repeat_pecks() {
             tab_height,
             ..contour_params(FeedStart::AbsoluteZ(8.0))
         };
+        // #7117: a tabbed level rides over the tab between its two cuts and
+        // comes down from the tab top, under the feed start: that descent is
+        // already a feed. The ride stands just above the cut tab top.
+        let tab_top = p.bottom_z + tab_height + camcraft_motion::machining2d::TAB_RIDE_LIFT;
         let path = contour(&rect(), &p).expect("tabbed contour");
-        let starts = plunges(&path);
+        let (rides, starts): (Vec<_>, Vec<_>) = plunges(&path).into_iter().partition(|&(from, _)| from == tab_top);
         assert_eq!(starts.iter().map(|&(_, depth)| depth).collect::<Vec<_>>(), depths, "tabs at {tab_height}");
         assert!(starts.iter().all(|&(from, _)| from == 8.0), "tabs at {tab_height}: {starts:?}");
+        assert_eq!(rides.iter().map(|&(_, depth)| depth).collect::<Vec<_>>(), ride_depths, "tabs at {tab_height}: rides");
         assert!(path.moves.iter().all(|m| m.kind != MoveKind::Rapid || m.to.z >= m.from.z || m.to.z >= 8.0));
 
         p.links.approach.feed_start = FeedStart::AbsoluteZ(CLEAR + 10.0);
         let path = contour(&rect(), &p).expect("tabbed contour with high feed start");
         assert!(path.moves.iter().all(|m| m.kind != MoveKind::Rapid || m.to.z >= m.from.z));
-        assert_eq!(plunges(&path).last().copied(), Some((HOP, -4.0)), "tabs at {tab_height}");
+        // A feed start over the clearance plane does not lift the ride: it
+        // still comes down from over the tab top (before #7117 the hop's dive
+        // was held at the retract plane).
+        let high_rides = plunges(&path).into_iter().filter(|&(from, _)| from == tab_top).count();
+        assert_eq!(high_rides, ride_depths.len(), "tabs at {tab_height}: rides under a high feed start");
 
         p.links.approach.feed_start = FeedStart::AbsoluteZ(-1.0);
         let err = contour(&rect(), &p).expect_err("feed start below the material");

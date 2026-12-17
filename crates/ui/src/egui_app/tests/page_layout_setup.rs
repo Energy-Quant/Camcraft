@@ -27,32 +27,18 @@ fn layout_page_setup_settings() {
     assert_page_reachable(&mut h, "Setup settings", &["Place origin"]);
 }
 
-#[test]
-fn layout_page_setup_machine() {
-    let _g = snapshot_guard();
-    let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
-    assert_page_layout(&h, "Setup machine", &["This setup has its own machine", "Machine library", "Load machine (.mch)"]);
-    // #2105: "Refresh" no longer stacks under the combo - it stands right
-    // of it. #6191: the "same row within 2 px" pin left; the actions pass
-    // the fit rule (also `machine_page::the_machine_page_buttons_are_reachable_at_720_px`).
-    let lib = h.query_by_label("Machine library").expect("the library combo").rect();
-    let refresh = h.query_by_label("Refresh machine list").expect("the refresh button").rect();
-    assert!(refresh.left() > lib.left(), "Refresh right of the combo: {lib:?} {refresh:?}");
-    assert_page_reachable(&mut h, "Setup machine", &["Refresh machine list", "Load machine (.mch)"]);
-}
+// #6570: the setup's machine page is in the Machines window; its layout
+// test is `machines_window::layout_window_machines_setup`.
 
 #[test]
 fn layout_page_setup_post() {
     let _g = snapshot_guard();
+    // #6571: the Post node opens the Post process window; its layout check is
+    // `post_process_window::layout_window_post_setup`. Properties shows one line.
     let mut h = page(UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
-    assert_page_layout(
-        &h,
-        "Setup post",
-        &["This setup has its own post", "Load post (.cps)", "Skip pauses and homes", "This setup has its own post options"],
-    );
-    // #3996: the Agie inspection section is Agie-only; this setup mounts no Agie machine.
-    assert!(h.query_by_label_contains("Agie nominal inspection").is_none(), "no Agie section on a non-Agie setup");
-    assert_page_reachable(&mut h, "Setup post", &["Load post (.cps)"]);
+    h.state_mut().state.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Post);
+    h.run_steps(3);
+    assert_page_layout(&h, "Setup post", &[crate::egui_app::post_process_window::IN_WINDOW]);
 }
 
 #[test]

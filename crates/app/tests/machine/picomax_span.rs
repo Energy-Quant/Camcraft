@@ -204,3 +204,8 @@ fn a_linear_axis_that_no_check_judges_shows_no_stroke() {
     assert!(w.starts_with("linear, travel -147 .. 147"), "{w}");
     assert!(!w.contains("stroke"), "{w}");
 }
+
+// #7016: the vendor shows once in the machine rows and summary (same
+// built-in machine).
+#[path = "vendor_once.rs"]
+mod vendor_once;

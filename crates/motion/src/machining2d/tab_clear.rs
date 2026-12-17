@@ -13,9 +13,8 @@ use crate::geo2d::{Loop, Point2};
 use super::contour_params::ContourParams;
 use super::contour_start::{seat, start_at};
 use super::fillet::Legal;
-use super::fillet_tally::FilletTally;
 use super::ring::{Ring, dist, tab_window, walked};
-use super::tab_bridge::{Cut, SLACK, TabFit, fit_tabs, held, keep_cut, pt_seg, seg_seg};
+use super::tab_bridge::{Cut, SLACK, TabFit, fit_tabs, held, pt_seg, seg_seg, tab_cuts};
 use super::tab_kerf::kerf_gap;
 
 /// The tab fit of every loop of a band (`loops` index to fit), each ring
@@ -139,10 +138,7 @@ fn fit_band(rings: &[Ring], levels: &[Vec<u64>], picked: Option<usize>, p: &Cont
 
 /// The flattened cuts of a ring's keeps, in ring order.
 fn ring_cuts(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal) -> Vec<((f64, f64), Cut)> {
-    let mut scratch = Vec::new();
-    let mut tally = FilletTally::default();
-    let mut cuts: Vec<((f64, f64), Cut)> =
-        keeps.iter().filter_map(|&k| keep_cut(ring, k, p, legal, &mut scratch, &mut tally).map(|c| (k, Cut::of(&c)))).collect();
+    let mut cuts = tab_cuts(ring, keeps, p, legal);
     cuts.sort_by(|x, y| x.0.0.rem_euclid(ring.len).total_cmp(&y.0.0.rem_euclid(ring.len)));
     cuts
 }

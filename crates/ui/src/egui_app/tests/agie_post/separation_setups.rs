@@ -7,7 +7,7 @@
 use super::super::pane_fold::H;
 use super::separation::{Fixture, built, choose_classic, punch, row_of, word_shown};
 use crate::egui_app::issues_card::rows::Fix;
-use crate::state::{SetupPage, UiTarget, CommandKind};
+use crate::state::CommandKind;
 use camcraft_app::commands::{DeleteSetup, SetOperationSetup, SetSetupPost, SetSetupPostScriptOptions};
 use camcraft_app::schema::PostScriptOptions;
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
@@ -19,7 +19,7 @@ fn with_setup(h: &mut H) {
     st.settle();
     // Creating a setup moves the view to the setup's own page: go back to the Post page of the active setup, the one the pane shows.
     let name = camcraft_app::setup::active(&st.world).expect("the setup");
-    st.ui_target = UiTarget::SetupNode(name, SetupPage::Post);
+    st.open_post_window(&name);
     h.run();
 }
 
@@ -116,7 +116,7 @@ fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
     let first = camcraft_app::setup::names(&st.world)[0].clone();
     let mv = SetOperationSetup::new(&st.world, "Punch1", Some(&second)).expect("a move");
     st.history.execute(&st.world, mv);
-    st.ui_target = UiTarget::SetupNode(second.clone(), SetupPage::Post);
+    st.open_post_window(&second);
     h.run();
     assert_eq!(built(&h), b + 1, "the operation's setup is an input");
     assert_eq!(row_of(&h).expect("the row").fix, Fix::SetSeparation(second));
@@ -125,7 +125,7 @@ fn an_operations_setup_and_the_number_of_setups_are_inputs_of_the_gap() {
     let st = &mut h.state_mut().state;
     let back = SetOperationSetup::new(&st.world, "Punch1", Some(&first)).expect("a move back");
     st.history.execute(&st.world, back);
-    st.ui_target = UiTarget::SetupNode(first.clone(), SetupPage::Post);
+    st.open_post_window(&first);
     h.run();
     assert_eq!(built(&h), b + 2, "the operation's setup is an input");
     let st = &mut h.state_mut().state;

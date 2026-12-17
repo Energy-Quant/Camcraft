@@ -25,6 +25,7 @@ use camcraft_app::schema::DocumentComponent;
 use camcraft_app::tool_assembly as ta;
 
 use crate::egui_app::fields::numeric::{Field, add};
+use crate::egui_app::layout::{name_by_row, prop_row, text_row};
 use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State, draft_of, gauge_of, holder_entry};
 
 /// #3643: the mesh body group (Body from file…).
@@ -128,34 +129,24 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if super::holder_form::outline::draw(ui, state, &row) {
         return;
     }
-    egui::Grid::new("tool_library_component_edit").num_columns(2).show(ui, |ui| {
-        let l = ui.label(NAME);
-        ui.add(egui::TextEdit::singleline(&mut d.name).desired_width(260.0)).labelled_by(l.id);
-        ui.end_row();
-        if matches!(row.component.kind(), ComponentKind::CuttingItem(CuttingItem::Insert(_))) {
-            let l = ui.label(CODE);
-            ui.add(egui::TextEdit::singleline(&mut d.code).desired_width(160.0)).labelled_by(l.id)
-                .on_hover_text("the ISO 1832 designation, for example CCMT09T304");
-            ui.end_row();
-        }
-        if let Some(g) = d.gauge.as_mut() {
-            let l = ui.label(GAUGE);
+    // #6302: the rows stand on the kit row; the labels name their controls.
+    text_row(ui, NAME, &mut d.name, "tool_library_component_name", 260.0);
+    if matches!(row.component.kind(), ComponentKind::CuttingItem(CuttingItem::Insert(_))) {
+        text_row(ui, CODE, &mut d.code, "tool_library_component_code", 160.0)
+            .on_hover_text("the ISO 1832 designation, for example CCMT09T304");
+    }
+    if let Some(g) = d.gauge.as_mut() {
+        prop_row(ui, GAUGE, |ui| {
             // #5038: the seam's commit policy - focus without typing writes nothing.
-            add(ui, g, 1.0..=1000.0, Field::new(0.5)).labelled_by(l.id)
-                .on_hover_text("from the gauge line to the nose face; the outline is the built-in holder's at this length");
-            ui.end_row();
-        }
-        let (machine, tool) = super::components::sides(&row.component);
-        ui.label("Machine side");
-        ui.label(machine);
-        ui.end_row();
-        ui.label("Tool side");
-        ui.label(tool);
-        ui.end_row();
-        ui.label("Library");
-        ui.label(super::components::status_text(&status));
-        ui.end_row();
-    });
+            let r = add(ui, g, 1.0..=1000.0, Field::new(0.5));
+            name_by_row(ui, r)
+                .on_hover_text("from the gauge line to the nose face; the outline is the built-in holder's at this length")
+        });
+    }
+    let (machine, tool) = super::components::sides(&row.component);
+    prop_row(ui, "Machine side", |ui| ui.label(machine));
+    prop_row(ui, "Tool side", |ui| ui.label(tool));
+    prop_row(ui, "Library", |ui| ui.label(super::components::status_text(&status)));
     ui.add_space(4.0);
     ui.label(RichText::new("USED BY").small().weak());
     if users.is_empty() {

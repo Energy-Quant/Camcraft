@@ -1,4 +1,6 @@
-
+//! What a feature selection resolves to: closed loops, open runs and
+//! run-out strips, with Auto's side verdict for a Contour. Provenance:
+//! our own selection law; no vendor material consulted.
 
 use super::*;
 
@@ -95,6 +97,9 @@ pub fn contour_auto_side(
 #[path = "selection_chains.rs"]
 mod chains;
 pub(super) use chains::drive_chains;
+// #2494: the per-pick routing lives in its own file (the 400-line law).
+#[path = "selection_picks.rs"]
+mod picks;
 
 /// [`selection_geometry`] with a human-readable account of what the
 /// selection resolved to (`notes`) accumulated on the side, so the
@@ -120,7 +125,7 @@ pub(super) fn selection_geometry_impl(
     )
         && !chains.is_empty()
     {
-        chains = boundary_chains::join_open_runs(chains);
+        chains = boundary_chains::join_open_runs(chains).map_err(boundary_chain_error)?;
     }
     Ok((loops, chains, auto))
 }
@@ -231,168 +236,24 @@ pub(super) fn selection_geometry_in(
     }
     // #1735: two open edges of a pocket-family pick are a band's walls.
     let band = open_band::of_selection(world, setup, items, params, frame, &stitched, &mut loops, notes.as_deref_mut())?;
-    for (gi, g) in items.iter().enumerate() {
-        let Some(entity) = model::find_by_name(world, &g.entity) else {
-            return Err(GenError::Invalid(format!(
-                "the selection names '{}', which is gone",
-                g.entity
-            )));
-        };
-        let Some(features) = model::features_of(world, &entity) else {
-            return Err(GenError::Invalid(format!(
-                "'{}' has no geometry to select from",
-                g.entity
-            )));
-        };
-        let loc = opframe.pose_in_setup(world, &entity).unwrap_or_default();
-        let label = crate::pick::geo_label(world, g);
-        match g.feature {
-            FeatureSel::Vertex(_) => {
-                // A point bounds no region: refuse by name, never drop it.
-                return Err(GenError::Invalid(format!(
-                    "{label} is a point - a boundary needs faces or edge chains; pick those, or use the vertex as a height or origin reference"
-                )));
-            }
-            FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-                return Err(GenError::Invalid(format!(
-                    "{label} is a DXF sketch feature - only 2D Contour machines sketch picks"
-                )));
-            }
-            FeatureSel::Face(fid) => {
-                let Some(f) = features.faces.iter().find(|f| f.id == fid) else {
-                    return Err(GenError::Invalid(format!(
-                        "{label} is no longer in the model: re-pick it"
-                    )));
-                };
-                let n = transform_point(
-                    Point3::new(f.normal[0], f.normal[1], f.normal[2]),
-                    Point3::ZERO,
-                    loc.rot,
-                );
-                if facing && n.z.abs() < FACE_TILT_MAX_DEG.to_radians().cos() {
-                    // #1510: a face level only in a tilted WCS says why.
-                    if let Some(why) = crate::setup_wcs_tilt::setup_problem(world, setup) {
-                        return Err(GenError::Invalid(format!("{label} is not horizontal - a facing pass needs a floor on the machine, and {why}")));
-                    }
-                    return Err(GenError::Invalid(format!(
-                        "{label} is not horizontal - a facing pass needs a floor; machine its boundary with a 2D Contour instead"
-                    )));
-                }
-                if f.loops.iter().all(|l| matches!(l.kind, LoopKind::Open)) {
-                    return Err(GenError::Invalid(format!(
-                        "{label} is an open sheet; select its edge chain instead"
-                    )));
-                }
-                for l in &f.loops {
-                    if matches!(l.kind, LoopKind::Open) {
-                        continue;
-                    }
-                    let pts: Vec<Point2> = l
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame)
-                        })
-                        .collect();
-                    push_loop(&label, pts, &mut loops, &mut rims)?;
-                }
-            }
-            FeatureSel::Chain(cid) => {
-                let Some(c) = crate::model::resolve_chain(&features, cid) else {
-                    return Err(GenError::Invalid(format!(
-                        "{label} is no longer in the model: re-pick it"
-                    )));
-                };
-                let xy: Vec<Point2> = feature::chain_points(&features, &c)
-                    .iter()
-                    .map(|p| plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
-                    .collect();
-                if !c.closed {
-                    if stitched.contains_key(&gi) {
-                        // The stitch pass closed this run's ends into a
-                        // ring with its siblings; the ring is already
-                        // in `loops`, routed like any closed chain.
-                        continue;
-                    }
-                    if pocket {
-                        if band {
-                            continue;
-                        }
-                        return Err(open_band::mid_edge(&label, params));
-                    }
-                    if contour {
-                        // The run's consumer: a centerline pass along
-                        // these exact points, XY like everything else
-                        // here - the Z ladder is the operation's.
-                        chains.push(xy);
-                    } else if facing {
-                        // M1.5.1 issue C: the run is the limit - face
-                        // from it out to the stock edge. No stock and
-                        // no source footprint means nowhere to run to,
-                        // said by name rather than dropped.
-                        let Some(env) = &envelope else {
-                            return Err(GenError::Invalid(format!(
-                                "{label} is an open run and nothing bounds the plane around it - set up stock or close the pick into a chain"
-                            )));
-                        };
-                        strips.push(extend_run_to_footprint(
-                            &label,
-                            &xy,
-                            env,
-                            material_sil.as_ref(),
-                        )?);
-                    } else {
-                        // Trace used to drop the run in silence; the
-                        // Prime Directive's answer is a named refusal -
-                        // and the name is the kind the user picked:
-                        // Engrave is the trace's twin (M2.4 B), and a
-                        // trace row's truth is this row's truth.
-                        return Err(GenError::Invalid(format!(
-                            "{label} is an open run - {} machines a closed boundary; use a 2D Contour or close the pick into a chain",
-                            params.kind().info().label
-                        )));
-                    }
-                    continue;
-                }
-                push_loop(&label, xy, &mut loops, &mut rims)?;
-            }
-            FeatureSel::Patch(pid) => {
-                let Some(rings) = feature::patch_rings(&features, pid) else {
-                    return Err(GenError::Invalid(format!(
-                        "{label} is no longer in the model: re-pick it"
-                    )));
-                };
-                // The Face arm's horizontal-tilt rule deliberately does not
-                // apply: a patch is exactly how one asks for a wall. The
-                // wall's rims go through the same seams as any closed
-                // boundary - `push_loop`'s canonical-rim dedupe drops the
-                // bottom rim of a vertical wall as the XY twin of the top,
-                // so the region is the footprint the weld encloses, never
-                // an even-odd sliver of its own skin - and the facing
-                // material-side rule below turns a bore wall's rim around
-                // the air it rings into the annulus the cut needs.
-                let mut drew = false;
-                for r in rings.iter().filter(|r| r.closed) {
-                    let pts: Vec<Point2> = r
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(|p| {
-                            plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame)
-                        })
-                        .collect();
-                    push_patch_ring(&label, (&features, pid), pts, &mut loops, &mut rims)?;
-                    drew = true;
-                }
-                if !drew {
-                    return Err(GenError::Invalid(format!(
-                        "{label} bounds no closed ring - re-pick it"
-                    )));
-                }
-            }
-        }
-    }
+    picks::route_picks(
+        world,
+        setup,
+        items,
+        params,
+        &picks::Route {
+            facing,
+            pocket,
+            band,
+            contour,
+            stitched: &stitched,
+            envelope: envelope.as_ref(),
+            material_sil: material_sil.as_ref(),
+            opframe: &opframe,
+            frame,
+        },
+        &mut picks::Sink { loops: &mut loops, rims: &mut rims, chains: &mut chains, strips: &mut strips },
+    )?;
     if facing && (chain_only || !strips.is_empty()) {
         // The material-side rule, assembled once at the end so the
         // stitching, the run-outs and the clip all report through the

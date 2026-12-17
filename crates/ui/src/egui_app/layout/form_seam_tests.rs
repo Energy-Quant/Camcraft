@@ -118,7 +118,8 @@ fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
                 p.hits += 1;
             }
             super::prop_row(ui, "Hand", |ui| {
-                super::radio_pair(ui, &mut p.choice, (Choice::First, "Left hand"), (Choice::Second, "Right hand"));
+                let opts = [super::Seg::new(Choice::Second, "Right hand"), super::Seg::new(Choice::First, "Left hand")];
+                super::kit_segments(ui, "Hand", &mut p.choice, &opts, super::Look::Fill);
             });
             super::prop_row(ui, "Spring passes", |ui| {
                 super::super::fields::int_range_row(ui, &mut p.count, 0..=4);

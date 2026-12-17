@@ -82,3 +82,7 @@ fn regenerating_the_old_cache_judges_it_under_the_new_law() {
 // #6387: the edit state of an operation agrees with the freshness gate.
 #[path = "stale_rapid_law/edit_state.rs"]
 mod edit_state;
+
+// #6387 slice 3: a path that only the program ahead moved reads "check to rerun".
+#[path = "stale_rapid_law/rerun_check.rs"]
+mod rerun_check;

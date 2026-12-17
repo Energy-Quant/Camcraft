@@ -69,6 +69,9 @@ mod urdf_block;
 // #5329: each tool change judged over a rotary's swept work.
 #[path = "machine/tool_change_clearance.rs"]
 mod tool_change_clearance;
+// #7127: a tool loaded by hand takes no pocket and posts no M6.
+#[path = "machine/manual_load_tool.rs"]
+mod manual_load_tool;
 // #287, #3244: the shipped machine inventory against the Setup pane.
 #[path = "machine/shipped_inventory.rs"]
 mod shipped_inventory;

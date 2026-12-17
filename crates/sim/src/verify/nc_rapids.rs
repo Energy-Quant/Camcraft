@@ -7,7 +7,10 @@ use super::probe::Cutter;
 use super::types::Warning;
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
-use crate::stock_sim::{check_ops, subtract_moves, Dexel, SimOp, StockError, POSED_REFUSAL};
+use crate::stock_sim::{check_ops, Dexel, SimOp, StockError, POSED_REFUSAL};
+#[path = "nc_cut.rs"]
+mod nc_cut;
+use nc_cut::cut;
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,
 /// matching `verify::rapids::MAX_STATIONS`.
@@ -85,7 +88,7 @@ pub fn simulate_and_check_rapids(
             }
             let mut probe = rapid_probe(dex, m, &section.cutter, tol, z_tol, &mut budget);
             if probe == RapidProbe::Hit && pending_start < i {
-                subtract_moves(dex, &section.op, &moves[pending_start..i], chord_tol);
+                cut(dex, section, &moves[pending_start..i], chord_tol);
                 pending_start = i + 1;
                 probe = rapid_probe(dex, m, &section.cutter, tol, z_tol, &mut budget);
             } else if pending_start == i {
@@ -101,7 +104,7 @@ pub fn simulate_and_check_rapids(
             }
         }
         if pending_start < moves.len() {
-            subtract_moves(dex, &section.op, &moves[pending_start..], chord_tol);
+            cut(dex, section, &moves[pending_start..], chord_tol);
         }
         if !warns.is_empty() {
             out.push((sec_idx, warns));

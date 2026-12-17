@@ -24,8 +24,8 @@ fn open_wearing(dir: &std::path::Path, theme: &ThemeRef, mode: ColorVision) -> H
     let mut h = shell_harness();
     h.state_mut().state.load_prefs_from(dir.join(prefs::FILE_NAME));
     h.state_mut().state.view_store = Some(dir.join(view::FILE_NAME));
-    theme_set(&h.state_mut().state.world, theme);
-    color_vision_set(&h.state_mut().state.world, mode);
+    theme_set(&mut h.state_mut().state.session_prefs, theme);
+    color_vision_set(&mut h.state_mut().state.session_prefs, mode);
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, SETTINGS).click();
     h.run_steps(4);
@@ -49,7 +49,7 @@ fn cancel_and_read(h: &mut H, dir: &std::path::Path) -> ((ThemeRef, ColorVision)
     let st = &h.state().state;
     assert!(!st.status.contains("no longer passes"), "a pair valid at open is not refused: {}", st.status);
     let stated = prefs::load(&dir.join(prefs::FILE_NAME)).0;
-    ((theme_of(&st.world), color_vision_of(&st.world)), (stated.theme, stated.color_vision))
+    ((theme_of(&st.session_prefs), color_vision_of(&st.session_prefs)), (stated.theme, stated.color_vision))
 }
 
 /// Review of b79dd2acc: the theme went back first, through the pick gate,
@@ -65,7 +65,7 @@ fn cancel_puts_back_a_theme_that_the_picked_colour_vision_refuses() {
     pick(&mut h, settings::THEME, "Dark");
     pick(&mut h, settings::COLOR_VISION, ColorVision::Deutan.label());
     let st = &h.state().state;
-    assert_eq!((theme_of(&st.world), color_vision_of(&st.world)), (ThemeRef::Dark, ColorVision::Deutan), "{label}");
+    assert_eq!((theme_of(&st.session_prefs), color_vision_of(&st.session_prefs)), (ThemeRef::Dark, ColorVision::Deutan), "{label}");
     let (now, stated) = cancel_and_read(&mut h, &dir);
     assert_eq!(now, (nord.clone(), ColorVision::Off), "Cancel puts the pair back");
     assert_eq!(stated, (nord, ColorVision::Off), "and the file keeps the pair");
@@ -89,7 +89,7 @@ fn cancel_puts_back_a_colour_vision_that_the_picked_theme_refuses() {
     h.get_by_label(&label).click_accesskit();
     h.run_steps(3);
     let st = &h.state().state;
-    assert_eq!((theme_of(&st.world), color_vision_of(&st.world)), (nord, ColorVision::Off), "{}", st.status);
+    assert_eq!((theme_of(&st.session_prefs), color_vision_of(&st.session_prefs)), (nord, ColorVision::Off), "{}", st.status);
     let (now, stated) = cancel_and_read(&mut h, &dir);
     assert_eq!(now, (ThemeRef::Dark, ColorVision::Deutan), "Cancel puts the pair back");
     assert_eq!(stated, (ThemeRef::Dark, ColorVision::Deutan), "and the file keeps the pair");
@@ -136,7 +136,7 @@ fn a_theme_file_that_went_away_is_named_and_the_rest_goes_back() {
         .expect("write the theme file");
     let mine = ThemeRef::File(file.to_string_lossy().into_owned());
     let mut h = shell_harness();
-    theme_set(&h.state_mut().state.world, &mine);
+    theme_set(&mut h.state_mut().state.session_prefs, &mine);
     h.run_steps(2);
     settings::open_at(&mut h.state_mut().state, Section::Appearance);
     h.run_steps(4);
@@ -152,7 +152,7 @@ fn a_theme_file_that_went_away_is_named_and_the_rest_goes_back() {
     assert!(!window_open(&h), "the window still closes");
     let st = &h.state().state;
     assert_eq!(st.line_width, LineWidth::Normal, "the rest goes back");
-    assert_eq!(theme_of(&st.world), ThemeRef::Named("light".into()), "the theme in force stays");
+    assert_eq!(theme_of(&st.session_prefs), ThemeRef::Named("light".into()), "the theme in force stays");
     assert!(st.status.contains("without the colour theme"), "named: {}", st.status);
 }
 
@@ -162,17 +162,17 @@ fn restore_page_defaults_then_cancel_in_one_frame_keeps_the_theme() {
     let _restore = RestoreDark;
     let light = ThemeRef::Named("light".into());
     let mut h = shell_harness();
-    theme_set(&h.state_mut().state.world, &light);
+    theme_set(&mut h.state_mut().state.session_prefs, &light);
     h.run_steps(2);
     settings::open_at(&mut h.state_mut().state, Section::Appearance);
     h.run_steps(4);
     let st = &mut h.state_mut().state;
     settings::press(st, Button::Defaults).expect("Restore page defaults");
-    assert_eq!(theme_of(&st.world), ThemeRef::Dark, "the default theme is set at once, not queued");
+    assert_eq!(theme_of(&st.session_prefs), ThemeRef::Dark, "the default theme is set at once, not queued");
     assert!(st.pending.is_empty(), "nothing waits for a later frame");
     settings::press(st, Button::Cancel).expect("Cancel");
     h.run_steps(3);
-    assert_eq!(theme_of(&h.state().state.world), light, "Cancel in the same frame puts the theme back");
+    assert_eq!(theme_of(&h.state().state.session_prefs), light, "Cancel in the same frame puts the theme back");
 }
 
 #[test]

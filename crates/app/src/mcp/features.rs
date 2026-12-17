@@ -8,6 +8,8 @@
 //! Provenance: our own read-only view over `geometry::feature`'s topology
 //! (this repo's M1.5 / M13.4 design); no vendor material consulted.
 
+#[path = "features_brep.rs"]
+mod features_brep;
 #[path = "features_sketch.rs"]
 mod features_sketch;
 
@@ -190,9 +192,11 @@ fn chains_view(
     g: &FeatureGraph,
     loc: &Location,
     limit: usize,
+    table: Option<&crate::geometry::brep_faces::BrepFaces>,
 ) -> (Vec<Value>, usize) {
     let f = &*g.features;
     let all = feature_chains(g);
+    let mut sources = features_brep::Sources::new(table, camcraft_geometry::brep_edge_match::WORK_MAX);
     let rows = all
         .iter()
         .take(limit)
@@ -224,6 +228,7 @@ fn chains_view(
                 "start": pts.first().map(|p| pt(world_pt(loc, *p))),
                 "end": pts.last().map(|p| pt(world_pt(loc, *p))),
                 "bounds": bounds(loc, pts.iter().copied()),
+                "edge_source": sources.view(&pts, c.closed),
             })
         })
         .collect();
@@ -325,6 +330,8 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     let names = crate::pick::feature_names_of(w, &e);
     let f = &*g.features;
     let loc = model::transform_of(w, &e).unwrap_or_default();
+    // #6594 S3a: the table is in the frame of the model's own facets, as the chains are.
+    let table = crate::brep_faces::of(w, &e);
     let mut out = json!({ "model": name, "frame": "world", "truncated": false });
     let mut truncated = false;
     // #3915: SolidCraft names on the face and patch rows of a `.sc` model.
@@ -332,12 +339,15 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     for k in kinds {
         let (rows, total) = match k {
             "faces" => faces_view(w, name, names.as_deref(), &g, &loc, limit),
-            "chains" => chains_view(name, names.as_deref(), &g, &loc, limit),
+            "chains" => chains_view(name, names.as_deref(), &g, &loc, limit, table.as_deref()),
             "patches" => patches_view(name, names.as_deref(), f, limit),
             "vertices" => vertices_view(name, names.as_deref(), &g, &loc, limit),
             _ => (Vec::new(), 0),
         };
         truncated |= rows.len() < total;
+        if k == "chains" {
+            out["chains_edge_source"] = features_brep::tally(&rows);
+        }
         let rows = if compact { super::compact::compact_rows(k, rows) } else { rows };
         let rows = source.annotate(k, rows);
         out[k] = Value::Array(rows);

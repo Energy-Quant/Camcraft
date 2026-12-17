@@ -27,6 +27,7 @@ mod seat;
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
+use crate::path_picks::PathPicks;
 use crate::sheet::{nest, order, ContourFinish, Voice};
 
 /// The tabs of a jet cut and the most one operation lays: the shared
@@ -185,13 +186,32 @@ pub fn waterjet_profile_on_plate(
     p: &WaterjetParams,
     plate: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
+    waterjet_profile_picked(loops, chains, part, p, &PathPicks::default(), plate)
+}
+
+/// [`waterjet_profile_on_plate`] under the user's start and exit picks
+/// (#3983, the plasma's rules of #3334): the lead-in of the closed
+/// contour nearest the start pick lands on its projection on the
+/// profile, so the pierce stands in the scrap beside it; the cut runs on
+/// past its start to the exit pick's projection, and the lead-out and
+/// the jet off are there. A pick that a law cannot hold is refused by
+/// name, never moved. Empty picks give the path of
+/// [`waterjet_profile_on_plate`], move for move.
+pub fn waterjet_profile_picked(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    part: &Region,
+    p: &WaterjetParams,
+    picks: &PathPicks,
+    plate: Option<&Region>,
+) -> Result<Toolpath, GenError> {
     p.door()?;
     if loops.is_empty() && chains.is_empty() {
         return Err(GenError::Empty(format!("{}: no contour to cut", p.voice.who)));
     }
     let contours = nest::contours(loops, chains, part, p.voice)?;
     let order = order::resolve(&contours, &p.leads.order, p.voice)?;
-    emit::cut(&contours, &order, part, p, plate)
+    emit::cut(&contours, &order, part, p, (picks, plate))
 }
 
 #[cfg(test)]
@@ -200,5 +220,7 @@ mod compat_fixtures;
 mod lead_plan_tests;
 #[cfg(test)]
 mod nest_part_tests;
+#[cfg(test)]
+mod picks_tests;
 #[cfg(test)]
 mod tests;

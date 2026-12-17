@@ -314,3 +314,47 @@ fn a_drill_where_the_model_has_no_hole_is_convicted() {
         c.warnings
     );
 }
+
+/// #897: a spot on the spindle axis. Spot and Spot to a diameter stop at the
+/// dimple, the meridian verdict is silent and the program posts; Auto with a
+/// spot drill is refused by name, as on a mill.
+#[test]
+fn an_axial_spot_stops_at_its_dimple_and_a_spot_drill_never_drills_the_bore() {
+    let spot = Tool { kind: camcraft_app::tools::ToolKind::SpotDrill, tip_angle: 90.0, flute_len: 8.0, ..catalog_tool("DR-0400") };
+    let to = CycleChoice::spot_to(3.0).expect("a mouth");
+    let with = |cycle: CycleChoice| {
+        let mut p = axial_params(vec![hole(0.0, 0.0, BORE)], None);
+        if let OpParams::Drill { cycle: c, .. } = &mut p {
+            *c = cycle;
+        }
+        p
+    };
+    let point = 1.5 / 59.0_f64.to_radians().tan();
+    for (tool, cycle, want) in [("SPOT", CycleChoice::Spot, TOP - 2.0), ("SPOT", to, TOP - 1.5), ("DR-0400", to, TOP - point)] {
+        let (world, mut history) = lathe_world();
+        history.execute(&world, AddTool::new(&world, "SPOT", spot.clone()).expect("spot drill"));
+        let src = SrcRef::Entity("bar".into());
+        history.execute(&world, CreateOperation::new(&world, "AXS", tool, src, with(cycle)).expect("create"));
+        history.execute(&world, GenerateOperation::new(&world, "AXS").expect("generate"));
+        let c = cache(&world, "AXS").expect("cached");
+        assert_eq!(status(&world, "AXS"), OpStatus::Ok, "{tool} {cycle:?}: {:?}", c.warnings);
+        assert!(c.warnings.is_empty(), "{tool} {cycle:?}: {:?}", c.warnings);
+        assert_eq!(c.path.cycles.len(), 1, "{tool} {cycle:?}");
+        assert_eq!(c.path.cycles[0].kind, camcraft_app::cl::CycleKind::Spot, "{tool} {cycle:?}");
+        let tip = c.path.moves.iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
+        assert!((tip - want).abs() < 1e-5, "{tool} {cycle:?}: the tip stops at {want}: {tip}");
+        let nc = tmp_nc("spot");
+        posting::post_setup(&world, &nc).unwrap_or_else(|e| panic!("{tool} {cycle:?} posts: {e}"));
+        let text = std::fs::read_to_string(&nc).expect("written");
+        let _ = std::fs::remove_file(&nc);
+        // The lathe's face cycle: one feed (no Q peck) to the dimple's Z.
+        let block = text.lines().find(|l| l.contains("G83 Z")).unwrap_or_else(|| panic!("{tool} {cycle:?}: no face cycle:\n{text}"));
+        let z: f64 = block.split_whitespace().find_map(|w| w.strip_prefix('Z')).and_then(|w| w.parse().ok()).expect("a Z word");
+        assert!((z - want).abs() < 1e-3 && !block.contains('Q'), "{tool} {cycle:?}: {block} does not stop at {want}");
+    }
+    let (world, mut history) = lathe_world();
+    history.execute(&world, AddTool::new(&world, "SPOT", spot).expect("spot drill"));
+    let auto = Operation { tool: "SPOT".into(), ..op("bar", with(CycleChoice::Auto)) };
+    let e = operation::generate(&world, &auto, "").expect_err("a spot drill does not drill the bore");
+    assert!(format!("{e}").contains("a spot drill only spots"), "{e}");
+}

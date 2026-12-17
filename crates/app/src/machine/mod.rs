@@ -78,6 +78,8 @@ mod lathe_stroke;
 // #1567: the envelope the viewport draws.
 mod work_envelope;
 pub use work_envelope::work_envelope;
+// #6868: the generated model of the mounted 3-axis mill, for the viewport.
+pub mod model_view;
 
 use flecs_ecs::prelude::World;
 
@@ -158,9 +160,14 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
     // The changer (M3.3 C): a program whose ops draw on more distinct
     // tools than the drum holds physically cannot run, however each
     // tool passes on its own. Counted by name, the same identity the
-    // ops and the library agree on.
+    // ops and the library agree on. #7127: a tool loaded by hand never
+    // sits in the changer, so it takes no pocket.
+    let in_changer = |name: &str| {
+        !model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).is_some_and(|t| t.manual_load)
+    };
     let names: Vec<String> = ops.iter()
         .filter_map(|(_, e)| model::operation_of(world, e).map(|op| op.tool.clone()))
+        .filter(|name| in_changer(name))
         .collect();
     out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
 

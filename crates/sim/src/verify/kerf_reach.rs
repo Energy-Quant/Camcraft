@@ -88,14 +88,14 @@ pub(super) fn kerf_reach(
             continue; // law (c) or (c3) named it: one word per move
         }
         if buried(m, cx, &bands, (chord_tol, step), &|q| rest.surface_before(q, i), &|q| rest.in_stock(q)) {
-            warns.push(Warning::ShankHit { at: i, part: false });
+            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
         }
     }
 }
 
 /// Law (c)'s own domain, less the lathe's meridian: the modes (c4) is
 /// silent in, here and in the re-read against the program ahead.
-fn stands_down(cx: &VerifyContext) -> bool {
+pub(super) fn stands_down(cx: &VerifyContext) -> bool {
     matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve)
         // A stated nose radius marks a turning nose-centre path (M5.2 A:
         // 0.0 for every mill kind), whatever its mode.

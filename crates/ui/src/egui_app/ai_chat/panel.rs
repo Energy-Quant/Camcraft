@@ -13,7 +13,7 @@ use super::worker::{ConfirmRequest, ToolCardStatus};
 /// Render the AI Chat panel inside its dock leaf.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
     let pal = theme::current();
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     let mut actions = PanelActions::default();
 
     egui::Frame::NONE

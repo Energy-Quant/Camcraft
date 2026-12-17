@@ -119,7 +119,7 @@ fn read_op_params(h: &Harness<'_, ShellUi>, op: &str) -> OpParams {
         .params
 }
 
-fn paint_and_capture(h: &mut Harness<'static, ShellUi>) -> Vec<u8> {
+pub(super) fn paint_and_capture(h: &mut Harness<'static, ShellUi>) -> Vec<u8> {
     h.run_steps(2);
     let gpu = crate::headless_gpu::device().expect("headless software/GPU adapter required");
     let sh = &mut h.state_mut();

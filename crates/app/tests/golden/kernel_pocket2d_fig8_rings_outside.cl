@@ -7561,1873 +7561,1873 @@ Rapid 11667 56640 32000
 ; note: entry: Pass starts at Outside: the Plunge entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: arc output: of 32 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 10 would cross another feed - those stay chords
 ; warning: FluteShort { at: 5040, flute_mm: 20.0, depth_mm: 20.5 }
-; warning: ShankHit { at: 5090, part: true }
-; warning: ShankHit { at: 5091, part: true }
-; warning: ShankHit { at: 5092, part: true }
-; warning: ShankHit { at: 5093, part: true }
-; warning: ShankHit { at: 5097, part: true }
-; warning: ShankHit { at: 5098, part: true }
-; warning: ShankHit { at: 5099, part: true }
-; warning: ShankHit { at: 5103, part: true }
-; warning: ShankHit { at: 5104, part: true }
-; warning: ShankHit { at: 5105, part: true }
-; warning: ShankHit { at: 5109, part: true }
-; warning: ShankHit { at: 5110, part: true }
-; warning: ShankHit { at: 5111, part: true }
-; warning: ShankHit { at: 5115, part: true }
-; warning: ShankHit { at: 5116, part: true }
-; warning: ShankHit { at: 5117, part: true }
-; warning: ShankHit { at: 5121, part: true }
-; warning: ShankHit { at: 5122, part: true }
-; warning: ShankHit { at: 5123, part: true }
-; warning: ShankHit { at: 5127, part: true }
-; warning: ShankHit { at: 5128, part: true }
-; warning: ShankHit { at: 5129, part: true }
-; warning: ShankHit { at: 5133, part: true }
-; warning: ShankHit { at: 5134, part: true }
-; warning: ShankHit { at: 5135, part: true }
-; warning: ShankHit { at: 5139, part: true }
-; warning: ShankHit { at: 5140, part: true }
-; warning: ShankHit { at: 5141, part: true }
-; warning: ShankHit { at: 5145, part: true }
-; warning: ShankHit { at: 5146, part: true }
-; warning: ShankHit { at: 5147, part: true }
-; warning: ShankHit { at: 5151, part: true }
-; warning: ShankHit { at: 5152, part: true }
-; warning: ShankHit { at: 5153, part: true }
-; warning: ShankHit { at: 5157, part: true }
-; warning: ShankHit { at: 5158, part: true }
-; warning: ShankHit { at: 5159, part: true }
-; warning: ShankHit { at: 5163, part: true }
-; warning: ShankHit { at: 5164, part: true }
-; warning: ShankHit { at: 5165, part: true }
-; warning: ShankHit { at: 5169, part: true }
-; warning: ShankHit { at: 5170, part: true }
-; warning: ShankHit { at: 5171, part: true }
-; warning: ShankHit { at: 5175, part: true }
-; warning: ShankHit { at: 5176, part: true }
-; warning: ShankHit { at: 5177, part: true }
-; warning: ShankHit { at: 5181, part: true }
-; warning: ShankHit { at: 5182, part: true }
-; warning: ShankHit { at: 5183, part: true }
-; warning: ShankHit { at: 5187, part: true }
-; warning: ShankHit { at: 5188, part: true }
-; warning: ShankHit { at: 5189, part: true }
-; warning: ShankHit { at: 5193, part: true }
-; warning: ShankHit { at: 5194, part: true }
-; warning: ShankHit { at: 5195, part: true }
-; warning: ShankHit { at: 5199, part: true }
-; warning: ShankHit { at: 5200, part: true }
-; warning: ShankHit { at: 5201, part: true }
-; warning: ShankHit { at: 5205, part: true }
-; warning: ShankHit { at: 5206, part: true }
-; warning: ShankHit { at: 5207, part: true }
-; warning: ShankHit { at: 5211, part: true }
-; warning: ShankHit { at: 5212, part: true }
-; warning: ShankHit { at: 5213, part: true }
-; warning: ShankHit { at: 5217, part: true }
-; warning: ShankHit { at: 5218, part: true }
-; warning: ShankHit { at: 5219, part: true }
-; warning: ShankHit { at: 5223, part: true }
-; warning: ShankHit { at: 5224, part: true }
-; warning: ShankHit { at: 5225, part: true }
-; warning: ShankHit { at: 5229, part: true }
-; warning: ShankHit { at: 5230, part: true }
-; warning: ShankHit { at: 5231, part: true }
-; warning: ShankHit { at: 5235, part: true }
-; warning: ShankHit { at: 5236, part: true }
-; warning: ShankHit { at: 5237, part: true }
-; warning: ShankHit { at: 5241, part: true }
-; warning: ShankHit { at: 5242, part: true }
-; warning: ShankHit { at: 5243, part: true }
-; warning: ShankHit { at: 5247, part: true }
-; warning: ShankHit { at: 5248, part: true }
-; warning: ShankHit { at: 5249, part: true }
-; warning: ShankHit { at: 5253, part: true }
-; warning: ShankHit { at: 5254, part: true }
-; warning: ShankHit { at: 5255, part: true }
-; warning: ShankHit { at: 5259, part: true }
-; warning: ShankHit { at: 5260, part: true }
-; warning: ShankHit { at: 5261, part: true }
-; warning: ShankHit { at: 5265, part: true }
-; warning: ShankHit { at: 5266, part: true }
-; warning: ShankHit { at: 5267, part: true }
-; warning: ShankHit { at: 5271, part: true }
-; warning: ShankHit { at: 5272, part: true }
-; warning: ShankHit { at: 5273, part: true }
-; warning: ShankHit { at: 5277, part: true }
-; warning: ShankHit { at: 5278, part: true }
-; warning: ShankHit { at: 5279, part: true }
-; warning: ShankHit { at: 5283, part: true }
-; warning: ShankHit { at: 5284, part: true }
-; warning: ShankHit { at: 5285, part: true }
-; warning: ShankHit { at: 5289, part: true }
-; warning: ShankHit { at: 5290, part: true }
-; warning: ShankHit { at: 5291, part: true }
-; warning: ShankHit { at: 5295, part: true }
-; warning: ShankHit { at: 5296, part: true }
-; warning: ShankHit { at: 5297, part: true }
-; warning: ShankHit { at: 5301, part: true }
-; warning: ShankHit { at: 5302, part: true }
-; warning: ShankHit { at: 5303, part: true }
-; warning: ShankHit { at: 5307, part: true }
-; warning: ShankHit { at: 5308, part: true }
-; warning: ShankHit { at: 5309, part: true }
-; warning: ShankHit { at: 5313, part: true }
-; warning: ShankHit { at: 5314, part: true }
-; warning: ShankHit { at: 5315, part: true }
-; warning: ShankHit { at: 5319, part: true }
-; warning: ShankHit { at: 5320, part: true }
-; warning: ShankHit { at: 5321, part: true }
-; warning: ShankHit { at: 5325, part: true }
-; warning: ShankHit { at: 5326, part: true }
-; warning: ShankHit { at: 5330, part: true }
-; warning: ShankHit { at: 5331, part: true }
-; warning: ShankHit { at: 5332, part: true }
-; warning: ShankHit { at: 5336, part: true }
-; warning: ShankHit { at: 5337, part: true }
-; warning: ShankHit { at: 5338, part: true }
-; warning: ShankHit { at: 5342, part: true }
-; warning: ShankHit { at: 5343, part: true }
-; warning: ShankHit { at: 5347, part: true }
-; warning: ShankHit { at: 5348, part: true }
-; warning: ShankHit { at: 5349, part: true }
-; warning: ShankHit { at: 5353, part: true }
-; warning: ShankHit { at: 5354, part: true }
-; warning: ShankHit { at: 5355, part: true }
-; warning: ShankHit { at: 5359, part: true }
-; warning: ShankHit { at: 5360, part: true }
-; warning: ShankHit { at: 5365, part: true }
-; warning: ShankHit { at: 5366, part: true }
-; warning: ShankHit { at: 5367, part: true }
-; warning: ShankHit { at: 5372, part: true }
-; warning: ShankHit { at: 5373, part: true }
-; warning: ShankHit { at: 5374, part: true }
-; warning: ShankHit { at: 5379, part: true }
-; warning: ShankHit { at: 5383, part: true }
-; warning: ShankHit { at: 5384, part: true }
-; warning: ShankHit { at: 5385, part: true }
-; warning: ShankHit { at: 5389, part: true }
-; warning: ShankHit { at: 5390, part: true }
-; warning: ShankHit { at: 5391, part: true }
-; warning: ShankHit { at: 5395, part: true }
-; warning: ShankHit { at: 5396, part: true }
-; warning: ShankHit { at: 5401, part: true }
-; warning: ShankHit { at: 5405, part: true }
-; warning: ShankHit { at: 5406, part: true }
-; warning: ShankHit { at: 5407, part: true }
-; warning: ShankHit { at: 5411, part: true }
-; warning: ShankHit { at: 5412, part: true }
-; warning: ShankHit { at: 5413, part: true }
-; warning: ShankHit { at: 5417, part: true }
-; warning: ShankHit { at: 5418, part: true }
-; warning: ShankHit { at: 5423, part: true }
-; warning: ShankHit { at: 5427, part: true }
-; warning: ShankHit { at: 5428, part: true }
-; warning: ShankHit { at: 5429, part: true }
-; warning: ShankHit { at: 5434, part: true }
-; warning: ShankHit { at: 5435, part: true }
-; warning: ShankHit { at: 5436, part: true }
-; warning: ShankHit { at: 5440, part: true }
-; warning: ShankHit { at: 5441, part: true }
-; warning: ShankHit { at: 5446, part: true }
-; warning: ShankHit { at: 5447, part: true }
-; warning: ShankHit { at: 5448, part: true }
-; warning: ShankHit { at: 5452, part: true }
-; warning: ShankHit { at: 5453, part: true }
-; warning: ShankHit { at: 5454, part: true }
-; warning: ShankHit { at: 5460, part: true }
-; warning: ShankHit { at: 5516, part: true }
-; warning: ShankHit { at: 5521, part: true }
-; warning: ShankHit { at: 5522, part: true }
-; warning: ShankHit { at: 5523, part: true }
-; warning: ShankHit { at: 5524, part: true }
-; warning: ShankHit { at: 5530, part: true }
-; warning: ShankHit { at: 5531, part: true }
-; warning: ShankHit { at: 5532, part: true }
-; warning: ShankHit { at: 5536, part: true }
-; warning: ShankHit { at: 5537, part: true }
-; warning: ShankHit { at: 5538, part: true }
-; warning: ShankHit { at: 5539, part: true }
-; warning: ShankHit { at: 5540, part: true }
-; warning: ShankHit { at: 5544, part: true }
-; warning: ShankHit { at: 5545, part: true }
-; warning: ShankHit { at: 5546, part: true }
-; warning: ShankHit { at: 5547, part: true }
-; warning: ShankHit { at: 5548, part: true }
-; warning: ShankHit { at: 5552, part: true }
-; warning: ShankHit { at: 5553, part: true }
-; warning: ShankHit { at: 5554, part: true }
-; warning: ShankHit { at: 5555, part: true }
-; warning: ShankHit { at: 5556, part: true }
-; warning: ShankHit { at: 5560, part: true }
-; warning: ShankHit { at: 5561, part: true }
-; warning: ShankHit { at: 5562, part: true }
-; warning: ShankHit { at: 5563, part: true }
-; warning: ShankHit { at: 5564, part: true }
-; warning: ShankHit { at: 5568, part: true }
-; warning: ShankHit { at: 5569, part: true }
-; warning: ShankHit { at: 5570, part: true }
-; warning: ShankHit { at: 5571, part: true }
-; warning: ShankHit { at: 5572, part: true }
-; warning: ShankHit { at: 5573, part: true }
-; warning: ShankHit { at: 5574, part: true }
-; warning: ShankHit { at: 5575, part: true }
-; warning: ShankHit { at: 5576, part: true }
-; warning: ShankHit { at: 5577, part: true }
-; warning: ShankHit { at: 5578, part: true }
-; warning: ShankHit { at: 5579, part: true }
-; warning: ShankHit { at: 5580, part: true }
-; warning: ShankHit { at: 5581, part: true }
-; warning: ShankHit { at: 5582, part: true }
-; warning: ShankHit { at: 5583, part: true }
-; warning: ShankHit { at: 5584, part: true }
-; warning: ShankHit { at: 5585, part: true }
-; warning: ShankHit { at: 5586, part: true }
-; warning: ShankHit { at: 5587, part: true }
-; warning: ShankHit { at: 5588, part: true }
-; warning: ShankHit { at: 5589, part: true }
-; warning: ShankHit { at: 5590, part: true }
-; warning: ShankHit { at: 5591, part: true }
-; warning: ShankHit { at: 5592, part: true }
-; warning: ShankHit { at: 5593, part: true }
-; warning: ShankHit { at: 5594, part: true }
-; warning: ShankHit { at: 5595, part: true }
-; warning: ShankHit { at: 5596, part: true }
-; warning: ShankHit { at: 5597, part: true }
-; warning: ShankHit { at: 5598, part: true }
-; warning: ShankHit { at: 5599, part: true }
-; warning: ShankHit { at: 5600, part: true }
-; warning: ShankHit { at: 5601, part: true }
-; warning: ShankHit { at: 5602, part: true }
-; warning: ShankHit { at: 5603, part: true }
-; warning: ShankHit { at: 5604, part: true }
-; warning: ShankHit { at: 5605, part: true }
-; warning: ShankHit { at: 5606, part: true }
-; warning: ShankHit { at: 5607, part: true }
-; warning: ShankHit { at: 5608, part: true }
-; warning: ShankHit { at: 5609, part: true }
-; warning: ShankHit { at: 5610, part: true }
-; warning: ShankHit { at: 5611, part: true }
-; warning: ShankHit { at: 5612, part: true }
-; warning: ShankHit { at: 5613, part: true }
-; warning: ShankHit { at: 5614, part: true }
-; warning: ShankHit { at: 5615, part: true }
-; warning: ShankHit { at: 5616, part: true }
-; warning: ShankHit { at: 5617, part: true }
-; warning: ShankHit { at: 5618, part: true }
-; warning: ShankHit { at: 5619, part: true }
-; warning: ShankHit { at: 5620, part: true }
-; warning: ShankHit { at: 5621, part: true }
-; warning: ShankHit { at: 5622, part: true }
-; warning: ShankHit { at: 5623, part: true }
-; warning: ShankHit { at: 5624, part: true }
-; warning: ShankHit { at: 5625, part: true }
-; warning: ShankHit { at: 5626, part: true }
-; warning: ShankHit { at: 5627, part: true }
-; warning: ShankHit { at: 5713, part: true }
-; warning: ShankHit { at: 5714, part: true }
-; warning: ShankHit { at: 5715, part: true }
-; warning: ShankHit { at: 5716, part: true }
-; warning: ShankHit { at: 5717, part: true }
-; warning: ShankHit { at: 5718, part: true }
-; warning: ShankHit { at: 5719, part: true }
-; warning: ShankHit { at: 5720, part: true }
-; warning: ShankHit { at: 5721, part: true }
-; warning: ShankHit { at: 5722, part: true }
-; warning: ShankHit { at: 5723, part: true }
-; warning: ShankHit { at: 5724, part: true }
-; warning: ShankHit { at: 5725, part: true }
-; warning: ShankHit { at: 5726, part: true }
-; warning: ShankHit { at: 5727, part: true }
-; warning: ShankHit { at: 5728, part: true }
-; warning: ShankHit { at: 5729, part: true }
-; warning: ShankHit { at: 5730, part: true }
-; warning: ShankHit { at: 5731, part: true }
-; warning: ShankHit { at: 5732, part: true }
-; warning: ShankHit { at: 5733, part: true }
-; warning: ShankHit { at: 5734, part: true }
-; warning: ShankHit { at: 5735, part: true }
-; warning: ShankHit { at: 5736, part: true }
-; warning: ShankHit { at: 5737, part: true }
-; warning: ShankHit { at: 5738, part: true }
-; warning: ShankHit { at: 5739, part: true }
-; warning: ShankHit { at: 5740, part: true }
-; warning: ShankHit { at: 5741, part: true }
-; warning: ShankHit { at: 5742, part: true }
-; warning: ShankHit { at: 5743, part: true }
-; warning: ShankHit { at: 5744, part: true }
-; warning: ShankHit { at: 5745, part: true }
-; warning: ShankHit { at: 5746, part: true }
-; warning: ShankHit { at: 5747, part: true }
-; warning: ShankHit { at: 5748, part: true }
-; warning: ShankHit { at: 5749, part: true }
-; warning: ShankHit { at: 5750, part: true }
-; warning: ShankHit { at: 5751, part: true }
-; warning: ShankHit { at: 5752, part: true }
-; warning: ShankHit { at: 5753, part: true }
-; warning: ShankHit { at: 5754, part: true }
-; warning: ShankHit { at: 5755, part: true }
-; warning: ShankHit { at: 5756, part: true }
-; warning: ShankHit { at: 5757, part: true }
-; warning: ShankHit { at: 5758, part: true }
-; warning: ShankHit { at: 5759, part: true }
-; warning: ShankHit { at: 5760, part: true }
-; warning: ShankHit { at: 5761, part: true }
-; warning: ShankHit { at: 5762, part: true }
-; warning: ShankHit { at: 5763, part: true }
-; warning: ShankHit { at: 5764, part: true }
-; warning: ShankHit { at: 5765, part: true }
-; warning: ShankHit { at: 5766, part: true }
-; warning: ShankHit { at: 5767, part: true }
-; warning: ShankHit { at: 5768, part: true }
-; warning: ShankHit { at: 5769, part: true }
-; warning: ShankHit { at: 5770, part: true }
-; warning: ShankHit { at: 5771, part: true }
-; warning: ShankHit { at: 5772, part: true }
-; warning: ShankHit { at: 5773, part: true }
-; warning: ShankHit { at: 5774, part: true }
-; warning: ShankHit { at: 5775, part: true }
-; warning: ShankHit { at: 5776, part: true }
-; warning: ShankHit { at: 5777, part: true }
-; warning: ShankHit { at: 5778, part: true }
-; warning: ShankHit { at: 5779, part: true }
-; warning: ShankHit { at: 5780, part: true }
-; warning: ShankHit { at: 5781, part: true }
-; warning: ShankHit { at: 5782, part: true }
-; warning: ShankHit { at: 5783, part: true }
-; warning: ShankHit { at: 5784, part: true }
-; warning: ShankHit { at: 5785, part: true }
-; warning: ShankHit { at: 5786, part: true }
-; warning: ShankHit { at: 5787, part: true }
-; warning: ShankHit { at: 5788, part: true }
-; warning: ShankHit { at: 5789, part: true }
-; warning: ShankHit { at: 5790, part: true }
-; warning: ShankHit { at: 5791, part: true }
-; warning: ShankHit { at: 5792, part: true }
-; warning: ShankHit { at: 5793, part: true }
-; warning: ShankHit { at: 5794, part: true }
-; warning: ShankHit { at: 5795, part: true }
-; warning: ShankHit { at: 5796, part: true }
-; warning: ShankHit { at: 5797, part: true }
-; warning: ShankHit { at: 5798, part: true }
-; warning: ShankHit { at: 5799, part: true }
-; warning: ShankHit { at: 5800, part: true }
-; warning: ShankHit { at: 5801, part: true }
-; warning: ShankHit { at: 5802, part: true }
-; warning: ShankHit { at: 5803, part: true }
-; warning: ShankHit { at: 5804, part: true }
-; warning: ShankHit { at: 5805, part: true }
-; warning: ShankHit { at: 5806, part: true }
-; warning: ShankHit { at: 5807, part: true }
-; warning: ShankHit { at: 5808, part: true }
-; warning: ShankHit { at: 5809, part: true }
-; warning: ShankHit { at: 5810, part: true }
-; warning: ShankHit { at: 5811, part: true }
-; warning: ShankHit { at: 5812, part: true }
-; warning: ShankHit { at: 5813, part: true }
-; warning: ShankHit { at: 5814, part: true }
-; warning: ShankHit { at: 5815, part: true }
-; warning: ShankHit { at: 5816, part: true }
-; warning: ShankHit { at: 5817, part: true }
-; warning: ShankHit { at: 5818, part: true }
-; warning: ShankHit { at: 5819, part: true }
-; warning: ShankHit { at: 5820, part: true }
-; warning: ShankHit { at: 5821, part: true }
-; warning: ShankHit { at: 5822, part: true }
-; warning: ShankHit { at: 5823, part: true }
-; warning: ShankHit { at: 5824, part: true }
-; warning: ShankHit { at: 5825, part: true }
-; warning: ShankHit { at: 5826, part: true }
-; warning: ShankHit { at: 5827, part: true }
-; warning: ShankHit { at: 5828, part: true }
-; warning: ShankHit { at: 5829, part: true }
-; warning: ShankHit { at: 5830, part: true }
-; warning: ShankHit { at: 5831, part: true }
-; warning: ShankHit { at: 5832, part: true }
-; warning: ShankHit { at: 5833, part: true }
-; warning: ShankHit { at: 5834, part: true }
-; warning: ShankHit { at: 5835, part: true }
-; warning: ShankHit { at: 5836, part: true }
-; warning: ShankHit { at: 5837, part: true }
-; warning: ShankHit { at: 5838, part: true }
-; warning: ShankHit { at: 5839, part: true }
-; warning: ShankHit { at: 5840, part: true }
-; warning: ShankHit { at: 5841, part: true }
-; warning: ShankHit { at: 5842, part: true }
-; warning: ShankHit { at: 5843, part: true }
-; warning: ShankHit { at: 5844, part: true }
-; warning: ShankHit { at: 5845, part: true }
-; warning: ShankHit { at: 5846, part: true }
-; warning: ShankHit { at: 5847, part: true }
-; warning: ShankHit { at: 5848, part: true }
-; warning: ShankHit { at: 5849, part: true }
-; warning: ShankHit { at: 5850, part: true }
-; warning: ShankHit { at: 5851, part: true }
-; warning: ShankHit { at: 5852, part: true }
-; warning: ShankHit { at: 5853, part: true }
-; warning: ShankHit { at: 5854, part: true }
-; warning: ShankHit { at: 5855, part: true }
-; warning: ShankHit { at: 5856, part: true }
-; warning: ShankHit { at: 5857, part: true }
-; warning: ShankHit { at: 5858, part: true }
-; warning: ShankHit { at: 5859, part: true }
-; warning: ShankHit { at: 5860, part: true }
-; warning: ShankHit { at: 5861, part: true }
-; warning: ShankHit { at: 5862, part: true }
-; warning: ShankHit { at: 5863, part: true }
-; warning: ShankHit { at: 5864, part: true }
-; warning: ShankHit { at: 5865, part: true }
-; warning: ShankHit { at: 5866, part: true }
-; warning: ShankHit { at: 5867, part: true }
-; warning: ShankHit { at: 5868, part: true }
-; warning: ShankHit { at: 5869, part: true }
-; warning: ShankHit { at: 5870, part: true }
-; warning: ShankHit { at: 5871, part: true }
-; warning: ShankHit { at: 5872, part: true }
-; warning: ShankHit { at: 5873, part: true }
-; warning: ShankHit { at: 5874, part: true }
-; warning: ShankHit { at: 5875, part: true }
-; warning: ShankHit { at: 5876, part: true }
-; warning: ShankHit { at: 5877, part: true }
-; warning: ShankHit { at: 5878, part: true }
-; warning: ShankHit { at: 5879, part: true }
-; warning: ShankHit { at: 5880, part: true }
-; warning: ShankHit { at: 5881, part: true }
-; warning: ShankHit { at: 5882, part: true }
-; warning: ShankHit { at: 5883, part: true }
-; warning: ShankHit { at: 5884, part: true }
-; warning: ShankHit { at: 5885, part: true }
-; warning: ShankHit { at: 5886, part: true }
-; warning: ShankHit { at: 5887, part: true }
-; warning: ShankHit { at: 5888, part: true }
-; warning: ShankHit { at: 5889, part: true }
-; warning: ShankHit { at: 5890, part: true }
-; warning: ShankHit { at: 5891, part: true }
-; warning: ShankHit { at: 5892, part: true }
-; warning: ShankHit { at: 5893, part: true }
-; warning: ShankHit { at: 5894, part: true }
-; warning: ShankHit { at: 5895, part: true }
-; warning: ShankHit { at: 5896, part: true }
-; warning: ShankHit { at: 5897, part: true }
-; warning: ShankHit { at: 5898, part: true }
-; warning: ShankHit { at: 5899, part: true }
-; warning: ShankHit { at: 5900, part: true }
-; warning: ShankHit { at: 5901, part: true }
-; warning: ShankHit { at: 5902, part: true }
-; warning: ShankHit { at: 5903, part: true }
-; warning: ShankHit { at: 5904, part: true }
-; warning: ShankHit { at: 5905, part: true }
-; warning: ShankHit { at: 5906, part: true }
-; warning: ShankHit { at: 5907, part: true }
-; warning: ShankHit { at: 5908, part: true }
-; warning: ShankHit { at: 5909, part: true }
-; warning: ShankHit { at: 5910, part: true }
-; warning: ShankHit { at: 5911, part: true }
-; warning: ShankHit { at: 5912, part: true }
-; warning: ShankHit { at: 5913, part: true }
-; warning: ShankHit { at: 5914, part: true }
-; warning: ShankHit { at: 5915, part: true }
-; warning: ShankHit { at: 5916, part: true }
-; warning: ShankHit { at: 5917, part: true }
-; warning: ShankHit { at: 5918, part: true }
-; warning: ShankHit { at: 5919, part: true }
-; warning: ShankHit { at: 5920, part: true }
-; warning: ShankHit { at: 5921, part: true }
-; warning: ShankHit { at: 5922, part: true }
-; warning: ShankHit { at: 5923, part: true }
-; warning: ShankHit { at: 5924, part: true }
-; warning: ShankHit { at: 5925, part: true }
-; warning: ShankHit { at: 5926, part: true }
-; warning: ShankHit { at: 5927, part: true }
-; warning: ShankHit { at: 5928, part: true }
-; warning: ShankHit { at: 5929, part: true }
-; warning: ShankHit { at: 5930, part: true }
-; warning: ShankHit { at: 5931, part: true }
-; warning: ShankHit { at: 5932, part: true }
-; warning: ShankHit { at: 5933, part: true }
-; warning: ShankHit { at: 5934, part: true }
-; warning: ShankHit { at: 5935, part: true }
-; warning: ShankHit { at: 5936, part: true }
-; warning: ShankHit { at: 5937, part: true }
-; warning: ShankHit { at: 5938, part: true }
-; warning: ShankHit { at: 5939, part: true }
-; warning: ShankHit { at: 5940, part: true }
-; warning: ShankHit { at: 5941, part: true }
-; warning: ShankHit { at: 5942, part: true }
-; warning: ShankHit { at: 5943, part: true }
-; warning: ShankHit { at: 5944, part: true }
-; warning: ShankHit { at: 5945, part: true }
-; warning: ShankHit { at: 5946, part: true }
-; warning: ShankHit { at: 5947, part: true }
-; warning: ShankHit { at: 5948, part: true }
-; warning: ShankHit { at: 5949, part: true }
-; warning: ShankHit { at: 5950, part: true }
-; warning: ShankHit { at: 5951, part: true }
-; warning: ShankHit { at: 5952, part: true }
-; warning: ShankHit { at: 5953, part: true }
-; warning: ShankHit { at: 5954, part: true }
-; warning: ShankHit { at: 5955, part: true }
-; warning: ShankHit { at: 5956, part: true }
-; warning: ShankHit { at: 5957, part: true }
-; warning: ShankHit { at: 5958, part: true }
-; warning: ShankHit { at: 5959, part: true }
-; warning: ShankHit { at: 5960, part: true }
-; warning: ShankHit { at: 5961, part: true }
-; warning: ShankHit { at: 5962, part: true }
-; warning: ShankHit { at: 5963, part: true }
-; warning: ShankHit { at: 5964, part: true }
-; warning: ShankHit { at: 5965, part: true }
-; warning: ShankHit { at: 5966, part: true }
-; warning: ShankHit { at: 5967, part: true }
-; warning: ShankHit { at: 5968, part: true }
-; warning: ShankHit { at: 5969, part: true }
-; warning: ShankHit { at: 5970, part: true }
-; warning: ShankHit { at: 5971, part: true }
-; warning: ShankHit { at: 5972, part: true }
-; warning: ShankHit { at: 5973, part: true }
-; warning: ShankHit { at: 5974, part: true }
-; warning: ShankHit { at: 5975, part: true }
-; warning: ShankHit { at: 5976, part: true }
-; warning: ShankHit { at: 5977, part: true }
-; warning: ShankHit { at: 5978, part: true }
-; warning: ShankHit { at: 5979, part: true }
-; warning: ShankHit { at: 5980, part: true }
-; warning: ShankHit { at: 5981, part: true }
-; warning: ShankHit { at: 5982, part: true }
-; warning: ShankHit { at: 5983, part: true }
-; warning: ShankHit { at: 5984, part: true }
-; warning: ShankHit { at: 5985, part: true }
-; warning: ShankHit { at: 5986, part: true }
-; warning: ShankHit { at: 5987, part: true }
-; warning: ShankHit { at: 5988, part: true }
-; warning: ShankHit { at: 5989, part: true }
-; warning: ShankHit { at: 5990, part: true }
-; warning: ShankHit { at: 5991, part: true }
-; warning: ShankHit { at: 5992, part: true }
-; warning: ShankHit { at: 5993, part: true }
-; warning: ShankHit { at: 5994, part: true }
-; warning: ShankHit { at: 5995, part: true }
-; warning: ShankHit { at: 5996, part: true }
-; warning: ShankHit { at: 5997, part: true }
-; warning: ShankHit { at: 5998, part: true }
-; warning: ShankHit { at: 5999, part: true }
-; warning: ShankHit { at: 6000, part: true }
-; warning: ShankHit { at: 6001, part: true }
-; warning: ShankHit { at: 6002, part: true }
-; warning: ShankHit { at: 6003, part: true }
-; warning: ShankHit { at: 6004, part: true }
-; warning: ShankHit { at: 6005, part: true }
-; warning: ShankHit { at: 6006, part: true }
-; warning: ShankHit { at: 6007, part: true }
-; warning: ShankHit { at: 6008, part: true }
-; warning: ShankHit { at: 6009, part: true }
-; warning: ShankHit { at: 6010, part: true }
-; warning: ShankHit { at: 6011, part: true }
-; warning: ShankHit { at: 6012, part: true }
-; warning: ShankHit { at: 6013, part: true }
-; warning: ShankHit { at: 6014, part: true }
-; warning: ShankHit { at: 6015, part: true }
-; warning: ShankHit { at: 6016, part: true }
-; warning: ShankHit { at: 6017, part: true }
-; warning: ShankHit { at: 6018, part: true }
-; warning: ShankHit { at: 6019, part: true }
-; warning: ShankHit { at: 6020, part: true }
-; warning: ShankHit { at: 6021, part: true }
-; warning: ShankHit { at: 6022, part: true }
-; warning: ShankHit { at: 6023, part: true }
-; warning: ShankHit { at: 6024, part: true }
-; warning: ShankHit { at: 6025, part: true }
-; warning: ShankHit { at: 6026, part: true }
-; warning: ShankHit { at: 6027, part: true }
-; warning: ShankHit { at: 6028, part: true }
-; warning: ShankHit { at: 6029, part: true }
-; warning: ShankHit { at: 6030, part: true }
-; warning: ShankHit { at: 6031, part: true }
-; warning: ShankHit { at: 6032, part: true }
-; warning: ShankHit { at: 6033, part: true }
-; warning: ShankHit { at: 6034, part: true }
-; warning: ShankHit { at: 6035, part: true }
-; warning: ShankHit { at: 6036, part: true }
-; warning: ShankHit { at: 6037, part: true }
-; warning: ShankHit { at: 6038, part: true }
-; warning: ShankHit { at: 6039, part: true }
-; warning: ShankHit { at: 6040, part: true }
-; warning: ShankHit { at: 6041, part: true }
-; warning: ShankHit { at: 6042, part: true }
-; warning: ShankHit { at: 6043, part: true }
-; warning: ShankHit { at: 6044, part: true }
-; warning: ShankHit { at: 6045, part: true }
-; warning: ShankHit { at: 6046, part: true }
-; warning: ShankHit { at: 6047, part: true }
-; warning: ShankHit { at: 6048, part: true }
-; warning: ShankHit { at: 6049, part: true }
-; warning: ShankHit { at: 6050, part: true }
-; warning: ShankHit { at: 6051, part: true }
-; warning: ShankHit { at: 6052, part: true }
-; warning: ShankHit { at: 6053, part: true }
-; warning: ShankHit { at: 6054, part: true }
-; warning: ShankHit { at: 6055, part: true }
-; warning: ShankHit { at: 6056, part: true }
-; warning: ShankHit { at: 6057, part: true }
-; warning: ShankHit { at: 6058, part: true }
-; warning: ShankHit { at: 6059, part: true }
-; warning: ShankHit { at: 6060, part: true }
-; warning: ShankHit { at: 6061, part: true }
-; warning: ShankHit { at: 6062, part: true }
-; warning: ShankHit { at: 6063, part: true }
-; warning: ShankHit { at: 6064, part: true }
-; warning: ShankHit { at: 6065, part: true }
-; warning: ShankHit { at: 6066, part: true }
-; warning: ShankHit { at: 6067, part: true }
-; warning: ShankHit { at: 6068, part: true }
-; warning: ShankHit { at: 6069, part: true }
-; warning: ShankHit { at: 6070, part: true }
-; warning: ShankHit { at: 6071, part: true }
-; warning: ShankHit { at: 6072, part: true }
-; warning: ShankHit { at: 6073, part: true }
-; warning: ShankHit { at: 6074, part: true }
-; warning: ShankHit { at: 6075, part: true }
-; warning: ShankHit { at: 6076, part: true }
-; warning: ShankHit { at: 6077, part: true }
-; warning: ShankHit { at: 6078, part: true }
-; warning: ShankHit { at: 6079, part: true }
-; warning: ShankHit { at: 6080, part: true }
-; warning: ShankHit { at: 6081, part: true }
-; warning: ShankHit { at: 6082, part: true }
-; warning: ShankHit { at: 6083, part: true }
-; warning: ShankHit { at: 6084, part: true }
-; warning: ShankHit { at: 6085, part: true }
-; warning: ShankHit { at: 6086, part: true }
-; warning: ShankHit { at: 6087, part: true }
-; warning: ShankHit { at: 6088, part: true }
-; warning: ShankHit { at: 6089, part: true }
-; warning: ShankHit { at: 6090, part: true }
-; warning: ShankHit { at: 6091, part: true }
-; warning: ShankHit { at: 6092, part: true }
-; warning: ShankHit { at: 6093, part: true }
-; warning: ShankHit { at: 6094, part: true }
-; warning: ShankHit { at: 6095, part: true }
-; warning: ShankHit { at: 6096, part: true }
-; warning: ShankHit { at: 6097, part: true }
-; warning: ShankHit { at: 6098, part: true }
-; warning: ShankHit { at: 6099, part: true }
-; warning: ShankHit { at: 6100, part: true }
-; warning: ShankHit { at: 6101, part: true }
-; warning: ShankHit { at: 6102, part: true }
-; warning: ShankHit { at: 6103, part: true }
-; warning: ShankHit { at: 6104, part: true }
-; warning: ShankHit { at: 6105, part: true }
-; warning: ShankHit { at: 6106, part: true }
-; warning: ShankHit { at: 6107, part: true }
-; warning: ShankHit { at: 6108, part: true }
-; warning: ShankHit { at: 6109, part: true }
-; warning: ShankHit { at: 6110, part: true }
-; warning: ShankHit { at: 6111, part: true }
-; warning: ShankHit { at: 6112, part: true }
-; warning: ShankHit { at: 6113, part: true }
-; warning: ShankHit { at: 6114, part: true }
-; warning: ShankHit { at: 6115, part: true }
-; warning: ShankHit { at: 6116, part: true }
-; warning: ShankHit { at: 6117, part: true }
-; warning: ShankHit { at: 6118, part: true }
-; warning: ShankHit { at: 6119, part: true }
-; warning: ShankHit { at: 6120, part: true }
-; warning: ShankHit { at: 6121, part: true }
-; warning: ShankHit { at: 6122, part: true }
-; warning: ShankHit { at: 6123, part: true }
-; warning: ShankHit { at: 6124, part: true }
-; warning: ShankHit { at: 6125, part: true }
-; warning: ShankHit { at: 6126, part: true }
-; warning: ShankHit { at: 6127, part: true }
-; warning: ShankHit { at: 6128, part: true }
-; warning: ShankHit { at: 6129, part: true }
-; warning: ShankHit { at: 6130, part: true }
-; warning: ShankHit { at: 6131, part: true }
-; warning: ShankHit { at: 6132, part: true }
-; warning: ShankHit { at: 6133, part: true }
-; warning: ShankHit { at: 6134, part: true }
-; warning: ShankHit { at: 6135, part: true }
-; warning: ShankHit { at: 6136, part: true }
-; warning: ShankHit { at: 6137, part: true }
-; warning: ShankHit { at: 6138, part: true }
-; warning: ShankHit { at: 6139, part: true }
-; warning: ShankHit { at: 6140, part: true }
-; warning: ShankHit { at: 6141, part: true }
-; warning: ShankHit { at: 6142, part: true }
-; warning: ShankHit { at: 6143, part: true }
-; warning: ShankHit { at: 6144, part: true }
-; warning: ShankHit { at: 6145, part: true }
-; warning: ShankHit { at: 6146, part: true }
-; warning: ShankHit { at: 6147, part: true }
-; warning: ShankHit { at: 6148, part: true }
-; warning: ShankHit { at: 6149, part: true }
-; warning: ShankHit { at: 6150, part: true }
-; warning: ShankHit { at: 6151, part: true }
-; warning: ShankHit { at: 6152, part: true }
-; warning: ShankHit { at: 6153, part: true }
-; warning: ShankHit { at: 6154, part: true }
-; warning: ShankHit { at: 6155, part: true }
-; warning: ShankHit { at: 6156, part: true }
-; warning: ShankHit { at: 6157, part: true }
-; warning: ShankHit { at: 6158, part: true }
-; warning: ShankHit { at: 6159, part: true }
-; warning: ShankHit { at: 6160, part: true }
-; warning: ShankHit { at: 6161, part: true }
-; warning: ShankHit { at: 6162, part: true }
-; warning: ShankHit { at: 6163, part: true }
-; warning: ShankHit { at: 6164, part: true }
-; warning: ShankHit { at: 6165, part: true }
-; warning: ShankHit { at: 6166, part: true }
-; warning: ShankHit { at: 6167, part: true }
-; warning: ShankHit { at: 6168, part: true }
-; warning: ShankHit { at: 6169, part: true }
-; warning: ShankHit { at: 6170, part: true }
-; warning: ShankHit { at: 6171, part: true }
-; warning: ShankHit { at: 6172, part: true }
-; warning: ShankHit { at: 6173, part: true }
-; warning: ShankHit { at: 6174, part: true }
-; warning: ShankHit { at: 6175, part: true }
-; warning: ShankHit { at: 6176, part: true }
-; warning: ShankHit { at: 6177, part: true }
-; warning: ShankHit { at: 6178, part: true }
-; warning: ShankHit { at: 6179, part: true }
-; warning: ShankHit { at: 6180, part: true }
-; warning: ShankHit { at: 6181, part: true }
-; warning: ShankHit { at: 6182, part: true }
-; warning: ShankHit { at: 6183, part: true }
-; warning: ShankHit { at: 6184, part: true }
-; warning: ShankHit { at: 6185, part: true }
-; warning: ShankHit { at: 6186, part: true }
-; warning: ShankHit { at: 6187, part: true }
-; warning: ShankHit { at: 6188, part: true }
-; warning: ShankHit { at: 6189, part: true }
-; warning: ShankHit { at: 6190, part: true }
-; warning: ShankHit { at: 6191, part: true }
-; warning: ShankHit { at: 6192, part: true }
-; warning: ShankHit { at: 6193, part: true }
-; warning: ShankHit { at: 6194, part: true }
-; warning: ShankHit { at: 6195, part: true }
-; warning: ShankHit { at: 6196, part: true }
-; warning: ShankHit { at: 6197, part: true }
-; warning: ShankHit { at: 6198, part: true }
-; warning: ShankHit { at: 6199, part: true }
-; warning: ShankHit { at: 6200, part: true }
-; warning: ShankHit { at: 6201, part: true }
-; warning: ShankHit { at: 6202, part: true }
-; warning: ShankHit { at: 6203, part: true }
-; warning: ShankHit { at: 6204, part: true }
-; warning: ShankHit { at: 6205, part: true }
-; warning: ShankHit { at: 6206, part: true }
-; warning: ShankHit { at: 6207, part: true }
-; warning: ShankHit { at: 6208, part: true }
-; warning: ShankHit { at: 6209, part: true }
-; warning: ShankHit { at: 6210, part: true }
-; warning: ShankHit { at: 6211, part: true }
-; warning: ShankHit { at: 6212, part: true }
-; warning: ShankHit { at: 6213, part: true }
-; warning: ShankHit { at: 6214, part: true }
-; warning: ShankHit { at: 6215, part: true }
-; warning: ShankHit { at: 6216, part: true }
-; warning: ShankHit { at: 6217, part: true }
-; warning: ShankHit { at: 6218, part: true }
-; warning: ShankHit { at: 6219, part: true }
-; warning: ShankHit { at: 6220, part: true }
-; warning: ShankHit { at: 6221, part: true }
-; warning: ShankHit { at: 6222, part: true }
-; warning: ShankHit { at: 6223, part: true }
-; warning: ShankHit { at: 6224, part: true }
-; warning: ShankHit { at: 6225, part: true }
-; warning: ShankHit { at: 6226, part: true }
-; warning: ShankHit { at: 6227, part: true }
-; warning: ShankHit { at: 6228, part: true }
-; warning: ShankHit { at: 6229, part: true }
-; warning: ShankHit { at: 6230, part: true }
-; warning: ShankHit { at: 6231, part: true }
-; warning: ShankHit { at: 6232, part: true }
-; warning: ShankHit { at: 6233, part: true }
-; warning: ShankHit { at: 6234, part: true }
-; warning: ShankHit { at: 6235, part: true }
-; warning: ShankHit { at: 6236, part: true }
-; warning: ShankHit { at: 6237, part: true }
-; warning: ShankHit { at: 6238, part: true }
-; warning: ShankHit { at: 6239, part: true }
-; warning: ShankHit { at: 6240, part: true }
-; warning: ShankHit { at: 6241, part: true }
-; warning: ShankHit { at: 6242, part: true }
-; warning: ShankHit { at: 6243, part: true }
-; warning: ShankHit { at: 6244, part: true }
-; warning: ShankHit { at: 6245, part: true }
-; warning: ShankHit { at: 6246, part: true }
-; warning: ShankHit { at: 6247, part: true }
-; warning: ShankHit { at: 6248, part: true }
-; warning: ShankHit { at: 6249, part: true }
-; warning: ShankHit { at: 6250, part: true }
-; warning: ShankHit { at: 6251, part: true }
-; warning: ShankHit { at: 6252, part: true }
-; warning: ShankHit { at: 6253, part: true }
-; warning: ShankHit { at: 6254, part: true }
-; warning: ShankHit { at: 6255, part: true }
-; warning: ShankHit { at: 6256, part: true }
-; warning: ShankHit { at: 6257, part: true }
-; warning: ShankHit { at: 6258, part: true }
-; warning: ShankHit { at: 6259, part: true }
-; warning: ShankHit { at: 6260, part: true }
-; warning: ShankHit { at: 6261, part: true }
-; warning: ShankHit { at: 6262, part: true }
-; warning: ShankHit { at: 6263, part: true }
-; warning: ShankHit { at: 6264, part: true }
-; warning: ShankHit { at: 6265, part: true }
-; warning: ShankHit { at: 6266, part: true }
-; warning: ShankHit { at: 6267, part: true }
-; warning: ShankHit { at: 6268, part: true }
-; warning: ShankHit { at: 6269, part: true }
-; warning: ShankHit { at: 6270, part: true }
-; warning: ShankHit { at: 6271, part: true }
-; warning: ShankHit { at: 6272, part: true }
-; warning: ShankHit { at: 6273, part: true }
-; warning: ShankHit { at: 6274, part: true }
-; warning: ShankHit { at: 6275, part: true }
-; warning: ShankHit { at: 6276, part: true }
-; warning: ShankHit { at: 6277, part: true }
-; warning: ShankHit { at: 6278, part: true }
-; warning: ShankHit { at: 6279, part: true }
-; warning: ShankHit { at: 6280, part: true }
-; warning: ShankHit { at: 6281, part: true }
-; warning: ShankHit { at: 6282, part: true }
-; warning: ShankHit { at: 6283, part: true }
-; warning: ShankHit { at: 6284, part: true }
-; warning: ShankHit { at: 6285, part: true }
-; warning: ShankHit { at: 6286, part: true }
-; warning: ShankHit { at: 6287, part: true }
-; warning: ShankHit { at: 6288, part: true }
-; warning: ShankHit { at: 6289, part: true }
-; warning: ShankHit { at: 6290, part: true }
-; warning: ShankHit { at: 6291, part: true }
-; warning: ShankHit { at: 6292, part: true }
-; warning: ShankHit { at: 6293, part: true }
-; warning: ShankHit { at: 6294, part: true }
-; warning: ShankHit { at: 6295, part: true }
-; warning: ShankHit { at: 6296, part: true }
-; warning: ShankHit { at: 6297, part: true }
-; warning: ShankHit { at: 6298, part: true }
-; warning: ShankHit { at: 6299, part: true }
-; warning: ShankHit { at: 6300, part: true }
-; warning: ShankHit { at: 6301, part: true }
-; warning: ShankHit { at: 6302, part: true }
-; warning: ShankHit { at: 6303, part: true }
-; warning: ShankHit { at: 6304, part: true }
-; warning: ShankHit { at: 6305, part: true }
-; warning: ShankHit { at: 6306, part: true }
-; warning: ShankHit { at: 6307, part: true }
-; warning: ShankHit { at: 6308, part: true }
-; warning: ShankHit { at: 6309, part: true }
-; warning: ShankHit { at: 6310, part: true }
-; warning: ShankHit { at: 6311, part: true }
-; warning: ShankHit { at: 6312, part: true }
-; warning: ShankHit { at: 6313, part: true }
-; warning: ShankHit { at: 6314, part: true }
-; warning: ShankHit { at: 6315, part: true }
-; warning: ShankHit { at: 6316, part: true }
-; warning: ShankHit { at: 6317, part: true }
-; warning: ShankHit { at: 6318, part: true }
-; warning: ShankHit { at: 6319, part: true }
-; warning: ShankHit { at: 6320, part: true }
-; warning: ShankHit { at: 6321, part: true }
-; warning: ShankHit { at: 6322, part: true }
-; warning: ShankHit { at: 6323, part: true }
-; warning: ShankHit { at: 6324, part: true }
-; warning: ShankHit { at: 6325, part: true }
-; warning: ShankHit { at: 6326, part: true }
-; warning: ShankHit { at: 6327, part: true }
-; warning: ShankHit { at: 6328, part: true }
-; warning: ShankHit { at: 6329, part: true }
-; warning: ShankHit { at: 6330, part: true }
-; warning: ShankHit { at: 6331, part: true }
-; warning: ShankHit { at: 6332, part: true }
-; warning: ShankHit { at: 6333, part: true }
-; warning: ShankHit { at: 6334, part: true }
-; warning: ShankHit { at: 6335, part: true }
-; warning: ShankHit { at: 6336, part: true }
-; warning: ShankHit { at: 6337, part: true }
-; warning: ShankHit { at: 6338, part: true }
-; warning: ShankHit { at: 6339, part: true }
-; warning: ShankHit { at: 6340, part: true }
-; warning: ShankHit { at: 6341, part: true }
-; warning: ShankHit { at: 6342, part: true }
-; warning: ShankHit { at: 6343, part: true }
-; warning: ShankHit { at: 6344, part: true }
-; warning: ShankHit { at: 6345, part: true }
-; warning: ShankHit { at: 6346, part: true }
-; warning: ShankHit { at: 6347, part: true }
-; warning: ShankHit { at: 6348, part: true }
-; warning: ShankHit { at: 6349, part: true }
-; warning: ShankHit { at: 6350, part: true }
-; warning: ShankHit { at: 6351, part: true }
-; warning: ShankHit { at: 6352, part: true }
-; warning: ShankHit { at: 6353, part: true }
-; warning: ShankHit { at: 6354, part: true }
-; warning: ShankHit { at: 6355, part: true }
-; warning: ShankHit { at: 6356, part: true }
-; warning: ShankHit { at: 6357, part: true }
-; warning: ShankHit { at: 6358, part: true }
-; warning: ShankHit { at: 6359, part: true }
-; warning: ShankHit { at: 6360, part: true }
-; warning: ShankHit { at: 6361, part: true }
-; warning: ShankHit { at: 6362, part: true }
-; warning: ShankHit { at: 6363, part: true }
-; warning: ShankHit { at: 6364, part: true }
-; warning: ShankHit { at: 6365, part: true }
-; warning: ShankHit { at: 6366, part: true }
-; warning: ShankHit { at: 6367, part: true }
-; warning: ShankHit { at: 6368, part: true }
-; warning: ShankHit { at: 6369, part: true }
-; warning: ShankHit { at: 6370, part: true }
-; warning: ShankHit { at: 6371, part: true }
-; warning: ShankHit { at: 6372, part: true }
-; warning: ShankHit { at: 6373, part: true }
-; warning: ShankHit { at: 6374, part: true }
-; warning: ShankHit { at: 6375, part: true }
-; warning: ShankHit { at: 6376, part: true }
-; warning: ShankHit { at: 6377, part: true }
-; warning: ShankHit { at: 6378, part: true }
-; warning: ShankHit { at: 6379, part: true }
-; warning: ShankHit { at: 6380, part: true }
-; warning: ShankHit { at: 6381, part: true }
-; warning: ShankHit { at: 6382, part: true }
-; warning: ShankHit { at: 6383, part: true }
-; warning: ShankHit { at: 6384, part: true }
-; warning: ShankHit { at: 6385, part: true }
-; warning: ShankHit { at: 6386, part: true }
-; warning: ShankHit { at: 6387, part: true }
-; warning: ShankHit { at: 6388, part: true }
-; warning: ShankHit { at: 6389, part: true }
-; warning: ShankHit { at: 6390, part: true }
-; warning: ShankHit { at: 6391, part: true }
-; warning: ShankHit { at: 6392, part: true }
-; warning: ShankHit { at: 6393, part: true }
-; warning: ShankHit { at: 6394, part: true }
-; warning: ShankHit { at: 6395, part: true }
-; warning: ShankHit { at: 6396, part: true }
-; warning: ShankHit { at: 6397, part: true }
-; warning: ShankHit { at: 6398, part: true }
-; warning: ShankHit { at: 6399, part: true }
-; warning: ShankHit { at: 6400, part: true }
-; warning: ShankHit { at: 6401, part: true }
-; warning: ShankHit { at: 6402, part: true }
-; warning: ShankHit { at: 6403, part: true }
-; warning: ShankHit { at: 6404, part: true }
-; warning: ShankHit { at: 6405, part: true }
-; warning: ShankHit { at: 6406, part: true }
-; warning: ShankHit { at: 6470, part: true }
-; warning: ShankHit { at: 6471, part: true }
-; warning: ShankHit { at: 6472, part: true }
-; warning: ShankHit { at: 6473, part: true }
-; warning: ShankHit { at: 6474, part: true }
-; warning: ShankHit { at: 6475, part: true }
-; warning: ShankHit { at: 6476, part: true }
-; warning: ShankHit { at: 6477, part: true }
-; warning: ShankHit { at: 6478, part: true }
-; warning: ShankHit { at: 6479, part: true }
-; warning: ShankHit { at: 6480, part: true }
-; warning: ShankHit { at: 6481, part: true }
-; warning: ShankHit { at: 6482, part: true }
-; warning: ShankHit { at: 6483, part: true }
-; warning: ShankHit { at: 6484, part: true }
-; warning: ShankHit { at: 6485, part: true }
-; warning: ShankHit { at: 6486, part: true }
-; warning: ShankHit { at: 6487, part: true }
-; warning: ShankHit { at: 6488, part: true }
-; warning: ShankHit { at: 6489, part: true }
-; warning: ShankHit { at: 6490, part: true }
-; warning: ShankHit { at: 6491, part: true }
-; warning: ShankHit { at: 6492, part: true }
-; warning: ShankHit { at: 6493, part: true }
-; warning: ShankHit { at: 6494, part: true }
-; warning: ShankHit { at: 6495, part: true }
-; warning: ShankHit { at: 6496, part: true }
-; warning: ShankHit { at: 6497, part: true }
-; warning: ShankHit { at: 6498, part: true }
-; warning: ShankHit { at: 6499, part: true }
-; warning: ShankHit { at: 6500, part: true }
-; warning: ShankHit { at: 6501, part: true }
-; warning: ShankHit { at: 6502, part: true }
-; warning: ShankHit { at: 6503, part: true }
-; warning: ShankHit { at: 6504, part: true }
-; warning: ShankHit { at: 6505, part: true }
-; warning: ShankHit { at: 6506, part: true }
-; warning: ShankHit { at: 6507, part: true }
-; warning: ShankHit { at: 6508, part: true }
-; warning: ShankHit { at: 6509, part: true }
-; warning: ShankHit { at: 6510, part: true }
-; warning: ShankHit { at: 6511, part: true }
-; warning: ShankHit { at: 6512, part: true }
-; warning: ShankHit { at: 6513, part: true }
-; warning: ShankHit { at: 6514, part: true }
-; warning: ShankHit { at: 6515, part: true }
-; warning: ShankHit { at: 6516, part: true }
-; warning: ShankHit { at: 6517, part: true }
-; warning: ShankHit { at: 6518, part: true }
-; warning: ShankHit { at: 6519, part: true }
-; warning: ShankHit { at: 6520, part: true }
-; warning: ShankHit { at: 6521, part: true }
-; warning: ShankHit { at: 6522, part: true }
-; warning: ShankHit { at: 6523, part: true }
-; warning: ShankHit { at: 6524, part: true }
-; warning: ShankHit { at: 6525, part: true }
-; warning: ShankHit { at: 6526, part: true }
-; warning: ShankHit { at: 6527, part: true }
-; warning: ShankHit { at: 6528, part: true }
-; warning: ShankHit { at: 6529, part: true }
-; warning: ShankHit { at: 6530, part: true }
-; warning: ShankHit { at: 6531, part: true }
-; warning: ShankHit { at: 6532, part: true }
-; warning: ShankHit { at: 6533, part: true }
-; warning: ShankHit { at: 6534, part: true }
-; warning: ShankHit { at: 6535, part: true }
-; warning: ShankHit { at: 6536, part: true }
-; warning: ShankHit { at: 6537, part: true }
-; warning: ShankHit { at: 6538, part: true }
-; warning: ShankHit { at: 6539, part: true }
-; warning: ShankHit { at: 6540, part: true }
-; warning: ShankHit { at: 6541, part: true }
-; warning: ShankHit { at: 6542, part: true }
-; warning: ShankHit { at: 6543, part: true }
-; warning: ShankHit { at: 6544, part: true }
-; warning: ShankHit { at: 6545, part: true }
-; warning: ShankHit { at: 6546, part: true }
-; warning: ShankHit { at: 6547, part: true }
-; warning: ShankHit { at: 6548, part: true }
-; warning: ShankHit { at: 6549, part: true }
-; warning: ShankHit { at: 6550, part: true }
-; warning: ShankHit { at: 6551, part: true }
-; warning: ShankHit { at: 6552, part: true }
-; warning: ShankHit { at: 6553, part: true }
-; warning: ShankHit { at: 6554, part: true }
-; warning: ShankHit { at: 6555, part: true }
-; warning: ShankHit { at: 6556, part: true }
-; warning: ShankHit { at: 6557, part: true }
-; warning: ShankHit { at: 6558, part: true }
-; warning: ShankHit { at: 6559, part: true }
-; warning: ShankHit { at: 6560, part: true }
-; warning: ShankHit { at: 6561, part: true }
-; warning: ShankHit { at: 6562, part: true }
-; warning: ShankHit { at: 6563, part: true }
-; warning: ShankHit { at: 6564, part: true }
-; warning: ShankHit { at: 6565, part: true }
-; warning: ShankHit { at: 6566, part: true }
-; warning: ShankHit { at: 6567, part: true }
-; warning: ShankHit { at: 6568, part: true }
-; warning: ShankHit { at: 6569, part: true }
-; warning: ShankHit { at: 6570, part: true }
-; warning: ShankHit { at: 6571, part: true }
-; warning: ShankHit { at: 6572, part: true }
-; warning: ShankHit { at: 6573, part: true }
-; warning: ShankHit { at: 6574, part: true }
-; warning: ShankHit { at: 6575, part: true }
-; warning: ShankHit { at: 6576, part: true }
-; warning: ShankHit { at: 6577, part: true }
-; warning: ShankHit { at: 6578, part: true }
-; warning: ShankHit { at: 6579, part: true }
-; warning: ShankHit { at: 6580, part: true }
-; warning: ShankHit { at: 6581, part: true }
-; warning: ShankHit { at: 6582, part: true }
-; warning: ShankHit { at: 6583, part: true }
-; warning: ShankHit { at: 6584, part: true }
-; warning: ShankHit { at: 6585, part: true }
-; warning: ShankHit { at: 6586, part: true }
-; warning: ShankHit { at: 6587, part: true }
-; warning: ShankHit { at: 6588, part: true }
-; warning: ShankHit { at: 6589, part: true }
-; warning: ShankHit { at: 6590, part: true }
-; warning: ShankHit { at: 6591, part: true }
-; warning: ShankHit { at: 6592, part: true }
-; warning: ShankHit { at: 6593, part: true }
-; warning: ShankHit { at: 6594, part: true }
-; warning: ShankHit { at: 6595, part: true }
-; warning: ShankHit { at: 6596, part: true }
-; warning: ShankHit { at: 6597, part: true }
-; warning: ShankHit { at: 6598, part: true }
-; warning: ShankHit { at: 6599, part: true }
-; warning: ShankHit { at: 6600, part: true }
-; warning: ShankHit { at: 6601, part: true }
-; warning: ShankHit { at: 6689, part: true }
-; warning: ShankHit { at: 6690, part: true }
-; warning: ShankHit { at: 6691, part: true }
-; warning: ShankHit { at: 6692, part: true }
-; warning: ShankHit { at: 6693, part: true }
-; warning: ShankHit { at: 6694, part: true }
-; warning: ShankHit { at: 6695, part: true }
-; warning: ShankHit { at: 6696, part: true }
-; warning: ShankHit { at: 6697, part: true }
-; warning: ShankHit { at: 6698, part: true }
-; warning: ShankHit { at: 6699, part: true }
-; warning: ShankHit { at: 6700, part: true }
-; warning: ShankHit { at: 6701, part: true }
-; warning: ShankHit { at: 6702, part: true }
-; warning: ShankHit { at: 6703, part: true }
-; warning: ShankHit { at: 6704, part: true }
-; warning: ShankHit { at: 6705, part: true }
-; warning: ShankHit { at: 6706, part: true }
-; warning: ShankHit { at: 6707, part: true }
-; warning: ShankHit { at: 6708, part: true }
-; warning: ShankHit { at: 6709, part: true }
-; warning: ShankHit { at: 6710, part: true }
-; warning: ShankHit { at: 6711, part: true }
-; warning: ShankHit { at: 6712, part: true }
-; warning: ShankHit { at: 6713, part: true }
-; warning: ShankHit { at: 6714, part: true }
-; warning: ShankHit { at: 6715, part: true }
-; warning: ShankHit { at: 6716, part: true }
-; warning: ShankHit { at: 6717, part: true }
-; warning: ShankHit { at: 6718, part: true }
-; warning: ShankHit { at: 6719, part: true }
-; warning: ShankHit { at: 6720, part: true }
-; warning: ShankHit { at: 6721, part: true }
-; warning: ShankHit { at: 6722, part: true }
-; warning: ShankHit { at: 6723, part: true }
-; warning: ShankHit { at: 6724, part: true }
-; warning: ShankHit { at: 6725, part: true }
-; warning: ShankHit { at: 6726, part: true }
-; warning: ShankHit { at: 6727, part: true }
-; warning: ShankHit { at: 6728, part: true }
-; warning: ShankHit { at: 6729, part: true }
-; warning: ShankHit { at: 6730, part: true }
-; warning: ShankHit { at: 6731, part: true }
-; warning: ShankHit { at: 6732, part: true }
-; warning: ShankHit { at: 6733, part: true }
-; warning: ShankHit { at: 6734, part: true }
-; warning: ShankHit { at: 6735, part: true }
-; warning: ShankHit { at: 6736, part: true }
-; warning: ShankHit { at: 6737, part: true }
-; warning: ShankHit { at: 6738, part: true }
-; warning: ShankHit { at: 6739, part: true }
-; warning: ShankHit { at: 6740, part: true }
-; warning: ShankHit { at: 6741, part: true }
-; warning: ShankHit { at: 6742, part: true }
-; warning: ShankHit { at: 6743, part: true }
-; warning: ShankHit { at: 6744, part: true }
-; warning: ShankHit { at: 6745, part: true }
-; warning: ShankHit { at: 6746, part: true }
-; warning: ShankHit { at: 6747, part: true }
-; warning: ShankHit { at: 6748, part: true }
-; warning: ShankHit { at: 6749, part: true }
-; warning: ShankHit { at: 6750, part: true }
-; warning: ShankHit { at: 6751, part: true }
-; warning: ShankHit { at: 6752, part: true }
-; warning: ShankHit { at: 6753, part: true }
-; warning: ShankHit { at: 6754, part: true }
-; warning: ShankHit { at: 6755, part: true }
-; warning: ShankHit { at: 6756, part: true }
-; warning: ShankHit { at: 6757, part: true }
-; warning: ShankHit { at: 6758, part: true }
-; warning: ShankHit { at: 6759, part: true }
-; warning: ShankHit { at: 6760, part: true }
-; warning: ShankHit { at: 6761, part: true }
-; warning: ShankHit { at: 6762, part: true }
-; warning: ShankHit { at: 6763, part: true }
-; warning: ShankHit { at: 6764, part: true }
-; warning: ShankHit { at: 6765, part: true }
-; warning: ShankHit { at: 6766, part: true }
-; warning: ShankHit { at: 6767, part: true }
-; warning: ShankHit { at: 6768, part: true }
-; warning: ShankHit { at: 6769, part: true }
-; warning: ShankHit { at: 6770, part: true }
-; warning: ShankHit { at: 6771, part: true }
-; warning: ShankHit { at: 6772, part: true }
-; warning: ShankHit { at: 6773, part: true }
-; warning: ShankHit { at: 6774, part: true }
-; warning: ShankHit { at: 6775, part: true }
-; warning: ShankHit { at: 6776, part: true }
-; warning: ShankHit { at: 6777, part: true }
-; warning: ShankHit { at: 6778, part: true }
-; warning: ShankHit { at: 6779, part: true }
-; warning: ShankHit { at: 6780, part: true }
-; warning: ShankHit { at: 6781, part: true }
-; warning: ShankHit { at: 6782, part: true }
-; warning: ShankHit { at: 6783, part: true }
-; warning: ShankHit { at: 6784, part: true }
-; warning: ShankHit { at: 6785, part: true }
-; warning: ShankHit { at: 6786, part: true }
-; warning: ShankHit { at: 6787, part: true }
-; warning: ShankHit { at: 6788, part: true }
-; warning: ShankHit { at: 6789, part: true }
-; warning: ShankHit { at: 6790, part: true }
-; warning: ShankHit { at: 6791, part: true }
-; warning: ShankHit { at: 6792, part: true }
-; warning: ShankHit { at: 6793, part: true }
-; warning: ShankHit { at: 6794, part: true }
-; warning: ShankHit { at: 6795, part: true }
-; warning: ShankHit { at: 6796, part: true }
-; warning: ShankHit { at: 6797, part: true }
-; warning: ShankHit { at: 6798, part: true }
-; warning: ShankHit { at: 6799, part: true }
-; warning: ShankHit { at: 6800, part: true }
-; warning: ShankHit { at: 6801, part: true }
-; warning: ShankHit { at: 6802, part: true }
-; warning: ShankHit { at: 6803, part: true }
-; warning: ShankHit { at: 6804, part: true }
-; warning: ShankHit { at: 6805, part: true }
-; warning: ShankHit { at: 6806, part: true }
-; warning: ShankHit { at: 6807, part: true }
-; warning: ShankHit { at: 6808, part: true }
-; warning: ShankHit { at: 6809, part: true }
-; warning: ShankHit { at: 6810, part: true }
-; warning: ShankHit { at: 6811, part: true }
-; warning: ShankHit { at: 6812, part: true }
-; warning: ShankHit { at: 6813, part: true }
-; warning: ShankHit { at: 6814, part: true }
-; warning: ShankHit { at: 6815, part: true }
-; warning: ShankHit { at: 6816, part: true }
-; warning: ShankHit { at: 6817, part: true }
-; warning: ShankHit { at: 6818, part: true }
-; warning: ShankHit { at: 6819, part: true }
-; warning: ShankHit { at: 6820, part: true }
-; warning: ShankHit { at: 6821, part: true }
-; warning: ShankHit { at: 6822, part: true }
-; warning: ShankHit { at: 6823, part: true }
-; warning: ShankHit { at: 6824, part: true }
-; warning: ShankHit { at: 6825, part: true }
-; warning: ShankHit { at: 6826, part: true }
-; warning: ShankHit { at: 6827, part: true }
-; warning: ShankHit { at: 6828, part: true }
-; warning: ShankHit { at: 6829, part: true }
-; warning: ShankHit { at: 6830, part: true }
-; warning: ShankHit { at: 6831, part: true }
-; warning: ShankHit { at: 6832, part: true }
-; warning: ShankHit { at: 6833, part: true }
-; warning: ShankHit { at: 6834, part: true }
-; warning: ShankHit { at: 6835, part: true }
-; warning: ShankHit { at: 6836, part: true }
-; warning: ShankHit { at: 6837, part: true }
-; warning: ShankHit { at: 6838, part: true }
-; warning: ShankHit { at: 6839, part: true }
-; warning: ShankHit { at: 6840, part: true }
-; warning: ShankHit { at: 6841, part: true }
-; warning: ShankHit { at: 6842, part: true }
-; warning: ShankHit { at: 6843, part: true }
-; warning: ShankHit { at: 6844, part: true }
-; warning: ShankHit { at: 6845, part: true }
-; warning: ShankHit { at: 6846, part: true }
-; warning: ShankHit { at: 6847, part: true }
-; warning: ShankHit { at: 6848, part: true }
-; warning: ShankHit { at: 6849, part: true }
-; warning: ShankHit { at: 6850, part: true }
-; warning: ShankHit { at: 6851, part: true }
-; warning: ShankHit { at: 6852, part: true }
-; warning: ShankHit { at: 6853, part: true }
-; warning: ShankHit { at: 6854, part: true }
-; warning: ShankHit { at: 6855, part: true }
-; warning: ShankHit { at: 6856, part: true }
-; warning: ShankHit { at: 6857, part: true }
-; warning: ShankHit { at: 6858, part: true }
-; warning: ShankHit { at: 6859, part: true }
-; warning: ShankHit { at: 6860, part: true }
-; warning: ShankHit { at: 6861, part: true }
-; warning: ShankHit { at: 6862, part: true }
-; warning: ShankHit { at: 6863, part: true }
-; warning: ShankHit { at: 6864, part: true }
-; warning: ShankHit { at: 6865, part: true }
-; warning: ShankHit { at: 6866, part: true }
-; warning: ShankHit { at: 6867, part: true }
-; warning: ShankHit { at: 6868, part: true }
-; warning: ShankHit { at: 6869, part: true }
-; warning: ShankHit { at: 6870, part: true }
-; warning: ShankHit { at: 6871, part: true }
-; warning: ShankHit { at: 6872, part: true }
-; warning: ShankHit { at: 6873, part: true }
-; warning: ShankHit { at: 6874, part: true }
-; warning: ShankHit { at: 6875, part: true }
-; warning: ShankHit { at: 6876, part: true }
-; warning: ShankHit { at: 6877, part: true }
-; warning: ShankHit { at: 6878, part: true }
-; warning: ShankHit { at: 6879, part: true }
-; warning: ShankHit { at: 6880, part: true }
-; warning: ShankHit { at: 6881, part: true }
-; warning: ShankHit { at: 6882, part: true }
-; warning: ShankHit { at: 6883, part: true }
-; warning: ShankHit { at: 6884, part: true }
-; warning: ShankHit { at: 6885, part: true }
-; warning: ShankHit { at: 6886, part: true }
-; warning: ShankHit { at: 6887, part: true }
-; warning: ShankHit { at: 6888, part: true }
-; warning: ShankHit { at: 6889, part: true }
-; warning: ShankHit { at: 6890, part: true }
-; warning: ShankHit { at: 6891, part: true }
-; warning: ShankHit { at: 6892, part: true }
-; warning: ShankHit { at: 6893, part: true }
-; warning: ShankHit { at: 6894, part: true }
-; warning: ShankHit { at: 6895, part: true }
-; warning: ShankHit { at: 6896, part: true }
-; warning: ShankHit { at: 6897, part: true }
-; warning: ShankHit { at: 6898, part: true }
-; warning: ShankHit { at: 6899, part: true }
-; warning: ShankHit { at: 6900, part: true }
-; warning: ShankHit { at: 6901, part: true }
-; warning: ShankHit { at: 6902, part: true }
-; warning: ShankHit { at: 6903, part: true }
-; warning: ShankHit { at: 6904, part: true }
-; warning: ShankHit { at: 6905, part: true }
-; warning: ShankHit { at: 6906, part: true }
-; warning: ShankHit { at: 6907, part: true }
-; warning: ShankHit { at: 6908, part: true }
-; warning: ShankHit { at: 6909, part: true }
-; warning: ShankHit { at: 6910, part: true }
-; warning: ShankHit { at: 6911, part: true }
-; warning: ShankHit { at: 6912, part: true }
-; warning: ShankHit { at: 6913, part: true }
-; warning: ShankHit { at: 6914, part: true }
-; warning: ShankHit { at: 6915, part: true }
-; warning: ShankHit { at: 6916, part: true }
-; warning: ShankHit { at: 6917, part: true }
-; warning: ShankHit { at: 6918, part: true }
-; warning: ShankHit { at: 6919, part: true }
-; warning: ShankHit { at: 6920, part: true }
-; warning: ShankHit { at: 6921, part: true }
-; warning: ShankHit { at: 6922, part: true }
-; warning: ShankHit { at: 6923, part: true }
-; warning: ShankHit { at: 6924, part: true }
-; warning: ShankHit { at: 6925, part: true }
-; warning: ShankHit { at: 6926, part: true }
-; warning: ShankHit { at: 6927, part: true }
-; warning: ShankHit { at: 6928, part: true }
-; warning: ShankHit { at: 6929, part: true }
-; warning: ShankHit { at: 6930, part: true }
-; warning: ShankHit { at: 6931, part: true }
-; warning: ShankHit { at: 6932, part: true }
-; warning: ShankHit { at: 6933, part: true }
-; warning: ShankHit { at: 6934, part: true }
-; warning: ShankHit { at: 6935, part: true }
-; warning: ShankHit { at: 6936, part: true }
-; warning: ShankHit { at: 6937, part: true }
-; warning: ShankHit { at: 6938, part: true }
-; warning: ShankHit { at: 6939, part: true }
-; warning: ShankHit { at: 6940, part: true }
-; warning: ShankHit { at: 6941, part: true }
-; warning: ShankHit { at: 6942, part: true }
-; warning: ShankHit { at: 6943, part: true }
-; warning: ShankHit { at: 6944, part: true }
-; warning: ShankHit { at: 6945, part: true }
-; warning: ShankHit { at: 6946, part: true }
-; warning: ShankHit { at: 6947, part: true }
-; warning: ShankHit { at: 6948, part: true }
-; warning: ShankHit { at: 6949, part: true }
-; warning: ShankHit { at: 6950, part: true }
-; warning: ShankHit { at: 6951, part: true }
-; warning: ShankHit { at: 6952, part: true }
-; warning: ShankHit { at: 6953, part: true }
-; warning: ShankHit { at: 6954, part: true }
-; warning: ShankHit { at: 6955, part: true }
-; warning: ShankHit { at: 6956, part: true }
-; warning: ShankHit { at: 6957, part: true }
-; warning: ShankHit { at: 6958, part: true }
-; warning: ShankHit { at: 6959, part: true }
-; warning: ShankHit { at: 6960, part: true }
-; warning: ShankHit { at: 6961, part: true }
-; warning: ShankHit { at: 6962, part: true }
-; warning: ShankHit { at: 6963, part: true }
-; warning: ShankHit { at: 6964, part: true }
-; warning: ShankHit { at: 6965, part: true }
-; warning: ShankHit { at: 6966, part: true }
-; warning: ShankHit { at: 6967, part: true }
-; warning: ShankHit { at: 6968, part: true }
-; warning: ShankHit { at: 6969, part: true }
-; warning: ShankHit { at: 6970, part: true }
-; warning: ShankHit { at: 6971, part: true }
-; warning: ShankHit { at: 6972, part: true }
-; warning: ShankHit { at: 6973, part: true }
-; warning: ShankHit { at: 6974, part: true }
-; warning: ShankHit { at: 6975, part: true }
-; warning: ShankHit { at: 6976, part: true }
-; warning: ShankHit { at: 6977, part: true }
-; warning: ShankHit { at: 6978, part: true }
-; warning: ShankHit { at: 6979, part: true }
-; warning: ShankHit { at: 6980, part: true }
-; warning: ShankHit { at: 6981, part: true }
-; warning: ShankHit { at: 6982, part: true }
-; warning: ShankHit { at: 6983, part: true }
-; warning: ShankHit { at: 6984, part: true }
-; warning: ShankHit { at: 6985, part: true }
-; warning: ShankHit { at: 6986, part: true }
-; warning: ShankHit { at: 6987, part: true }
-; warning: ShankHit { at: 6988, part: true }
-; warning: ShankHit { at: 6989, part: true }
-; warning: ShankHit { at: 6990, part: true }
-; warning: ShankHit { at: 6991, part: true }
-; warning: ShankHit { at: 6992, part: true }
-; warning: ShankHit { at: 6993, part: true }
-; warning: ShankHit { at: 6994, part: true }
-; warning: ShankHit { at: 6995, part: true }
-; warning: ShankHit { at: 6996, part: true }
-; warning: ShankHit { at: 6997, part: true }
-; warning: ShankHit { at: 6998, part: true }
-; warning: ShankHit { at: 6999, part: true }
-; warning: ShankHit { at: 7000, part: true }
-; warning: ShankHit { at: 7001, part: true }
-; warning: ShankHit { at: 7002, part: true }
-; warning: ShankHit { at: 7003, part: true }
-; warning: ShankHit { at: 7004, part: true }
-; warning: ShankHit { at: 7005, part: true }
-; warning: ShankHit { at: 7006, part: true }
-; warning: ShankHit { at: 7007, part: true }
-; warning: ShankHit { at: 7008, part: true }
-; warning: ShankHit { at: 7009, part: true }
-; warning: ShankHit { at: 7010, part: true }
-; warning: ShankHit { at: 7011, part: true }
-; warning: ShankHit { at: 7012, part: true }
-; warning: ShankHit { at: 7013, part: true }
-; warning: ShankHit { at: 7014, part: true }
-; warning: ShankHit { at: 7015, part: true }
-; warning: ShankHit { at: 7016, part: true }
-; warning: ShankHit { at: 7017, part: true }
-; warning: ShankHit { at: 7018, part: true }
-; warning: ShankHit { at: 7019, part: true }
-; warning: ShankHit { at: 7020, part: true }
-; warning: ShankHit { at: 7021, part: true }
-; warning: ShankHit { at: 7022, part: true }
-; warning: ShankHit { at: 7023, part: true }
-; warning: ShankHit { at: 7024, part: true }
-; warning: ShankHit { at: 7025, part: true }
-; warning: ShankHit { at: 7026, part: true }
-; warning: ShankHit { at: 7027, part: true }
-; warning: ShankHit { at: 7028, part: true }
-; warning: ShankHit { at: 7029, part: true }
-; warning: ShankHit { at: 7030, part: true }
-; warning: ShankHit { at: 7031, part: true }
-; warning: ShankHit { at: 7032, part: true }
-; warning: ShankHit { at: 7033, part: true }
-; warning: ShankHit { at: 7034, part: true }
-; warning: ShankHit { at: 7035, part: true }
-; warning: ShankHit { at: 7036, part: true }
-; warning: ShankHit { at: 7037, part: true }
-; warning: ShankHit { at: 7038, part: true }
-; warning: ShankHit { at: 7039, part: true }
-; warning: ShankHit { at: 7040, part: true }
-; warning: ShankHit { at: 7041, part: true }
-; warning: ShankHit { at: 7042, part: true }
-; warning: ShankHit { at: 7043, part: true }
-; warning: ShankHit { at: 7044, part: true }
-; warning: ShankHit { at: 7045, part: true }
-; warning: ShankHit { at: 7046, part: true }
-; warning: ShankHit { at: 7047, part: true }
-; warning: ShankHit { at: 7048, part: true }
-; warning: ShankHit { at: 7049, part: true }
-; warning: ShankHit { at: 7050, part: true }
-; warning: ShankHit { at: 7051, part: true }
-; warning: ShankHit { at: 7052, part: true }
-; warning: ShankHit { at: 7053, part: true }
-; warning: ShankHit { at: 7054, part: true }
-; warning: ShankHit { at: 7055, part: true }
-; warning: ShankHit { at: 7056, part: true }
-; warning: ShankHit { at: 7057, part: true }
-; warning: ShankHit { at: 7058, part: true }
-; warning: ShankHit { at: 7059, part: true }
-; warning: ShankHit { at: 7060, part: true }
-; warning: ShankHit { at: 7061, part: true }
-; warning: ShankHit { at: 7062, part: true }
-; warning: ShankHit { at: 7063, part: true }
-; warning: ShankHit { at: 7064, part: true }
-; warning: ShankHit { at: 7065, part: true }
-; warning: ShankHit { at: 7066, part: true }
-; warning: ShankHit { at: 7067, part: true }
-; warning: ShankHit { at: 7068, part: true }
-; warning: ShankHit { at: 7069, part: true }
-; warning: ShankHit { at: 7070, part: true }
-; warning: ShankHit { at: 7071, part: true }
-; warning: ShankHit { at: 7072, part: true }
-; warning: ShankHit { at: 7073, part: true }
-; warning: ShankHit { at: 7074, part: true }
-; warning: ShankHit { at: 7075, part: true }
-; warning: ShankHit { at: 7076, part: true }
-; warning: ShankHit { at: 7077, part: true }
-; warning: ShankHit { at: 7078, part: true }
-; warning: ShankHit { at: 7079, part: true }
-; warning: ShankHit { at: 7080, part: true }
-; warning: ShankHit { at: 7081, part: true }
-; warning: ShankHit { at: 7082, part: true }
-; warning: ShankHit { at: 7083, part: true }
-; warning: ShankHit { at: 7084, part: true }
-; warning: ShankHit { at: 7085, part: true }
-; warning: ShankHit { at: 7086, part: true }
-; warning: ShankHit { at: 7087, part: true }
-; warning: ShankHit { at: 7088, part: true }
-; warning: ShankHit { at: 7089, part: true }
-; warning: ShankHit { at: 7090, part: true }
-; warning: ShankHit { at: 7091, part: true }
-; warning: ShankHit { at: 7092, part: true }
-; warning: ShankHit { at: 7093, part: true }
-; warning: ShankHit { at: 7094, part: true }
-; warning: ShankHit { at: 7095, part: true }
-; warning: ShankHit { at: 7096, part: true }
-; warning: ShankHit { at: 7097, part: true }
-; warning: ShankHit { at: 7098, part: true }
-; warning: ShankHit { at: 7099, part: true }
-; warning: ShankHit { at: 7100, part: true }
-; warning: ShankHit { at: 7101, part: true }
-; warning: ShankHit { at: 7102, part: true }
-; warning: ShankHit { at: 7103, part: true }
-; warning: ShankHit { at: 7104, part: true }
-; warning: ShankHit { at: 7105, part: true }
-; warning: ShankHit { at: 7106, part: true }
-; warning: ShankHit { at: 7107, part: true }
-; warning: ShankHit { at: 7108, part: true }
-; warning: ShankHit { at: 7109, part: true }
-; warning: ShankHit { at: 7110, part: true }
-; warning: ShankHit { at: 7111, part: true }
-; warning: ShankHit { at: 7112, part: true }
-; warning: ShankHit { at: 7113, part: true }
-; warning: ShankHit { at: 7114, part: true }
-; warning: ShankHit { at: 7115, part: true }
-; warning: ShankHit { at: 7116, part: true }
-; warning: ShankHit { at: 7117, part: true }
-; warning: ShankHit { at: 7118, part: true }
-; warning: ShankHit { at: 7119, part: true }
-; warning: ShankHit { at: 7120, part: true }
-; warning: ShankHit { at: 7121, part: true }
-; warning: ShankHit { at: 7122, part: true }
-; warning: ShankHit { at: 7123, part: true }
-; warning: ShankHit { at: 7124, part: true }
-; warning: ShankHit { at: 7125, part: true }
-; warning: ShankHit { at: 7126, part: true }
-; warning: ShankHit { at: 7127, part: true }
-; warning: ShankHit { at: 7128, part: true }
-; warning: ShankHit { at: 7129, part: true }
-; warning: ShankHit { at: 7130, part: true }
-; warning: ShankHit { at: 7131, part: true }
-; warning: ShankHit { at: 7132, part: true }
-; warning: ShankHit { at: 7133, part: true }
-; warning: ShankHit { at: 7134, part: true }
-; warning: ShankHit { at: 7135, part: true }
-; warning: ShankHit { at: 7136, part: true }
-; warning: ShankHit { at: 7137, part: true }
-; warning: ShankHit { at: 7138, part: true }
-; warning: ShankHit { at: 7139, part: true }
-; warning: ShankHit { at: 7140, part: true }
-; warning: ShankHit { at: 7141, part: true }
-; warning: ShankHit { at: 7142, part: true }
-; warning: ShankHit { at: 7143, part: true }
-; warning: ShankHit { at: 7144, part: true }
-; warning: ShankHit { at: 7145, part: true }
-; warning: ShankHit { at: 7146, part: true }
-; warning: ShankHit { at: 7147, part: true }
-; warning: ShankHit { at: 7148, part: true }
-; warning: ShankHit { at: 7149, part: true }
-; warning: ShankHit { at: 7150, part: true }
-; warning: ShankHit { at: 7151, part: true }
-; warning: ShankHit { at: 7152, part: true }
-; warning: ShankHit { at: 7153, part: true }
-; warning: ShankHit { at: 7154, part: true }
-; warning: ShankHit { at: 7155, part: true }
-; warning: ShankHit { at: 7156, part: true }
-; warning: ShankHit { at: 7157, part: true }
-; warning: ShankHit { at: 7158, part: true }
-; warning: ShankHit { at: 7159, part: true }
-; warning: ShankHit { at: 7160, part: true }
-; warning: ShankHit { at: 7161, part: true }
-; warning: ShankHit { at: 7162, part: true }
-; warning: ShankHit { at: 7163, part: true }
-; warning: ShankHit { at: 7164, part: true }
-; warning: ShankHit { at: 7165, part: true }
-; warning: ShankHit { at: 7166, part: true }
-; warning: ShankHit { at: 7167, part: true }
-; warning: ShankHit { at: 7168, part: true }
-; warning: ShankHit { at: 7169, part: true }
-; warning: ShankHit { at: 7170, part: true }
-; warning: ShankHit { at: 7171, part: true }
-; warning: ShankHit { at: 7172, part: true }
-; warning: ShankHit { at: 7173, part: true }
-; warning: ShankHit { at: 7174, part: true }
-; warning: ShankHit { at: 7175, part: true }
-; warning: ShankHit { at: 7176, part: true }
-; warning: ShankHit { at: 7177, part: true }
-; warning: ShankHit { at: 7178, part: true }
-; warning: ShankHit { at: 7179, part: true }
-; warning: ShankHit { at: 7180, part: true }
-; warning: ShankHit { at: 7181, part: true }
-; warning: ShankHit { at: 7182, part: true }
-; warning: ShankHit { at: 7183, part: true }
-; warning: ShankHit { at: 7184, part: true }
-; warning: ShankHit { at: 7185, part: true }
-; warning: ShankHit { at: 7186, part: true }
-; warning: ShankHit { at: 7187, part: true }
-; warning: ShankHit { at: 7188, part: true }
-; warning: ShankHit { at: 7189, part: true }
-; warning: ShankHit { at: 7190, part: true }
-; warning: ShankHit { at: 7191, part: true }
-; warning: ShankHit { at: 7192, part: true }
-; warning: ShankHit { at: 7193, part: true }
-; warning: ShankHit { at: 7194, part: true }
-; warning: ShankHit { at: 7195, part: true }
-; warning: ShankHit { at: 7196, part: true }
-; warning: ShankHit { at: 7197, part: true }
-; warning: ShankHit { at: 7198, part: true }
-; warning: ShankHit { at: 7199, part: true }
-; warning: ShankHit { at: 7200, part: true }
-; warning: ShankHit { at: 7201, part: true }
-; warning: ShankHit { at: 7202, part: true }
-; warning: ShankHit { at: 7203, part: true }
-; warning: ShankHit { at: 7204, part: true }
-; warning: ShankHit { at: 7205, part: true }
-; warning: ShankHit { at: 7206, part: true }
-; warning: ShankHit { at: 7207, part: true }
-; warning: ShankHit { at: 7208, part: true }
-; warning: ShankHit { at: 7209, part: true }
-; warning: ShankHit { at: 7210, part: true }
-; warning: ShankHit { at: 7211, part: true }
-; warning: ShankHit { at: 7212, part: true }
-; warning: ShankHit { at: 7213, part: true }
-; warning: ShankHit { at: 7214, part: true }
-; warning: ShankHit { at: 7215, part: true }
-; warning: ShankHit { at: 7216, part: true }
-; warning: ShankHit { at: 7217, part: true }
-; warning: ShankHit { at: 7218, part: true }
-; warning: ShankHit { at: 7219, part: true }
-; warning: ShankHit { at: 7220, part: true }
-; warning: ShankHit { at: 7221, part: true }
-; warning: ShankHit { at: 7222, part: true }
-; warning: ShankHit { at: 7223, part: true }
-; warning: ShankHit { at: 7224, part: true }
-; warning: ShankHit { at: 7225, part: true }
-; warning: ShankHit { at: 7226, part: true }
-; warning: ShankHit { at: 7227, part: true }
-; warning: ShankHit { at: 7228, part: true }
-; warning: ShankHit { at: 7229, part: true }
-; warning: ShankHit { at: 7230, part: true }
-; warning: ShankHit { at: 7231, part: true }
-; warning: ShankHit { at: 7232, part: true }
-; warning: ShankHit { at: 7233, part: true }
-; warning: ShankHit { at: 7234, part: true }
-; warning: ShankHit { at: 7235, part: true }
-; warning: ShankHit { at: 7236, part: true }
-; warning: ShankHit { at: 7237, part: true }
-; warning: ShankHit { at: 7238, part: true }
-; warning: ShankHit { at: 7239, part: true }
-; warning: ShankHit { at: 7240, part: true }
-; warning: ShankHit { at: 7241, part: true }
-; warning: ShankHit { at: 7242, part: true }
-; warning: ShankHit { at: 7243, part: true }
-; warning: ShankHit { at: 7244, part: true }
-; warning: ShankHit { at: 7245, part: true }
-; warning: ShankHit { at: 7246, part: true }
-; warning: ShankHit { at: 7247, part: true }
-; warning: ShankHit { at: 7248, part: true }
-; warning: ShankHit { at: 7249, part: true }
-; warning: ShankHit { at: 7250, part: true }
-; warning: ShankHit { at: 7251, part: true }
-; warning: ShankHit { at: 7252, part: true }
-; warning: ShankHit { at: 7253, part: true }
-; warning: ShankHit { at: 7254, part: true }
-; warning: ShankHit { at: 7255, part: true }
-; warning: ShankHit { at: 7256, part: true }
-; warning: ShankHit { at: 7257, part: true }
-; warning: ShankHit { at: 7258, part: true }
-; warning: ShankHit { at: 7259, part: true }
-; warning: ShankHit { at: 7260, part: true }
-; warning: ShankHit { at: 7261, part: true }
-; warning: ShankHit { at: 7262, part: true }
-; warning: ShankHit { at: 7263, part: true }
-; warning: ShankHit { at: 7264, part: true }
-; warning: ShankHit { at: 7265, part: true }
-; warning: ShankHit { at: 7266, part: true }
-; warning: ShankHit { at: 7267, part: true }
-; warning: ShankHit { at: 7268, part: true }
-; warning: ShankHit { at: 7269, part: true }
-; warning: ShankHit { at: 7270, part: true }
-; warning: ShankHit { at: 7271, part: true }
-; warning: ShankHit { at: 7272, part: true }
-; warning: ShankHit { at: 7273, part: true }
-; warning: ShankHit { at: 7274, part: true }
-; warning: ShankHit { at: 7275, part: true }
-; warning: ShankHit { at: 7276, part: true }
-; warning: ShankHit { at: 7277, part: true }
-; warning: ShankHit { at: 7278, part: true }
-; warning: ShankHit { at: 7279, part: true }
-; warning: ShankHit { at: 7280, part: true }
-; warning: ShankHit { at: 7281, part: true }
-; warning: ShankHit { at: 7282, part: true }
-; warning: ShankHit { at: 7283, part: true }
-; warning: ShankHit { at: 7284, part: true }
-; warning: ShankHit { at: 7285, part: true }
-; warning: ShankHit { at: 7286, part: true }
-; warning: ShankHit { at: 7287, part: true }
-; warning: ShankHit { at: 7288, part: true }
-; warning: ShankHit { at: 7289, part: true }
-; warning: ShankHit { at: 7290, part: true }
-; warning: ShankHit { at: 7291, part: true }
-; warning: ShankHit { at: 7292, part: true }
-; warning: ShankHit { at: 7293, part: true }
-; warning: ShankHit { at: 7294, part: true }
-; warning: ShankHit { at: 7295, part: true }
-; warning: ShankHit { at: 7296, part: true }
-; warning: ShankHit { at: 7297, part: true }
-; warning: ShankHit { at: 7298, part: true }
-; warning: ShankHit { at: 7299, part: true }
-; warning: ShankHit { at: 7300, part: true }
-; warning: ShankHit { at: 7301, part: true }
-; warning: ShankHit { at: 7302, part: true }
-; warning: ShankHit { at: 7303, part: true }
-; warning: ShankHit { at: 7304, part: true }
-; warning: ShankHit { at: 7305, part: true }
-; warning: ShankHit { at: 7306, part: true }
-; warning: ShankHit { at: 7307, part: true }
-; warning: ShankHit { at: 7308, part: true }
-; warning: ShankHit { at: 7309, part: true }
-; warning: ShankHit { at: 7310, part: true }
-; warning: ShankHit { at: 7311, part: true }
-; warning: ShankHit { at: 7312, part: true }
-; warning: ShankHit { at: 7313, part: true }
-; warning: ShankHit { at: 7314, part: true }
-; warning: ShankHit { at: 7315, part: true }
-; warning: ShankHit { at: 7316, part: true }
-; warning: ShankHit { at: 7317, part: true }
-; warning: ShankHit { at: 7318, part: true }
-; warning: ShankHit { at: 7319, part: true }
-; warning: ShankHit { at: 7320, part: true }
-; warning: ShankHit { at: 7321, part: true }
-; warning: ShankHit { at: 7322, part: true }
-; warning: ShankHit { at: 7323, part: true }
-; warning: ShankHit { at: 7324, part: true }
-; warning: ShankHit { at: 7325, part: true }
-; warning: ShankHit { at: 7326, part: true }
-; warning: ShankHit { at: 7327, part: true }
-; warning: ShankHit { at: 7328, part: true }
-; warning: ShankHit { at: 7329, part: true }
-; warning: ShankHit { at: 7330, part: true }
-; warning: ShankHit { at: 7331, part: true }
-; warning: ShankHit { at: 7332, part: true }
-; warning: ShankHit { at: 7333, part: true }
-; warning: ShankHit { at: 7334, part: true }
-; warning: ShankHit { at: 7335, part: true }
-; warning: ShankHit { at: 7336, part: true }
-; warning: ShankHit { at: 7337, part: true }
-; warning: ShankHit { at: 7338, part: true }
-; warning: ShankHit { at: 7339, part: true }
-; warning: ShankHit { at: 7340, part: true }
-; warning: ShankHit { at: 7341, part: true }
-; warning: ShankHit { at: 7342, part: true }
-; warning: ShankHit { at: 7343, part: true }
-; warning: ShankHit { at: 7344, part: true }
-; warning: ShankHit { at: 7345, part: true }
-; warning: ShankHit { at: 7346, part: true }
-; warning: ShankHit { at: 7347, part: true }
-; warning: ShankHit { at: 7348, part: true }
-; warning: ShankHit { at: 7349, part: true }
-; warning: ShankHit { at: 7350, part: true }
-; warning: ShankHit { at: 7351, part: true }
-; warning: ShankHit { at: 7352, part: true }
-; warning: ShankHit { at: 7353, part: true }
-; warning: ShankHit { at: 7354, part: true }
-; warning: ShankHit { at: 7355, part: true }
-; warning: ShankHit { at: 7356, part: true }
-; warning: ShankHit { at: 7357, part: true }
-; warning: ShankHit { at: 7358, part: true }
-; warning: ShankHit { at: 7359, part: true }
-; warning: ShankHit { at: 7360, part: true }
-; warning: ShankHit { at: 7361, part: true }
-; warning: ShankHit { at: 7362, part: true }
-; warning: ShankHit { at: 7363, part: true }
-; warning: ShankHit { at: 7364, part: true }
-; warning: ShankHit { at: 7365, part: true }
-; warning: ShankHit { at: 7366, part: true }
-; warning: ShankHit { at: 7367, part: true }
-; warning: ShankHit { at: 7368, part: true }
-; warning: ShankHit { at: 7369, part: true }
-; warning: ShankHit { at: 7458, part: true }
-; warning: ShankHit { at: 7459, part: true }
-; warning: ShankHit { at: 7460, part: true }
-; warning: ShankHit { at: 7461, part: true }
-; warning: ShankHit { at: 7462, part: true }
-; warning: ShankHit { at: 7463, part: true }
-; warning: ShankHit { at: 7464, part: true }
-; warning: ShankHit { at: 7465, part: true }
-; warning: ShankHit { at: 7466, part: true }
-; warning: ShankHit { at: 7467, part: true }
-; warning: ShankHit { at: 7468, part: true }
-; warning: ShankHit { at: 7469, part: true }
-; warning: ShankHit { at: 7470, part: true }
-; warning: ShankHit { at: 7471, part: true }
-; warning: ShankHit { at: 7472, part: true }
-; warning: ShankHit { at: 7473, part: true }
-; warning: ShankHit { at: 7474, part: true }
-; warning: ShankHit { at: 7475, part: true }
-; warning: ShankHit { at: 7476, part: true }
-; warning: ShankHit { at: 7477, part: true }
-; warning: ShankHit { at: 7478, part: true }
-; warning: ShankHit { at: 7479, part: true }
-; warning: ShankHit { at: 7480, part: true }
-; warning: ShankHit { at: 7481, part: true }
-; warning: ShankHit { at: 7482, part: true }
-; warning: ShankHit { at: 7483, part: true }
-; warning: ShankHit { at: 7484, part: true }
-; warning: ShankHit { at: 7485, part: true }
-; warning: ShankHit { at: 7486, part: true }
-; warning: ShankHit { at: 7487, part: true }
-; warning: ShankHit { at: 7488, part: true }
-; warning: ShankHit { at: 7489, part: true }
-; warning: ShankHit { at: 7490, part: true }
-; warning: ShankHit { at: 7491, part: true }
-; warning: ShankHit { at: 7492, part: true }
-; warning: ShankHit { at: 7493, part: true }
-; warning: ShankHit { at: 7494, part: true }
-; warning: ShankHit { at: 7495, part: true }
-; warning: ShankHit { at: 7496, part: true }
-; warning: ShankHit { at: 7497, part: true }
-; warning: ShankHit { at: 7498, part: true }
-; warning: ShankHit { at: 7499, part: true }
-; warning: ShankHit { at: 7500, part: true }
-; warning: ShankHit { at: 7501, part: true }
-; warning: ShankHit { at: 7502, part: true }
-; warning: ShankHit { at: 7503, part: true }
-; warning: ShankHit { at: 7504, part: true }
-; warning: ShankHit { at: 7505, part: true }
-; warning: ShankHit { at: 7506, part: true }
-; warning: ShankHit { at: 7507, part: true }
-; warning: ShankHit { at: 7508, part: true }
-; warning: ShankHit { at: 7509, part: true }
-; warning: ShankHit { at: 7510, part: true }
-; warning: ShankHit { at: 7511, part: true }
-; warning: ShankHit { at: 7512, part: true }
-; warning: ShankHit { at: 7513, part: true }
-; warning: ShankHit { at: 7514, part: true }
-; warning: ShankHit { at: 7515, part: true }
-; warning: ShankHit { at: 7516, part: true }
-; warning: ShankHit { at: 7517, part: true }
-; warning: ShankHit { at: 7518, part: true }
-; warning: ShankHit { at: 7519, part: true }
-; warning: ShankHit { at: 7520, part: true }
-; warning: ShankHit { at: 7521, part: true }
-; warning: ShankHit { at: 7522, part: true }
-; warning: ShankHit { at: 7523, part: true }
-; warning: ShankHit { at: 7524, part: true }
-; warning: ShankHit { at: 7525, part: true }
-; warning: ShankHit { at: 7526, part: true }
-; warning: ShankHit { at: 7527, part: true }
-; warning: ShankHit { at: 7528, part: true }
-; warning: ShankHit { at: 7529, part: true }
-; warning: ShankHit { at: 7530, part: true }
-; warning: ShankHit { at: 7531, part: true }
-; warning: ShankHit { at: 7532, part: true }
-; warning: ShankHit { at: 7533, part: true }
-; warning: ShankHit { at: 7534, part: true }
-; warning: ShankHit { at: 7535, part: true }
-; warning: ShankHit { at: 7536, part: true }
-; warning: ShankHit { at: 7537, part: true }
-; warning: ShankHit { at: 7538, part: true }
-; warning: ShankHit { at: 7539, part: true }
-; warning: ShankHit { at: 7540, part: true }
-; warning: ShankHit { at: 7541, part: true }
-; warning: ShankHit { at: 7542, part: true }
-; warning: ShankHit { at: 7543, part: true }
-; warning: ShankHit { at: 7544, part: true }
-; warning: ShankHit { at: 7545, part: true }
-; warning: ShankHit { at: 7546, part: true }
-; warning: ShankHit { at: 7547, part: true }
-; warning: ShankHit { at: 7548, part: true }
-; warning: ShankHit { at: 7549, part: true }
-; warning: ShankHit { at: 7550, part: true }
-; warning: ShankHit { at: 7551, part: true }
-; warning: ShankHit { at: 7552, part: true }
-; warning: ShankHit { at: 7553, part: true }
-; warning: ShankHit { at: 7554, part: true }
-; warning: ShankHit { at: 7555, part: true }
+; warning: ShankHit { at: 5090, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5091, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5092, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5093, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5097, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5098, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5099, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5103, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5104, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5105, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5109, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5110, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5111, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5115, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5116, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5117, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5121, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5122, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5123, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5127, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5128, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5129, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5133, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5134, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5135, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5139, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5140, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5141, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5145, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5146, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5147, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5151, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5152, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5153, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5157, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5158, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5159, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5163, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5164, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5165, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5169, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5170, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5171, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5175, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5176, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5177, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5181, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5182, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5183, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5187, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5188, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5189, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5193, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5194, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5195, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5199, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5200, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5201, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5205, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5206, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5207, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5211, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5212, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5213, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5217, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5218, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5219, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5223, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5224, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5225, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5229, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5230, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5231, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5235, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5236, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5237, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5241, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5242, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5243, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5247, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5248, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5249, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5253, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5254, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5255, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5259, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5260, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5261, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5265, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5266, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5267, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5271, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5272, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5273, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5277, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5278, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5279, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5283, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5284, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5285, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5289, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5290, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5291, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5295, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5296, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5297, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5301, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5302, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5303, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5307, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5308, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5309, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5313, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5314, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5315, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5319, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5320, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5321, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5325, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5326, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5330, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5331, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5332, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5336, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5337, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5338, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5342, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5343, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5347, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5348, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5349, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5353, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5354, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5355, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5359, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5360, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5365, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5366, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5367, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5372, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5373, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5374, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5379, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5383, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5384, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5385, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5389, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5390, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5391, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5395, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5396, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5401, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5405, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5406, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5407, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5411, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5412, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5413, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5417, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5418, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5423, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5427, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5428, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5429, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5434, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5435, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5436, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5440, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5441, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5446, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5447, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5448, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5452, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5453, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5454, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5460, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5516, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5521, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5522, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5523, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5524, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5530, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5531, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5532, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5536, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5537, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5538, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5539, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5540, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5544, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5545, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5546, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5547, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5548, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5552, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5553, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5554, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5555, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5556, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5560, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5561, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5562, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5563, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5564, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5568, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5569, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5570, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5571, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5572, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5573, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5574, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5575, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5576, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5577, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5578, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5579, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5580, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5581, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5582, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5583, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5584, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5585, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5586, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5587, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5588, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5589, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5590, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5591, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5592, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5593, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5594, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5595, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5596, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5597, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5598, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5599, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5600, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5601, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5602, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5603, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5604, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5605, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5606, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5607, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5608, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5609, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5610, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5611, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5612, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5613, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5614, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5615, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5616, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5617, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5618, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5619, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5620, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5621, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5622, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5623, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5624, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5625, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5626, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5627, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5713, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5714, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5715, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5716, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5717, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5718, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5719, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5720, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5721, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5722, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5723, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5724, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5725, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5726, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5727, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5728, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5729, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5730, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5731, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5732, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5733, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5734, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5735, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5736, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5737, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5738, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5739, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5740, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5741, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5742, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5743, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5744, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5745, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5746, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5747, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5748, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5749, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5750, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5751, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5752, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5753, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5754, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5755, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5756, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5757, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5758, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5759, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5760, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5761, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5762, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5763, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5764, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5765, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5766, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5767, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5768, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5769, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5770, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5771, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5772, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5773, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5774, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5775, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5776, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5777, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5778, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5779, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5780, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5781, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5782, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5783, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5784, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5785, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5786, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5787, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5788, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5789, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5790, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5791, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5792, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5793, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5794, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5795, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5796, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5797, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5798, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5799, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5800, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5801, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5802, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5803, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5804, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5805, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5806, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5807, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5808, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5809, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5810, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5811, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5812, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5813, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5814, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5815, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5816, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5817, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5818, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5819, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5820, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5821, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5822, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5823, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5824, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5825, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5826, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5827, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5828, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5829, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5830, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5831, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5832, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5833, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5834, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5835, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5836, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5837, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5838, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5839, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5840, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5841, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5842, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5843, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5844, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5845, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5846, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5847, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5848, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5849, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5850, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5851, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5852, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5853, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5854, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5855, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5856, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5857, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5858, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5859, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5860, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5861, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5862, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5863, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5864, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5865, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5866, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5867, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5868, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5869, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5870, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5871, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5872, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5873, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5874, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5875, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5876, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5877, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5878, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5879, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5880, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5881, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5882, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5883, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5884, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5885, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5886, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5887, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5888, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5889, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5890, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5891, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5892, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5893, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5894, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5895, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5896, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5897, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5898, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5899, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5900, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5901, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5902, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5903, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5904, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5905, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5906, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5907, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5908, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5909, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5910, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5911, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5912, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5913, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5914, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5915, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5916, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5917, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5918, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5919, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5920, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5921, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5922, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5923, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5924, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5925, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5926, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5927, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5928, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5929, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5930, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5931, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5932, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5933, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5934, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5935, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5936, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5937, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5938, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5939, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5940, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5941, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5942, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5943, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5944, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5945, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5946, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5947, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5948, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5949, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5950, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5951, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5952, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5953, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5954, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5955, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5956, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5957, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5958, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5959, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5960, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5961, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5962, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5963, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5964, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5965, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5966, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5967, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5968, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5969, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5970, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5971, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5972, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5973, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5974, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5975, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5976, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5977, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5978, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5979, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5980, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5981, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5982, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5983, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5984, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5985, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5986, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5987, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5988, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5989, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5990, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5991, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5992, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5993, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5994, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5995, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5996, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5997, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5998, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 5999, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6000, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6001, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6002, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6003, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6004, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6005, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6006, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6007, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6008, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6009, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6010, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6011, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6012, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6013, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6014, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6015, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6016, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6017, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6018, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6019, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6020, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6021, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6022, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6023, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6024, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6025, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6026, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6027, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6028, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6029, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6030, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6031, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6032, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6033, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6034, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6035, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6036, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6037, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6038, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6039, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6040, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6041, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6042, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6043, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6044, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6045, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6046, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6047, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6048, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6049, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6050, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6051, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6052, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6053, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6054, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6055, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6056, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6057, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6058, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6059, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6060, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6061, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6062, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6063, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6064, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6065, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6066, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6067, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6068, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6069, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6070, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6071, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6072, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6073, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6074, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6075, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6076, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6077, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6078, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6079, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6080, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6081, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6082, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6083, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6084, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6085, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6086, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6087, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6088, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6089, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6090, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6091, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6092, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6093, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6094, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6095, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6096, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6097, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6098, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6099, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6100, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6101, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6102, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6103, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6104, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6105, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6106, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6107, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6108, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6109, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6110, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6111, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6112, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6113, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6114, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6115, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6116, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6117, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6118, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6119, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6120, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6121, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6122, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6123, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6124, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6125, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6126, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6127, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6128, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6129, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6130, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6131, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6132, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6133, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6134, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6135, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6136, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6137, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6138, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6139, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6140, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6141, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6142, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6143, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6144, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6145, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6146, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6147, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6148, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6149, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6150, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6151, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6152, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6153, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6154, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6155, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6156, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6157, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6158, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6159, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6160, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6161, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6162, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6163, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6164, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6165, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6166, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6167, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6168, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6169, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6170, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6171, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6172, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6173, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6174, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6175, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6176, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6177, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6178, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6179, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6180, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6181, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6182, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6183, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6184, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6185, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6186, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6187, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6188, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6189, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6190, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6191, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6192, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6193, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6194, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6195, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6196, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6197, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6198, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6199, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6200, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6201, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6202, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6203, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6204, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6205, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6206, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6207, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6208, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6209, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6210, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6211, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6212, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6213, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6214, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6215, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6216, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6217, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6218, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6219, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6220, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6221, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6222, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6223, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6224, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6225, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6226, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6227, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6228, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6229, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6230, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6231, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6232, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6233, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6234, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6235, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6236, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6237, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6238, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6239, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6240, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6241, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6242, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6243, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6244, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6245, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6246, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6247, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6248, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6249, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6250, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6251, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6252, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6253, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6254, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6255, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6256, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6257, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6258, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6259, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6260, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6261, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6262, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6263, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6264, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6265, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6266, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6267, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6268, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6269, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6270, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6271, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6272, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6273, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6274, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6275, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6276, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6277, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6278, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6279, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6280, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6281, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6282, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6283, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6284, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6285, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6286, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6287, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6288, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6289, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6290, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6291, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6292, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6293, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6294, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6295, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6296, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6297, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6298, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6299, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6300, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6301, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6302, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6303, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6304, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6305, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6306, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6307, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6308, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6309, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6310, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6311, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6312, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6313, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6314, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6315, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6316, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6317, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6318, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6319, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6320, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6321, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6322, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6323, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6324, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6325, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6326, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6327, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6328, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6329, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6330, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6331, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6332, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6333, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6334, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6335, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6336, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6337, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6338, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6339, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6340, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6341, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6342, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6343, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6344, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6345, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6346, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6347, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6348, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6349, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6350, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6351, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6352, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6353, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6354, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6355, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6356, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6357, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6358, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6359, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6360, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6361, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6362, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6363, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6364, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6365, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6366, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6367, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6368, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6369, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6370, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6371, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6372, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6373, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6374, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6375, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6376, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6377, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6378, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6379, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6380, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6381, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6382, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6383, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6384, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6385, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6386, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6387, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6388, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6389, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6390, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6391, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6392, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6393, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6394, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6395, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6396, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6397, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6398, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6399, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6400, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6401, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6402, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6403, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6404, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6405, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6406, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6470, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6471, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6472, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6473, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6474, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6475, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6476, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6477, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6478, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6479, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6480, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6481, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6482, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6483, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6484, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6485, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6486, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6487, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6488, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6489, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6490, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6491, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6492, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6493, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6494, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6495, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6496, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6497, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6498, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6499, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6500, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6501, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6502, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6503, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6504, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6505, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6506, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6507, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6508, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6509, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6510, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6511, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6512, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6513, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6514, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6515, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6516, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6517, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6518, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6519, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6520, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6521, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6522, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6523, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6524, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6525, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6526, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6527, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6528, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6529, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6530, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6531, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6532, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6533, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6534, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6535, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6536, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6537, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6538, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6539, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6540, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6541, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6542, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6543, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6544, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6545, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6546, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6547, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6548, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6549, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6550, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6551, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6552, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6553, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6554, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6555, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6556, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6557, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6558, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6559, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6560, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6561, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6562, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6563, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6564, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6565, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6566, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6567, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6568, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6569, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6570, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6571, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6572, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6573, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6574, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6575, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6576, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6577, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6578, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6579, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6580, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6581, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6582, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6583, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6584, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6585, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6586, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6587, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6588, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6589, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6590, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6591, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6592, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6593, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6594, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6595, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6596, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6597, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6598, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6599, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6600, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6601, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6689, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6690, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6691, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6692, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6693, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6694, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6695, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6696, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6697, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6698, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6699, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6700, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6701, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6702, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6703, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6704, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6705, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6706, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6707, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6708, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6709, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6710, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6711, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6712, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6713, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6714, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6715, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6716, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6717, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6718, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6719, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6720, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6721, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6722, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6723, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6724, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6725, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6726, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6727, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6728, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6729, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6730, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6731, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6732, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6733, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6734, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6735, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6736, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6737, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6738, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6739, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6740, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6741, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6742, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6743, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6744, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6745, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6746, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6747, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6748, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6749, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6750, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6751, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6752, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6753, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6754, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6755, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6756, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6757, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6758, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6759, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6760, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6761, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6762, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6763, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6764, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6765, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6766, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6767, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6768, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6769, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6770, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6771, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6772, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6773, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6774, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6775, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6776, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6777, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6778, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6779, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6780, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6781, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6782, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6783, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6784, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6785, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6786, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6787, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6788, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6789, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6790, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6791, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6792, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6793, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6794, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6795, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6796, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6797, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6798, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6799, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6800, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6801, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6802, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6803, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6804, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6805, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6806, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6807, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6808, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6809, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6810, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6811, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6812, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6813, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6814, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6815, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6816, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6817, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6818, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6819, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6820, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6821, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6822, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6823, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6824, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6825, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6826, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6827, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6828, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6829, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6830, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6831, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6832, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6833, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6834, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6835, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6836, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6837, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6838, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6839, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6840, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6841, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6842, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6843, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6844, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6845, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6846, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6847, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6848, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6849, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6850, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6851, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6852, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6853, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6854, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6855, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6856, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6857, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6858, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6859, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6860, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6861, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6862, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6863, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6864, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6865, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6866, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6867, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6868, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6869, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6870, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6871, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6872, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6873, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6874, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6875, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6876, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6877, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6878, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6879, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6880, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6881, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6882, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6883, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6884, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6885, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6886, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6887, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6888, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6889, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6890, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6891, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6892, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6893, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6894, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6895, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6896, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6897, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6898, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6899, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6900, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6901, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6902, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6903, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6904, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6905, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6906, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6907, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6908, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6909, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6910, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6911, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6912, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6913, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6914, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6915, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6916, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6917, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6918, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6919, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6920, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6921, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6922, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6923, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6924, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6925, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6926, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6927, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6928, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6929, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6930, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6931, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6932, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6933, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6934, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6935, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6936, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6937, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6938, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6939, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6940, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6941, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6942, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6943, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6944, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6945, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6946, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6947, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6948, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6949, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6950, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6951, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6952, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6953, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6954, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6955, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6956, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6957, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6958, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6959, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6960, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6961, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6962, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6963, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6964, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6965, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6966, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6967, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6968, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6969, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6970, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6971, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6972, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6973, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6974, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6975, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6976, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6977, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6978, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6979, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6980, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6981, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6982, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6983, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6984, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6985, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6986, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6987, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6988, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6989, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6990, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6991, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6992, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6993, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6994, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6995, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6996, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6997, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6998, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 6999, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7000, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7001, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7002, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7003, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7004, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7005, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7006, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7007, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7008, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7009, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7010, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7011, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7012, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7013, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7014, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7015, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7016, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7017, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7018, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7019, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7020, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7021, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7022, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7023, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7024, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7025, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7026, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7027, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7028, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7029, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7030, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7031, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7032, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7033, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7034, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7035, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7036, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7037, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7038, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7039, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7040, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7041, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7042, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7043, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7044, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7045, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7046, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7047, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7048, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7049, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7050, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7051, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7052, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7053, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7054, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7055, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7056, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7057, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7058, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7059, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7060, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7061, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7062, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7063, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7064, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7065, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7066, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7067, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7068, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7069, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7070, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7071, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7072, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7073, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7074, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7075, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7076, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7077, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7078, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7079, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7080, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7081, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7082, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7083, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7084, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7085, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7086, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7087, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7088, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7089, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7090, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7091, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7092, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7093, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7094, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7095, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7096, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7097, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7098, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7099, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7100, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7101, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7102, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7103, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7104, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7105, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7106, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7107, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7108, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7109, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7110, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7111, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7112, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7113, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7114, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7115, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7116, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7117, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7118, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7119, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7120, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7121, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7122, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7123, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7124, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7125, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7126, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7127, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7128, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7129, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7130, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7131, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7132, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7133, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7134, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7135, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7136, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7137, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7138, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7139, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7140, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7141, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7142, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7143, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7144, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7145, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7146, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7147, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7148, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7149, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7150, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7151, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7152, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7153, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7154, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7155, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7156, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7157, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7158, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7159, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7160, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7161, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7162, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7163, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7164, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7165, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7166, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7167, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7168, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7169, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7170, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7171, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7172, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7173, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7174, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7175, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7176, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7177, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7178, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7179, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7180, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7181, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7182, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7183, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7184, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7185, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7186, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7187, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7188, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7189, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7190, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7191, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7192, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7193, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7194, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7195, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7196, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7197, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7198, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7199, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7200, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7201, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7202, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7203, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7204, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7205, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7206, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7207, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7208, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7209, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7210, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7211, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7212, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7213, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7214, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7215, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7216, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7217, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7218, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7219, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7220, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7221, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7222, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7223, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7224, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7225, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7226, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7227, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7228, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7229, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7230, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7231, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7232, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7233, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7234, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7235, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7236, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7237, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7238, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7239, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7240, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7241, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7242, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7243, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7244, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7245, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7246, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7247, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7248, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7249, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7250, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7251, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7252, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7253, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7254, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7255, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7256, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7257, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7258, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7259, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7260, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7261, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7262, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7263, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7264, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7265, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7266, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7267, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7268, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7269, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7270, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7271, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7272, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7273, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7274, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7275, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7276, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7277, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7278, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7279, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7280, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7281, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7282, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7283, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7284, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7285, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7286, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7287, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7288, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7289, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7290, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7291, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7292, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7293, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7294, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7295, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7296, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7297, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7298, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7299, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7300, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7301, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7302, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7303, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7304, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7305, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7306, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7307, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7308, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7309, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7310, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7311, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7312, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7313, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7314, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7315, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7316, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7317, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7318, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7319, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7320, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7321, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7322, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7323, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7324, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7325, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7326, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7327, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7328, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7329, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7330, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7331, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7332, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7333, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7334, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7335, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7336, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7337, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7338, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7339, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7340, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7341, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7342, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7343, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7344, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7345, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7346, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7347, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7348, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7349, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7350, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7351, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7352, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7353, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7354, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7355, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7356, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7357, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7358, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7359, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7360, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7361, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7362, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7363, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7364, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7365, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7366, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7367, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7368, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7369, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7458, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7459, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7460, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7461, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7462, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7463, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7464, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7465, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7466, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7467, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7468, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7469, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7470, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7471, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7472, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7473, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7474, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7475, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7476, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7477, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7478, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7479, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7480, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7481, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7482, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7483, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7484, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7485, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7486, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7487, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7488, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7489, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7490, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7491, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7492, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7493, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7494, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7495, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7496, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7497, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7498, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7499, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7500, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7501, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7502, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7503, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7504, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7505, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7506, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7507, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7508, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7509, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7510, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7511, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7512, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7513, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7514, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7515, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7516, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7517, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7518, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7519, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7520, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7521, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7522, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7523, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7524, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7525, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7526, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7527, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7528, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7529, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7530, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7531, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7532, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7533, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7534, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7535, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7536, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7537, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7538, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7539, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7540, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7541, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7542, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7543, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7544, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7545, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7546, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7547, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7548, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7549, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7550, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7551, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7552, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7553, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7554, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 7555, part: true, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Plunge, inside: false }

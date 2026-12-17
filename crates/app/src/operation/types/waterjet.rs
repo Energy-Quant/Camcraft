@@ -148,6 +148,24 @@ pub fn leads_refusal(leads: &LeadPlan, control_comp: bool, kerf: Option<f64>, vo
 }
 
 impl WaterjetOp {
+    /// The by-name refusal of a pick that the jet cut does not take
+    /// beside another setting (#3983, as the plasma's #3334): an exit pick
+    /// under control compensation. The generator refuses the same pair;
+    /// this is the command door's early word. `None` when the picks are
+    /// taken.
+    #[must_use]
+    pub fn pick_refusal(&self) -> Option<String> {
+        let exit = self.picks.first(crate::path_picks::PickRole::Exit)?;
+        self.control_comp.then(|| {
+            format!(
+                "Waterjet Profile: exit point ({:.3}, {:.3}): {}",
+                exit.xy.x,
+                exit.xy.y,
+                camcraft_motion::sheet::picks::EXIT_WITH_CONTROL_COMP
+            )
+        })
+    }
+
     /// [`leads_refusal`] in the waterjet's voice, with the mounted
     /// nozzle's diameter when the op states no kerf.
     #[must_use]

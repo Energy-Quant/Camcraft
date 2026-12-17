@@ -129,6 +129,9 @@ pub(super) fn cycle_reach(path: &Toolpath, cx: &VerifyContext, warns: &mut Vec<W
             let hit = Warning::ShankHit {
                 at: c.first_move,
                 part: true,
+                // #6716: an axial depth reading; no radial spot to name.
+                point: None,
+                short_mm: 0.0,
             };
             if !warns.contains(&hit) {
                 warns.push(hit);

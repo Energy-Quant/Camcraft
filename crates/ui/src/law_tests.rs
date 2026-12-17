@@ -568,7 +568,7 @@ mod path_tests {
         // colour, in their own list - none rides on the path lines.
         let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
         assert!(!arrows.is_empty(), "the feeds show their direction");
-        let ink = crate::egui_app::colorvision::palette_of(&state.world).arrow;
+        let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
         assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
         assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));

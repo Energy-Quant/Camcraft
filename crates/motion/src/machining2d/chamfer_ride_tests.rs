@@ -294,3 +294,20 @@ fn partial_loop_note_names_covered_and_sharp_edges_without_gcode() {
         assert!(!note.contains(gcode), "note must have no G-code terms ({gcode}): {note}");
     }
 }
+
+#[test]
+fn ride_loops_with_note_lists_every_outline_when_no_edge_is_bevelled() {
+    // #2634: no edge carries a modelled chamfer - every top edge is
+    // broken, as before (#303), and the note names each outline.
+    let top = Region::new(vec![rect(0.0, 0.0, 60.0, 40.0), hole(20.0, 15.0, 40.0, 25.0)]).expect("top");
+    let (got, note) = ride_loops_with_note(&top, &top, &top, 1.0, 1.0, 9.0, UPRIGHT).expect("ride");
+    assert_eq!(got, top, "a sharp part rides its own top loops");
+    let note = note.expect("note naming the outlines broken");
+    assert!(note.contains("the part carries no modelled chamfer"), "{note}");
+    assert!(note.contains("breaks every top edge"), "{note}");
+    assert!(note.contains("X30.000 Y40.000"), "{note}");
+    assert!(note.contains("X30.000 Y25.000"), "{note}");
+    for gcode in ["G0", "G1", "G2", "G3", "M3", "M5"] {
+        assert!(!note.contains(gcode), "note must have no G-code terms ({gcode}): {note}");
+    }
+}

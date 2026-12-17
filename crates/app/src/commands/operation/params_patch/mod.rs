@@ -13,6 +13,7 @@ mod ctor;
 mod fields;
 mod links_stated;
 pub(crate) mod nested_keys;
+mod probe_wcs;
 mod rest;
 mod stepover_unread;
 
@@ -48,6 +49,7 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     project::migrate_legacy_patch(&key, &mut patch_owned);
     let patch = &patch_owned;
     fields::prepare_links_patch(base, patch, &mut fields)?;
+    probe_wcs::check(&key, patch)?;
     if patch.contains_key("pass_start") {
         let reason = match base {
             OpParams::Face { .. } => Some("Face has no pass order: its rows run edge to edge across the face, so there is no inside or outside to start from"),
@@ -118,15 +120,17 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
             back.insert("picks".into(), Value::Object(bp));
         }
     }
-    if let Some(path) = lost(patch, &back, "") {
-        return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
-    }
     // #4783: `lost` does not see into a list; a key there is probed.
     let reads = |probe: &Map<String, Value>| {
         let mut fields = Value::Object(fields_of(base));
         merge(&mut fields, &Value::Object(probe.clone()));
         project::params_from_json(&json!({ key.as_str(): fields })).is_ok()
     };
+    // #3218: an empty list or text of another known field is not written back either.
+    nested_keys::kept_empty(patch, &mut back, &reads);
+    if let Some(path) = lost(patch, &back, "") {
+        return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
+    }
     if let Some(path) = nested_keys::in_lists(patch, &back, &reads) {
         return Err(format!("bad params patch: unknown field {path} - a {key} operation has no field \"{path}\"; see list_operation_types"));
     }

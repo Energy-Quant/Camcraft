@@ -27,6 +27,9 @@ use crate::tools::{CutterHand, Tool, ToolKind};
 use super::KindInfo;
 use super::OpParams;
 
+#[path = "tool_gate_order.rs"]
+mod order;
+
 /// The kinds as one phrase: "drill", "flat end mill or bull-nose",
 /// "drill, tap or boring bar".
 #[must_use]
@@ -73,18 +76,8 @@ fn library(world: &World) -> Vec<(String, ToolKind)> {
 #[must_use]
 pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
     let mut fit: Vec<(String, ToolKind)> = library(world).into_iter().filter(|(_, k)| info.accepts(*k)).collect();
-    // #4741: a new Slot has a flat floor, and the quick-add mounts the
-    // last name here. A ball (the round floor's tool) is listed before
-    // the flat tools, so that pick is a flat tool when the library has one.
-    if info.ty == super::OpType::Slot {
-        fit.sort_by_key(|(_, k)| *k != ToolKind::BallNose);
-    }
-    // #1531: a new 3D Finish seeds the Parallel pattern, which cuts with a
-    // ball, so a ball is listed last and the quick-add mounts one when the
-    // library has one.
-    if info.ty == super::OpType::Finish3D {
-        fit.sort_by_key(|(_, k)| *k == ToolKind::BallNose);
-    }
+    // The quick-add mounts the last name here (#4741, #1531, #5776).
+    order::order(info.ty, &mut fit);
     fit.into_iter().map(|(n, _)| n).collect()
 }
 

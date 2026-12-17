@@ -21,7 +21,7 @@ use camcraft_app::units::Unit;
 use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
 
 use super::fields::{num_plain_row, num_row};
-use super::layout::prop_row;
+use super::layout::{Look, Seg, kit_segments, prop_row};
 use super::fixture_profile_dialog::ProfileDialogAct;
 use solidcraft_ui_kit::Action;
 
@@ -117,8 +117,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     ui.checkbox(on, name.as_str());
                 }
                 ui.label("Placed by");
-                ui.radio_value(&mut d.datum, DatumChoice::ModelOrigin, "Model origin");
-                ui.radio_value(&mut d.datum, DatumChoice::BottomCentre, "Bottom centre");
+                let opts = [Seg::new(DatumChoice::ModelOrigin, "Model origin"), Seg::new(DatumChoice::BottomCentre, "Bottom centre")];
+                kit_segments(ui, "Placed by", &mut d.datum, &opts, Look::Inline);
                 let l = ui.label("Note");
                 ui.add(TextEdit::singleline(&mut d.note).desired_width(320.0)).labelled_by(l.id);
                 if let Some(err) = &d.error {

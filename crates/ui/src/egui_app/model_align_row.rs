@@ -15,6 +15,8 @@ use egui::Ui;
 
 use super::layout;
 
+const FACE_DIR_HINT: &str = "Down: the picked face looks along -Z, so the part stands above the plane. Up: the picked face looks along +Z.";
+
 use camcraft_app::geometry::quat_to_euler;
 use camcraft_app::pick::FaceDir;
 use camcraft_app::units;
@@ -27,6 +29,10 @@ use crate::state::{CommandKind, State};
 pub(crate) const TARGET: &str = "Active setup XY plane \u{b7} Z = 0";
 
 /// The section for the model `name` on the Model page.
+/// State words of the page; the reasons are Issues rows (#6300).
+pub(crate) const NOT_TAKEN: &str = "Not taken - see Issues";
+pub(crate) const CANNOT_APPLY: &str = "Cannot apply - see Issues";
+
 pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
     // A draft of another model retires when the page moves to this one.
     if state.model_align.as_ref().is_some_and(|d| d.model != name) {
@@ -63,14 +69,12 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
         None => "nothing picked yet".to_owned(),
     };
     layout::note(ui, format!("Picked: {}", pick_words::plain(&picked)));
-    if let Some(why) = &refusal {
-        layout::note(ui, format!("Not taken: {why}"));
+    if refusal.is_some() {
+        layout::note(ui, NOT_TAKEN);
     }
-    layout::prop_row(ui, "Face direction", |ui| {
-        layout::radio_value(ui, &mut dir, FaceDir::Down, "Down")
-            .on_hover_text("The picked face looks along -Z: the part stands above the plane.");
-        layout::radio_value(ui, &mut dir, FaceDir::Up, "Up")
-            .on_hover_text("The picked face looks along +Z.");
+    layout::prop_row_hint(ui, "Face direction", FACE_DIR_HINT, |ui| {
+        let opts = [layout::Seg::new(FaceDir::Down, "Down"), layout::Seg::new(FaceDir::Up, "Up")];
+        layout::kit_segments(ui, "Face direction", &mut dir, &opts, layout::Look::Fill);
     });
     layout::check_row(ui, "Place face at Z = 0", &mut place).on_hover_text(
         "On: the picked face is set on the setup Z = 0 plane. Off: only the orientation changes.",
@@ -109,16 +113,14 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
         Some(Err(why)) => Some(why.clone()),
         None => Some("no face is picked".to_owned()),
     };
-    if let Some(why) = &why {
-        layout::note(ui, format!("Cannot apply: {why}"));
+    if why.is_some() {
+        layout::note(ui, CANNOT_APPLY);
     }
     ui.horizontal(|ui| {
-        let tip = why
-            .clone()
-            .unwrap_or_else(|| "Move this model to the previewed pose (one undo step).".to_owned());
+        let tip = if why.is_some() { CANNOT_APPLY } else { "Move this model to the previewed pose (one undo step)." };
         if layout::button_enabled(ui, why.is_none(), "Apply alignment")
-            .on_hover_text(&tip)
-            .on_disabled_hover_text(&tip)
+            .on_hover_text(tip)
+            .on_disabled_hover_text(tip)
             .clicked()
             && let Some(d) = state.model_align.as_ref()
         {

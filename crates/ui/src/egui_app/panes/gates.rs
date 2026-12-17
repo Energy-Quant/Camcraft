@@ -197,8 +197,9 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
             state.ribbon_theme_open = false;
             state.ribbon_recent_open = None;
             let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
+            // #6570: the Machine node opens the Machines window.
             actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine));
-            *state.status = format!("{why} - opened the Machine page");
+            *state.status = format!("{why} - opened the Machines window");
         }
         None => *state.status = why,
     }

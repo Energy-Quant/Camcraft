@@ -111,7 +111,7 @@ pub(super) fn close_moves(
                     enclosure = None;
                     if reported != Some(part) {
                         reported = Some(part);
-                        warns.push(Warning::ShankHit { at: i, part });
+                        warns.push(Warning::ShankHit { at: i, part, point: None, short_mm: 0.0 });
                     }
                 }
                 Slot::Enclosure { part, over_mm } => {

@@ -109,6 +109,8 @@ pub struct StepRead {
     pub sheets: Vec<StepSheet>,
     /// The file's edge-gap cap and the widest gap kept (#2976).
     pub edge_gap: EdgeGap,
+    /// Where each body stands in the file's assembly (#4127), by its `item`.
+    pub assembly: crate::step_assembly::StepAssembly,
 }
 
 /// The time bound's watcher of the Part 21 parse.
@@ -306,11 +308,15 @@ fn read_guarded(
     out.edge_gap = EdgeGap {
         cap,
         widest_mm: measured.max(raised),
+        vertex_mm: 0.0,
     };
     // An item with no unit context reads its angles in radians (#3079).
     let unlisted = crate::step_units_guard::UnlistedAngles::new(&ex);
     // #6707: a body that the file's assembly moves or places more than once.
-    let placements = crate::step_placement::Placements::read(&ex);
+    let structure = solidcore_record::step::product::read(&ex);
+    let placements = crate::step_placement::Placements::read(&structure);
+    // #4127: the same structure names where each body belongs.
+    out.assembly = crate::step_assembly::StepAssembly::from_structure(&ex, &structure);
     if stop.is_cancelled() {
         return Err(timed_out("reading the assembly structure"));
     }
@@ -378,6 +384,9 @@ fn read_guarded(
         }
     }
     tracing::debug!(stage = "build", ms = t_build.elapsed().as_millis() as u64, "solid build loop done");
+    // #3252: a vertex gap kept over the chord must loosen the mesh like an
+    // edge gap does. It is kept apart, so a note names what it measured.
+    out.edge_gap.vertex_mm = out.solids.iter().map(|s| s.vertex_gap).fold(0.0, f64::max);
     out.refused.sort_by_key(|r| r.item);
     Ok(out)
 }

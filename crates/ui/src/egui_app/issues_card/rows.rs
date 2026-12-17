@@ -65,6 +65,8 @@ pub(crate) enum Fix {
     SetSeparation(String),
     /// #6238: open the Checks tab, where the stock-sim verdict is.
     ShowChecks,
+    /// #6300: open the model page, where its alignment pick is.
+    ShowModel(String),
     /// #6303: open the Settings window, where a pick or Apply retries the
     /// preferences write.
     OpenSettings,
@@ -92,6 +94,7 @@ impl Fix {
             Fix::ShowImportFailure => "Show details",
             Fix::SetSeparation(_) => "Set separation",
             Fix::ShowChecks => "Show checks",
+            Fix::ShowModel(_) => "Show model",
             Fix::OpenSettings => "Open settings",
             Fix::Dismiss(_) => "Dismiss",
             Fix::Reselect(_) => "Choose geometry",
@@ -119,6 +122,7 @@ impl IssueRow {
             Fix::ChooseMachine(_)
             | Fix::ChoosePost(_)
             | Fix::ChooseOffset(_)
+            | Fix::ShowModel(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
@@ -141,7 +145,7 @@ impl IssueRow {
             Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
             Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowChecks => Some("Post"),
@@ -177,7 +181,7 @@ fn op_row(level: Level, op: String, cause: String, fix: Fix) -> IssueRow {
 /// work, and the Browser row says "never".
 fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> Option<IssueRow> {
     let w = &state.world;
-    let st = OperationState::of(w, e);
+    let st = OperationState::read(state, e);
     let name = name.to_owned();
     Some(match st.word {
         Word::Blocked => {
@@ -291,8 +295,7 @@ fn import_row(state: &State) -> Option<IssueRow> {
     Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
 }
 
-/// Every open issue of the document, the most urgent first (program order
-/// within one level).
+/// Every open issue of the document, the most urgent first (program order within one level).
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
@@ -312,14 +315,45 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     super::thread_fit_rows::collect(state, &mut out);
     super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
+    out.extend(super::page_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
     super::separation_reason::collect(state, &mut out);
     // #6303: the failed preferences write stands as one row until it lands.
     out.extend(super::prefs_reasons::rows(state));
     // #6300 slice A: the reasons of failed actions (open, save, export, ...).
     out.extend(super::status_reasons::rows(state));
+    rest_pocket_draft_rows(state, &mut out);
+    out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
     out.sort_by_key(|r| r.level);
     out
+}
+
+/// #6846: refusal reasons for the open rest-pocket draft live in the Issues
+/// card while the rest-pocket page shows only the `Refused` state word.
+fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
+    if state.op_ui.name.is_empty() {
+        return;
+    }
+    let camcraft_app::operation::OpParams::Pocket { strategy, rest: Some(_), links, .. } = &state.op_ui.params else {
+        return;
+    };
+    let op = &state.op_ui.name;
+    if *strategy == camcraft_app::machining2d::PocketStrategy::Adaptive {
+        out.push(row(Level::Failed, camcraft_app::operation::POCKET_ADAPTIVE_RETIRED.to_owned(), Fix::Open(op.clone())));
+    }
+    if let Err(err) = camcraft_app::machining2d::rest_strategy(*strategy) {
+        let text = match &err {
+            camcraft_app::machining2d::GenError::Invalid(s)
+            | camcraft_app::machining2d::GenError::Empty(s) => s.clone(),
+            camcraft_app::machining2d::GenError::At { msg, .. }
+            | camcraft_app::machining2d::GenError::Ghosted { msg, .. } => msg.clone(),
+            other => other.to_string(),
+        };
+        out.push(row(Level::Failed, text, Fix::Open(op.clone())));
+    }
+    if links.approach.predrilled {
+        out.push(row(Level::Failed, camcraft_app::operation::REST_PREDRILLED.to_owned(), Fix::Open(op.clone())));
+    }
 }
 
 /// The counts of each level: the pill's text and the tab's number.

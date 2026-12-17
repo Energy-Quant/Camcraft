@@ -399,6 +399,9 @@ pub(crate) use wcs_slot::same_placement;
 mod mounts;
 #[path = "posting_setup_change.rs"]
 mod setup_change;
+#[path = "posting_split_note.rs"]
+mod split_note;
+pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 mod pattern;
 #[path = "posting_program.rs"]
@@ -406,7 +409,7 @@ mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    posted_program_name, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
@@ -534,7 +537,7 @@ mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
-    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 
@@ -991,12 +994,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         (Some(s), Some(w)) => Some(format!("{s}; {w}")),
         (s, w) => s.or(w),
     };
-    // #3012 pattern copies, #5722 the part-in-spindle contacts, and #5775
-    // a spindle housing the fixture check could not judge.
     let not_judged = [
-        pattern::not_judged(world),
-        crate::part_in_spindle::not_judged(world),
-        crate::fixture_struck::housing_not_judged(world),
+        pattern::not_judged(world),                       // #3012 the pattern copies
+        crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
+        crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
+        crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
     ]
     .into_iter()
     .flatten()
@@ -1312,6 +1314,7 @@ pub(crate) fn op_streams_through(
             tool_number,
             tool_name: &op.tool,
             tool_diameter: tool.diameter,
+            tool_manual_load: tool.manual_load,
             rpm,
             clearance_z: hs.clearance,
             retract_z: hs.retract.unwrap_or(hs.clearance),

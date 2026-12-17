@@ -62,6 +62,7 @@ mod program_bounds;
 mod program;
 mod tool_change;
 mod tool_number;
+mod manual_load;
 pub mod trunnion_config;
 mod trunnion_dogleg;
 mod trunnion_frame;
@@ -128,6 +129,10 @@ pub struct Dump<'a> {
     pub tool_number: u32,
     pub tool_name: &'a str,
     pub tool_diameter: f64,
+    /// #7127: the tool is loaded by hand, never by the changer. True
+    /// writes `PARAM ToolManualLoad 1` right before `TOOL`; false writes
+    /// nothing, so every other stream stays byte-identical.
+    pub tool_manual_load: bool,
     /// Commentary only (#257): the op's kind, its setup's name, the
     /// tool's kind and corner radius - read by the scripts' program
     /// comments, never by motion. Empty / 0 writes no PARAM.
@@ -262,6 +267,7 @@ impl<'a> Default for Dump<'a> {
             tool_number: 0,
             tool_name: "",
             tool_diameter: 0.0,
+            tool_manual_load: false,
             op_kind: "",
             setup_name: "",
             tool_kind: "",
@@ -413,6 +419,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         out.push(Record::Warn { text: w.clone() });
     }
     if d.tool_number > 0 && !d.tool_name.is_empty() {
+        if d.tool_manual_load {
+            out.push(Record::Param { name: manual_load::PARAM.into(), value: json!(1.0) });
+        }
         out.push(Record::Tool { number: d.tool_number, name: d.tool_name.into() });
     }
     // The plasma header (#671) precedes the section, so a plasma post

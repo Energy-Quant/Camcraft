@@ -56,7 +56,7 @@ pub fn side_names() -> &'static [&'static str] {
 pub fn cycle_names() -> &'static [&'static str] {
     &[
         "Auto", "Spot", "Drill", "Peck", "Tap (rigid)", "Bore", "Back bore", "Tap (floating holder)",
-        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)",
+        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)", "Spot to diameter",
     ]
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
         C::BackBore => 6,
         C::Ream => 8,
         C::FineBore { .. } => 9,
-        C::Deep => 10,
+        C::Deep => 10, C::SpotTo { .. } => 11,
     }
 }
 
@@ -95,8 +95,8 @@ pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice 
         // (zero); the page's two shift fields state it, and Apply refuses
         // the cycle by name while it is zero.
         9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
-        // #2443: full-retract pecking, appended so older indices stay.
-        10 => C::Deep,
+        10 => C::Deep, // #2443: appended so older indices stay
+        11 => C::SpotTo { mouth_um: 0 }, // #897: no default mouth; the page's field states it, zero is refused
         _ => C::Auto,
     }
 }
@@ -265,21 +265,21 @@ pub(crate) fn unresolved_note(
 /// is a single plane, so a deeper reference would cut through the whole
 /// stock in the default op - the same safe z retype produced before).
 ///
-/// One law behind every door (M9.1): the ribbon's Create cells come here
-/// and the browser's retype menu goes straight to
-/// `camcraft_app::operation::retype_params`, which this is a pointer to -
-/// the type combo that used to be a third door retired with the creation
-/// form, so no surface can disagree about what a retype keeps.
+/// Test-only pointer (#6882) to the retype law (M9.1), `retype_params`:
+/// the quick-add reaches it through `seed_params` and the retype menu
+/// through `ChangeOperationKind`, so no surface can disagree about what a
+/// retype keeps; the test fixtures go through this pointer to that law.
+#[cfg(test)]
 pub(crate) fn retype(cur: &OpParams, kind: usize) -> OpParams {
     camcraft_app::operation::retype_params(cur, kind)
 }
 
 /// Parameter set a ribbon quick-add starts an operation of `kind` with:
-/// the draft defaults, retyped - the same heights the creation form
-/// would have prefilled. No world argument: the seeds are references,
+/// the app's shared seed (#511), so a click and MCP `add_operation` start
+/// from one draft (#6882). No world argument: the seeds are references,
 /// and generation resolves them against whatever the document holds.
 pub(crate) fn quick_params(kind: usize) -> OpParams {
-    retype(&crate::state::OpUi::default().params, kind)
+    camcraft_app::operation::seed_params(kind)
 }
 
 /// One line per warning kind, not one per colliding move. verify records
@@ -513,7 +513,7 @@ mod warning_fold_tests {
 
     fn shank_run(from: usize, to: usize, part: bool) -> Vec<Warning> {
         (from..=to)
-            .map(|at| Warning::ShankHit { at, part })
+            .map(|at| Warning::ShankHit { at, part, point: None, short_mm: 0.0 })
             .collect()
     }
 
@@ -633,10 +633,10 @@ mod warning_fold_tests {
     #[test]
     fn flavors_group_apart_and_order_is_first_appearance() {
         let mut w = shank_run(10, 12, false);
-        w.push(Warning::ShankHit { at: 500, part: true });
+        w.push(Warning::ShankHit { at: 500, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInStock { at: 3 });
         w.push(Warning::RapidInPart { at: 4 });
-        w.push(Warning::ShankHit { at: 540, part: true });
+        w.push(Warning::ShankHit { at: 540, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInPart { at: 6 });
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 4);

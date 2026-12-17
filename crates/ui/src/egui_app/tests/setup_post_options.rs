@@ -225,3 +225,26 @@ fn wcs_rotation_on_the_document_post_page_is_undoable() {
     h.run_steps(2);
     assert_eq!(setup_post_options::document(&h.state().state.world).wcs_rotation, WcsRotationOutput::Bake);
 }
+
+/// #6302: the Output and Between setups dropdowns of the document post page
+/// are the kit's; a real pick still queues the undoable command.
+#[test]
+fn output_and_between_setups_on_the_document_post_page_pick_through_the_kit() {
+    use camcraft_app::schema::BetweenSetups;
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1280.0, 1100.0))
+        .build_ui_state(frame, ShellUi::seeded());
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
+    h.run_steps(3);
+    assert!(!setup_post_options::document(&h.state().state.world).per_op);
+    super::setup_mount_pages::pick(&mut h, "One program", "One file per operation");
+    assert!(setup_post_options::document(&h.state().state.world).per_op);
+    run(&mut h.state_mut().state, CommandKind::Undo);
+    h.run_steps(2);
+    assert!(!setup_post_options::document(&h.state().state.world).per_op);
+
+    let now = setup_post_options::document(&h.state().state.world).between_setups;
+    let to = BetweenSetups::ALL.into_iter().find(|b| *b != now).expect("a second choice");
+    super::setup_mount_pages::pick(&mut h, now.label(), to.label());
+    assert_eq!(setup_post_options::document(&h.state().state.world).between_setups, to);
+}

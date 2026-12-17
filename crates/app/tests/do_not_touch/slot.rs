@@ -97,14 +97,18 @@ fn slot_beside_a_protected_tower_keeps_the_whole_tool_clear() {
         // 14 mm holder plus the 1 mm clearance.
         let name = add_slot(&mut c, -25.0, round);
         let gen_plain = c.ok("generate", json!({ "name": name }));
-        assert_eq!(gen_plain["generated"][0]["status"], json!("ok"), "{gen_plain}");
+        // The plate is the finished part here and the Slot cuts 2 mm into it, so its own
+        // findings hold the post (#6123): the row reads the word of verify, never "ok".
+        let plain_ver = c.ok("verify", json!({ "name": name }));
+        crate::common::status_word::assert_word(&gen_plain["generated"][0], &plain_ver);
         let original = saved_path(&mut c, &dir, &name);
         assert!(!original.moves.is_empty());
         c.ok("set_operation_do_not_touch", json!({ "operation": name, "clearance": CLEARANCE, "picks": picks }));
         let got = c.ok("get_operation_do_not_touch", json!({ "operation": name }));
         assert_eq!(got["picks"].as_array().map(Vec::len), Some(2), "{got}");
         let gen_protected = c.ok("generate", json!({ "name": name }));
-        assert_eq!(gen_protected["generated"][0]["status"], json!("ok"), "{gen_protected}");
+        let protected_ver = c.ok("verify", json!({ "name": name }));
+        crate::common::status_word::assert_word(&gen_protected["generated"][0], &protected_ver);
         let clear = saved_path(&mut c, &dir, &name);
         assert_eq!(clear.moves, original.moves, "a clear Slot keeps its authored line (round {round})");
         assert_whole_tool_clear(&clear);
@@ -215,4 +219,42 @@ fn retyping_to_a_slot_keeps_the_protected_items() {
     let why = ChangeOperationKind::new(&w, &name, OpType::TrochoidalSlot.ordinal()).err().expect("a Trochoidal slot takes no protection");
     assert!(why.to_string().contains("clear it on"), "{why}");
     std::fs::remove_dir_all(dir).expect("remove test files");
+}
+
+#[test]
+fn slot_do_not_touch_with_turned_wcs_keeps_clear_and_refuses_hits() {
+    for (tag, deg, origin) in [
+        ("slot-yaw-pos", 30.0_f64, [25.0, -15.0, 0.0]),
+        ("slot-yaw-neg", -30.0_f64, [-18.0, 14.0, 0.0]),
+    ] {
+        let (dir, mut c, picks) = setup(tag);
+        let half = (deg * 0.5).to_radians();
+        c.ok("set_wcs", json!({
+            "origin": origin,
+            "rotation": [0.0, 0.0, half.sin(), half.cos()]
+        }));
+
+        let clear = add_slot(&mut c, -25.0, false);
+        c.ok("set_operation_do_not_touch", json!({ "operation": clear, "clearance": CLEARANCE, "picks": picks }));
+        let generated = c.ok("generate", json!({ "name": clear }));
+        // #6123: the row reads the word of verify (the Slot cuts into the finished plate).
+        let gen_ver = c.ok("verify", json!({ "name": clear }));
+        crate::common::status_word::assert_word(&generated["generated"][0], &gen_ver);
+        assert_whole_tool_clear(&saved_path(&mut c, &dir, &clear));
+        let ver = c.ok("verify", json!({ "name": clear }));
+        assert!(
+            !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
+            "{tag}: clear Slot under turned WCS must have zero avoid_hit: {ver}"
+        );
+
+        let hit = add_slot(&mut c, -13.0, false);
+        c.ok("set_operation_do_not_touch", json!({ "operation": hit, "clearance": CLEARANCE, "picks": picks }));
+        let problem = c.refused("generate", json!({ "name": hit }));
+        assert!(problem.contains("Do not touch") && problem.contains("tower face"), "{tag}: {problem}");
+        let bad_nc = dir.join("unsafe_yaw.nc");
+        c.refused("post", json!({ "output": bad_nc, "post": "Fanuc" }));
+        assert!(!bad_nc.exists(), "{tag}: refused Slot must never post");
+
+        std::fs::remove_dir_all(dir).expect("remove test files");
+    }
 }

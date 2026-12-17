@@ -16,6 +16,10 @@
 
 use super::*;
 use camcraft_app::operation::Tilt;
+
+// #5695: law (c)'s twin of this re-read, on a stepped stock given as a model.
+#[path = "stepped_holder.rs"]
+mod stepped_holder;
 use camcraft_app::verify::Warning;
 
 const A30B20: Tilt = Tilt { basis_version: 1, a_deg: 30.0, b_deg: 20.0, origin: [0.0; 3] };

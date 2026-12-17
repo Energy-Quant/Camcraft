@@ -10,6 +10,9 @@
 use super::{tmp_dir, write_box_stl, Client};
 use serde_json::json;
 
+#[path = "probe_set_wcs.rs"]
+mod probe_set_wcs;
+
 #[test]
 fn the_rectangular_probe_modes_ride_the_mcp_tools() {
     let dir = tmp_dir("probe-rect");

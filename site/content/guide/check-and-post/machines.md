@@ -193,6 +193,20 @@ these references. Missing travel data
 produces a reason instead of a guessed volume. This is a display aid;
 posting still checks the path against the machine limits.
 
+Below it, select **Show machine** to draw a generated model of the machine
+around the part: a block for the table and for each slide, and a cylinder
+for the spindle. The model is made from the travels and the spindle body
+size that the machine file states. Its sizes are loose, and its place
+against the part is not judged. The table top stands on the floor (the
+grid). The spindle nose stands over the setup's work origin, at the top of
+the Z travel. During a simulation the nose follows the tool, and each
+slide moves by the axis values of the frame. The part stands still in the
+viewport, so the machine moves about it. This version draws 3-axis mills
+only. A machine with a rotary axis, a lathe, or a machine file with no
+part tree or no spindle body size keeps the checkbox disabled, and the
+tooltip names the reason. This is a display aid too; it changes no check
+and no posted program.
+
 Common refusals: `a <kind> operation cannot run on its setup's milling
 machine` (a turning or plasma operation on a mill), `move <i> tilts the
 tool; <machine> states no tilting rotary`, and `move <i> commands <axis>

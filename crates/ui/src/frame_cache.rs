@@ -60,6 +60,8 @@ pub(crate) struct FrameCache {
     /// The ground shadow mesh and the occlusion values (#2834).
     pub(crate) shade: crate::shade_cache::ShadeCache,
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
+    /// The generated model of the mounted machine and its lines (#6868).
+    pub(crate) machine: crate::machine_view::ModelCache,
     /// The earlier operations a rest reading takes its stock from (#6386).
     pub(crate) rest_sources: rest_sources_cache::RestSourcesCache,
     /// #6370: the Drill page's depth summary lines.

@@ -17,7 +17,7 @@ use camcraft_app::drilling::Hole;
 use camcraft_app::machining2d::{PassSchedule, ThreadPasses};
 use camcraft_app::units::{self, Unit};
 
-use super::fields::{button, check_row, field, hint, int_range_row, list_row, num, prop_row, radio_pair, small_button};
+use super::fields::{button, check_row, field, hint, int_range_row, list_row, num, prop_row, small_button, Look, Seg, kit_segments};
 
 /// The Geometry tab's rows: whether the thread is external, the feature
 /// list and its detect button. Returns whether the button was clicked
@@ -109,9 +109,8 @@ pub(super) fn thread_rows(ui: &mut Ui, u: Unit, pitch: &mut Option<f64>, hand: &
         (false, _) => *pitch = None,
     }
     hint(ui, "unstated reads a multi-form thread mill's own pitch; a single-form mill needs the pitch stated, inside its range");
-    // `radio_pair` puts its first choice on the right: Left first reads "Right hand  Left hand".
     prop_row(ui, "Hand", |ui| {
-        radio_pair(ui, hand, (ThreadHand::Left, "Left hand"), (ThreadHand::Right, "Right hand"));
+        kit_segments(ui, "Hand", hand, &[Seg::new(ThreadHand::Right, "Right hand"), Seg::new(ThreadHand::Left, "Left hand")], Look::Fill);
     });
     hint(ui, "climb milling winds a right-hand thread up from the bottom of a hole, a left-hand one down from the top; on a boss the other way round");
 }
@@ -130,12 +129,8 @@ pub(super) fn starts_row(ui: &mut Ui, starts: &mut u8) {
 /// pass of its own depth, spring passes and the fit allowance.
 pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
     prop_row(ui, "Pass depths", |ui| {
-        radio_pair(
-            ui,
-            &mut passes.schedule,
-            (PassSchedule::ConstantArea, "Decreasing"),
-            (PassSchedule::Equal, "Equal"),
-        );
+        let opts = [Seg::new(PassSchedule::Equal, "Equal"), Seg::new(PassSchedule::ConstantArea, "Decreasing")];
+        kit_segments(ui, "Pass depths", &mut passes.schedule, &opts, Look::Fill);
     });
     hint(ui, "decreasing: every pass takes the same chip area - the infeed is the first, deepest pass");
     prop_row(ui, "Finishing pass depth", |ui| num(ui, u, &mut passes.finish));
@@ -152,12 +147,9 @@ pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
 /// spindle is refused by name at Apply.
 pub(super) fn spindle_rows(ui: &mut Ui, passes: &mut ThreadPasses) {
     prop_row(ui, "Spindle", |ui| {
-        radio_pair(
-            ui,
-            &mut passes.spindle_reverse,
-            (true, "M4 (counter-clockwise)"),
-            (false, "M3 (clockwise)"),
-        );
+        // Long words: a dropdown, M3 first as it read on screen.
+        let opts = [Seg::new(false, "M3 (clockwise)"), Seg::new(true, "M4 (counter-clockwise)")];
+        kit_segments(ui, "Spindle", &mut passes.spindle_reverse, &opts, Look::Menu);
     });
     check_row(ui, "Left-hand-cut thread mill", &mut passes.cutter_left);
     hint(ui, "a right-hand-cut mill runs M3, a left-hand-cut one M4; climb milling follows the spindle");

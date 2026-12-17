@@ -119,6 +119,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             let traced = crate::mcp::kind_fields::complete(&key, &defaults, &mut fields);
             crate::mcp::kind_ranges::annotate(&key, &mut fields); // #5639
             crate::mcp::edit::rest_patch::annotate(&key, &mut fields); // #5857
+            crate::mcp::probe_fields::annotate(&key, &mut fields); // #7132
             if key == "sinker_side_burn" {
                 fields.retain(|f| f["name"] != "cavity_outline");
             }
@@ -155,7 +156,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
     let kinds = crate::mcp::compact::filter_kinds(kinds, a)?;
     Ok(json!({
         "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
+        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. \"nullable\": true marks a field that also takes null; its \"description\" says what null means. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
     }))
 }
 

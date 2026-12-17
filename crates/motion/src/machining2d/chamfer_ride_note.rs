@@ -1,4 +1,4 @@
-//! User-facing edge notes for 2D Chamfer (#4668, #2635, #2930).
+//! User-facing edge notes for 2D Chamfer (#4668, #2635, #2930, #2634).
 //! Provenance: our own plain-English note formatting over this crate's
 //! chamfer ride regions; no vendor material.
 
@@ -36,6 +36,25 @@ pub fn ride_note(ridden: &[Point2], sharp: &[Point2]) -> Option<String> {
         fmt(ridden),
         fmt(sharp)
     ))
+}
+
+/// #2634: a no-pick chamfer on a part with no modelled chamfer breaks
+/// every top edge (#303). The note names one point on each outline it
+/// breaks; like [`ride_note`], the list has no cap.
+pub(super) fn no_bevel_note(got: Region) -> (Region, Option<String>) {
+    let pts: Vec<Point2> = got.loops().iter().filter_map(loop_point).collect();
+    if pts.is_empty() {
+        return (got, None);
+    }
+    let at = pts
+        .iter()
+        .map(|p| format!("X{:.3} Y{:.3}", p.x, p.y))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let note = format!(
+        "2D Chamfer: the part carries no modelled chamfer - breaks every top edge, on the outlines at {at}; pick the edges to break to leave some sharp"
+    );
+    (got, Some(note))
 }
 
 pub(super) fn ride_loops_note(got: &Region, sharp: &[Loop]) -> Option<String> {

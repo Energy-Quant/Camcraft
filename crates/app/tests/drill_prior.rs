@@ -27,6 +27,7 @@ mod flat_bottom_drill_3902;
 // #5766: a drill's hole-to-hole rapid at R over a faced top is air.
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
+#[path = "drill_prior/piloted_counterbore.rs"] mod piloted_counterbore;
 #[path = "drill_prior/delete_ahead_6551.rs"] mod delete_ahead_6551;
 #[path = "drill_prior/reamer_counterbore_ops.rs"] mod reamer_counterbore_ops;
 // #5180: a tap into a hole the program ahead has not drilled is refused.

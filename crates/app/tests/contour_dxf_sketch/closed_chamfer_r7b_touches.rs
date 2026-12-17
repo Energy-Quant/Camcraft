@@ -135,14 +135,22 @@ fn circular(x: f64, y: f64, radius: f64, layer: &'static str) -> (String, Chain)
 fn internal_circle_axis_and_non_sampled_angle_touches_record_each_stage() {
     let mut batch = Batch::default();
     for join in [Some(1e-5),None] {
-        for (tag,x,y,expected) in [("circle-inside-axis-touch",2.0,0.0,Expected::GeneratePost(PostExpected::Crossing)),
-            ("circle-inside-rational-direction-touch",1.2,1.6,Expected::RefuseNamed { labels:&[0,1] })] {
-            // The centres are exactly 2 mm apart in decimal-rational
-            // geometry (1.2^2+1.6^2=4). R2 touches R4 internally. The
-            // second touch direction (3/5,4/5) is not a sampled angle.
-            // Analytic tangency alone does NOT certify polygon nesting;
-            // source samples and grid points are recorded independently.
-            fixed_pair(&mut batch,tag, circular(x,y,2.0,"inner"), circular(0.0,0.0,4.0,"outer"), join,expected);
+        for (tag,x,y,r,expected) in [("circle-inside-axis-touch",2.0,0.0,2.0,Expected::GeneratePost(PostExpected::Clean)),
+            ("circle-inside-axis-touch-r1.5",2.5,0.0,1.5,Expected::GeneratePost(PostExpected::Crossing)),
+            ("circle-inside-rational-direction-touch",1.2,1.6,2.0,Expected::RefuseNamed { labels:&[0,1] })] {
+            // The centres are exactly 4-r mm apart in decimal-rational
+            // geometry (1.2^2+1.6^2=4). Each inner circle touches R4
+            // internally. The last touch direction (3/5,4/5) is not a
+            // sampled angle. Analytic tangency alone does NOT certify
+            // polygon nesting; source samples and grid points are
+            // recorded independently.
+            // Both axis touches are touches. The R2 rides have chord
+            // joints under 1 um apart there, which the verifier reads as
+            // one vertex (#7035), so it posts; the sim suite
+            // `gouge_laws::crossing_tangent_rings` measures that pair
+            // (#7309). The R1.5 joints stand farther apart: the exact law
+            // still holds that post, the stricter reading.
+            fixed_pair(&mut batch,tag, circular(x,y,r,"inner"), circular(0.0,0.0,4.0,"outer"), join,expected);
         }
     }
 }

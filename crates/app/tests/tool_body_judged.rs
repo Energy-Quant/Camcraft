@@ -223,7 +223,7 @@ fn a_stepped_nose_clear_of_the_wall_is_no_longer_warned() {
     // the flange (r 20) stands 4 mm ABOVE the stock top. The enclosing
     // cylinder (r 20 from 16 below the top) read a false hit.
     let before = plunge_beside_island(10.0, -30.0, &g, None);
-    assert_eq!(before, vec![Warning::ShankHit { at: 1, part: true }], "the enclosing cylinder's reading");
+    assert_eq!(before, vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }], "the enclosing cylinder's reading");
     let after = plunge_beside_island(10.0, -30.0, &g, Some(body));
     assert_eq!(after, Vec::new(), "the drawn nose is clear and the flange is above the wall");
 }
@@ -233,11 +233,11 @@ fn a_band_that_reaches_the_wall_is_still_warned() {
     let (g, stack) = stepped();
     let body = Cutter::flat(&g).with_body(&g, &stack);
     // The flange sinks 6 mm below the top beside a wall 10 mm off.
-    assert_eq!(plunge_beside_island(10.0, -40.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true }]);
+    assert_eq!(plunge_beside_island(10.0, -40.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
     // The nose itself grazes a wall 5 mm off.
-    assert_eq!(plunge_beside_island(5.0, -30.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true }]);
+    assert_eq!(plunge_beside_island(5.0, -30.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
     // Both bands in the wall still report the move once.
-    assert_eq!(plunge_beside_island(5.0, -40.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true }]);
+    assert_eq!(plunge_beside_island(5.0, -40.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
 }
 
 #[test]

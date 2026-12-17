@@ -1,10 +1,13 @@
 //! 2D Contour tab hop height (#3685): a tab-to-tab hop rises to
 //! `tab_top + 1` only where the whole rapid chord is proved clear, and never
-//! below the plane its dive starts from. The oracle is the posted path: the
-//! exact distance of each rapid chord below the stock top to the part
-//! outline, and the direction of each plunge.
+//! below the plane its dive starts from. #7117: a tabbed level rides over
+//! each tab between two of its cuts at the tab top instead; the hop links
+//! them only where the ring was not cut whole at the tab top (a tab as tall
+//! as the cut) or a 'Do not touch' band trims the ring. The oracle is the
+//! posted path: the exact distance of each rapid chord below the stock top
+//! to the part outline, and the direction of each plunge.
 //!
-//! Gate map (M4.4): covers camcraft_motion::machining2d (contour_tab_hop).
+//! Gate map (M4.4): covers camcraft_motion::machining2d (contour_tab_hop, contour_tab_ride).
 
 use super::*;
 
@@ -75,74 +78,39 @@ fn assert_no_upward_plunge(path: &Toolpath) {
     }
 }
 
-/// #3685: a tab hop on a straight span rises to `tab_top + 1.0` (-14.3 on the
-/// L-shape sheet) rather than `retract_z` (12.0), while a corner-spanning tab
-/// whose rapid chord leaves the cleared kerf rises to `retract_z` (12.0).
+/// #3685 had a tab hop rise to `tab_top + 1.0` (-14.3 on the L-shape sheet)
+/// on a straight span and to `retract_z` (12.0) where its rapid chord left
+/// the cleared kerf at a corner. #7117: every tab between two cuts of a
+/// tabbed level is ridden at the tab top (-15.3), the corner-spanning one
+/// too, with or without a lead; no rapid crosses the part, no plunge moves
+/// up, and every descent stays within one stepdown below the #3678 disc
+/// floor.
 #[test]
-fn tab_hops_rise_to_tab_top_plus_clearance_and_keep_dive_depth_within_stepdown() {
-    let tab_top = -18.3 + 3.0; // -15.3
-    let want_hop = tab_top + 1.0; // -14.3
+fn tab_rides_hold_the_tab_top_and_keep_dive_depth_within_stepdown() {
+    // #7117: the ride stands just above the tab top (-15.3).
+    let tab_top = -18.3 + 3.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
     let part = l_shape();
-
-    // Lead::None: straight-span tab hops rise to -14.3; the corner-spanning
-    // tab chord rises to retract_z (12.0) so it never crosses the part.
-    let p_none = params(Lead::None, Links::PLANAR);
-    let path_none = contour(&part, &p_none).unwrap();
-    assert_rapid_chords_outside_part(&path_none, &part, p_none.top_z, R);
-    assert_no_upward_plunge(&path_none);
-    let none_rises: Vec<f64> = rises(&path_none)
-        .into_iter()
-        .filter(|&(from_z, _)| {
-            (from_z - -18.0).abs() < 1e-9 || (from_z - p_none.bottom_z).abs() < 1e-9
-        })
-        .map(|(_, to_z)| to_z)
-        .collect();
-    assert_eq!(
-        none_rises,
-        vec![
-            want_hop,
-            want_hop,
-            p_none.retract_z,
-            want_hop,
-            want_hop,
-            p_none.retract_z
-        ],
-        "unexpected Lead::None tab hops: {none_rises:?}"
-    );
-
-    // Lead::Perpendicular: straight-span tab hops rise to -14.3, corner-spanning
-    // tab hops stay at retract_z (12.0), and every descent stays within one
-    // stepdown below the #3678 disc floor.
-    let p = params(Lead::Perpendicular { length: 2.0 }, Links::PLANAR);
-    let path = contour(&part, &p).unwrap();
-    assert_rapid_chords_outside_part(&path, &part, p.top_z, R);
-    assert_no_upward_plunge(&path);
-    let final_rises: Vec<f64> = rises(&path)
-        .into_iter()
-        .filter(|&(from_z, _)| (from_z - p.bottom_z).abs() < 1e-9)
-        .map(|(_, to_z)| to_z)
-        .collect();
-    assert!(
-        !final_rises.is_empty(),
-        "expected tab hops from Z {}",
-        p.bottom_z
-    );
-    for z in &final_rises {
-        assert!(
-            (*z - want_hop).abs() < 1e-9 || (*z - p.retract_z).abs() < 1e-9,
-            "tab hop rose to {z}, expected {want_hop} or {}",
-            p.retract_z
-        );
-    }
-    for d in descents(&path) {
-        assert!(
-            d.to_z >= d.floor_disc - STEP - 1e-6,
-            "descent at {:?} from {} to {} exceeds one stepdown below disc floor {}",
-            d.at,
-            d.from_z,
-            d.to_z,
-            d.floor_disc
-        );
+    for lead in [Lead::None, Lead::Perpendicular { length: 2.0 }] {
+        let p = params(lead, Links::PLANAR);
+        let path = contour(&part, &p).unwrap();
+        assert_rapid_chords_outside_part(&path, &part, p.top_z, R);
+        assert_no_upward_plunge(&path);
+        let tabbed_rises: Vec<f64> = rises(&path)
+            .into_iter()
+            .filter(|&(from_z, _)| (from_z - -18.0).abs() < 1e-9 || (from_z - p.bottom_z).abs() < 1e-9)
+            .map(|(_, to_z)| to_z)
+            .collect();
+        assert_eq!(tabbed_rises, vec![tab_top; 6], "{lead:?}: unexpected tab rides {tabbed_rises:?}");
+        for d in descents(&path) {
+            assert!(
+                d.to_z >= d.floor_disc - STEP - 1e-6,
+                "{lead:?}: descent at {:?} from {} to {} exceeds one stepdown below disc floor {}",
+                d.at,
+                d.from_z,
+                d.to_z,
+                d.floor_disc
+            );
+        }
     }
 }
 

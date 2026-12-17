@@ -57,7 +57,9 @@ fn deep_contour(dir: &Path) -> Client {
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c.ok("add_operation", json!({ "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part" }));
     let generated = c.ok("generate", json!({}));
-    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    let row = &generated["generated"][0];
+    assert_eq!(row["status"], json!("unsafe"), "{generated}");
+    assert!(row["blocking"].as_u64().is_some_and(|count| count > 0), "{generated}");
     c
 }
 
@@ -160,6 +162,31 @@ fn a_long_list_groups_by_operation_and_finding_and_keeps_every_count() {
             "Finish: move 3 has a non-finite coordinate or tool axis",
         ],
         "one group per operation and finding, the largest first; a crossing is not one move"
+    );
+}
+
+#[test]
+fn shank_hits_of_one_cause_group_through_their_named_spots() {
+    // #6716: each move's finding names its own spot and shortfall - a
+    // measurement of where the band struck, not what it is. The long list
+    // groups them as the one cause they are, not one group per spot.
+    let warnings: Vec<String> = (4..=2000)
+        .map(|at| {
+            format!(
+                "C1: shank/holder at move {at} collides with the uncut stock at X{at}.5 Y2.000 Z3.000 \
+                  - the flute's reach ends 0.1{at:03} mm short of the standing stock: rough it below \
+                  flute reach first, or use a tool with a longer flute"
+            )
+        })
+        .collect();
+    let list = warning_list(&warnings);
+    assert!(
+        list.starts_with(&format!("{} warning(s) in 1 group(s)", warnings.len())),
+        "one cause, one group: {list}"
+    );
+    assert!(
+        list.contains("C1: shank/holder at moves 4-2000 collides with the uncut stock (1997 moves)"),
+        "the group names the range and the count: {list}"
     );
 }
 

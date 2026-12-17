@@ -13,6 +13,8 @@ use super::*;
 
 // #6387 slice 2: one message for each edit state of a stale row.
 mod edit_words;
+// #6387 slice 3: the check-to-rerun message.
+mod rerun_words;
 use crate::egui_app::op_page;
 use crate::egui_app::workspace::issues_tip;
 use crate::operation_state::{OperationState, Word};

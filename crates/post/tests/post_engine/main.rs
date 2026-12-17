@@ -16,6 +16,7 @@ mod explain_tormach;
 mod folder_scan;
 mod machine_check;
 mod machine_controller;
+mod machine_sides;
 mod machine_tree;
 mod machine_urdf;
 mod mch_head_search;

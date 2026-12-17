@@ -166,6 +166,10 @@ fn setup_combos_label_session_entries_and_their_selections() {
         h.run_steps(3);
         h.query_by_label(label).unwrap_or_else(|| panic!("the opened {combo} list should show {label}")).click();
         h.run_steps(3);
+        // #6570: the Machine page is in its window; close it so the Post page's list is not under it.
+        if page == SetupPage::Machine {
+            super::machines_window::close_window(&mut h);
+        }
     }
     assert_eq!(machine_path(&h), "label-3531.mch");
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::File("label-3531.cps".into()));

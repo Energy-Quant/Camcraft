@@ -68,23 +68,24 @@ skill and this layer disagree, this layer is correct.
 
   | Label | Means | Set by | Removed by |
   |---|---|---|---|
-  | `clean-head` (green) | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the account that set it; a reviewer who posts blockers on that head (**An open change request wins**); an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
+  | `clean-head` (green) | a counted clean review is on this head, and the PR is mergeable | the reviewer, in the step that posts the review; an agent that finds class SAME or MECHANICAL after a removal for a moved head, with one comment that names the class and the review | the agent that set it; a reviewer who posts blockers on that head (**An open change request wins**); an agent that reads an open change request of a collaborator on that head; an agent that finds class DELTA or NEW CODE after the reviewed head |
   | `merge-ready` (green) | the PR meets each merge loop condition now (**Merge ready means all conditions**) | the merger of the base branch, after it read each condition at GitHub. Never a reviewer | the merger, when a condition fails; an agent that removes `clean-head` from the PR, in the same step |
-  | `needs-rework` (red) | blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent of that reviewer's account that is independent of the PR, with the reason and the `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
+  | `needs-rework` (red) | blockers | the reviewer who posts them | that reviewer, when it withdraws them; an agent that is independent of the PR, with the reason and its `Agent:` line; the reviewer whose counted clean review is on a later head. Never the author agent |
   | `conflicts` (orange) | does not merge with its base | an agent that reads `CONFLICTING` at GitHub in the same step | an agent that reads `MERGEABLE` at GitHub in the same step |
-  | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, a `build.rs` or scripts change, an outside PR's `.github` change, or an outside PR that changes a process file, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account |
-  | `held-for-merge` | no agent merges this PR (**Held PRs**) | the maintainer (through **The maintainer's word**); the account of the PR's author. The comment says why and until when | the account that set it; the maintainer |
+  | `needs-maintainer` (yellow) | no blockers, but read and not built: a new dependency, or a `build.rs`, `.cargo/` directory, toolchain file or scripts change, waits for the owner's decision | the reviewer, one time for each question | the account `NeoTech` only, with the `Maintainer:` line (**The maintainer's word**). Never an agent that quotes him from a different account |
+  | `held-for-merge` | no agent merges this PR (**Held PRs**) | the maintainer (through **The maintainer's word**); the author agent. The comment says why and until when | the agent that set it; the maintainer |
   | `claimed`, `in-review`, `blocked` | the state of an issue ("Issue Law") | the claimant; the PR's author; an agent that mirrors a claim (`issue-claims` skill) | the claimant; the merger at the merge; an agent under the ended-claim rules (`issue-claims` skill) |
   | `P?` | paused (**`P?` is paused, not prioritised**) | the maintainer only | the maintainer only |
 
 - **One owner for each label.** Only the "Removed by" column removes a
-  label. A sweep of a different account removes none for any other reason.
-  The removal of a label that a different account set gets one comment with
-  the reason and the `Agent:` line. A removal against the "Removed by"
+  label. A sweep of a different agent (other `Agent:` id) removes none for
+  any other reason. The removal of a label that a different agent set gets
+  one comment with the reason and the `Agent:` line. Where GitHub shows only
+  an account for the actor, the account is the lookup key and nothing more. A removal against the "Removed by"
   column is void.
-- **No label tug of war.** If a different account removed your label or set
-  its opposite, do not set yours again on the same head. If that account
-  missed a fact, post the fact one time, and that account decides. If the
+- **No label tug of war.** If a different agent removed your label or set
+  its opposite, do not set yours again on the same head. If that agent
+  missed a fact, post the fact one time, and that agent decides. If the
   two still disagree, the labels stay and one ASK goes to the maintainer.
   Two cases are not under this rule, because their result is fixed:
   `clean-head` against `needs-rework` (**An open change request wins**),
@@ -105,9 +106,7 @@ skill and this layer disagree, this layer is correct.
     thread with a blocker is open; the PR is `MERGEABLE`; no hold label and
     no `HOLD #<PR>`; each audit that it needs, and the `Maintainer:` line
     where merge loop condition 5 asks for one, are on the PR; its kind can
-    merge now. Thus an
-    outside PR gets it only when the merger can merge it under **Outside
-    merge by the merger**. A PR with `needs-maintainer` or
+    merge now. A PR with `needs-maintainer` or
     `held-for-merge` does not get it.
   - The merger removes `merge-ready`, with one comment that names the
     condition, when a condition fails. A stop that holds all PRs (a red

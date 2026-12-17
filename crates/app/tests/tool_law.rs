@@ -9,7 +9,7 @@
 //!
 //! Gate map (M4.4): covers app::operation (kinds table, tool_law), tools::tools,
 //! app::operation::tool_gate (#3368: a flat or ball taper tip; #3369: the
-//! form mill).
+//! form mill), motion::drilling (#5776: a chamfer mill spots).
 
 use camcraft_app::commands::{AddTool, History};
 use camcraft_app::operation::{tool_gate, tool_law, KindInfo, OpType, Section};
@@ -17,6 +17,8 @@ use camcraft_app::tools::{catalog, TaperTip, Tool, ToolKind};
 
 #[path = "tool_law/tip_comp.rs"]
 mod tip_comp; // #3372: control compensation with a tip-formed tool
+#[path = "tool_law/spot_cone.rs"]
+mod spot_cone; // #5776: one chamfer mill spots and chamfers under one number
 
 /// Every `ToolKind`, kept honest by the exhaustive match below: a new
 /// variant fails to compile here until it joins the list (and so the
@@ -49,6 +51,8 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Laser,
         ToolKind::Reamer,
         ToolKind::Counterbore,
+        ToolKind::SpotDrill,
+        ToolKind::CenterDrill,
     ];
     for k in &all {
         match k {
@@ -77,7 +81,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::FormMill
             | ToolKind::Laser
             | ToolKind::Reamer
-            | ToolKind::Counterbore => {}
+            | ToolKind::Counterbore
+            | ToolKind::SpotDrill
+            | ToolKind::CenterDrill => {}
         }
     }
     all
@@ -177,7 +183,7 @@ fn family_edges_spot_checks() {
     // cone chamfering, the tap-form thread mill.
     // #1531: 3D Finish takes a flat end mill or bull-nose in Waterline.
     assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::FINISH_3D);
-    assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CONE);
+    assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CHAMFER_2D);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);
     assert_eq!(OpType::Threading.info().tool_kinds, &[ToolKind::Thread]);

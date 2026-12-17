@@ -23,7 +23,7 @@ use crate::sheet::ring::{dist, longest_mid, nearest, unit, walk_from};
 use crate::sheet::start::{corner_seats, edge_lead, edge_seat, CORNER_MIN_TURN};
 use crate::sheet::Voice;
 
-use super::picks::{length, run_on, Ask};
+use crate::sheet::picks::{length, run_on, Ask};
 use super::PlasmaParams;
 
 /// What a lead must stay clear of, and the plate that an edge start

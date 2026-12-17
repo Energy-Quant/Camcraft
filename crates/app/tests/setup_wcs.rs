@@ -261,6 +261,16 @@ fn two_setups_on_one_word_from_different_placements_refuse_one_file() {
     h.execute(&world, op.expect("create"));
     generate(&world, &mut h, "Face2");
     let err = post(&world, "shared").expect_err("one G54 register, two zeros");
+    // #7037: the Post dialog's dry hold refuses it in the same words; per-op is exempt.
+    let hold = posting::post_hold(&world, false).expect_err("the dry hold refuses too");
+    assert!(hold.contains("both post at G54 from different placements"), "{hold}");
+    assert!(posting::post_hold(&world, true).is_ok(), "per-operation files post");
+    // The per-operation dry run writes no file (#7037): it names its files in an empty folder.
+    let empty = tmp("perop-dry");
+    std::fs::create_dir_all(&empty).expect("folder");
+    assert!(posting::post_hold_in(&world, true, &empty).is_ok(), "per-operation files post");
+    let left: Vec<_> = std::fs::read_dir(&empty).expect("read").flatten().map(|e| e.file_name()).collect();
+    assert!(left.is_empty(), "the dry hold wrote {left:?}");
     assert!(
         err.contains("setups Setup1 and Setup2 both post at G54 from different placements")
             && err.contains("pick another work offset for Setup2"),

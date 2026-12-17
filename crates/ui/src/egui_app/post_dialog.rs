@@ -17,7 +17,7 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
@@ -44,6 +44,8 @@ pub struct PostDialogState {
     pub reset_script: bool,
     pub wcs_bake_warnings: Vec<String>,
     pub error: Option<String>,
+    /// #7037: the verification line's reading, kept while its inputs stand.
+    pub(super) verdict: post_verdict::Cache,
 }
 
 impl PostDialogState {
@@ -113,6 +115,7 @@ impl PostDialogState {
             reset_script: false,
             wcs_bake_warnings,
             error: None,
+            verdict: post_verdict::Cache::default(),
         }
     }
 
@@ -160,7 +163,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // A refusal stays visible whatever the body's scroll: it stands in the
     // footer's left slot, which the kit pins under the scrolled body.
     let error = dlg.error.clone();
-    let error_ink = super::colorvision::palette_of(&state.world).text_on(ctx.global_style().visuals.panel_fill).error;
+    let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(ctx.global_style().visuals.panel_fill).error;
     // `fields`: Enter belongs to the text fields and never picks Post or
     // Apply. Escape and the header's close are Cancel. `Id::unique` hashes its
     // source, so the id is the same every frame and the body keeps its scroll
@@ -338,10 +341,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
             // buttons off-screen (the path varies per checkout).
             let post_label = posting::post_ref_label(&dlg.post);
             let hover_path = posting::post_path(&dlg.post);
-            let scope = match &dlg.setup_target {
-                Some(s) => format!("Setup: {s} ({post_label})"),
-                None => post_label.to_string(),
-            };
+            let scope = super::post_dialog_tabs::scope_line(state, dlg, &post_label);
             let response = ui.label(RichText::new(scope).weak().small());
             if let Some(path) = hover_path {
                 response.on_hover_text(path);
@@ -350,7 +350,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     });
     ui.separator();
     if !dlg.wcs_bake_warnings.is_empty() {
-        let warn = super::colorvision::text_inks(ui, &state.world).warn;
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
         for w in &dlg.wcs_bake_warnings {
             ui.label(RichText::new(w).small().color(warn));
         }
@@ -360,8 +360,12 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     // content. Keep a gutter, so that a right-aligned checkbox stays
     // clickable when the options overflow.
     super::layout::keep_scroll_gutter(ui, 0.0);
+    let mut cache = std::mem::take(&mut dlg.verdict);
+    let verdict = cache.read(state, dlg);
+    dlg.verdict = cache;
     match dlg.tab {
         PostDialogTab::Settings => {
+            post_verdict::show(ui, state, &verdict);
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);
             let changed = post_script_options::render_draft(
@@ -379,6 +383,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
                 dlg.reset_script = false;
             }
         }
-        PostDialogTab::Operations => draw_operations_tab(ui, state),
+        PostDialogTab::Operations => draw_operations_tab(ui, state, &verdict),
     }
 }

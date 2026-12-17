@@ -119,11 +119,23 @@ fn without_icon_palette(text: &str) -> Result<(String, bool), String> {
 /// 4.27:1 on its panel header `#e3ddc9` (floor 4.5), and its accent
 /// `#268bd2`, the selection stroke, reads 2.71:1 there (floor 3.0). The
 /// darker text reads 4.9:1 and the darker accent 4.0:1, in the same hues.
+///
+/// The kit draws its primary button (each dialog OK, "New blank") from the
+/// theme's `form_primary_fill` and `on_accent`, not from `accent`, so the
+/// same fix must reach them (#5962): as shipped, `solarized-light` paints
+/// white on `#268bd2` (3.68:1); on `#1f6fa8` white reads 5.3:1.
+/// `solarized-dark` keeps its accent `#268bd2`, and the kit picks white ink
+/// on it (3.68:1); black ink reads 5.8:1.
 /// Remove an entry when the kit's own colours pass (the test
 /// `every_kit_built_in_theme_is_listed_and_resolves_by_its_id` keeps each
 /// built-in at the floor either way).
-const KIT_COLOUR_FIXES: &[(&str, &[(&str, &str)])] =
-    &[("solarized-light", &[("text", "#4c5f66"), ("accent", "#1f6fa8")])];
+const KIT_COLOUR_FIXES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "solarized-light",
+        &[("text", "#4c5f66"), ("accent", "#1f6fa8"), ("form_primary", "#1f6fa8"), ("form_primary_fill", "#1f6fa8")],
+    ),
+    ("solarized-dark", &[("on_accent", "#000000")]),
+];
 
 /// The built-in theme's text with CamCraft's colour corrections for its id
 /// ([`KIT_COLOUR_FIXES`]); the text unchanged for every other id. A theme

@@ -186,8 +186,9 @@ fn open_picks(st: &crate::state::State) -> Vec<GeoSel> {
 fn an_armed_boundary_row_takes_edges_in_faces_mode() {
     let (mut h, name) = harness_for(Some(OpType::Face));
     // #5890: the Faces-mode hint row pushes the Boundary entry down; the window is
-    // tall enough that its row is still painted.
-    h.set_size(egui::vec2(1440.0, 1250.0));
+    // tall enough that its row is still painted (#6302: the kit segments are
+    // taller than the radio line, so 80 px more).
+    h.set_size(egui::vec2(1440.0, 1330.0));
     h.run_steps(2);
     let boundary = h.get_by_label("Boundary").rect();
     click(&mut h, boundary.center(), Modifiers::NONE);

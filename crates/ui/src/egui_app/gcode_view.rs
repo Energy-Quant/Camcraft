@@ -43,7 +43,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
         .unwrap_or("program")
         .to_owned();
     let mut open = view.open;
-    let warn_ink = super::colorvision::palette_of(&state.world)
+    let warn_ink = super::colorvision::palette_of(&state.session_prefs)
         .text_on(super::theme::current().ink)
         .warn;
     // Disjoint field borrows: the closure writes `line` and reads

@@ -138,7 +138,7 @@ pub fn ride_loops_with_note(
     // no bevel at all breaks every top edge, as before (#303).
     if out.is_empty() {
         out = sharp;
-        return Region::new(out).map(|r| (r, None)).map_err(GenError::Geo);
+        return Region::new(out).map(note::no_bevel_note).map_err(GenError::Geo);
     }
     let sides = |loops: &[Loop]| loops.iter().fold((0, 0), |(o, h), l| if l.is_ccw() { (o + 1, h) } else { (o, h + 1) });
     let want = sides(&out);

@@ -84,7 +84,40 @@ fn plate_world(stock_pad_xy: f64) -> (World, History) {
     (world, h)
 }
 
+/// Compact synthetic plate for fast `Adaptive2D` runs: 36 x 30 x 10 stock (Z 0..10),
+/// base Z 0..6.5, with islands near the +/-X/+/-Y edges and a central bar so
+/// `PassStart::Outside` splits outer passes into multiple outside-stock air descents,
+/// while larger stock (`stock_pad_xy = 12.0`) covers those descents and refuses.
+fn small_plate_world(stock_pad_xy: f64) -> (World, History) {
+    let (hx, hy) = (18.0, 15.0);
+    let world = new_world();
+    let mut h = History::default();
+    let mut facets = cube(Point3::new(-hx, -hy, 0.0), Point3::new(hx, hy, 6.5)).facets.to_vec();
+    facets.extend(cube(Point3::new(hx - 8.5, -6.0, 6.5), Point3::new(hx - 4.5, 6.0, 10.0)).facets.iter().cloned());
+    facets.extend(cube(Point3::new(-hx + 4.5, -6.0, 6.5), Point3::new(-hx + 8.5, 6.0, 10.0)).facets.iter().cloned());
+    facets.extend(cube(Point3::new(-9.0, -3.0, 6.5), Point3::new(9.0, 3.0, 10.0)).facets.iter().cloned());
+    facets.extend(cube(Point3::new(-4.0, hy - 6.5, 6.5), Point3::new(4.0, hy - 2.5, 10.0)).facets.iter().cloned());
+    facets.extend(cube(Point3::new(-4.0, -hy + 2.5, 6.5), Point3::new(4.0, -hy + 6.5, 10.0)).facets.iter().cloned());
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
+    h.execute(
+        &world,
+        SetStock::new(
+            &world,
+            StockShape::Box { dx: 2.0 * hx + 2.0 * stock_pad_xy, dy: 2.0 * hy + 2.0 * stock_pad_xy, dz: 10.0 },
+            Location::default(),
+        )
+        .expect("stock"),
+    );
+    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, EM8_NCC, Tool { center_cutting: false, ..t }).expect("tool"));
+    (world, h)
+}
+
 fn run_plate_op(world: &World, h: &mut History, kind: OpType) -> Result<Toolpath, String> {
+    run_plate_op_load(world, h, kind, 0.0625)
+}
+
+fn run_plate_op_load(world: &World, h: &mut History, kind: OpType, load: f64) -> Result<Toolpath, String> {
     let src = sel("part", top_face(world, "part", 6.5));
     let mut p = pocket(10.0, 6.5);
     if let OpParams::Pocket { strategy, .. } = &mut p {
@@ -97,7 +130,7 @@ fn run_plate_op(world: &World, h: &mut History, kind: OpType) -> Result<Toolpath
         OpParams::Pocket { pass_start, optimal_load, stepdown, stock_to_leave, top_z, bottom_z, clearance_z, entry, .. }
         | OpParams::Adaptive2D { pass_start, optimal_load, stepdown, stock_to_leave, top_z, bottom_z, clearance_z, entry, .. } => {
             *pass_start = PassStart::Outside;
-            *optimal_load = 0.0625;
+            *optimal_load = load;
             *stepdown = 10.0;
             *stock_to_leave = 0.12;
             *entry = Entry3D::Helix;
@@ -118,15 +151,44 @@ fn run_plate_op(world: &World, h: &mut History, kind: OpType) -> Result<Toolpath
 
 #[test]
 fn pocket_outside_second_dive_in_air_past_stock_is_not_refused_as_solid() {
-    for kind in [OpType::Pocket, OpType::Adaptive2D] {
-        let (w, mut h) = plate_world(0.0);
-        let path = run_plate_op(&w, &mut h, kind)
-            .unwrap_or_else(|e| panic!("{kind:?} with second dive in air outside stock must generate: {e}"));
-        assert!(
-            path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 6.5).abs() < 1e-6),
-            "{kind:?}: expected cutting feeds at Z 6.5"
-        );
-    }
+    let (w, mut h) = plate_world(0.0);
+    let path = run_plate_op(&w, &mut h, OpType::Pocket)
+        .unwrap_or_else(|e| panic!("Pocket with second dive in air outside stock must generate: {e}"));
+    assert!(
+        path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 6.5).abs() < 1e-6),
+        "Pocket: expected cutting feeds at Z 6.5"
+    );
+    let air_second_dives = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge && m.from.z > 6.5 + 1e-6 && (m.to.z - 6.5).abs() < 1e-3)
+        .filter(|m| (m.to.x.abs() - 52.25).max(0.0).hypot((m.to.y.abs() - 49.0).max(0.0)) >= 4.0 - 1e-3)
+        .count();
+    assert!(air_second_dives >= 1, "Pocket: expected at least one air plunge past stock edge");
+}
+
+#[test]
+fn adaptive_outside_second_dive_in_air_past_stock_is_not_refused_as_solid() {
+    let (w, mut h) = small_plate_world(0.0);
+    let path = run_plate_op_load(&w, &mut h, OpType::Adaptive2D, 0.20)
+        .unwrap_or_else(|e| panic!("Adaptive2D with second dive in air outside stock must generate: {e}"));
+    assert!(
+        path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 6.5).abs() < 1e-6),
+        "Adaptive2D: expected cutting feeds at Z 6.5"
+    );
+    let air_dives = path
+        .moves
+        .iter()
+        .filter(|m| m.from.z > 6.5 + 1e-6 && (m.to.z - 6.5).abs() < 1e-3)
+        .filter(|m| (m.to.x.abs() - 18.0).max(0.0).hypot((m.to.y.abs() - 15.0).max(0.0)) >= 4.0 - 1e-3)
+        .count();
+    let air_plunges = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Plunge && m.from.z > 6.5 + 1e-6 && (m.to.z - 6.5).abs() < 1e-3)
+        .filter(|m| (m.to.x.abs() - 18.0).max(0.0).hypot((m.to.y.abs() - 15.0).max(0.0)) >= 4.0 - 1e-3)
+        .count();
+    assert!(air_dives >= 2 && air_plunges >= 1, "expected initial + second air descent past stock edge, got dives={air_dives} plunges={air_plunges}");
 }
 
 #[test]
@@ -134,5 +196,13 @@ fn second_dive_over_larger_stock_still_refuses_non_centre_cutting_tool() {
     let (w, mut h) = plate_world(12.0);
     let err = run_plate_op(&w, &mut h, OpType::Pocket)
         .expect_err("a dive whose disc overlaps larger stock must still refuse");
+    assert!(err.contains("not centre-cutting"), "expected centre-cutting refusal, got: {err}");
+}
+
+#[test]
+fn adaptive_second_dive_over_larger_stock_still_refuses_non_centre_cutting_tool() {
+    let (w, mut h) = small_plate_world(12.0);
+    let err = run_plate_op_load(&w, &mut h, OpType::Adaptive2D, 0.20)
+        .expect_err("Adaptive2D dive whose disc overlaps larger stock must still refuse");
     assert!(err.contains("not centre-cutting"), "expected centre-cutting refusal, got: {err}");
 }

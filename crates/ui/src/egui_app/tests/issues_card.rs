@@ -122,9 +122,9 @@ fn a_missing_machine_gives_one_row_with_choose_machine() {
     h.get_by_label("Choose machine").click();
     h.run_steps(2);
     assert!(
-        matches!(h.state().state.ui_target, UiTarget::SetupNode(_, crate::state::SetupPage::Machine)),
-        "Choose machine opens the Machine page: {:?}",
-        h.state().state.ui_target
+        h.state().state.machines_pane.window.is_some(),
+        "Choose machine opens the Machines window: {:?}",
+        h.state().state.machines_pane.window
     );
     assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
 }
@@ -239,9 +239,9 @@ fn choose_machine_opens_the_setup_machine_page_for_a_misfit_operation() {
     h.get_by_label("Choose machine").click();
     h.run_steps(3);
     assert_eq!(
-        h.state().state.ui_target,
-        UiTarget::SetupNode(String::new(), crate::state::SetupPage::Machine),
-        "Choose machine opens the implicit setup's Machine page"
+        h.state().state.machines_pane.window.as_deref(),
+        Some(""),
+        "Choose machine opens the Machines window for the implicit setup"
     );
     assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
 }

@@ -208,13 +208,26 @@ fn enter_answers_neither_confirm_and_cancel_keeps_the_window() {
     assert_eq!(library_names(h.state()), ["Vise"]);
 }
 
+/// The buttons of the harness, with a dialog button that the prompt covers
+/// left out: where two buttons carry one name, the prompt's is the one
+/// drawn last (#6302: the shorter save dialog leaves its own Cancel under
+/// the prompt).
+fn prompt_buttons<'a, S>(h: &'a Harness<'_, S>) -> Vec<egui_kittest::Node<'a>> {
+    use egui_kittest::kittest::NodeT as _;
+    let all: Vec<_> = h.get_all_by_role(Role::Button).collect();
+    let name = |n: &egui_kittest::Node<'_>| n.accesskit_node().label();
+    let last = |i: usize| !all[i + 1..].iter().any(|m| name(m) == name(&all[i]));
+    let keep: Vec<bool> = (0..all.len()).map(last).collect();
+    all.into_iter().zip(keep).filter_map(|(n, k)| k.then_some(n)).collect()
+}
+
 /// #6301: both confirms stand in the kit order (the named confirm, then
 /// Cancel), Enter answers neither, and Escape drops only the question.
 #[test]
 fn the_fixture_confirms_keep_the_kit_order_and_keys() {
     use super::kit_prompt::pin::{assert_kit_order, prompt_rect};
     let mut h = replace_pending("order-replace");
-    assert_kit_order(prompt_rect(&h.ctx, "fixture-replace-prompt"), h.get_all_by_role(Role::Button), &["Replace Vise", "Cancel"]);
+    assert_kit_order(prompt_rect(&h.ctx, "fixture-replace-prompt"), prompt_buttons(&h), &["Replace Vise", "Cancel"]);
     assert!(h.query_by_label("Replace").is_none(), "no bare Replace");
     press(&mut h, egui::Key::Enter);
     assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()), "Enter replaced nothing");
@@ -222,7 +235,7 @@ fn the_fixture_confirms_keep_the_kit_order_and_keys() {
     assert!(matches!(&h.state().fixture_lib, Some(FixtureLibDialog::Save(d)) if d.confirm_replace.is_none()), "Escape: only the question goes");
 
     let mut h = delete_pending("order-delete");
-    assert_kit_order(prompt_rect(&h.ctx, "fixture-delete-prompt"), h.get_all_by_role(Role::Button), &["Delete Vise", "Cancel"]);
+    assert_kit_order(prompt_rect(&h.ctx, "fixture-delete-prompt"), prompt_buttons(&h), &["Delete Vise", "Cancel"]);
     press(&mut h, egui::Key::Enter);
     assert_eq!(library_names(h.state()), ["Vise"], "Enter deleted nothing");
     press(&mut h, egui::Key::Escape);
@@ -269,4 +282,24 @@ fn a_good_fixture_delete_clears_the_row() {
     state.fail(AREA, "not deleted", "old reason");
     state.delete_library_entry(&name);
     assert!(state.issues_view.reasons.get(AREA).is_none(), "a good delete clears the row");
+}
+
+/// #6302: each "Placed by" option writes its own datum into the draft.
+#[test]
+fn each_placed_by_option_writes_its_own_datum() {
+    use camcraft_app::fixture_library::DatumChoice;
+    let mut state = state_with_vise("datum");
+    state.pending.push_back(CommandKind::FixtureLibrarySaveDialog(String::new()));
+    state.drain_actions();
+    let mut h = harness(state);
+    h.run();
+    let datum = |h: &Harness<'static, State>| match &h.state().fixture_lib {
+        Some(FixtureLibDialog::Save(d)) => d.datum,
+        other => panic!("save dialog open, got {other:?}"),
+    };
+    assert_eq!(datum(&h), DatumChoice::ModelOrigin, "the save dialog starts on the model origin");
+    h.pick_choice("Placed by", "Bottom centre");
+    assert_eq!(datum(&h), DatumChoice::BottomCentre, "Bottom centre");
+    h.pick_choice("Placed by", "Model origin");
+    assert_eq!(datum(&h), DatumChoice::ModelOrigin, "Model origin");
 }

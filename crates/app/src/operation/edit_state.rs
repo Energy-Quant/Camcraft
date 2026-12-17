@@ -20,10 +20,9 @@ use crate::operation::{Height, HeightReference, OpStatus, SrcRef, status_of};
 /// here, while the gate refuses it by the tool first (slice 2 reads
 /// `tool_problem_of` before it shows a word).
 ///
-/// Not modelled yet (slice 2): "check to rerun", a path that is still
-/// valid while its cumulative-stock verification is out of date. The app
-/// has no fact for it: the rest digest is part of the one path stamp, so
-/// an upstream change reads `Regenerate` here, as at the post.
+/// `RerunCheck` (slice 3) is the one refinement of `Regenerate`: it is
+/// read only when a recomputation proves that nothing but the program
+/// ahead moved. Every doubt reads `Regenerate`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditState {
     /// No path yet (`OpStatus::Never`): generate it.
@@ -38,6 +37,16 @@ pub enum EditState {
     UnresolvedSelection(String),
     /// Stale, and the chosen geometry is still there: regenerate.
     Regenerate,
+    /// Stale, and ONLY the program ahead moved: an earlier operation made
+    /// a new path or changed its place, and every other input of this
+    /// operation reads as it did at its generation (a recomputation of
+    /// the stamp with the old program-ahead term gives the stored stamp).
+    /// The cumulative-stock check is out of date. It blocks the post like
+    /// `Regenerate` does, because the one stamp has moved: running the
+    /// operation again is what re-checks it. Read only when this thread
+    /// saw the stored stamp; a reopened project reads `Regenerate`, the
+    /// stricter word.
+    RerunCheck,
     /// The last generation failed for the live inputs (`OpStatus::Failed`).
     Failed,
 }
@@ -60,6 +69,7 @@ pub fn edit_state_of(world: &World, entity: &Entity) -> EditState {
         OpStatus::Failed => EditState::Failed,
         OpStatus::Stale => match unresolved_of(world, entity) {
             Some(why) => EditState::UnresolvedSelection(why),
+            None if crate::operation::boundary_ctx::rest_term::only_rest_moved(world, entity) => EditState::RerunCheck,
             None => EditState::Regenerate,
         },
     }

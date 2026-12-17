@@ -10,6 +10,7 @@
 
 use camcraft_app::geometry::{Point3, feature, quat_rotate_point, transform_point};
 use camcraft_app::operation::GeoSel;
+use camcraft_app::pick::FaceDir;
 use camcraft_app::schema::Location;
 use egui_kittest::kittest::NodeT;
 
@@ -18,6 +19,7 @@ use crate::model_align_pick;
 use super::*;
 
 mod collectors;
+mod reasons_6300;
 
 type H = Harness<'static, ShellUi>;
 
@@ -171,7 +173,7 @@ fn the_action_is_on_the_model_page_and_enters_face_mode() {
     assert_eq!(st.history.done_len(), depth, "arming is not a command");
     // No face yet: Apply is off, with the plain reason on the page.
     assert!(disabled(&h, "Apply alignment"), "Apply is off with no face");
-    assert!(h.query_by_label_contains("Cannot apply: no face is picked").is_some(), "the reason is on the page");
+    assert!(h.query_by_label_contains("Cannot apply - see Issues").is_some(), "the state word is on the page");
     assert_eq!(
         h.get_by_label("Down").accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::True),
@@ -290,7 +292,7 @@ fn a_wrong_pick_is_refused_and_the_last_valid_face_stays() {
     assert_eq!(d.picks, vec![good], "the last valid face stays");
     assert!(d.refusal.as_deref().is_some_and(|w| w.contains("is an edge")), "{:?}", d.refusal);
     assert!(st.status.contains("is an edge"), "{}", st.status);
-    assert!(h.query_by_label_contains("Not taken:").is_some(), "the refusal is on the page");
+    assert!(h.query_by_label_contains("Not taken - see Issues").is_some(), "the state word is on the page");
     assert!(!disabled(&h, "Apply alignment"), "the kept face can still be applied");
 }
 
@@ -364,4 +366,24 @@ fn a_still_frame_solves_nothing_again_and_a_changed_input_solves_again() {
     assert_eq!(count(&h), first + 2, "the moved model solves one time");
     let moved = model_align_pick::preview_pose(&h.state().state, "Block").expect("a preview");
     assert!((moved.pos.x - unplaced.pos.x - 7.0).abs() < 1e-9, "the preview follows the model: {moved:?}");
+}
+
+/// #6302: each Face direction option writes its own direction.
+#[test]
+fn each_face_direction_option_writes_its_own_direction() {
+    let mut h = tilted_block();
+    let (c, n) = facing_face(&h);
+    let pick = face_pick(h.state(), n, c);
+    let st = &mut h.state_mut().state;
+    model_align_pick::arm(st, "Block");
+    model_align_pick::take(st, pick);
+    h.run_steps(3);
+    let dir = |h: &H| h.state().state.model_align.as_ref().map(|d| d.dir).expect("the draft");
+    let start = dir(&h);
+    let (other, label, back) = if start == FaceDir::Down { (FaceDir::Up, "Up", "Down") } else { (FaceDir::Down, "Down", "Up") };
+    h.pick_choice("Face direction", label);
+    assert_eq!(dir(&h), other, "{label}");
+    h.pick_choice("Face direction", back);
+    assert_eq!(dir(&h), start, "{back}");
+    assert_eq!(start, FaceDir::Down, "the draft starts facing down");
 }

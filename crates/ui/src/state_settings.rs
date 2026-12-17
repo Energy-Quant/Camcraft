@@ -203,8 +203,8 @@ impl State {
 
     fn setting_values(&self) -> SettingValues {
         SettingValues {
-            theme: theme_of(&self.world),
-            color_vision: color_vision_of(&self.world),
+            theme: theme_of(&self.session_prefs),
+            color_vision: color_vision_of(&self.session_prefs),
             ui_scale: self.ui_scale,
             line_width: self.line_width,
             antialias: self.antialias,
@@ -237,13 +237,13 @@ impl State {
         if look_changed && !self.restore_theme_pair(&s.theme, s.color_vision) {
             if now.theme != s.theme {
                 self.select_theme(s.theme.clone());
-                if theme_of(&self.world) != s.theme {
+                if theme_of(&self.session_prefs) != s.theme {
                     failed.push("colour theme");
                 }
             }
             if now.color_vision != s.color_vision {
                 self.select_color_vision(s.color_vision);
-                if color_vision_of(&self.world) != s.color_vision {
+                if color_vision_of(&self.session_prefs) != s.color_vision {
                     failed.push("colour vision");
                 }
             }

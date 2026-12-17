@@ -4,6 +4,8 @@
 //! the part at the bevel - so generation refuses by name and asks for
 //! picks, with and without an extra vertex on the bevel's top edge.
 //!
+//! #2634: a no-pick chamfer on a sharp plate notes every outline it breaks.
+//!
 //! Gate map (#2887): covers app::operation (material_source, the
 //! Chamfer2D region), motion::machining2d (chamfer_ride).
 
@@ -211,4 +213,47 @@ fn no_pick_chamfer_with_tilted_origin_keeps_note() {
     let note = path.notes.iter().find(|n| n.starts_with("2D Chamfer:")).expect("chamfer edge note with tilted origin");
     assert!(note.contains("rides X30.000 Y40.000"), "{note}");
     assert!(note.contains("leaves sharp X30.000 Y25.000 uncut"), "{note}");
+}
+
+/// A sharp 60 x 40 x 10 plate (no bevel) with a sharp 20 x 10 pocket
+/// (x 20..40, y 15..25, floor Z5).
+fn sharp_plate_with_sharp_pocket() -> Mesh {
+    let p = Point3::new;
+    let mut facets = Vec::new();
+    quad(&mut facets, p(0.0, 40.0, 0.0), p(60.0, 40.0, 0.0), p(60.0, 0.0, 0.0), p(0.0, 0.0, 0.0));
+    let o = [p(0.0, 0.0, 0.0), p(60.0, 0.0, 0.0), p(60.0, 40.0, 0.0), p(0.0, 40.0, 0.0)];
+    let t = [p(0.0, 0.0, 10.0), p(60.0, 0.0, 10.0), p(60.0, 40.0, 10.0), p(0.0, 40.0, 10.0)];
+    let r = [p(20.0, 15.0, 10.0), p(40.0, 15.0, 10.0), p(40.0, 25.0, 10.0), p(20.0, 25.0, 10.0)];
+    let f = [p(20.0, 15.0, 5.0), p(40.0, 15.0, 5.0), p(40.0, 25.0, 5.0), p(20.0, 25.0, 5.0)];
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        quad(&mut facets, o[i], o[j], t[j], t[i]);
+        quad(&mut facets, t[i], t[j], r[j], r[i]);
+        quad(&mut facets, r[i], r[j], f[j], f[i]);
+    }
+    quad(&mut facets, f[0], f[1], f[2], f[3]);
+    Mesh::from_facets(facets)
+}
+
+// #2634: a no-pick 2D Chamfer on a part with no modelled chamfer breaks
+// every top edge, as before (#303), and notes each outline it breaks.
+#[test]
+fn no_pick_chamfer_on_a_sharp_plate_lists_every_outline_it_breaks() {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("plate", sharp_plate_with_sharp_pocket()));
+    let stock = SetStock::new(&world, StockShape::FromModel { source: "plate".into() }, Default::default());
+    h.execute(&world, stock.expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
+    h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
+    let op = CreateOperation::new(&world, "OP", CONE, SrcRef::Entity("plate".into()), chamfer(1.0));
+    h.execute(&world, op.expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    let e = camcraft_app::model::find_by_name(&world, "OP").expect("op");
+    let path = &camcraft_app::model::toolpath_of(&world, &e).expect("path").path;
+    assert!(!path.moves.is_empty(), "the sharp plate is still chamfered");
+    let note = path.notes.iter().find(|n| n.starts_with("2D Chamfer:")).expect("chamfer outline note");
+    assert!(note.contains("the part carries no modelled chamfer"), "{note}");
+    assert!(note.contains("X30.000 Y40.000"), "{note}");
+    assert!(note.contains("X30.000 Y25.000"), "{note}");
 }

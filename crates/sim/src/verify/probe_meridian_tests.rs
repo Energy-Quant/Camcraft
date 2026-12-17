@@ -21,6 +21,7 @@ fn cases() -> Vec<(&'static str, Tool)> {
         ("bull", mill(ToolKind::BullNose, 10.0, 2.0, 0.0, 20.0)),
         ("short bull", mill(ToolKind::BullNose, 10.0, 3.0, 0.0, 2.0)),
         ("drill", mill(ToolKind::Drill, 8.0, 0.0, 118.0, 30.0)),
+        ("spot drill", mill(ToolKind::SpotDrill, 6.0, 0.0, 90.0, 12.0)),
         ("flat-bottom drill", mill(ToolKind::Drill, 8.0, 0.0, 180.0, 30.0)),
         ("chamfer", mill(ToolKind::Taper, 10.0, 0.0, 90.0, 20.0)),
         ("tall cone", mill(ToolKind::Taper, 10.0, 0.0, 30.0, 5.0)),
@@ -80,5 +81,24 @@ fn flat_bottom_drill_180_is_flat_in_of_and_in_direct_cutter() {
         let direct = Cutter { tip_angle: angle, ..Cutter::flat(&g) };
         assert_eq!(direct.tip_height(), 0.0, "direct Cutter with tip_angle={angle} must stay flat");
         assert_eq!(direct.lift_at(3.0), 0.0, "direct Cutter lift_at with tip_angle={angle}");
+    }
+}
+
+/// #897 review: the probe reads the one flat-drill rule. A spot drill
+/// just outside the 180 band keeps its point cone (its sanity rule refuses
+/// the band itself); a drill in the band is flat.
+#[test]
+fn a_spot_drill_at_the_flat_band_edge_keeps_its_cone() {
+    use super::probe::Prof;
+    use camcraft_tools::tool_sanity::FLAT_DRILL_ANGLE_TOL;
+    let edge = 180.0 - 2.0 * FLAT_DRILL_ANGLE_TOL;
+    for angle in [90.0, edge] {
+        let cut = Cutter::of(&mill(ToolKind::SpotDrill, 6.0, 0.0, angle, 12.0));
+        assert_eq!(cut.tip_angle, angle, "spot drill at {angle}");
+        assert!(matches!(cut.atoms()[0].prof, Prof::Cone { .. }), "spot drill at {angle}: a cone first");
+    }
+    for angle in [180.0, 180.0 - FLAT_DRILL_ANGLE_TOL] {
+        let cut = Cutter::of(&mill(ToolKind::Drill, 8.0, 0.0, angle, 30.0));
+        assert!(!matches!(cut.atoms()[0].prof, Prof::Cone { .. }), "drill at {angle}: flat");
     }
 }

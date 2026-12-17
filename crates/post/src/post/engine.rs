@@ -122,6 +122,7 @@ pub fn run_program_with(
     let mut s = Script::load_for_program(cps, records.len(), operation)?;
     let fail_on_warning = is_true(&s.eval_src("typeof failOnWarning !== 'undefined' && failOnWarning === true")?);
     let mut tool_macros = super::tool_change::Macros::read(&mut s)?;
+    let manual_load_voiced = super::manual_load::voiced(&mut s)?;
     // #902: an inch document on a script that cannot write inch.
     if let Some(why) = super::units::refusal(&mut s, options)? {
         return Err(PostError::Refused(why));
@@ -321,6 +322,11 @@ pub fn run_program_with(
                         "{who}cuts a thread that needs the spindle reversed (M04) for its hand, but this post script does not declare threadHands - it would cut the other hand; use a lathe post that states the thread's hand"
                     ));
                 }
+                // #7127: a tool loaded by hand through a script that would
+                // call the changer for it.
+                if name == super::manual_load::PARAM && !manual_load_voiced {
+                    warnings.push(super::manual_load::unvoiced(&base));
+                }
                 if name == "ChipBreakDips" && !s.voices_continuous_threading() {
                     let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                     warnings.push(super::cnc_thread::dips_unvoiced(op));
@@ -360,10 +366,12 @@ pub fn run_program_with(
                 s.call("onComment", &json!(text).to_string())?;
             }
             Record::Tool { number, name } => {
+                // #7127: the mark belongs to this tool only.
+                let manual = super::manual_load::take(&mut base);
                 base.insert("ToolNumber".into(), json!(*number));
                 base.insert("ToolName".into(), json!(name));
                 s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
-                tool_macros.call(&mut s, *number, name)?;
+                tool_macros.call(&mut s, *number, name, manual)?;
             }
             Record::Section { begin } => {
                 // #1882: `onSection` reads this section's properties, not the

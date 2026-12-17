@@ -13,7 +13,8 @@ use crate::geo2d::Region;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
-use crate::waterjet::{waterjet_profile_on_plate, LeadShape, OpenSide, WaterjetParams};
+use crate::path_picks::PathPicks;
+use crate::waterjet::{waterjet_profile_picked, LeadShape, OpenSide, WaterjetParams};
 
 use super::kinds::Carried;
 use super::sheet_profile::{SheetProfile, SheetSource};
@@ -113,13 +114,19 @@ where
 {
     let p = waterjet_params(op, tool, hs, source.model_excess)?;
     let profile = source.prepare("waterjet profile", op.leads.edge_start)?;
-    cut_waterjet(&p, &profile)
+    // #3983: the operation's start and exit picks, in model XY.
+    cut_waterjet_picked(&p, &profile, &op.picks)
 }
 
 /// The cut over a prepared profile (#5858): the kerf may never reach
 /// `profile.part`, judged with the model's excess `p` carries.
 pub fn cut_waterjet(p: &WaterjetParams, profile: &SheetProfile) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let path = waterjet_profile_on_plate(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref())?;
+    cut_waterjet_picked(p, profile, &PathPicks::default())
+}
+
+/// [`cut_waterjet`] under the operation's start and exit picks (#3983).
+pub fn cut_waterjet_picked(p: &WaterjetParams, profile: &SheetProfile, picks: &PathPicks) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let path = waterjet_profile_picked(&profile.loops, &profile.chains, &profile.part, p, picks, profile.plate.as_ref())?;
     Ok((path, Vec::new()))
 }
 

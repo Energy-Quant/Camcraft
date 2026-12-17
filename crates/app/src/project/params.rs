@@ -729,6 +729,12 @@ pub enum ParamsDto {
         pass_start: PassStartDto,
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
+        /// #5591 the boundary pass and its feed: absent is off and the
+        /// operation's feed, what every earlier file cut - no version step.
+        #[serde(default, skip_serializing_if = "is_false")]
+        boundary_pass: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boundary_feed: Option<f64>,
     },
     /// Declared at v48 with the deburr ride (M2.5 E B). `Deburr`'s
     /// automatic snake_case tag IS the clean word - no rename needed -
@@ -1944,10 +1950,9 @@ pub enum CycleChoiceDto {
     /// #1445: fine boring (G76) with its required shift, mm along X and Y
     /// of the hole list: `{"fine_bore": {"shift_x": 0.3, "shift_y": 0.0}}`.
     /// There is no default shift. Older files never carry it.
-    FineBore {
-        shift_x: f64,
-        shift_y: f64,
-    },
+    FineBore { shift_x: f64, shift_y: f64 },
+    /// #897: spot to a mouth diameter, mm: `{"spot_to": {"mouth": 6.0}}`. Older files never carry it.
+    SpotTo { mouth: f64 },
 }
 
 /// The reference part of a stored height. Serialized as a plain string;

@@ -54,6 +54,12 @@ mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
 #[path = "operations/shaped_waterline.rs"]
 mod shaped_waterline;
+// #5591: the 3D Finish boundary pass, on the shared Do-not-touch plate.
+#[path = "operations/finish3d_boundary_pass.rs"]
+mod finish3d_boundary_pass;
+#[allow(dead_code)] // the shared support module; the boundary pass uses its plate, not each helper
+#[path = "do_not_touch_support/mod.rs"]
+mod do_not_touch_support;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
@@ -64,6 +70,8 @@ mod contour_dive_stock;
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
 mod carried_stock_depths;
+#[path = "operations/contour_picked_air_level.rs"]
+mod contour_picked_air_level;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]
@@ -4259,6 +4267,8 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         waterlines: true,
         stepdown: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 
@@ -6729,6 +6739,7 @@ fn stub_tool() -> Tool {
         tip_diameter: 0.0,
         form: None,
         indexable: None,
+        manual_load: false,
     }
 }
 

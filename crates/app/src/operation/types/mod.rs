@@ -19,6 +19,7 @@ mod dwell;
 mod edge_follow;
 pub use edge_follow::{EDGE_FOLLOW_MAX_MM, EdgeFollow, EdgeFollowSide};
 mod fine_bore;
+mod spot_to;
 mod height;
 mod links;
 mod params;

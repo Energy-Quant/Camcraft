@@ -211,7 +211,7 @@ reports `CONFLICTING` without the label - add the label to those):
      same `gh pr edit` call: the two labels are never on one PR, AGENTS.md
      "Labels", #3382), `conflicts` if main moved
      again, `needs-maintainer` if the merge brought in a dependency,
-     `build.rs` or scripts change, or in an outside PR a `.github` change,
+     `build.rs` or scripts change,
      that the reviewer only reads.
    - **NEW CODE** or **Rewritten** (new code commits, or the history was
      rewritten): a full review via `/review-prs`.

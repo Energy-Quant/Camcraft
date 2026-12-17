@@ -13,7 +13,7 @@ use camcraft_app::operation::{CARRIED_STOCK_NOTE, FeatureSel, GeoSel, TOP_STOCK_
 const TOOL: &str = "EM-0600-4FL";
 
 /// A 60 mm block with a narrower boss: the shoulder is at Z36, the top at Z46.
-fn stepped_block() -> Mesh {
+pub(super) fn stepped_block() -> Mesh {
     let mut facets = Vec::new();
     let block = cube(
         Point3::new(-30.0, -30.0, 0.0),
@@ -37,11 +37,11 @@ fn stepped_block() -> Mesh {
     Mesh::from_facets(facets)
 }
 
-fn faced(mesh: Mesh, faced_top: f64) -> (World, History) {
+pub(super) fn faced(mesh: Mesh, faced_top: f64) -> (World, History) {
     prepared(mesh, Some(faced_top))
 }
 
-fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
+pub(super) fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", mesh));
@@ -85,7 +85,7 @@ fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
     (world, history)
 }
 
-fn run(
+pub(super) fn run(
     world: &World,
     history: &mut History,
     name: &str,
@@ -105,7 +105,7 @@ fn run(
     model::toolpath_of(world, &entity).expect("path").path
 }
 
-fn levels(path: &ClPath) -> Vec<f64> {
+pub(super) fn levels(path: &ClPath) -> Vec<f64> {
     let mut levels: Vec<_> = path
         .moves
         .iter()
@@ -118,7 +118,7 @@ fn levels(path: &ClPath) -> Vec<f64> {
     levels
 }
 
-fn contour() -> OpParams {
+pub(super) fn contour() -> OpParams {
     OpParams::Contour {
         floor_stock: 0.0,
         tilt: None,

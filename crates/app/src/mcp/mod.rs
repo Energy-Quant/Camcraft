@@ -58,13 +58,18 @@ mod job;
 mod kind_fields;
 mod kind_ranges;
 mod listen;
+mod probe_fields;
 pub mod link;
 pub(crate) mod link_client;
 pub mod link_owner;
 mod port_flag;
 mod wire;
 mod live;
+mod live_approval;
+mod live_approval_paths;
 mod model_align_tools;
+// #6918: a 3+2 tilt from a picked face.
+mod tilt_face_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
@@ -157,6 +162,8 @@ mod face_to_size_tools;
 mod recipe_tools;
 // #3647: tool components, assemblies and the component library.
 mod assembly_tools;
+// #6543: create an indexable mill from a body, an insert and a lead angle.
+mod indexable_mill_tools;
 mod component_library_tools;
 mod component_tools;
 mod component_mesh_tools;
@@ -172,9 +179,10 @@ pub use bridge::bridge;
 pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
 pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
+pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
     answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions,
+    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
 pub(crate) use tools::call_from_script as call;

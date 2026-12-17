@@ -85,7 +85,7 @@ fn checked(world: &World, step: &str) -> EditState {
     let advice = match &st {
         EditState::Current => return st,
         EditState::NoPath => "generate it first",
-        EditState::Regenerate | EditState::UnresolvedSelection(_) => "regenerate before posting",
+        EditState::Regenerate | EditState::RerunCheck | EditState::UnresolvedSelection(_) => "regenerate before posting",
         EditState::Failed => "its last generation failed",
     };
     let why = gate.err().unwrap_or_default();

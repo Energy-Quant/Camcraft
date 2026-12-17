@@ -167,16 +167,14 @@ fn load_other_starts_in_the_user_machines_folder_when_it_exists() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The Properties pane's rectangle (the dock leaf that holds the tab).
+/// #6570: the room of the setup's machine page - the Machines window's left
+/// column (the page left Properties).
 fn properties_pane(h: &H) -> egui::Rect {
-    h.state()
-        .dock
-        .body_of(&Tab::Properties)
-        .expect("the properties leaf")
+    super::machines_window::left_column_room(h)
 }
 
 /// #5000: the Library row and each overview row under it start and end
-/// inside the Properties pane. The labels are the page's own words that
+/// inside the page's column. The labels are the page's own words that
 /// no other pane draws ("Machine" is also a tree node).
 fn assert_rows_in_pane(h: &H, why: &str) {
     let pane = properties_pane(h);
@@ -184,7 +182,7 @@ fn assert_rows_in_pane(h: &H, why: &str) {
         let all: Vec<egui::Rect> = h
             .query_all_by_label(label)
             .map(|n| n.rect())
-            .filter(|r| r.center().y >= pane.top() && r.center().y <= pane.bottom())
+            .filter(|r| super::machines_window::in_left_column(h, *r) && r.center().y <= pane.bottom())
             .collect();
         assert_eq!(all.len(), 1, "{why}: {label:?} drawn once: {all:?}");
         let r = all[0];

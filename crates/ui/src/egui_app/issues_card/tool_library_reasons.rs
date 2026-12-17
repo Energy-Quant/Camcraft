@@ -52,7 +52,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
 /// a warning. The reasons that the page posted for this kind are its hover
 /// text; a command refusal is also a row of the Issues card.
 pub(crate) fn word(ui: &mut egui::Ui, state: &State, failed: bool, text: &str) {
-    let inks = super::super::colorvision::text_inks(ui, &state.world);
+    let inks = super::super::colorvision::text_inks(ui, &state.session_prefs);
     let ink = if failed { inks.error } else { super::super::theme::current().warn_ink };
     let r = ui.colored_label(ink, text);
     if let Some(v) = state.tool_library.as_ref() {

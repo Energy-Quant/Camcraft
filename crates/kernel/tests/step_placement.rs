@@ -26,6 +26,9 @@ use camcraft_kernel::solidcore_impl::SolidcoreKernel;
 use camcraft_kernel::solidcore_step::{StepImport, import_step};
 use solidcore::kernel::CancelToken;
 
+#[path = "step_placement/assembly_paths.rs"]
+mod assembly_paths;
+
 fn fixture(name: &str) -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata/models/step_assembly")

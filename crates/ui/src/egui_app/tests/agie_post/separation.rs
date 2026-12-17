@@ -10,7 +10,7 @@ use super::super::pane_fold::H;
 use super::super::{CommandKind, Harness, Queryable, ShellUi, Vec2, frame};
 use crate::egui_app::issues_card::rows::{self, Fix, Level};
 use crate::egui_app::issues_card::separation_reason::NEEDS_SEPARATION;
-use crate::state::{SetupPage, UiTarget};
+use crate::state::UiTarget;
 use camcraft_app::operation::{OpParams, WireSide};
 use camcraft_app::{post::options::OptionValue, posting::agie, schema::PostRef};
 use egui::accesskit::Role;
@@ -50,7 +50,7 @@ fn open(tag: &str, script_file: &str, meshes: &[&str]) -> (Fixture, H) {
     st.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
     st.settle();
     assert_eq!(st.project_path.as_ref(), Some(&project), "{}", st.status);
-    st.ui_target = UiTarget::SetupNode(String::new(), SetupPage::Post);
+    st.open_post_window("");
     let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1100.0)).build_ui_state(frame, shell);
     h.run();
     (fixture, h)
@@ -109,7 +109,7 @@ fn choosing_classic_2s_with_zero_separation_shows_the_word_and_its_reason_and_th
     open_card(&mut h);
     h.get_by_role_and_label(Role::Button, "Set separation").click();
     h.run_steps(3);
-    assert_eq!(h.state().state.ui_target, UiTarget::SetupNode(String::new(), SetupPage::Post));
+    assert_eq!(h.state().state.post_window.as_deref(), Some(""), "the fix opens the Post process window");
 
     // After the fix the word and the row are gone.
     set_separation(&mut h, 1.0);

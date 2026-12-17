@@ -281,13 +281,7 @@ fn source_region(
             if holes.is_empty() {
                 return Ok(base);
             }
-            let mut loops: Vec<Loop> = base
-                .loops()
-                .iter()
-                // #5189: nor is an opening under a hole a wall of it.
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
-                .cloned()
-                .collect();
+            let mut loops = super::hole_dips::wall_loops(&base, holes, &material.facets);
             for hole in holes {
                 loops.push(rim_loop(*hole)?);
             }
@@ -302,13 +296,7 @@ fn source_region(
             if holes.is_empty() {
                 return Ok(base);
             }
-            let mut loops: Vec<Loop> = base
-                .loops()
-                .iter()
-                // #5189: nor is an opening under a hole a wall of it.
-                .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || super::hole_openings::opens_under(l, *h, &material.facets)))
-                .cloned()
-                .collect();
+            let mut loops = super::hole_dips::wall_loops(&base, holes, &material.facets);
             for hole in holes {
                 loops.push(rim_loop(*hole)?);
             }
@@ -318,12 +306,15 @@ fn source_region(
 }
 
 /// Rim loop segments: enough that the chord sag below the circle,
-/// r·(1−cos(π/n)), stays under RIM_SAG_BUDGET - half the tolerance the
-/// gouge law grants, so a matched tool clears its own rim by the other
-/// half, never by an accident of the segment count. That is 48 sides at
-/// drill diameters and ~110 at a 12 mm bore radius; the floor keeps
-/// tiny holes from degenerating and the ceiling keeps huge ones cheap.
-pub(super) const RIM_SAG_BUDGET: f64 = 0.005;
+/// r·(1−cos(π/n)), stays under [`RIM_SAG_BUDGET`]. A declared rim is
+/// read at the plain gouge tolerance (#1057), and half of that (0.005)
+/// used to clear a matched tool. A coarse model tightens the floor to
+/// 0.005, and the arc trace pads the cutter by 0.001. A rim the union
+/// has merged into the silhouette is not recognised as declared, so it
+/// is read tightened (#7027). Sag under 0.002 still clears that floor.
+/// The segment floor keeps tiny holes from degenerating and the ceiling
+/// keeps huge ones cheap.
+pub(super) const RIM_SAG_BUDGET: f64 = 0.002;
 pub(super) const DRILL_RIM_SEGMENTS: usize = 48;
 pub(super) const DRILL_RIM_MAX_SEGMENTS: usize = 4096;
 

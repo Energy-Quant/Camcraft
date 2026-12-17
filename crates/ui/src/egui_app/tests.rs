@@ -41,7 +41,6 @@ use egui::{ColorImage, Event, Key, Modifiers, TextureOptions, Vec2};
 use super::workspace::{self, Workspace};
 use egui_kittest::kittest::Queryable;
 use crate::egui_app::test_harness::Harness;
-
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, Height, OpParams, SrcRef};
 use camcraft_app::commands::theme_set;
@@ -59,6 +58,7 @@ use super::shell::{Tab, headless, shell_layout};
 use super::{viewport_bar, viewport_hud};
 use super::{theme, world};
 
+mod choice_surfaces;
 mod gpu_meshes;
 mod source_size;
 mod viewport_placeholder;
@@ -84,6 +84,8 @@ mod dxf_profile;
 mod dxf_profile_off_stock_frame;
 mod svg_profile;
 mod stock_text;
+mod engrave_text;
+mod engrave_text_shots;
 mod stock_sketch_edit;
 mod stock_quick_op;
 mod stock_axis;
@@ -91,6 +93,7 @@ mod stock_material;
 mod stock_face_to_size;
 mod setup_settings_page;
 mod machine_page;
+mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
@@ -111,6 +114,7 @@ mod failed_opens_issues;
 mod panel_setups;
 mod machines_pane;
 mod machines_edit;
+mod machines_new_blank_themes;
 mod machines_axis_chain;
 mod machine_wire_edm;
 mod machine_editor_names;
@@ -121,12 +125,16 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer;
-mod first_setup;
+mod first_setup; mod first_steps;
 mod guided_setup;
 mod guided_setup_layout;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
+// #6868: the generated machine model of a 3-axis mill in the viewport.
+mod machine_view;
+mod machine_view_display;
+mod machine_view_shots;
 mod lathe_gizmo;
 // #2172: the bodies stand on the floor of the work envelope.
 mod floor;
@@ -166,9 +174,12 @@ mod pocket_climb;
 mod contour_climb;
 mod contour_page;
 mod page_layout_contour;
+// #7195: the Engrave page with its text form open.
+mod page_layout_engrave;
 mod contour_plunge_feed;
 // #4310: the Contour finish sequence and the finish feed override.
 mod contour_finish;
+mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.
@@ -231,7 +242,7 @@ mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
 mod holes_break_through;
-mod holes_fine_bore;
+mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
 mod bore_entry_group;
@@ -249,6 +260,7 @@ mod untouched_fields_tools;
 // #1509: 2D Adaptive's Method choice on the Passes tab.
 mod adaptive_method;
 mod pass_start;
+mod finish3d_boundary_rows; // #5591: the boundary pass rows of the 3D Finish Feeds tab.
 mod adaptive3d_method;
 // #661: every operation kind wears its own SVG-mastered glyph.
 mod op_icon_table;
@@ -284,6 +296,8 @@ mod setup_picks_disarm;
 mod points_vertex_pick;
 // #1171: real clicks state a wire sync pair.
 mod wire_sync_viewport;
+// #6918: a real click on a face sets the Tilted plane's A and B.
+mod tilt_face_pick;
 // #1448: real viewport clicks pick the Contour's start and exit points.
 mod start_exit_viewport;
 mod one_wcs;
@@ -292,14 +306,13 @@ mod wcs_page_picks;
 // #343: the per-setup browser tree.
 mod setup_tree;
 mod mcp_live;
-// #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
-mod ui_link;
+mod ui_link; // #3751: camcraft-cli --ui drives the window; Ctrl+Z undoes it.
 // #389: per-setup post options and the tool-list export.
+mod post_process_window;
 mod setup_post_options;
 // #2374: the machine's own post offered on the Post page.
 mod machine_named_post;
-// #821: the raised-rotary rows of a setup's Machine page.
-mod setup_rotary;
+mod setup_rotary; // #821: the raised-rotary rows of a setup's Machine page.
 mod setup_trunnion; // #3592: the trunnion-mount rows of a setup's Machine page.
 // #1494: the setup eye (display only).
 mod setup_eye;
@@ -347,7 +360,7 @@ mod window_chrome;
 // #1431: the browser build's Save, Save As and Post as downloads; the rest refused by name.
 mod browser_files;
 mod browser_delete;
-mod browser_row_progress; mod browser_rows;
+mod browser_row_progress; mod browser_rows; mod browser_stock_dims;
 mod browser_kit_acts;
 mod browser_kit_menus;
 mod model_groups;
@@ -416,6 +429,8 @@ mod highlight_perf;
 mod pocket_no_adaptive;
 // #1864: 2D Contour on DXF sketches layer picker & per-chain overrides UI test.
 mod contour_dxf_sketch;
+// #6907: cancelling any viewport picker clears its pick highlight.
+mod pick_cancel_highlight;
 // #6771: Bake-mode warning on WCS page and Post dialog for Z-turned WCS.
 mod wcs_bake_warning;
 
@@ -1156,8 +1171,7 @@ fn every_field_lives_on_exactly_one_section() {
     let mut harness = shell_harness();
     let all = super::op_tabs::SECTIONS;
     // Kind order == KindInfo::ALL table order == the ribbon's TYPES;
-    // `retype` is the law the quick-adds and the retype menu's command
-    // run, so the draft takes the same shape the buttons drive it into.
+    // `retype` points at the app's retype law, which both doors run (#6882).
     let table = [
         (
             "Face",
@@ -2141,7 +2155,7 @@ fn egui_shell_snapshot_light() {
     let _gpu = super::gpu_test_lock::gpu_guard(); // #3379
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     assert_eq!(theme::current(), theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     // The ROADMAP's sentence, checked on the table that is on screen:
@@ -2156,7 +2170,7 @@ fn egui_shell_snapshot_light() {
         &egui_kittest::SnapshotOptions::new()
             .threshold(egui_kittest::OsThreshold::<f32>::default().linux(1.0)),
     );
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1); // leave LIVE dark for whatever frame follows.
 }
 
@@ -3274,7 +3288,7 @@ fn a_create_cell_darkens_with_the_tool_laws_reason() {
     harness.run_steps(2);
     let label = camcraft_app::operation::KindInfo::ALL[kind].label;
     let reason = format!(
-        "No drill, tap, boring bar, reamer or counterbore in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
+        "No drill, tap, boring bar, reamer, counterbore, spot drill, center drill or chamfer mill in the setup's tools - a {label} operation cuts with one; add it to the tool library - add 'DR-0600' (6 mm drill) from the catalog?"
     );
     {
         let st = &harness.state().state;
@@ -3873,13 +3887,15 @@ fn finish3d_waterlines_radio_consequence_apply_undo_and_status_note() {
     harness.get_by_label("Apply").click();
     harness.run();
 
-    harness.get_by_label("Steep flanks").scroll_to_me();
+    if let Some(row) = harness.query_all_by_label("Steep flanks").next() {
+        row.scroll_to_me();
+    }
     harness.run();
-    assert!(harness.query_by_label("Waterlines").is_some());
-    assert!(harness.query_by_label("Leave uncut").is_some());
+    assert!(harness.choice_offers("Steep flanks", "Waterlines"), "the row offers Waterlines");
+    assert!(harness.choice_offers("Steep flanks", "Leave uncut"), "the row offers Leave uncut");
     assert!(harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_none());
 
-    harness.get_by_label("Leave uncut").click();
+    harness.pick_choice("Steep flanks", "Leave uncut");
     harness.run();
     assert!(
         harness.query_by_label_contains("Steep flanks (>45 deg) stay uncut").is_some(),
@@ -3982,9 +3998,7 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = true;
         }
         harness.run();
-        harness.get_by_label("Leave uncut").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Leave uncut").click();
+        harness.pick_choice("Steep flanks", "Leave uncut");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: false, .. }));
 
@@ -4021,10 +4035,8 @@ fn finish3d_waterlines_pattern_switch_resets_and_stays_visible_when_off() {
             *waterlines = false;
         }
         harness.run();
-        assert!(harness.query_by_label("Steep flanks").is_some(), "{pat:?} with waterlines=false must show Steep flanks");
-        harness.get_by_label("Waterlines").scroll_to_me();
-        harness.run();
-        harness.get_by_label("Waterlines").click();
+        assert!(harness.query_all_by_label("Steep flanks").next().is_some(), "{pat:?} with waterlines=false must show Steep flanks");
+        harness.pick_choice("Steep flanks", "Waterlines");
         harness.run();
         assert!(matches!(harness.state().state.op_ui.params, OpParams::Finish3D { waterlines: true, .. }));
     }

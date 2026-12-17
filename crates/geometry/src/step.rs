@@ -18,6 +18,7 @@
 
 use crate::geometry::Mesh;
 
+pub mod assembly;
 #[cfg(not(target_arch = "wasm32"))]
 mod faces;
 #[cfg(not(target_arch = "wasm32"))]
@@ -85,6 +86,13 @@ pub struct StepMesh {
     /// facets' own order (#6594). `None` when the table could not be built
     /// (its reason is the last of `notes`) and in the browser build.
     pub faces: Option<crate::brep_faces::BrepFaces>,
+    /// Where each solid stands in the file's assembly (#4127), one entry
+    /// for each solid of the import, in the import's order: the order of
+    /// [`Mesh::solid_ranges`] when the mesh has ranges. A model of one solid,
+    /// or one with a sheet or an open shell, has no ranges; its solids keep
+    /// their entries. A solid whose form of assembly is not read has a named
+    /// reason, never a path.
+    pub solid_paths: Vec<assembly::BodyAssembly>,
 }
 
 /// How many times a model over the facet budget is meshed again, coarser,
@@ -167,6 +175,18 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
     // chord. A file that the fine pass meshes or refuses keeps that verdict.
     let mut chord = chord_cap;
     let mut loosened = false;
+    // #3252: the one exception to the fine first pass. A vertex kept farther
+    // off its edges than the chord puts the mesh that far off there,
+    // whatever the faces measure. The vertex gap is measured, not an upper
+    // estimate as the edge-gap figure is: mesh at the file's looser
+    // tolerance from the start, as reduced fidelity, or refuse by name.
+    let vertex_gap = import.edge_gap.vertex_mm;
+    if vertex_gap > chord {
+        let Some(loose) = import.edge_gap.loose_chord_mm(chord) else {
+            return Err(StepError::Refused(format!("a vertex sits {vertex_gap:.4} mm off its edges, over the {chord:.4} mm chord - {ADVICE}")));
+        };
+        (chord, loosened) = (loose, true);
+    }
     let mut budget_coarsened = false;
     'tries: for _ in 0..=COARSEN_TRIES {
         let mut meshes: Vec<(String, MachiningMesh)> = Vec::new();
@@ -218,7 +238,7 @@ fn read(data: &[u8], budget: usize, chord_cap: f64, keep_open: bool, assume_mm: 
             meshes.push((label, mesh));
         }
         if total <= budget {
-            let gap_note = loosened.then(|| import.edge_gap.loose_note(chord));
+            let gap_note = loosened.then(|| import.edge_gap.loose_note(chord_cap, chord));
             return finish(&import, &meshes, chord, &holes, gap_note, loosened && !budget_coarsened).map(|read| threads::attach(read, &import, &meshes, &stop));
         }
         // Facets fall about as the chord rises; `total` may be a lower bound
@@ -301,6 +321,7 @@ fn finish(
         length_units_mm: import.length_units_mm.clone(),
         assumed_mm: import.assumed_mm,
         faces: table,
+        solid_paths: assembly::of_solids(import),
     })
 }
 
