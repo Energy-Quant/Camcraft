@@ -19,8 +19,8 @@ mod support;
 use support::*;
 include!("example_catalog/case_probe_face.rs");
 
-#[path = "example_catalog/contract.rs"]
-mod contract;
+#[path = "example_catalog/contract.rs"] mod contract;
+#[path = "example_catalog/opened.rs"] mod opened;
 #[path = "example_catalog/refusal.rs"]
 mod refusal;
 #[path = "example_catalog/klartext_readback.rs"]
