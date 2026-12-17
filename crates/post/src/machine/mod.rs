@@ -20,7 +20,8 @@ pub mod marking_head;
 pub use marking_head::MarkingHead;
 pub(crate) mod installation;
 pub use installation::{
-    ControllerIdentity, DNumberRule, GCodeSystem, HaasControl, ManualChangeVerified, ToolChangeMode,
+    ControllerIdentity, DNumberRule, GCodeSystem, GrblControl, HaasControl, ManualChangeVerified,
+    ToolChangeMode,
 };
 mod no_spindle;
 mod parse;

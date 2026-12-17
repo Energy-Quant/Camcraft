@@ -24,6 +24,7 @@ coolantModes = true; // reads PARAM Coolant (#112/#150)
 afterModes = true;   // reads PARAM AfterOperation (#110)
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
+explains = "paren";       // #3530: Explain G-code uses parenthesized comments
 
 declaredOptions = {
   showSequenceNumbers: {
@@ -142,7 +143,9 @@ function block(words) {  // join the non-empty words onto one line
         seqNextForce = false;
       }
     }
-    writeln(prefix + body);
+    var line = prefix + body, c = !commentOnly ? explain(a) : "";
+    if (c && line.length + 1 + c.length <= 80) line += " " + c;
+    writeln(line);
   }
 }
 function writeHeaderExtras() {
@@ -835,6 +838,7 @@ function onCycle() {
     if ((p.CycleType === "PECK" || p.CycleType === "DEEP") && has(p.Q) && p.Q > 0) {
       words.push(w("Q", p.Q));
     }
+    // #3530: Using Mach3Mill 10.7.24.7 (G86): P word is optional; zero dwell omits P.
     if (dwell > 0 && (g === "G82" || g === "G86" || g === "G89")) words.push("P" + secs(dwell));
     words.push(fw(p.FeedRate));
     block(words);

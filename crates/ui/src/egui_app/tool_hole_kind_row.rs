@@ -42,6 +42,24 @@ pub(super) fn seed(draft: &mut ToolUi) {
                 draft.width = draft.flute_len * 0.25;
             }
         }
+        // #897: a spot drill needs a point; a center drill a cone, a pilot
+        // and its length (a 60 degree cone, a pilot 40 percent of the body).
+        ToolKind::SpotDrill => {
+            if !(draft.tip_angle > 0.0 && draft.tip_angle < 180.0) {
+                draft.tip_angle = 90.0;
+            }
+        }
+        ToolKind::CenterDrill => {
+            if !(draft.tip_angle > 0.0 && draft.tip_angle < 180.0) {
+                draft.tip_angle = 60.0;
+            }
+            if !(draft.tip_diameter > 0.0 && draft.tip_diameter < d) {
+                draft.tip_diameter = d * 0.4;
+            }
+            if !(draft.width > 0.0 && draft.width < draft.flute_len) {
+                draft.width = draft.flute_len * 0.25;
+            }
+        }
         _ => {}
     }
 }
@@ -66,6 +84,22 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
                 num_row(ui, u, &mut state.tool_ui.width)
             });
         }
+        ToolKind::SpotDrill => {
+            prop_row_hint(ui, "Point angle (deg)", "the included angle of the point - 90 or 120 are common; one 90-degree head also cuts a chamfer", |ui| {
+                num_plain_row(ui, &mut state.tool_ui.tip_angle)
+            });
+        }
+        ToolKind::CenterDrill => {
+            prop_row_hint(ui, "Cone angle (deg)", "the included angle of the countersink cone behind the pilot - 60 by the standards", |ui| {
+                num_plain_row(ui, &mut state.tool_ui.tip_angle)
+            });
+            prop_row_hint(ui, "Pilot diameter", "the diameter of the pilot at the tip; no operation cuts with a center drill yet", |ui| {
+                num_row(ui, u, &mut state.tool_ui.tip_diameter)
+            });
+            prop_row_hint(ui, "Pilot length", "the pilot below the cone; the flute length includes it", |ui| {
+                num_row(ui, u, &mut state.tool_ui.width)
+            });
+        }
         _ => {}
     }
 }
@@ -87,6 +121,22 @@ mod tests {
     fn the_kind_numbers_name_the_hole_kinds() {
         assert_eq!(draft(24).tool_kind(), ToolKind::Reamer);
         assert_eq!(draft(25).tool_kind(), ToolKind::Counterbore);
+    }
+
+    #[test]
+    fn the_spot_kinds_seed_a_sane_draft() {
+        assert_eq!(draft(26).tool_kind(), ToolKind::SpotDrill);
+        assert_eq!(draft(27).tool_kind(), ToolKind::CenterDrill);
+        let mut s = draft(26);
+        s.tip_angle = 0.0;
+        seed(&mut s);
+        assert_eq!(s.tip_angle, 90.0);
+        assert_eq!(s.to_tool().why_not_sane(), None);
+        let mut c = draft(27);
+        c.tip_angle = 0.0;
+        seed(&mut c);
+        assert_eq!((c.tip_angle, c.tip_diameter, c.width), (60.0, 4.0, 5.0));
+        assert_eq!(c.to_tool().why_not_sane(), None);
     }
 
     #[test]

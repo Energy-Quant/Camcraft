@@ -150,17 +150,12 @@ impl State {
         }
     }
 
-    /// A per-mount post's outcome (#388): the status line names every
-    /// file and its setups; the viewer shows the first.
+    /// A per-mount post's outcome (#388): the status line names the real
+    /// split (#7055), every file with its setups, machine and post, and
+    /// the file that the viewer shows (the first).
     pub(super) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
-        let names: Vec<String> = files
-            .iter()
-            .map(|f| {
-                let file = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                format!("{file} ({})", f.mount.setups.join(", "))
-            })
-            .collect();
-        *self.status = format!("posted {} file(s) in {}, one per machine and post: {}", files.len(), posting::unit_word(self.units()), names.join("; "));
+        let kind = posting::split_kind(&self.world);
+        *self.status = posting::posted_files_note(kind, &files, posting::unit_word(self.units()));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
             self.warn_post(&line);
         }

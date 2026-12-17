@@ -96,7 +96,7 @@ fn shank_above_relief_top_keeps_part_collision() {
     for relieved in [false, true] {
         assert!(
             judge(10.0, 10.0, MoveKind::Feed, &model, relieved)
-                .contains(&Warning::ShankHit { at: 0, part: true }),
+                .contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }),
             "relieved={relieved}"
         );
     }
@@ -121,7 +121,7 @@ fn enclosed_shank_crossing_relief_top_keeps_part_collision() {
     );
     let warnings = judge(10.0, 10.0, MoveKind::Feed, &model.facets, true);
     assert!(
-        warnings.contains(&Warning::ShankHit { at: 0, part: true }),
+        warnings.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }),
         "{warnings:?}"
     );
 }
@@ -138,7 +138,7 @@ fn contact_inside_relief_remains_allowed_with_flute_above_top() {
     // column a quarter of the way along, outside the flute's kerf there.
     // The same move cut into four pieces always got this report. The
     // relief allows the flute's contact, not the holder's.
-    assert_eq!(warnings, vec![Warning::ShankHit { at: 0, part: true }], "{warnings:?}");
+    assert_eq!(warnings, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{warnings:?}");
 }
 
 #[test]

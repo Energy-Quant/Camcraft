@@ -65,3 +65,16 @@ fn a_page_name_finds_its_rows() {
     let texts = shown(&h);
     assert!(texts.iter().any(|t| t == settings::CHECK_FOR_UPDATES), "{texts:?}");
 }
+
+#[test]
+fn a_search_finds_an_appearance_row_by_the_word_its_dropdown_shows() {
+    // The kit dropdowns tell the search the word they show (#5957): the
+    // theme "Dark" and the scale "100 %" find their rows. An egui combo
+    // box did not.
+    let dir = temp_dir("search-dropdown-value");
+    let mut h = open_on(&dir, Section::Graphics);
+    search(&mut h, "dark");
+    let texts = shown(&h);
+    assert!(texts.iter().any(|t| t == settings::THEME), "the theme row matches its shown word: {texts:?}");
+    assert!(!texts.iter().any(|t| t == settings::ANTIALIAS), "a row without the word goes: {texts:?}");
+}

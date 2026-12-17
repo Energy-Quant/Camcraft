@@ -1,8 +1,8 @@
 //! Basic form controls routed through the layout seam (#1122): buttons,
-//! check boxes, read-only list rows and notes, radio choices and number
-//! fields, so pages do not call raw `ui.button` / `ui.small_button` /
-//! `ui.checkbox` / `ui.label` / `ui.add` / `ui.radio_value` directly and a
-//! future look or kit can restyle them in one place.
+//! check boxes, read-only list rows and notes and number fields, so
+//! pages do not call raw `ui.button` / `ui.small_button` /
+//! `ui.checkbox` / `ui.label` / `ui.add` directly and a future look or
+//! kit can restyle them in one place. Choices are in `segments`.
 //!
 //! Provenance: our own thin wrappers over egui's `Ui` controls (vendored
 //! egui 0.36 docs) and SolidCraft's public kit number field; no vendor
@@ -80,24 +80,6 @@ fn seam_field(ui: &Ui, r: Response) -> Response {
     super::name_by_row(ui, r)
 }
 
-/// One radio choice inside a `prop_row` or stacked group.
-pub fn radio_value<V: PartialEq>(
-    ui: &mut Ui,
-    current: &mut V,
-    value: V,
-    label: impl Into<WidgetText>,
-) -> Response {
-    ui.radio_value(current, value, label)
-}
-
-/// Two mutually exclusive radio choices: `first` sits to the right of
-/// `second`, as the callers chose in the right-to-left rows before #5962
-/// (the rows run left to right now, so `second` draws first).
-pub fn radio_pair<V: PartialEq>(ui: &mut Ui, current: &mut V, first: (V, &str), second: (V, &str)) {
-    radio_value(ui, current, second.0, second.1);
-    radio_value(ui, current, first.0, first.1);
-}
-
 /// [`list_row`] that wraps at the width it has (a long reason line).
 pub fn list_row_wrapped(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
     ui.add(Label::new(text).wrap())
@@ -138,12 +120,12 @@ pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Re
     ui.add_sized(size, Button::new(label))
 }
 
-/// [`button_enabled`] with an optional fill (the accent of the one next
-/// step, e.g. "New blank" once a kind is picked).
-pub fn button_enabled_fill(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>, fill: Option<egui::Color32>) -> Response {
-    let b = Button::new(label);
-    ui.add_enabled(enabled, match fill {
-        Some(c) => b.fill(c),
-        None => b,
-    })
+/// [`button_enabled`] that takes the kit's primary (accent) look while
+/// `next_step` is true (the one next step, e.g. "New blank" once a kind is
+/// picked). The kit sets the ink on the fill, so the contrast comes from
+/// the kit palette of the active theme (a theme with a bevel draws the
+/// primary like a normal button). With `enabled` false and `next_step`
+/// true the primary draws greyed out.
+pub fn button_next_step(ui: &mut Ui, enabled: bool, next_step: bool, label: &str) -> Response {
+    if next_step { super::kit_primary(ui, enabled, label) } else { super::kit_button(ui, enabled, false, label) }
 }

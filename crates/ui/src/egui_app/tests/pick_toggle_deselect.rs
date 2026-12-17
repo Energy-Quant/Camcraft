@@ -109,6 +109,10 @@ fn cmd() -> Mods {
 #[test]
 fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     let (mut h, name) = op_harness(OpType::Face, GeoPick::Face);
+    // The kit segments are taller than the radio line was: the button may
+    // sit under the fold of the pane, so bring it in first (#6302).
+    h.get_by_label("Select all").scroll_to_me();
+    h.run();
     h.get_by_label("Select all").click();
     h.run_steps(2);
     let all = picks(&h, &name);
@@ -142,6 +146,10 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
 #[test]
 fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
     let (mut h, name) = op_harness(OpType::Contour, GeoPick::Edge);
+    // The kit segments are taller than the radio line was: the button may
+    // sit under the fold of the pane, so bring it in first (#6302).
+    h.get_by_label("Select all").scroll_to_me();
+    h.run();
     h.get_by_label("Select all").click();
     h.run_steps(2);
     let all = picks(&h, &name);
@@ -298,5 +306,16 @@ fn keyboard_accesskit_detect_holes_and_remove_one_with_undo() {
 
         undo(&mut h);
         assert_eq!(stored_holes(&h.state().state).len(), all.len(), "{label}: one Undo restores the hole");
+    }
+}
+
+/// #6302: each "Click selects" option writes its own pick mode, and no
+/// pick leaves a different mode on.
+#[test]
+fn each_click_selects_option_writes_its_own_pick_mode() {
+    let (mut h, _name) = op_harness(OpType::Face, GeoPick::Face);
+    for (label, mode) in [("Edges", GeoPick::Edge), ("Vertices", GeoPick::Vertex), ("Models", GeoPick::Model), ("Faces", GeoPick::Face)] {
+        h.pick_choice("Click selects", label);
+        assert_eq!(h.state().state.geo_pick, mode, "{label}");
     }
 }

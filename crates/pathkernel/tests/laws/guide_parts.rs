@@ -51,8 +51,8 @@ fn digest(v: &Result<Verdict<GuideSet>, Refusal>) -> u64 {
 struct Reverse;
 
 impl PartRunner for Reverse {
-    fn run(&self, n: usize, part: &WidthWork<'_>) -> Result<Vec<WidthPart>, Refusal> {
-        let mut done: Vec<Result<WidthPart, Refusal>> = (0..n).rev().map(part).collect();
+    fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
+        let mut done: Vec<Result<WidthPart<'c>, Refusal>> = (0..n).rev().map(part).collect();
         done.reverse();
         done.into_iter().collect()
     }
@@ -62,7 +62,7 @@ impl PartRunner for Reverse {
 struct Swapped;
 
 impl PartRunner for Swapped {
-    fn run(&self, n: usize, part: &WidthWork<'_>) -> Result<Vec<WidthPart>, Refusal> {
+    fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         let mut done = SerialParts.run(n, part)?;
         if done.len() >= 2 {
             done.swap(0, 1);
@@ -75,7 +75,7 @@ impl PartRunner for Swapped {
 struct Short;
 
 impl PartRunner for Short {
-    fn run(&self, n: usize, part: &WidthWork<'_>) -> Result<Vec<WidthPart>, Refusal> {
+    fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         let mut done = SerialParts.run(n, part)?;
         done.pop();
         Ok(done)
@@ -91,7 +91,7 @@ struct Stop {
 const STOPPED: &str = "the caller stopped the work";
 
 impl PartRunner for Stop {
-    fn run(&self, n: usize, part: &WidthWork<'_>) -> Result<Vec<WidthPart>, Refusal> {
+    fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         SerialParts.run(n, part)
     }
 
@@ -117,6 +117,11 @@ fn any_order_of_the_work_gives_the_serial_guide_bit_for_bit() {
 /// not use the runner.
 const SERIAL_ONLY: &str = "circle";
 
+/// The cases whose guide has two ring indices or more, so that a swapped
+/// or lost result is a real break of the order (#4444 S6: the swap check
+/// above must not pass because every case has one item only).
+const MANY_RINGS: [&str; 6] = ["disc", "disc clean-up", "waist", "waist part", "stock edge", "open ring"];
+
 #[test]
 fn a_runner_that_loses_or_reorders_a_result_is_refused_by_name() {
     for (name, r, g) in cases() {
@@ -131,6 +136,7 @@ fn a_runner_that_loses_or_reorders_a_result_is_refused_by_name() {
         }
         // Two ring indices or more give two work items or more.
         let many = serial.out().is_some_and(|s| s.curves().iter().any(|c| c.k() >= 1));
+        assert_eq!(many, MANY_RINGS.contains(&name), "{name}: the cases of two ring indices or more");
         if many {
             assert_eq!(swapped.unwrap_err().reason(), PARTS_OUT_OF_ORDER, "{name}: swapped results");
         } else {
@@ -163,13 +169,19 @@ fn the_callers_check_runs_once_per_ring_and_its_refusal_stops_the_work() {
     }
 }
 
+const REASONS: [&str; 4] = ["item 0 fails", "item 1 fails", "item 2 fails", "item 3 fails"];
+
+/// A work item that refuses with the reason of its index.
+fn fails<'c>(i: usize) -> Result<WidthPart<'c>, Refusal> {
+    Err(Refusal::new(Stage::Guide, REASONS[i]))
+}
+
 #[test]
 fn the_lowest_failing_item_gives_the_refusal_in_any_run_order() {
-    const REASONS: [&str; 4] = ["item 0 fails", "item 1 fails", "item 2 fails", "item 3 fails"];
     let calls = AtomicUsize::new(0);
-    let work = |i: usize| -> Result<WidthPart, Refusal> {
+    let work = |i: usize| {
         calls.fetch_add(1, Ordering::SeqCst);
-        Err(Refusal::new(Stage::Guide, REASONS[i]))
+        fails(i)
     };
     // The serial runner stops at the first refusal.
     assert_eq!(SerialParts.run(4, &work).unwrap_err().reason(), REASONS[0]);

@@ -8,6 +8,8 @@
 // M0, with the tool named in a comment), and an 80-character line
 // buffer. No vendor or CAM post script text and no other CAM's output
 // used; original work. The goldens lock this file's decisions.
+// #7321: the Carbide Motion refusals cite Carbide 3D's public guide
+// "Supported G-codes" (behaviour only).
 description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
@@ -177,6 +179,19 @@ function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }  // axis 
 function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : orgZ)); }  // #3442: a position word as written, for arcFate
 function msg(s) {  // counted warning where the host offers message()
   if (typeof message === "function") message(s); else writeln("(" + s + ")");
+}
+// #7321: the machine file states that Carbide Motion runs the program
+// (`controller.grbl_control`). Carbide 3D's guide "Supported G-codes"
+// lists M6 as its tool change and M0 as "Program Pause and End", so an
+// M0 stop of this post is not known to resume there: each one is refused
+// by name. A one-tool program with no stop posts as before.
+function carbideMotion() {
+  return typeof machine !== "undefined" && machine && machine.grblControl === "carbide-motion";
+}
+function carbideStopRefuse(what, fix) {
+  msg(what + " is refused on " + clean(String(machine.name || "this machine")) +
+      ": Carbide Motion lists M6 as its tool change and M0 as program pause and end," +
+      " and the Grbl 1.1 post would write M0 - " + fix);
 }
 
 // #1359 (from #1357): a cut needs a turning spindle. spindleOn is true
@@ -509,6 +524,7 @@ function startPreamble() {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       if (toolsLoaded > 0) {
+        if (carbideMotion()) carbideStopRefuse("the change to T" + ni(tNo), "post each tool as its own program");
         note("TOOL CHANGE - LOAD T" + ni(tNo) + " - SET Z ZERO - RESUME");
         block(["M0"]);
       } else {
@@ -545,7 +561,10 @@ function afterOp() {
   }
   // The operator may take the tool out at either stop (#3445).
   if (ask === "optional-stop") { block(["M1"]); loadedTool = null; return; }
-  if (ask === "stop") { block(["M0"]); loadedTool = null; return; }
+  if (ask === "stop") {
+    if (carbideMotion()) carbideStopRefuse(coolantWho() + "the program stop after the operation", "post the operations after the stop as their own program");
+    block(["M0"]); loadedTool = null; return;
+  }
   if (ask === "home") {
     msg(coolantWho() + "going home after an operation is not posted by the Grbl 1.1 post - the G28/G30 positions are controller settings it cannot see; pick Optional stop or Program stop");
     return;

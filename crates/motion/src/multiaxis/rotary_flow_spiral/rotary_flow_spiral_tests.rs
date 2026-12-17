@@ -13,7 +13,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
-fn ax() -> Axis {
+pub(super) fn ax() -> Axis {
     Axis {
         origin: Point3::ZERO,
         dir: p3(0.0, 0.0, 1.0),
@@ -21,7 +21,7 @@ fn ax() -> Axis {
 }
 
 /// A cylinder's wall about world Z: `n` side quads from z0 to z1.
-fn cylinder(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+pub(super) fn cylinder(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
     let pt = |th: f64, z: f64| p3(r * th.cos(), r * th.sin(), z);
     let mut f = Vec::with_capacity(2 * n);
     for j in 0..n {
@@ -36,7 +36,7 @@ fn cylinder(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 
 /// An unwrapped closed ring at radius `rho` and station `v`,
 /// `n` vertices, the closing span carried.
-fn ring(n: usize, rho: f64, v: f64) -> Unwrapped {
+pub(super) fn ring(n: usize, rho: f64, v: f64) -> Unwrapped {
     Unwrapped {
         th: (0..=n).map(|k| TAU * k as f64 / n as f64).collect(),
         v: vec![v; n + 1],

@@ -215,3 +215,26 @@ fn the_fixture_rows_name_every_input() {
     assert!(seen >= 4, "only {seen} inputs found");
     assert!(bad.is_empty(), "unnamed inputs {bad:?}");
 }
+
+/// #6302: the Hole / Dowel pair choice of "Place on plate…" writes
+/// its own value, and a plate without dowel holes offers only Hole.
+#[test]
+fn each_hole_or_dowel_option_writes_its_own_value() {
+    let mut state = State::new();
+    let p = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("preset");
+    state.pending.push_back(CommandKind::InsertFixturePlate { setup: None, params: p, on_table: false, pos: [0.0; 3], yaw_deg: 0.0 });
+    let six = camcraft_app::vise::size("6 in").map(camcraft_app::vise::ViseSize::half_open).expect("6 in");
+    state.pending.push_back(CommandKind::InsertBuiltinVise { setup: None, params: six, fit_stock: false, pos: [0.0, 0.0, 300.0], yaw_deg: 0.0 });
+    state.drain_actions();
+    let vise = "Vise 6 in";
+    let mut h = page(state);
+    h.run();
+    h.get_by_label("Place on plate…").click();
+    h.run();
+    assert!(!h.state_mut().plate_place_draft(vise).dowels, "the choice starts on Hole");
+    h.pick_choice("Hole or dowel pair", "Dowel pair");
+    assert!(h.state_mut().plate_place_draft(vise).dowels, "Dowel pair writes true");
+    assert!(h.query_all_by_label("Dowels").next().is_some(), "and shows the dowel names");
+    h.pick_choice("Hole or dowel pair", "Hole");
+    assert!(!h.state_mut().plate_place_draft(vise).dowels, "Hole writes false");
+}

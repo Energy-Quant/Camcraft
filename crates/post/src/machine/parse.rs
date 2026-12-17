@@ -58,6 +58,7 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         controller_identity: super::installation::identity(&v)?,
         haas_control: super::installation::haas_control(&v)?,
         g_code_system: super::installation::g_code_system(&v)?,
+        grbl_control: super::installation::grbl_control(&v)?,
         tool_change: super::installation::tool_change(&v)?,
         manual_change_verified: super::installation::manual_change_verified(&v)?,
         max_tool_number: super::installation::max_tool_number(&v)?,

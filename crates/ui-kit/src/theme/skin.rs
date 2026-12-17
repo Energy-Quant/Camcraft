@@ -98,7 +98,6 @@ pub const fn from_solidcraft(sc: &Sc, base: Tokens, dark: bool) -> Tokens {
     t.font_label = sc.font_small;
     t.font_label_min = sc.font_micro;
     t.font_caption = sc.font_panel;
-    t.font_op_tab = sc.font_body;
     t.radius_widget = sc.radius_sm / 2;
     // SolidCraft's window surface (`Container`, `Surface::Window`).
     t.radius_window = sc.radius_xl;

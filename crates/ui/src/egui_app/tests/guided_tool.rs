@@ -2,6 +2,7 @@
 //! Gate map: covers ui::egui_app::guided_tool, ui::egui_app::layout::guide, ui::state.
 
 use super::*;
+use crate::egui_app::guided_tool::START;
 use crate::egui_app::tool_library_dialog::list_header::{GUIDED, NEW};
 use crate::state::guided_tool::GuidedTool;
 use camcraft_app::commands::{AddTool, ChangeTool, HolderPick};
@@ -41,7 +42,7 @@ fn click(h: &mut H, label: &str) {
 }
 
 fn source(h: &mut H, choice: &str, field: &str, name: &str) {
-    h.get_by_role_and_label(Role::RadioButton, choice).click();
+    h.pick_choice(START, choice);
     h.run_steps(2);
     assert!(
         h.get_by_role_and_label(Role::Button, "Next")
@@ -91,7 +92,7 @@ fn guided_source_tool_list_type_to_search_and_enter_selects() {
         let e = model::find_by_name(&state.world, DOCUMENT_SOURCE).expect("source tool");
         model::tool_of(&state.world, &e).expect("source definition")
     };
-    h.get_by_role_and_label(Role::RadioButton, "Copy a document tool").click();
+    h.pick_choice(START, "Copy a document tool");
     h.run_steps(2);
     assert!(h.get_by_role_and_label(Role::Button, "Next").accesskit_node().is_disabled());
     search_pick(&mut h, "Document tool", &DOCUMENT_SOURCE.to_lowercase());
@@ -284,8 +285,7 @@ fn guided_simple_document_copy_preserves_the_stand_in_even_with_a_machine_defaul
 
 fn assert_document_copy_refused(h: &mut H, diagnosis: &str) {
     let done = h.state().state.history.done_len();
-    h.get_by_role_and_label(Role::RadioButton, "Copy a document tool")
-        .click();
+    h.pick_choice(START, "Copy a document tool");
     h.run_steps(2);
     pick(h, "Document tool", DOCUMENT_SOURCE);
     assert!(

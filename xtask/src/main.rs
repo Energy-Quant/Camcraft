@@ -41,6 +41,9 @@ mod direct;
 #[cfg(test)]
 mod direct_tests;
 mod docs_images;
+mod roots;
+#[cfg(test)]
+mod roots_tests;
 #[cfg(test)]
 mod directory_tests;
 mod example_suites;

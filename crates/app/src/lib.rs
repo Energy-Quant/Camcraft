@@ -20,6 +20,7 @@ pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
+pub mod cutting_hole;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;

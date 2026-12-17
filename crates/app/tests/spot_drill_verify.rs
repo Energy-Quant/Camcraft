@@ -19,6 +19,10 @@ use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
+// #897: the spot drill kind, spot to a stated diameter, and the chamfer with the same head.
+#[path = "spot_drill_verify/spot_kinds_897.rs"]
+mod spot_kinds_897;
+
 const TOP: f64 = 12.0;
 const FLOOR: f64 = 2.0;
 const BORE: f64 = 2.5;

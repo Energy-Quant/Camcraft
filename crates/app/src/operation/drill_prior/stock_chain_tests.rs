@@ -40,6 +40,7 @@ fn yaw_mask(world: &World, name: &str, mask: Arc<PriorState>, frame: WcsYaw) -> 
         &mut Vec::new(),
         &mut Vec::new(),
         &mut None,
+        &mut None,
         &mut op.params.clone(),
     ).unwrap();
     prior.unwrap().unwrap()

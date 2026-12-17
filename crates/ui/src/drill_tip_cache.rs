@@ -43,10 +43,13 @@ pub(crate) struct TipInput<'a> {
 }
 
 /// The summary, or `None` where the program's depth is not this rule: no
-/// holes, a radial hole in the list, a stated Bottom, a Spot cycle (it stops
-/// at the entry dimple), an unknown tool or a refused tip angle.
+/// holes, a radial hole in the list, a stated Bottom, a cycle that spots
+/// (it stops at the entry dimple), an unknown tool or a refused tip angle.
 pub(crate) fn tip_summary(i: &TipInput<'_>) -> Option<TipSummary> {
-    if i.holes.is_empty() || !i.cross_empty || i.bottom_set || i.cycle == CycleChoice::Spot {
+    // The kernel's one spotting rule. Only Auto asks for the tool's kind: an
+    // unknown tool reads as a drill, which never spots on Auto.
+    let kind = i.tool.map_or(camcraft_app::tools::ToolKind::Drill, |t| t.kind);
+    if i.holes.is_empty() || !i.cross_empty || i.bottom_set || d::spots(i.cycle, kind) {
         return None;
     }
     // A lathe's axial drill always measures to the tip, and refuses a stated run.

@@ -150,20 +150,21 @@ fn several_fields_keep_their_own_width() {
     assert!(fields[1].right() <= pick.left() && pick.right() <= pane(&h).right() + 0.5, "{fields:?} {pick:?}");
 }
 
-/// `radio_pair` keeps its callers' look in the left-to-right row: `first`
-/// sits to the right of `second`, as in the right-to-left rows before.
+/// A choice in a kit row keeps its options in the order given, left to
+/// right (the order the radio pair showed on screen before #6302).
 #[test]
-fn a_radio_pair_keeps_first_on_the_right() {
+fn a_choice_row_keeps_its_options_in_order() {
     let mut h = Harness::builder().with_size(PANE).build_ui_state(
         |ui, f: &mut Form| {
-            super::super::prop_row(ui, "Hand", |ui| super::super::radio_pair(ui, &mut f.auto, (false, "Left hand"), (true, "Right hand")));
+            let opts = [super::super::Seg::new(true, "Right hand"), super::super::Seg::new(false, "Left hand")];
+            super::super::prop_row(ui, "Hand", |ui| super::super::kit_segments(ui, "Hand", &mut f.auto, &opts, super::super::Look::Fill));
         },
         Form::default(),
     );
     h.run();
-    let first = h.get_by_role_and_label(Role::RadioButton, "Left hand").rect();
-    let second = h.get_by_role_and_label(Role::RadioButton, "Right hand").rect();
-    assert!(second.right() <= first.left(), "second {second:?} sits left of first {first:?}");
+    let first = h.get_by_role_and_label(Role::Button, "Right hand").rect();
+    let second = h.get_by_role_and_label(Role::Button, "Left hand").rect();
+    assert!(first.right() <= second.left() + 0.5, "Right hand {first:?} sits left of Left hand {second:?}");
 }
 
 /// A filled field after a toggle still takes a click, typing and Enter

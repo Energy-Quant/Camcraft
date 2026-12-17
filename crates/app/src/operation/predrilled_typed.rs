@@ -162,12 +162,23 @@ pub(super) fn deep_enough(a: &Approach, path: &Toolpath) -> Result<(), String> {
 /// "Do not touch" keep-out of `avoid`. The user's word that a hole
 /// exists never carries the tool into a protected item. `Ok` without a
 /// typed hole or without protection.
-pub(super) fn clear_of_avoid(a: &Approach, avoid: Option<&AvoidSpec>, z_lo: f64, z_hi: f64) -> Result<(), String> {
+///
+/// The typed point is stated in Setup `S` (world) coordinates while
+/// `avoid` is in the active generation frame (`W_gen` under a pure WCS
+/// yaw); carry the point with `yaw` to match, keeping `S` in the refusal.
+pub(super) fn clear_of_avoid(
+    a: &Approach,
+    avoid: Option<&AvoidSpec>,
+    z_lo: f64,
+    z_hi: f64,
+    yaw: Option<super::wcs_yaw::WcsYaw>,
+) -> Result<(), String> {
     let (Some(hole), Some(spec)) = (typed(a), avoid) else {
         return Ok(());
     };
     let ko = spec.keepout_region(z_lo, z_hi, AVOID_PAD)?;
-    if ko.contains(hole.at()) {
+    let at = yaw.map_or(hole.at(), |yw| yw.enter_xy(hole.at()));
+    if ko.contains(at) {
         return Err(format!(
             "the typed entry point at ({:.3}, {:.3}) lies inside the keep-out of 'Do not touch' {} - a plunge down it would come nearer than the protected clearance; move the point clear, or remove it",
             hole.x,

@@ -5,7 +5,9 @@
 //!
 //! Provenance: our own tool-library envelope (#300) and the same
 //! definition keys a `.camproj` stores; the values are ordinary metric
-//! end-mill / drill / insert sizes from public machine-tool handbooks.
+//! end-mill / drill / insert sizes from public machine-tool handbooks;
+//! the drill feeds follow a public drill maker's feed chart, cited in
+//! `assets/tools/SOURCES.md` (#7200).
 //! The app's `parse_tool_library` reads the same file (a test there
 //! pins that both readers agree) - this reader exists because the
 //! catalog lives below `app` in the crate layering.
@@ -68,6 +70,8 @@ enum KindWord {
     // #3573: the reamer and the counterbore.
     Reamer,
     Counterbore,
+    SpotDrill,
+    CenterDrill,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -172,6 +176,8 @@ impl Def {
                 KindWord::FormMill => ToolKind::FormMill,
                 KindWord::Reamer => ToolKind::Reamer,
                 KindWord::Counterbore => ToolKind::Counterbore,
+                KindWord::SpotDrill => ToolKind::SpotDrill,
+                KindWord::CenterDrill => ToolKind::CenterDrill,
             },
             diameter: self.diameter,
             corner_r: self.corner_r,

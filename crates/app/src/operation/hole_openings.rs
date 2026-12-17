@@ -45,7 +45,9 @@ fn rim_tol(h: Hole) -> f64 {
 /// the facet's whole Z span against the hole's, its whole XY shadow
 /// against the circle - so a leaning facet that only passes the hole
 /// counts as standing in it: the error keeps a loop, never drops one.
-fn stands_in(h: Hole, facets: &[Triangle]) -> bool {
+/// `hole_dips` seals a dented loop only about a hole nothing stands in
+/// (#7027): a narrower round wall in the declared hole is part steel.
+pub(super) fn stands_in(h: Hole, facets: &[Triangle]) -> bool {
     let r = h.radius - rim_tol(h);
     let (lo, hi) = (h.floor_z + PLANE_SLACK, h.entry_z - PLANE_SLACK);
     if !(r > 0.0 && lo < hi && h.xy.x.is_finite() && h.xy.y.is_finite()) {

@@ -79,7 +79,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
     vec![
         Warning::Crossing { moves: [0, 1] },
         Warning::Gouge { at: 0 },
-        Warning::ShankHit { at: 0, part: true },
+        Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 },
         Warning::ShankEnclosure { at: 0, part: false, over_mm: 1.0 },
         Warning::SweepHit { at: 0, part: false },
         Warning::RapidInStock { at: 0 },

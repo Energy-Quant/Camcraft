@@ -4,28 +4,29 @@
 //! no machine control. Provenance: our own window law.
 
 use super::*;
-use crate::egui_app::machines_window::{IN_WINDOW, TITLE};
+use crate::egui_app::machines_window::{IN_WINDOW, SETUP_W, TITLE};
 use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
 
-/// The right edge of the window's left column (the setup's machine) in the
-/// 1280 px shell: the window is centred and its two columns split at its
-/// middle, so the catalogue starts right of this line.
-pub(super) const LEFT_COL_MAX_X: f32 = 660.0;
-/// The left edge of the window's left column. The window overlaps the
-/// Browser leaf's right edge; the Browser's own rows start far left of this.
-pub(super) const LEFT_COL_MIN_X: f32 = 216.0;
+#[path = "machines_window/library.rs"]
+mod library;
 
-/// Whether `r` stands in the window's left column: right of the Browser
-/// leaf, left of the split, under the ribbon. The catalogue repeats some
+/// The right edge of the setup page's column in the 1280 px shell: the
+/// window is centred and the column stands in its middle (`SETUP_W`).
+pub(super) const LEFT_COL_MAX_X: f32 = 640.0 + SETUP_W / 2.0 + 4.0;
+/// The left edge of that column; the Browser's rows stand left of it.
+pub(super) const LEFT_COL_MIN_X: f32 = 640.0 - SETUP_W / 2.0 - 4.0;
+
+/// Whether `r` stands in the window's setup column: right of the Browser
+/// leaf, left of its right edge, under the ribbon. The catalogue repeats some
 /// words ("Clear", "Source"); this keeps a test on the setup's own column.
 pub(super) fn in_left_column(_h: &H, r: egui::Rect) -> bool {
     // The window's first rows stand above the dock body, in the ribbon's rows.
     r.left() >= LEFT_COL_MIN_X && r.center().x < LEFT_COL_MAX_X && r.center().y > 50.0
 }
 
-/// The rects of the widgets named `label` in the window's left column. The
+/// The rects of the widgets named `label` in the window's setup column. The
 /// ribbon has a group label "Edit" in the rows that the window covers, so
 /// that one name counts only under the dock's top.
 pub(super) fn left_rects(h: &H, label: &str) -> Vec<egui::Rect> {
@@ -37,20 +38,20 @@ pub(super) fn left_rects(h: &H, label: &str) -> Vec<egui::Rect> {
         .collect()
 }
 
-/// The room of the window's left column at the harness's size.
+/// The room of the window's setup column at the harness's size.
 pub(super) fn left_column_room(h: &H) -> egui::Rect {
     let browser = h.state().dock.body_of(&Tab::Browser).expect("the browser leaf");
     egui::Rect::from_min_max(egui::pos2(LEFT_COL_MIN_X, browser.top()), egui::pos2(LEFT_COL_MAX_X, h.ctx.content_rect().bottom()))
 }
 
-/// Whether the window's left column draws a widget named `label`.
+/// Whether the window's setup column draws a widget named `label`.
 pub(super) fn has_left(h: &H, label: &str) -> bool {
     !left_rects(h, label).is_empty()
 }
 
-/// Click the copy of `label` in the window's left column.
+/// Click the copy of `label` in the window's setup column.
 pub(super) fn click_left(h: &mut H, label: &str) {
-    let at = left_rects(h, label).first().unwrap_or_else(|| panic!("{label:?} is not in the window's left column")).center();
+    let at = left_rects(h, label).first().unwrap_or_else(|| panic!("{label:?} is not in the window's setup column")).center();
     super::machines_pane::click_steps(h, at);
 }
 
@@ -94,7 +95,9 @@ fn the_setup_machine_node_opens_the_window_and_keeps_the_properties_subject() {
     assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
     assert!(h.query_by_label("This setup has its own machine").is_some(), "the setup's machine page is in the window");
     assert!(h.query_by_label("Machine library").is_some());
-    assert!(h.query_all_by_label("Refresh").count() >= 1);
+    for page in crate::egui_app::machines_window::PAGES {
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, page);
+    }
 }
 
 #[test]
@@ -122,8 +125,7 @@ fn the_window_close_drops_it_and_queues_nothing() {
 }
 
 /// The window law's layout check: the setup's machine controls stack top
-/// to bottom in the left column, the catalogue stands right of them, and
-/// the actions pass the #6191 fit rule.
+/// to bottom in the window's middle column, and the actions pass the #6191 fit rule.
 #[test]
 fn layout_window_machines_setup() {
     let _g = snapshot_guard();
@@ -150,10 +152,7 @@ fn layout_window_machines_setup() {
     let lib = left_rect(&h, "Machine library");
     let refresh = left_rect(&h, "Refresh machine list");
     assert!(refresh.left() > lib.left(), "Refresh right of the combo: {lib:?} {refresh:?}");
-    assert!(
-        h.query_all_by_label("Refresh").any(|n| n.rect().center().x >= 640.0),
-        "the catalogue stands right of the setup's column"
-    );
+    assert!(h.query_by_label("Search machines").is_none(), "the catalogue is the other page");
     let room = left_column_room(&h);
     super::fit_rule::assert_reachable(&mut h, "Machines window", room, &["Refresh machine list", "Load machine (.mch)"]);
 }

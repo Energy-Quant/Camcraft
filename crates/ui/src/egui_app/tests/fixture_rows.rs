@@ -50,7 +50,9 @@ fn pane(h: &Harness<'static, ShellUi>) -> egui::Rect {
 fn assert_inside(h: &Harness<'static, ShellUi>, pane: egui::Rect, label: &str) {
     let nodes: Vec<egui::Rect> = h
         .query_all_by_label_contains(label)
-        .map(|n| n.rect())
+        // A node that has no rect is not drawn: it cannot spill out.
+        .filter_map(|n| n.accesskit_node().bounding_box())
+        .map(|b| egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32)))
         .filter(|r| r.min.x >= pane.min.x - 1.0)
         .collect();
     assert!(!nodes.is_empty(), "the pane draws {label:?}");

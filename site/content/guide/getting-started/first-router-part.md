@@ -18,6 +18,25 @@ You can open it in the app with **Open**, or run it headlessly via the
 camcraft-cli process examples/first-router-part.camproj -o first-router-part.nc
 ```
 
+## Walkthrough: from a 2D drawing to a router program
+
+The sections below walk through the companion project part in detail. The same
+steps generalize to any sheet part cut from a 2D drawing:
+
+1. **Set up the sheet and machine.** Load your router machine (for example
+   **Tormach 24R** or **Sienci AltMill 4x4**), set a **Box** stock matching
+   your sheet thickness and dimensions on the **Stock** page, and import your
+   2D DXF profile onto the stock top.
+2. **Cut the outline with holding tabs.** Add a **2D Contour** operation on
+   the outer profile chain, pick a flat endmill (for example `EM-0400-2FL`),
+   and on the **Passes** tab set **Tab count**, **Tab width** and **Tab
+   height** so the part stays held to the sheet at the bottom pass. Tabs are
+   on when `Tab count` is greater than `0`; there is no separate toggle.
+   Click **Generate** and inspect the toolpath in the viewport.
+3. **Post and air-cut.** Click **Post** to write the G-code file for your
+   router controller. Always run a dry air-cut above the spoilboard before
+   cutting material.
+
 ## Machine, sheet stock and corner G54
 
 1. **Select the router profile and post.** Open the machine picker and choose
@@ -55,7 +74,7 @@ Open **Setup > Tools** and add two catalog cutters:
   would push the wider `8 mm` shank against uncut stock wall and trip a reach
   refusal.
 - **Drill (`DR-0600`):** `6 mm` twist drill (`18 mm` flute length, `7500 RPM`,
-  `115 mm/min` feed) for the four `Ø6.2 mm` corner mounting holes.
+  `620 mm/min` feed) for the four `Ø6.2 mm` corner mounting holes.
   The twist drill makes the through-holes before the milling cuts loosen the part.
 
 On dry wood, MDF or plywood, set **Coolant = Off** in each operation so the
@@ -89,7 +108,7 @@ part rigid until the very last cut (see
    - Keep **Side = Outside** and cutter compensation **In computer** (`G40`).
    - Set **Top** to `Top of stock (0 mm)`, **Bottom** to `Bottom of stock (0 mm)`,
      and **Stepdown** to `4 mm` (three depth passes: `-4`, `-8`, `-12 mm`).
-   - On the **Lead in / Lead out** tab, enable holding tabs: **`Tab count = 4`**,
+   - On the **Passes** tab, set the holding tabs: **`Tab count = 4`**,
      **`Tab width = 8.0`**, **`Tab height = 3.0`**. On the final full-depth
      pass, the cutter bridges four `8 mm` tabs on the perimeter so the finished
      bracket stays secured to the sheet instead of tearing loose into the bit.

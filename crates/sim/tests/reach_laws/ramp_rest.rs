@@ -172,7 +172,7 @@ fn judge_ramp_run(moves: Vec<Move>) -> Vec<Warning> {
 fn a_ramp_s_run_chord_read_at_its_own_deeper_z_passes_the_shoulder_the_shallower_reading_convicts() {
     let w = judge_ramp_run(vec![mv(MoveKind::Feed, (0.0, 0.0, 100.0), (23.0, 0.0, 54.0))]);
     assert!(
-        w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: false })),
+        w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: false, .. })),
         "the ramp's crest stands above the shank behind the tip: {w:?}"
     );
 }

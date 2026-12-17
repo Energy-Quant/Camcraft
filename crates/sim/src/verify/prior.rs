@@ -144,6 +144,8 @@ pub(super) fn acquit_reach_by_prior(
     // The outer move shortcut is strictly limited to straight moves (where Z
     // is monotonic between endpoints); arcs still sample `reach_points`.
     let global_top = prior.grid().and_then(|d| crate::stock_sim::sure_top(d, None));
+    // #7104: a band over its disc's block maxima is over the disc itself.
+    let blocks = super::prior_bound::BlockMax::new(prior);
     warns.retain(|w| {
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
@@ -168,6 +170,9 @@ pub(super) fn acquit_reach_by_prior(
                 }
                 let rad = band_r + grow;
                 let over = |top: f64| z + above >= top + z_tol;
+                if blocks.as_ref().and_then(|b| b.bound(prior, p, rad)).is_some_and(over) {
+                    return true;
+                }
                 match prior_surface(prior, p, rad) {
                     Some(top) => over(top),
                     // No column centre under the disc. Wholly past the

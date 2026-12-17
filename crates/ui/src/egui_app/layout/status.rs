@@ -11,9 +11,6 @@
 
 use egui::{Align, Label, Layout, RichText, Sense, Ui, Vec2};
 
-/// Width of the status band's accent bar (#655).
-pub(crate) const BAND_BAR_W: f32 = 3.0;
-
 /// How a status banner reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {

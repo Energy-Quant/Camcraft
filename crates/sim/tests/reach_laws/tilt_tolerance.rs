@@ -113,7 +113,7 @@ fn just_tilted() -> Option<[f64; 3]> {
 }
 
 fn hits_at_both_moves() -> Vec<Warning> {
-    vec![Warning::ShankHit { at: 0, part: false }, Warning::ShankHit { at: 1, part: false }]
+    vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }, Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }]
 }
 
 /// The feed's 2 mm step: the r 3 shank, no wider than the cutter,
@@ -121,7 +121,7 @@ fn hits_at_both_moves() -> Vec<Warning> {
 /// never cut - law (c4)'s word (#5448), stock only. The wide holder
 /// stands clear above the stock: no word of law (c).
 fn shank_in_stock_on_the_step() -> Vec<Warning> {
-    vec![Warning::ShankHit { at: 1, part: false }]
+    vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }]
 }
 
 #[test]

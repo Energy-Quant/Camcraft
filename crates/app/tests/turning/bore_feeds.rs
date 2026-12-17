@@ -68,7 +68,7 @@ fn a_stepped_bar_whose_shank_rubs_the_wall_during_the_ride_is_convicted() {
         .collect();
     assert!(!ride.is_empty(), "the ride climbs the wall");
     let hit = c.warnings.iter().find_map(|w| match *w {
-        camcraft_app::verify::Warning::ShankHit { at, part: true } if ride.contains(&at) => Some(at),
+        camcraft_app::verify::Warning::ShankHit { at, part: true, .. } if ride.contains(&at) => Some(at),
         _ => None,
     });
     let Some(at) = hit else { panic!("the shank rode through the wall unnamed: {:?}", c.warnings) };
@@ -99,7 +99,7 @@ fn a_bar_whose_head_rides_the_uncut_band_above_its_nose_is_convicted() {
     create(&world, &mut history, "BR1", bore_params());
     let c = cache(&world, "BR1").expect("cached");
     let hit = c.warnings.iter().find_map(|w| match *w {
-        camcraft_app::verify::Warning::ShankHit { at, part: false } if c.path.moves[at].kind != camcraft_app::cl::MoveKind::Rapid => Some(at),
+        camcraft_app::verify::Warning::ShankHit { at, part: false, .. } if c.path.moves[at].kind != camcraft_app::cl::MoveKind::Rapid => Some(at),
         _ => None,
     });
     let Some(at) = hit else { panic!("the head rode the uncut band unnamed: {:?}", c.warnings) };

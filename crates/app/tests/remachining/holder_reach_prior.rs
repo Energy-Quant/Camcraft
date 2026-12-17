@@ -252,7 +252,7 @@ fn a_shank_in_the_part_stays_convicted_when_its_holder_is_over_the_prior() {
     assert!(
         tp.warnings
             .iter()
-            .any(|w| matches!(w, Warning::ShankHit { at, part: true }
+            .any(|w| matches!(w, Warning::ShankHit { at, part: true, .. }
             if tp.path.moves.get(*at).is_some_and(|m| m.kind != MoveKind::Rapid))),
         "the solid law's feed shank collision must survive the reach reread: {:?}",
         tp.warnings,

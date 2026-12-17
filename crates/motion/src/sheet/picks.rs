@@ -1,13 +1,16 @@
-//! The plasma cut's start and exit picks (#3334, design #1448): which
+//! The start and exit picks of a sheet cut (#3334, design #1448): which
 //! closed contour takes a pick, where the pick lands on its profile, and
 //! the run of the cut past its start to the exit. A pick is a wish: a pick
 //! that no closed profile is near, or that a law cannot hold, is refused
-//! by name - it is never moved.
+//! by name - it is never moved. The plasma cut and the waterjet cut
+//! (#3983) read the same assignment, each in its own voice.
 //!
-//! Provenance: first principles - the closest point of a polyline to a
+//! Provenance: moved out of `plasma::picks` (#3983) without a change of
+//! behaviour. First principles - the closest point of a polyline to a
 //! point (orthogonal projection clamped to each segment); the chosen
 //! pierce and exit position is general plasma practice (the pierce mark
-//! and the lead belong in the scrap). Our own code, no vendor material.
+//! and the lead belong in the scrap; the same for the jet). Our own code,
+//! no vendor material.
 
 use crate::cl::ContourRole;
 use crate::geo2d::Point2;
@@ -16,8 +19,6 @@ use crate::path_picks::{PathPicks, PickRole};
 use crate::sheet::nest::Contour;
 use crate::sheet::ring::{dist, nearest};
 use crate::sheet::Voice;
-
-use super::PlasmaParams;
 
 /// Why an exit pick is refused under control compensation: the control
 /// builds the G40 cancel over the programmed contour, and that contour
@@ -31,14 +32,14 @@ pub const PICK_REACH_KERFS: f64 = 1.5;
 /// A matched pick: the point as the user gave it (the refusals name it)
 /// and its projection on the profile of its contour.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Seat {
+pub struct Seat {
     pub pick: Point2,
     pub foot: Point2,
 }
 
 impl Seat {
     /// The pick's name in a refusal or a note: `start point (x, y)`.
-    pub(super) fn at(&self, role: PickRole) -> String {
+    pub fn at(&self, role: PickRole) -> String {
         name(role, self.pick)
     }
 }
@@ -50,32 +51,33 @@ fn name(role: PickRole, q: Point2) -> String {
 /// What the picks ask of one contour. The default asks nothing: the
 /// automatic seam of every earlier file.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Ask {
+pub struct Ask {
     pub start: Option<Seat>,
     pub exit: Option<Seat>,
 }
 
 /// Give each pick to the closed contour whose profile is nearest: one
 /// [`Ask`] for each contour of `cs`. No pick answers the default for all
-/// of them. Refused by name: a pick that no planner can read, an exit
-/// pick under control compensation, a pick with no closed contour to
-/// land on, and a pick farther than the reach from each profile.
-pub(super) fn assign(cs: &[Contour], picks: &PathPicks, p: &PlasmaParams) -> Result<Vec<Ask>, GenError> {
+/// of them. Refused by name in `voice`: a pick that no planner can read,
+/// an exit pick under control compensation (`control_comp`), a pick with
+/// no closed contour to land on, and a pick farther than the reach (in
+/// widths of `kerf`) from each profile.
+pub fn assign(cs: &[Contour], picks: &PathPicks, (kerf, control_comp): (f64, bool), voice: Voice) -> Result<Vec<Ask>, GenError> {
     let mut asks = vec![Ask::default(); cs.len()];
     if picks.is_empty() {
         return Ok(asks);
     }
-    let invalid = |why: String| Voice::PLASMA.invalid(why);
+    let invalid = |why: String| voice.invalid(why);
     if let Some(why) = picks.refusal() {
         return Err(invalid(why));
     }
-    let reach = PICK_REACH_KERFS * p.kerf;
+    let reach = PICK_REACH_KERFS * kerf;
     for role in [PickRole::Start, PickRole::Exit] {
         let Some(q) = picks.first(role).map(|k| k.xy) else {
             continue;
         };
         let (at, what) = (name(role, q), role.word());
-        if role == PickRole::Exit && p.control_comp {
+        if role == PickRole::Exit && control_comp {
             return Err(invalid(format!("{at}: {EXIT_WITH_CONTROL_COMP}")));
         }
         let best = cs
@@ -114,7 +116,7 @@ pub(super) fn assign(cs: &[Contour], picks: &PathPicks, p: &PlasmaParams) -> Res
 /// point of the walk nearest `e`. Empty when `e` is the start itself.
 /// The nearest stretch wins and the first one wins a tie, so an exit at
 /// the start adds no second lap.
-pub(super) fn run_on(walk: &[Point2], e: Point2) -> Vec<Point2> {
+pub fn run_on(walk: &[Point2], e: Point2) -> Vec<Point2> {
     // Under this distance two points of a walk are one (`ring::walk_from`).
     const SAME: f64 = 1e-9;
     let mut best: Option<(usize, Point2, f64)> = None;
@@ -141,7 +143,7 @@ pub(super) fn run_on(walk: &[Point2], e: Point2) -> Vec<Point2> {
 }
 
 /// The length of the stretch `from` .. `pts`, mm.
-pub(super) fn length(from: Point2, pts: &[Point2]) -> f64 {
+pub fn length(from: Point2, pts: &[Point2]) -> f64 {
     let mut at = from;
     let mut sum = 0.0;
     for &q in pts {

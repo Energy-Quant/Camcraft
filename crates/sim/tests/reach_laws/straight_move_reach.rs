@@ -114,7 +114,7 @@ fn an_in_kerf_rib_hits_the_shank_in_both_directions() {
         )]);
         assert_eq!(
             long,
-            vec![Warning::ShankHit { at: 0, part: false }],
+            vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }],
             "{long:?}"
         );
     }
@@ -172,7 +172,7 @@ fn hidden_in_kerf_stock_hits_the_shank_before_the_flute_clears_it() {
             &cx,
         );
         assert!(
-            w.contains(&Warning::ShankHit { at: 0, part: false }),
+            w.contains(&Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }),
             "{w:?}"
         );
     }
@@ -189,10 +189,10 @@ fn shank_hits(w: &[Warning]) -> Vec<&Warning> {
 #[test]
 fn audit_f3_shank_only_at_move_end() {
     let w = judge_island(vec![feed((20.0, 32.0, 0.0), (180.0, 32.0, 0.0))]);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true })), "{w:?}");
+    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })), "{w:?}");
     // The direction of travel does not change the verdict.
     let w = judge_island(vec![feed((180.0, 32.0, 0.0), (20.0, 32.0, 0.0))]);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true })), "{w:?}");
+    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })), "{w:?}");
 }
 
 /// The control of the audit: the move that ends beside the island was
@@ -200,7 +200,7 @@ fn audit_f3_shank_only_at_move_end() {
 #[test]
 fn a_move_that_ends_beside_the_island_reports_once() {
     let w = judge_island(vec![feed((20.0, 32.0, 0.0), (100.0, 32.0, 0.0))]);
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true }], "{w:?}");
+    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{w:?}");
     let w = judge_island(vec![feed((20.0, 32.0, 0.0), (180.0, 32.0, 0.0))]);
     assert_eq!(shank_hits(&w).len(), 1, "one move, one report: {w:?}");
 }
@@ -231,7 +231,7 @@ fn a_long_move_and_its_short_pieces_agree() {
 #[test]
 fn a_rising_ramp_that_leaves_the_island_low_is_a_shank_hit() {
     let w = judge_island(vec![feed((100.0, 32.0, 0.0), (180.0, 32.0, 25.0))]);
-    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true })), "{w:?}");
+    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })), "{w:?}");
 }
 
 /// The twin: this ramp passes the island with the shank's bottom above
@@ -269,7 +269,7 @@ fn a_rising_arc_that_passes_the_island_low_is_a_shank_hit() {
     let chords = judge_island(arc_past_the_island((5.0, 25.0), 64));
     assert!(chords.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{chords:?}");
     let arc = judge_island(arc_past_the_island((5.0, 25.0), 0));
-    assert_eq!(arc, vec![Warning::ShankHit { at: 0, part: true }], "{arc:?}");
+    assert_eq!(arc, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{arc:?}");
 }
 
 /// The twin: this arc passes the island with the shank's bottom above
@@ -288,7 +288,7 @@ fn a_falling_arc_that_passes_the_island_high_has_no_shank_hit() {
 #[test]
 fn a_level_arc_past_the_island_is_a_shank_hit() {
     let w = judge_island(arc_past_the_island((15.0, 15.0), 0));
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true }], "{w:?}");
+    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }], "{w:?}");
 }
 
 /// A degenerate straight move gives no panic and no hang. The non-finite
@@ -348,7 +348,7 @@ fn judge_ledge(z: f64, x: f64, ledge: bool) -> Vec<Warning> {
 #[test]
 fn a_shank_that_passes_under_the_ledge_mid_move_is_a_shank_hit() {
     let w = judge_ledge(0.0, 19.0, true);
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false }], "{w:?}");
+    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }], "{w:?}");
 }
 
 #[test]

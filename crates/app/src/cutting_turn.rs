@@ -182,6 +182,7 @@ pub fn compute(
         feed,
         notes,
         turning: Some(TurnPlan { diameter, plunge_feed, max_rpm }),
+        hole: None,
     })
 }
 

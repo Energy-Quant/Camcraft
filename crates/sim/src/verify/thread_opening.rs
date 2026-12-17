@@ -393,10 +393,10 @@ mod tests {
         assert_eq!(run(5.0, (2.0, 10.0), (2.0, 20.0), arc), Vec::new());
         // A 1 mm edge stays below the mouth; the shank (Z 18..28) crosses it.
         let shank = run(1.0, (2.25, 10.0), (2.0, 20.0), arc);
-        assert!(shank.contains(&Warning::ShankHit { at: 0, part: true }), "shank: {shank:?}");
+        assert!(shank.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }), "shank: {shank:?}");
         // A thin 1 mm shank stays clear; the holder (Z 19..39) crosses it.
         let holder = run(1.0, (1.0, 1.0), (2.25, 20.0), arc);
-        assert!(holder.contains(&Warning::ShankHit { at: 0, part: true }), "holder: {holder:?}");
+        assert!(holder.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }), "holder: {holder:?}");
         // The edge itself, on a rapid through the same mouth.
         let rapid = run(5.0, (2.0, 10.0), (2.0, 20.0), Move::new(MoveKind::Rapid, from, Point3::new(3.24, 0.0, 17.2), None));
         assert!(rapid.contains(&Warning::RapidInPart { at: 0 }), "rapid: {rapid:?}");

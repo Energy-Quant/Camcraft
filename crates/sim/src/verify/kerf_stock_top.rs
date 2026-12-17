@@ -103,7 +103,7 @@ pub fn acquit_kerf_by_stock_top(
             && !path.cycles.iter().any(|c| c.first_move == at)
     };
     warns.retain(|w| {
-        let Warning::ShankHit { at, part: false } = *w else { return true };
+        let Warning::ShankHit { at, part: false, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) {
             return true;

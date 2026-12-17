@@ -97,6 +97,25 @@ pub(crate) fn haas_control(v: &Value) -> Result<Option<HaasControl>, String> {
         .map_err(|e| format!("machine file: controller.haas_control: {e}"))
 }
 
+/// The sender program that runs a Grbl 1.1 program on the machine (#7321).
+/// Unstated is `None`: the Grbl 1.1 post then writes its M0 tool change.
+/// `carbide-motion`: Carbide 3D's guide "Supported G-codes" lists M6 as
+/// the tool change of Carbide Motion and M0 as "Program Pause and End",
+/// so the Grbl 1.1 post refuses each M0 stop by name on such a machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GrblControl {
+    CarbideMotion,
+}
+
+pub(crate) fn grbl_control(v: &Value) -> Result<Option<GrblControl>, String> {
+    v.pointer("/controller/grbl_control")
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose()
+        .map_err(|e| format!("machine file: controller.grbl_control: {e}"))
+}
+
 /// Fanuc lathe G code system stated by a machine file (#6321).
 /// The letters stay `A`, `B` and `C`. Unstated is `None`. The Fanuc
 /// lathe post reads unstated as system A and refuses B and C by name.

@@ -43,8 +43,10 @@ pub struct TabOverrideOp {
 /// position each (world X, Y, near a closed contour), the automatic tabs
 /// of each outer contour by count or by spacing (#4585), and the
 /// contours that take their own. `suppress` (#5169) leaves out the
-/// automatic tab nearest each world X, Y. The plasma, laser and waterjet
-/// profiles keep the same record.
+/// automatic tab nearest each world X, Y. `start_offset` (#5318) moves
+/// the first automatic tab of each contour that many mm along its cut
+/// (0: where it always lay). The plasma, laser and waterjet profiles
+/// keep the same record.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct JetTabsOp {
     pub count: u32,
@@ -53,6 +55,7 @@ pub struct JetTabsOp {
     pub auto: Option<AutoTabs>,
     pub overrides: Vec<TabOverrideOp>,
     pub suppress: Vec<[f64; 2]>,
+    pub start_offset: f64,
 }
 
 impl JetTabsOp {
@@ -66,6 +69,7 @@ impl JetTabsOp {
             auto: self.auto,
             overrides: self.overrides.iter().map(|o| TabOverride { near: Point2::new(o.near[0], o.near[1]), auto: o.auto }).collect(),
             suppress: self.suppress.iter().map(|p| Point2::new(p[0], p[1])).collect(),
+            start_offset: self.start_offset,
         }
     }
 
@@ -148,6 +152,24 @@ pub fn leads_refusal(leads: &LeadPlan, control_comp: bool, kerf: Option<f64>, vo
 }
 
 impl WaterjetOp {
+    /// The by-name refusal of a pick that the jet cut does not take
+    /// beside another setting (#3983, as the plasma's #3334): an exit pick
+    /// under control compensation. The generator refuses the same pair;
+    /// this is the command door's early word. `None` when the picks are
+    /// taken.
+    #[must_use]
+    pub fn pick_refusal(&self) -> Option<String> {
+        let exit = self.picks.first(crate::path_picks::PickRole::Exit)?;
+        self.control_comp.then(|| {
+            format!(
+                "Waterjet Profile: exit point ({:.3}, {:.3}): {}",
+                exit.xy.x,
+                exit.xy.y,
+                camcraft_motion::sheet::picks::EXIT_WITH_CONTROL_COMP
+            )
+        })
+    }
+
     /// [`leads_refusal`] in the waterjet's voice, with the mounted
     /// nozzle's diameter when the op states no kerf.
     #[must_use]

@@ -34,7 +34,6 @@
 
 mod emit;
 mod path_rules;
-mod picks;
 mod roles;
 mod seat;
 mod tabbed;
@@ -52,7 +51,7 @@ pub use crate::sheet::tabs::{AutoTabs, SheetTabs, TabOverride};
 pub use crate::sheet::Contour;
 /// The plasma voice of the refusals (for the app's command door).
 pub const PLASMA_VOICE: Voice = Voice::PLASMA;
-pub use picks::{EXIT_WITH_CONTROL_COMP, PICK_REACH_KERFS};
+pub use crate::sheet::picks::{EXIT_WITH_CONTROL_COMP, PICK_REACH_KERFS};
 
 /// The small-hole threshold when the op states none: 32 mm (the
 /// Primer's lower bound of the band where hole quality falls off).
