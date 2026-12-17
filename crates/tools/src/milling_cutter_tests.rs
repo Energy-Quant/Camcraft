@@ -40,7 +40,7 @@ fn insert(text: &str) -> ToolComponent {
 const FOUR: [&str; 4] = ["CSW1_1", "CSW1_2", "CSW1_3", "CSW1_4"];
 
 fn spec(dc: f64, kapr_deg: f64, apmx: f64) -> MillingBody {
-    MillingBody { dc, kapr_deg, apmx, center_cutting: false, seat_count: None }
+    MillingBody::new(dc, kapr_deg, apmx, false, None)
 }
 
 fn ok(b: &ToolComponent, s: &MillingBody, i: &ToolComponent) -> MillingCutter {

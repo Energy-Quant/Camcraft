@@ -134,6 +134,40 @@ pub fn contour_finish_bands(
     finish: &ContourFinish,
     finish_feed: Option<f64>,
 ) -> Result<Toolpath, GenError> {
+    rings_and_runs(region, part, p, finish, finish_feed, None)
+}
+
+/// Contour `region` and a set of open runs once for each radial band of
+/// `finish` (#4308): band by band, the rings of the band as
+/// [`contour_finish_bands`] cuts them, then every run of the band through
+/// `cut_runs` at the same allowance and feed. So no band starts before the
+/// rings and runs of the band before it are cut. Rings and runs of one
+/// band, and two bands, are joined at the clearance plane. A band whose
+/// rings or runs cannot be cut refuses the operation, by band, after the
+/// moves before it.
+pub fn contour_finish_rings_runs(
+    region: &Region,
+    part: Option<PickedPart<'_>>,
+    p: &ContourParams,
+    finish: &ContourFinish,
+    finish_feed: Option<f64>,
+    mut cut_runs: impl FnMut(&ContourParams) -> Result<Toolpath, GenError>,
+) -> Result<Toolpath, GenError> {
+    rings_and_runs(region, part, p, finish, finish_feed, Some(&mut cut_runs))
+}
+
+/// The cutter of the open runs of one band, as the shared body takes it.
+type RunCutter<'a> = &'a mut dyn FnMut(&ContourParams) -> Result<Toolpath, GenError>;
+
+/// The shared body: `cut_runs` is `None` for rings alone.
+fn rings_and_runs(
+    region: &Region,
+    part: Option<PickedPart<'_>>,
+    p: &ContourParams,
+    finish: &ContourFinish,
+    finish_feed: Option<f64>,
+    mut cut_runs: Option<RunCutter<'_>>,
+) -> Result<Toolpath, GenError> {
     p.validate()?;
     if let Some(why) = finish_feed_refusal(finish_feed) {
         return Err(GenError::Invalid(why));
@@ -141,6 +175,11 @@ pub fn contour_finish_bands(
     let bands = finish_schedule(p.stock_to_leave, finish)?;
     let levels = p.ring_levels()?.len();
     if let Some(why) = finish.work_refusal(levels) {
+        return Err(GenError::Invalid(why));
+    }
+    if cut_runs.is_some()
+        && let Some(why) = finish.work_refusal(p.levels()?.len())
+    {
         return Err(GenError::Invalid(why));
     }
     contour_comp::door(p)?;
@@ -171,6 +210,14 @@ pub fn contour_finish_bands(
         pl.band.room = room;
         let next = emit_planned(&pl, bp, notes).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
         append_band(&mut path, next, p.clearance_z);
+        if let Some(cut) = cut_runs.as_deref_mut() {
+            let runs = cut(bp).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
+            if !runs.moves.iter().any(|m| m.kind == MoveKind::Feed) {
+                let why = GenError::Invalid("the open runs of the band have no cutting move".into());
+                return Err(in_band(why, k + 1, count, &bands[k]));
+            }
+            append_band(&mut path, runs, p.clearance_z);
+        }
     }
     Ok(path)
 }

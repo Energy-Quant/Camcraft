@@ -53,7 +53,10 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         Warning::Crossing { moves } => (K::Path, moves[0]),
         Warning::Gouge { at } | Warning::StockChamferGouge { at } | Warning::StockDeburrGouge { at } => (K::Gouge, *at),
         Warning::RapidInPart { at } => (K::RapidInPart, *at),
-        Warning::ShankHit { at, .. } | Warning::HolderHit { at, .. } | Warning::SweepHit { at, .. } => (K::Body, *at),
+        Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
+        | Warning::HolderHit { at, .. }
+        | Warning::SweepHit { at, .. } => (K::Body, *at),
         Warning::FixtureHit { at, .. } | Warning::FirstTraverseUnderTable { at, .. } => (K::Fixture, *at),
         Warning::RapidInStock { at } => (K::RapidInStock, *at),
         Warning::RapidNotJudged { at } => (K::RapidNotJudged, *at),
@@ -63,6 +66,8 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
         | Warning::RestUnjudged { at, .. }
+        | Warning::EnvelopeUnjudged { at, .. }
+        | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
@@ -76,6 +81,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::PlungeIntoStock { at }
         | Warning::StandInDive { at, .. }
         | Warning::EngagementExceeded { at, .. }
+        | Warning::RestMaterialLeft { at, .. }
         | Warning::PlanIncomplete { at, .. }
         | Warning::KernelExperimental { at } => (K::Path, *at),
     }
@@ -132,7 +138,9 @@ pub(super) fn verify_sections(
 /// speed, and each move's feed and travel, named by NC line.
 pub(super) fn machine_findings(machine: &Machine, sections: &[Resolved<'_>]) -> (Vec<NcFinding>, Vec<String>) {
     let mut program = MachineCheck::default();
-    let mut names: Vec<&str> = sections.iter().map(|s| s.tool.name.as_str()).collect();
+    // #7127: a tool loaded by hand takes no changer pocket.
+    let mut names: Vec<&str> =
+        sections.iter().filter(|s| !s.tool.tool.manual_load).map(|s| s.tool.name.as_str()).collect();
     names.dedup();
     program.check_tool_count(machine, &names);
     let mut out = Vec::new();

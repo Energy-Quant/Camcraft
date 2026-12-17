@@ -2,8 +2,8 @@
 //! group captions and the 2D Pocket page's first section header in view
 //! at the SolidCraft type sizes. Coarse layout only: a text is painted,
 //! not elided, and inside its clip rect - no position, size or colour.
-//! Gate map: covers ui::egui_app::panes::ribbon_layout, ui::egui_app::painted
-//! and ui::egui_app::op_page.
+//! Gate map: covers ui::egui_app::panes::ribbon_layout, ui::egui_app::painted,
+//! ui::egui_app::op_page and ui::egui_app::feeds_page.
 //! Provenance: our own layout tests (#1953) and the PR 4 screenshots.
 
 use egui::accesskit::Role;
@@ -58,8 +58,10 @@ fn assert_whole(h: &H, want: &str, what: &str) {
         );
     };
     assert!(!elided, "{what}: {want:?} is elided");
+    // #5962 slice 3: the kit caption keeps the letter spacing after its last
+    // capital, so its box may pass the clip by one point.
     assert!(
-        clip.expand(0.5).contains_rect(*rect),
+        clip.expand(1.5).contains_rect(*rect),
         "{what}: {want:?} at {rect:?} is clipped by {clip:?}"
     );
 }
@@ -109,7 +111,42 @@ fn layout_page_operation_pocket_at_1366() {
         all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
         "the fixture shows the pocket-fit note"
     );
-    for anchor in ["Selection", "Boundary"] {
+    for anchor in ["SELECTION", "BOUNDARY"] {
         assert_whole(&h, anchor, "2D Pocket page at 1366x768");
+    }
+}
+
+/// #6632: the Feeds tab's Suggested, Spindle and Feed read-outs are the
+/// numbers that Apply writes, so each is painted whole inside the
+/// Properties pane at the default pane width: it wraps, it is not cut at
+/// the pane's right edge. The window is tall, so no row is under the fold.
+#[test]
+fn layout_page_feeds_suggestion_at_1366() {
+    let _g = snapshot_guard();
+    let mut h = Harness::builder()
+        .with_size(Vec2::new(1366.0, 2000.0))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(frame, ShellUi::seeded());
+    h.run_steps(3);
+    // A stated material, so the page has a suggestion to show.
+    let steel = Some(camcraft_app::tools::WorkMaterial::MildSteel);
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
+    h.run_steps(3);
+    h.get_by_label("Tool and cutting data").click();
+    // A wrapped read-out grows its row on the next frame.
+    h.run_steps(4);
+    let all = texts(&h);
+    let readouts: Vec<_> = all
+        .iter()
+        .filter(|(t, ..)| t.starts_with("Vc ") || t.contains(" -> "))
+        .collect();
+    assert!(
+        readouts.len() >= 3,
+        "the seeded op shows the Suggested, Spindle and Feed read-outs; painted: {:?}",
+        all.iter().map(|(t, ..)| t.as_str()).collect::<Vec<_>>()
+    );
+    for (text, rect, clip, elided) in readouts {
+        assert!(!elided, "{text:?} is elided");
+        assert!(clip.expand(0.5).contains_rect(*rect), "{text:?} at {rect:?} is cut by {clip:?}");
     }
 }

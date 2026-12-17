@@ -35,29 +35,20 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, name: &str, page: SetupPage) 
             super::setup_settings_page::settings_page(ui, state, ctx);
         }
         SetupPage::Machine => {
+            // #6570: machine selection and setup live in the Machines
+            // window. `actions::target` opens it for this node, so Properties
+            // never shows a machine control; this line is the safe fallback.
             ui.heading(format!("Machine - {title}"));
             ui.separator();
-            if editable(ui, state, ctx) {
-                super::machine_page::machine_page(ui, state, ctx);
-                super::setup_rotary_page::section(ui, state, ctx);
-                super::setup_trunnion_page::section(ui, state, ctx);
-            }
+            ui.label(super::machines_window::IN_WINDOW);
         }
         SetupPage::Post => {
+            // #6571: post selection and setup live in the Post process
+            // window. `actions::target` opens it for this node, so
+            // Properties shows no post control; this is the safe fallback.
             ui.heading(format!("Post - {title}"));
             ui.separator();
-            if editable(ui, state, ctx) {
-                ownership(ui, state, ctx, Mount::Post);
-                // No setups: the hint runs straight into the post, as before.
-                if ctx.is_some() {
-                    ui.separator();
-                }
-                super::agie_inspection::section(ui, state, ctx);
-                pages::post_section(ui, state);
-                ui.separator();
-                super::setup_post_page::options_ownership(ui, state, ctx);
-                super::post_script_options::section(ui, state);
-            }
+            ui.label(super::post_process_window::IN_WINDOW);
         }
         SetupPage::Fixtures => {
             ui.heading(format!("Fixtures - {title}"));
@@ -86,6 +77,17 @@ fn hint_small(ui: &mut Ui, text: &str) {
 
 /// Whether `ctx` is the active setup (or the implicit one): the pages
 /// that edit the mounted steel draw their editors only then.
+/// #6570: the body of the Machines window for setup `ctx`: the setup's own
+/// machine page, then its rotary and trunnion sections. Same widgets and
+/// commands as the page that stood in Properties before; only the host moved.
+pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    if editable(ui, state, ctx) {
+        super::machine_page::machine_page(ui, state, ctx);
+        super::setup_rotary_page::section(ui, state, ctx);
+        super::setup_trunnion_page::section(ui, state, ctx);
+    }
+}
+
 fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
     let Some(name) = ctx else {
         return true;
@@ -173,3 +175,23 @@ pub(super) fn target_line(word: &str, name: &str, own: bool) -> String {
 pub(crate) const WORKHOLDING_POINTER: &str = "Fixtures and tools are under Setup in the browser, not on this page.";
 
 pub(crate) const ACTIVE_SETUP_LABEL: &str = "Active setup - new operations go into it, and the Stock and Work offset pages edit it";
+
+/// #6571: the body of the Post process window for setup `ctx`: the setup's
+/// own / document choice, the post picker, its options and the script
+/// options. Same widgets and commands as the page that stood in Properties
+/// before; only the host moved.
+pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    if !editable(ui, state, ctx) {
+        return;
+    }
+    ownership(ui, state, ctx, Mount::Post);
+    // No setups: the hint runs straight into the post, as before.
+    if ctx.is_some() {
+        ui.separator();
+    }
+    super::agie_inspection::section(ui, state, ctx);
+    pages::post_section(ui, state);
+    ui.separator();
+    super::setup_post_page::options_ownership(ui, state, ctx);
+    super::post_script_options::section(ui, state);
+}

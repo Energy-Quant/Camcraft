@@ -219,6 +219,7 @@ fn add_probe_named(world: &World, h: &mut History, name: &str) {
         dir_y: ProbeDir::YPos,
         target: [0.0, -15.0, MOUTH],
         radius: 10.0,
+        size: [0.0, 0.0],
         approach: 5.0,
         overtravel: 1.0,
         backoff: 1.0,
@@ -404,6 +405,7 @@ fn torch_job_in(two_setups: bool, acknowledge: bool) -> World {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        chain_overrides: Vec::new(),
         finish: Default::default(),
     });
     let setups: &[&str] = if two_setups { &["Setup1", "Setup2"] } else { &[""] };

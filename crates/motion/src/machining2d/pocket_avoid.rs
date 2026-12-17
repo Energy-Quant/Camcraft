@@ -7,7 +7,6 @@ use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-
 use super::GenError;
 use super::arc_proof::ProofTally;
 use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs};
@@ -93,7 +92,20 @@ pub fn pocket_avoid_entered_started(
     relief: &CornerRelief,
     start: PassStart,
 ) -> Result<Toolpath, GenError> {
-    pocket_avoid_seated_on(region, p, holes, avoid, relief, &StartSide::from(start), &LevelSeam::default())
+    pocket_avoid_entered_started_on(region, p, holes, avoid, relief, &StartSide::from(start))
+}
+
+/// [`pocket_avoid_entered_started`] with the resolved start side and stock
+/// footprint (#3316, #6482).
+pub fn pocket_avoid_entered_started_on(
+    region: &Region,
+    p: &PocketParams,
+    holes: &[PreHole],
+    avoid: &AvoidSpec,
+    relief: &CornerRelief,
+    side: &StartSide,
+) -> Result<Toolpath, GenError> {
+    pocket_avoid_seated_on(region, p, holes, avoid, relief, side, &LevelSeam::default())
 }
 
 pub(super) fn pocket_avoid_seated_on(
@@ -172,8 +184,9 @@ pub(super) fn pocket_avoid_over(
     let mut noted_relief_misses: Vec<Point2> = Vec::new();
     let mut tally = FilletTally::default();
     let mut proof = ProofTally::default();
-
+    crate::progress::expect(zs.len()); // #6956: one progress step per level
     for &z in &zs {
+        crate::cancel::check()?; // #6956: a cancelled job stops at the next level
         let ko = avoid.keepout_region(z, z, AVOID_PAD).map_err(GenError::Invalid)?;
         // Check overhead protected obstacles across the full descent/final-lift envelope up to clearance_z.
         let top_above = p.clearance_z.max(z);
@@ -270,6 +283,10 @@ pub(super) fn pocket_avoid_over(
             }
             AvoidSource::Rest(_) => None,
         };
+        let stock_footprint = match &src {
+            AvoidSource::Plain { side, .. } => side.stock.clone(),
+            AvoidSource::Rest(_) => None,
+        };
         let level_motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
             .with_entry(p.entry, hr)
             .with_arc_radius(p.tool_diameter)
@@ -286,9 +303,24 @@ pub(super) fn pocket_avoid_over(
                 }
                 _ => None,
             })
-            .with_air(air);
+            .with_air(air)
+            .with_stock_footprint(stock_footprint);
         let cert_entry = room.as_ref().map(|rm| Cert::Region(&rm.tess));
         let cert_center = Cert::Region(&level_center);
+        // #2032: a cleared-space plunge stands outside the rest center. Certify it against the legal centers, or the dive walks back into the cusp.
+        let rest_entry = if p.entry == crate::entry::Entry3D::Plunge {
+            if let AvoidSource::Rest(plan) = &src {
+                let pad = (p.tool_diameter * 0.05).max(0.01) + 0.02;
+                let area = plan.own_center.intersect(&level_center)?.offset(pad)?;
+                if area.is_empty() { None } else { Some(area) }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let cert_rest = rest_entry.as_ref().map(Cert::Region);
+        let entry_cert = cert_entry.as_ref().or(cert_rest.as_ref()).unwrap_or(&cert_center);
         let cert_links = Cert::Region(&links_center);
         let hold_fitted = !p.blend_turns
             && (hold_crossings || matches!(actual, PocketStrategy::Waterline | PocketStrategy::OffsetRings));
@@ -300,7 +332,7 @@ pub(super) fn pocket_avoid_over(
                 &passes,
                 r,
                 &level_motion,
-                cert_entry.as_ref().unwrap_or(&cert_center),
+                entry_cert,
                 &cert_links,
                 prev_center.as_ref(),
                 &mut proof,
@@ -326,7 +358,7 @@ pub(super) fn pocket_avoid_over(
             &passes,
             runs.as_deref(),
             &level_motion,
-            Some(cert_entry.as_ref().unwrap_or(&cert_center)),
+            Some(entry_cert),
             Some(&cert_links),
             prev_center.as_ref(),
             &mut ws,

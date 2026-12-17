@@ -29,7 +29,7 @@ USAGE:
     camcraft-cli help
     camcraft-cli version
     camcraft-cli <command> --help    the flags of one command
-    camcraft-cli --ui [--window <pid|project>] <call <tool> [<json>] | mcp | windows>
+    camcraft-cli --ui [--window <pid|project>] <call <tool> [<json>] | script <job.js> | mcp | windows>
     camcraft-cli --skill <folder|claude|copilot> install [--dir <path>] [--user] [--force]
 
 COMMANDS:
@@ -180,7 +180,7 @@ fn process_script(
 
 /// One finished run on the streams: logs, then the parked answer
 /// (stdout), refusals (stderr). The returned code is the verdict.
-fn report(out: &script::ScriptOutcome, post_requested: bool) -> i32 {
+pub(crate) fn report(out: &script::ScriptOutcome, post_requested: bool) -> i32 {
     for line in &out.logs {
         println!("{line}");
     }
@@ -254,7 +254,7 @@ fn lane_agie_inspection(args: &[String]) -> i32 {
     report(&script::run(&source), true)
 }
 
-fn read_source(path: &Path) -> Option<String> {
+pub(crate) fn read_source(path: &Path) -> Option<String> {
     match std::fs::read_to_string(path) {
         Ok(s) => Some(s),
         Err(e) => {

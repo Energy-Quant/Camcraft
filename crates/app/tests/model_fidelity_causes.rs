@@ -39,6 +39,7 @@ fn setup_world(cause: CoarseCause) -> World {
             "T1",
             SrcRef::Entity("part".into()),
             OpParams::Contour {
+                floor_stock: 0.0,
                 tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
@@ -145,6 +146,7 @@ fn coarse_cause_rides_import_delete_undo_duplicate_stock_and_update() {
             "T1",
             SrcRef::Entity("part".into()),
             OpParams::Contour {
+                floor_stock: 0.0,
                 tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),

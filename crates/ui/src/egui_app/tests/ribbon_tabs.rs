@@ -64,10 +64,14 @@ fn the_group_name_is_under_its_buttons() {
     let create = find("Create").expect("the Create group label is painted");
     let toolpath = find("Toolpath").expect("the Toolpath group label is painted");
     let output = find("Output").expect("the Output group label is painted");
-    for (label, caption) in [("Generate", toolpath), ("Post", output)] {
-        let cell = h.get_by_role_and_label(Role::Button, if label == "Generate" { panes::GENERATE_NAME } else { label }).rect();
-        assert!(caption.y >= cell.bottom() - 1.0, "{label}: the group name stands under the button");
-        assert!(caption.x >= cell.left() - 60.0 && caption.x <= cell.right() + 60.0, "{label}: under its own group");
+    // The Toolpath caption centres under the whole group, now four buttons wide.
+    let cell = |name: &str| h.get_by_role_and_label(Role::Button, name).rect();
+    for (label, caption, bounds) in [
+        ("Toolpath", toolpath, cell(panes::GENERATE_NAME).union(cell("Delete"))),
+        ("Post", output, cell("Post")),
+    ] {
+        assert!(caption.y >= bounds.bottom() - 1.0, "{label}: the group name stands under the buttons");
+        assert!((caption.x - bounds.center().x).abs() <= 60.0, "{label}: under its own group");
     }
     let face = h.get_all_by_role_and_label(Role::Button, "Face").next().expect("the Face cell is on the 2D tab").rect();
     assert!(create.y >= face.bottom() - 1.0, "Create stands under the kinds");
@@ -96,7 +100,7 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
         .with_size(Vec2::new(1366.0, 768.0))
         .build_ui_state(frame, ShellUi::seeded());
     h.run();
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     h.get_by_role_and_label(Role::Tab, "Simulate").click();
@@ -112,6 +116,9 @@ fn a_tab_click_shows_its_groups_and_the_mode_list_switches_the_machine() {
     h.get_by_role_and_label(Role::Button, &mode).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
+    h.run_steps(3);
+    // #5489: the seed has Contour1, so the row asks before it mounts.
+    h.get_by_label("Switch").click();
     h.run_steps(3);
     assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Lathe);
     h.get_by_role_and_label(Role::Tab, "Turn");
@@ -166,6 +173,8 @@ fn every_tab_is_reachable(kind: camcraft_app::machine::Kind, width: f32) -> usiz
     h.run();
     if kind != camcraft_app::machine::Kind::Mill {
         crate::machine_modes::set_machine_mode(&mut h.state_mut().state, kind);
+        // #5489: the seed has operations, so the switch asks first.
+        crate::machine_modes::resolve_machine_mode(&mut h.state_mut().state, true);
         h.run_steps(3);
     }
     let tabs = tabs_for(kind);
@@ -200,7 +209,8 @@ fn at_600_points_every_milling_tab_is_reachable() {
 #[test]
 fn at_600_points_every_mill_turning_tab_is_reachable() {
     use camcraft_app::machine::Kind;
-    assert_eq!(tabs_for(Kind::MillTurn).len(), 8);
+    // #6648: the Probe tab joined the mill-turn's row (8 -> 9).
+    assert_eq!(tabs_for(Kind::MillTurn).len(), 9);
     every_tab_is_reachable(Kind::MillTurn, 600.0);
     assert!(every_tab_is_reachable(Kind::MillTurn, 360.0) > 0, "some tab moved into the overflow list");
 }

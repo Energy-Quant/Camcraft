@@ -7,6 +7,10 @@ use std::borrow::Cow;
 /// File-form input through the public engine receives the same typed facts, limits and axis
 /// inventory as the app and standalone CLI, which normally supply the static machine mirror.
 pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
+    // Valid on either door. Not a FACT_KEY: a file-form machine that
+    // states only this key stays raw, so lathe.mch does not gain the
+    // mirrored name, spindle cap or coolant (#6321).
+    installation::g_code_system(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -56,6 +60,9 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(control) = m.haas_control {
         out.entry("controller").or_insert_with(|| json!({}))["haas_control"] = json!(control);
     }
+    if let Some(system) = m.g_code_system {
+        out.entry("controller").or_insert_with(|| json!({}))["g_code_system"] = json!(system);
+    }
     if let Some(n) = m.work_offset_max {
         out.entry("controller").or_insert_with(|| json!({}))["work_offset_max"] = json!(n);
     }
@@ -66,6 +73,27 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     if let Some(b) = m.spindle_direction_output {
         out.entry("spindle").or_insert_with(|| json!({}))["direction_output"] = json!(b);
     }
+    // #6316: the stated spindle orientation capability (M19 / G76); absent when unstated.
+    if let Some(b) = m.spindle_orientation {
+        out.entry("spindle").or_insert_with(|| json!({}))["orientation"] = json!(b);
+    }
+}
+
+/// The stated spindle orientation capability (#6316): the mirror's key,
+/// or - through the raw door - the file form's head spindle, read by the
+/// app's own parser. A raw file that the parser refuses states none.
+fn spindle_orientation(m: &Value) -> Option<bool> {
+    if let Some(v) = m
+        .pointer("/spindle/orientation")
+        .or_else(|| m.pointer("/kinematics/static/head/spindle/orientation"))
+        .or_else(|| m.get("spindleOrientation"))
+    {
+        return v.as_bool();
+    }
+    if m.pointer("/kinematics/default/parts").is_some() {
+        return machine::parse_mch(&m.to_string()).ok()?.spindle_orientation;
+    }
+    None
 }
 
 /// The stated spindle direction output (#4292): the mirror's key, or -
@@ -106,6 +134,9 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     if let Some(control) = m.pointer("/controller/haas_control").filter(|v| !v.is_null()) {
         props["haasControl"] = control.clone();
     }
+    if let Some(system) = m.pointer("/controller/g_code_system").filter(|v| !v.is_null()) {
+        props["gCodeSystem"] = system.clone();
+    }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
         props["toolChangeMode"] = json!(mode);
     }
@@ -130,6 +161,16 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     // #4292: true only when the file STATES a spindle direction output.
     // Unstated and `false` read the same: the Grbl 1.1 post writes no M4.
     props["spindleDirectionOutput"] = json!(spindle_direction_output(m) == Some(true));
+    // #6316: true only when the file STATES spindle orientation (M19 / G76).
+    props["spindleOrientation"] = json!(spindle_orientation(m) == Some(true));
+    // #6316: the machine's stated extended WCS limit, when stated.
+    if let Some(n) = m
+        .pointer("/controller/work_offset_max")
+        .and_then(Value::as_u64)
+        .or_else(|| m.get("workOffsetMax").and_then(Value::as_u64))
+    {
+        props["workOffsetMax"] = json!(n);
+    }
     // #4143: the stated D rule ("first-edge" / "tool-number"); absent when unstated.
     if let Some(rule) = m.pointer("/tooling/d_number").and_then(Value::as_str) {
         props["dNumber"] = json!(rule);

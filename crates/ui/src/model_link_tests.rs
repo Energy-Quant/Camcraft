@@ -6,12 +6,18 @@
 //!
 //! #3691: Save As into another folder keeps a relative link on its file.
 //!
+//! #6721 (`model_link_tests/regenerate.rs`): with the opt-in preference on,
+//! the re-import is followed by a regeneration; off, the pins above stand.
+//!
 //! Gate map (M4.4): covers ui::model_link_watch, ui::state (finish_import
-//! link landing, UnlinkModel, save_project_path), ui::egui_app::fixture_menu (Unlink row).
+//! link landing, UnlinkModel, save_project_path), ui::egui_app::fixture_menu (Unlink row),
+//! ui::model_link_regen, ui::gen_batch (regenerate_sparing).
 //! Provenance: our own tests.
 
 #[path = "model_link_tests/duplicates.rs"]
 mod duplicates;
+#[path = "model_link_tests/regenerate.rs"]
+mod regenerate;
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -95,6 +101,7 @@ impl Drop for Dir {
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,

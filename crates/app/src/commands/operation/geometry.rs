@@ -8,7 +8,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::{Command, CommandError};
 use crate::geometry::feature;
 use crate::model;
-use crate::operation::{ChainOverride, FeatureSel, GeoSel, OpParams, SrcRef};
+use crate::operation::{ChainOverride, FeatureSel, GeoSel, SrcRef};
 use crate::schema::Operation;
 
 /// Set which features an operation machines - the pick list behind
@@ -50,6 +50,9 @@ impl SetOperationGeometry {
         };
         let prev = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = prev.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         if items.is_empty() {
             return Err(CommandError::Invalid(
                 "a selection needs at least one feature - revert the source to clear it".into(),
@@ -93,22 +96,18 @@ impl SetOperationGeometry {
         super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
         let explicit_rows = overrides.is_some();
         if let Some(ovs) = overrides {
-            match &mut params {
-                OpParams::Contour { chain_overrides, .. } => {
-                    *chain_overrides = ovs;
-                    if !params.is_sane() {
-                        return Err(CommandError::Invalid(
-                            "duplicate or invalid per-chain override in selection".into(),
-                        ));
-                    }
+            if let Some(chain_overrides) = params.chain_overrides_mut() {
+                *chain_overrides = ovs;
+                if !params.is_sane() {
+                    return Err(CommandError::Invalid(
+                        "duplicate or invalid per-chain override in selection".into(),
+                    ));
                 }
-                _ if !ovs.is_empty() => {
-                    return Err(CommandError::Invalid(format!(
-                        "per-chain side and direction overrides apply to 2D Contour only, not {}",
-                        params.kind()
-                    )));
-                }
-                _ => {}
+            } else if !ovs.is_empty() {
+                return Err(CommandError::Invalid(format!(
+                    "per-chain side and direction overrides apply to 2D Contour and Plasma Profile only, not {}",
+                    params.kind()
+                )));
             }
         }
         if !explicit_rows { crate::operation::reconcile_chain_rows(world, &src, &mut params); }

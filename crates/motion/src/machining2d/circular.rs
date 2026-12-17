@@ -53,7 +53,7 @@ mod circular_levels;
 use circular_levels::{ring_levels, stock_top};
 
 #[path = "circular_flat.rs"]
-mod circular_flat;
+pub(super) mod circular_flat;
 
 #[path = "circular_exit.rs"]
 mod circular_exit;
@@ -203,12 +203,20 @@ fn ring_loop(center: Point2, rho: f64, climb: bool, phase: usize) -> Vec<Point2>
     let n = ring_chords(rho, ARC_FIT_TOL);
     let mut pts: Vec<Point2> = Vec::with_capacity(n + 1);
     for k in phase..phase.saturating_add(n) {
-        let t = if climb {
-            PI * 2.0 * k as f64 / n as f64
+        let j = k % n;
+        let (cs, sn) = if j == 0 {
+            (1.0, 0.0)
+        } else if j * 2 == n {
+            (-1.0, 0.0)
         } else {
-            -PI * 2.0 * k as f64 / n as f64
+            let t = if climb {
+                PI * 2.0 * j as f64 / n as f64
+            } else {
+                -PI * 2.0 * j as f64 / n as f64
+            };
+            (t.cos(), t.sin())
         };
-        pts.push(Point2::new(center.x + rho * t.cos(), center.y + rho * t.sin()));
+        pts.push(Point2::new(center.x + rho * cs, center.y + rho * sn));
     }
     if let Some(&s) = pts.first() {
         pts.push(s);

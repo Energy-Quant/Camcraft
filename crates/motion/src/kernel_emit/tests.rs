@@ -12,6 +12,9 @@ use camcraft_pathkernel::link::{CUTS_PART, Hop};
 use camcraft_pathkernel::plan::Cut;
 use camcraft_pathkernel::{PlanePoint, ToolShape};
 
+/// #4648: the arc fit pins, in their own file (the 400-line law).
+mod arc_fit;
+
 const LEVEL: f64 = -2.0;
 const CLEAR: f64 = 10.0;
 
@@ -288,60 +291,68 @@ fn a_circle_cut_with_no_chord_above_the_tolerance_is_refused_as_empty() {
     assert_eq!(out.reason(), ARC_EMPTY);
 }
 
-/// #4648: with the op's arc fit, a level ring of chords on a circle (no
-/// exact circle in the plan) becomes arcs that end on plan points; without
-/// the fit it stays its chords. A square stays its chords with the fit.
+/// #4559: a plane turned, tilted or moved by less than the plane check
+/// (1e-5) passed it, and its points were copied as setup XY without the
+/// turn: 9e-6 rad at local X 1000 put the tool 0.009 mm off in Y. Each
+/// point whose copy is off its true place by more than the kernel
+/// tolerance (1e-6) is now refused by name; a point near the origin of the
+/// same plane, whose copy is within that tolerance, is emitted.
 #[test]
-fn the_arc_fit_cuts_a_chorded_circle_as_arcs_and_a_square_as_chords() {
-    let cut = |steps: Vec<Step>, fit: Option<f64>| {
-        let plan = Plan::new(steps).unwrap();
-        let level = [LevelPlan { plan: &plan, plane: WorkPlane::setup_xy(LEVEL).unwrap(), top_z: None }];
-        emit_levels_fitted(&level, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap(), fit).unwrap()
+fn a_plane_turned_by_a_hair_is_refused_where_the_copy_is_off() {
+    let (s, c) = 9e-6_f64.sin_cos();
+    let emit = |plane: WorkPlane, to: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (to, 0.0)), exit()]).unwrap();
+        emit_plan(&plan, plane, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
     };
-    let round = || vec![entry_at(5.0, 0.0, 3.0), ring(5.0, 72, false), exit()];
-    let chords = cut(round(), None);
-    let fitted = cut(round(), Some(crate::machining2d::ARC_FIT_TOL));
-    let arcs = |e: &Emitted| e.cut_moves.iter().flat_map(|r| &e.path.moves[r.clone()]).filter(|m| m.arc.is_some()).count();
-    assert_eq!(arcs(&chords), 0, "no fit: the plan's chords");
-    assert!(arcs(&fitted) >= 2, "the fit: arcs, never one full-turn arc: {}", arcs(&fitted));
-    assert_move_rules(&fitted.path.moves);
-    let cut_of = |e: &Emitted| e.cut_moves[0].clone();
-    let last = &fitted.path.moves[cut_of(&fitted).end - 1];
-    assert!((last.to.x - 5.0).abs() < 1e-9 && last.to.y.abs() < 1e-9 && (last.to.z - LEVEL).abs() < 1e-9, "the ring ends at its start");
-    for m in &fitted.path.moves[cut_of(&fitted)] {
-        let r = m.to.x.hypot(m.to.y);
-        assert!((r - 5.0).abs() < 1e-9, "each arc ends on a plan point of the ring: {m:?}");
-    }
-    let sq = Curve::new(vec![pp(0.0, 0.0, 0.0), pp(10.0, 0.0, 0.0), pp(10.0, 10.0, 0.0), pp(0.0, 10.0, 0.0)], None, true, 0, Family::Ring).unwrap();
-    let square = cut(vec![entry_at(0.0, 0.0, 3.0), Step::Cut(Cut::new(sq, None).unwrap()), exit()], Some(crate::machining2d::ARC_FIT_TOL));
-    assert_eq!(arcs(&square), 0, "a square has no arc to fit");
-    assert_eq!(square.cut_moves[0].len(), 4, "the four sides of the square");
+    let reason = |r: Result<Emitted, EmitRefusal>| r.map(|_| ()).unwrap_err().reason();
+    let turned = WorkPlane::planar([0.0, 0.0, LEVEL], [0.0, 0.0, 1.0], [c, s, 0.0]).unwrap();
+    assert_eq!(reason(emit(turned, 1000.0)), NOT_SETUP_XY, "turned: 0.009 mm off in Y at X 1000");
+    let tilted = WorkPlane::planar([0.0, 0.0, LEVEL], [s, 0.0, c], [c, 0.0, -s]).unwrap();
+    assert_eq!(reason(emit(tilted, 1000.0)), NOT_SETUP_XY, "tilted: 0.009 mm off in Z at X 1000");
+    let moved = WorkPlane::planar([9e-6, 0.0, LEVEL], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).unwrap();
+    assert_eq!(reason(emit(moved, 10.0)), NOT_SETUP_XY, "moved: each point 9e-6 off in X");
+    // Near the origin the turn is below the tolerance: the copy is emitted,
+    // within 1e-6 of the true place.
+    let out = emit(turned, 0.1).unwrap();
+    let end = out.path.moves.iter().rfind(|m| m.kind == MoveKind::Feed).unwrap().to;
+    assert!((end.x - 0.1 * c).abs() <= 1e-6 && (end.y - 0.1 * s).abs() <= 1e-6, "{end:?}");
+    // The setup plane itself still emits a cut at X 1000 unchanged.
+    let out = emit(WorkPlane::setup_xy(LEVEL).unwrap(), 1000.0).unwrap();
+    assert!(out.path.moves.iter().any(|m| m.to == Point3::new(1000.0, 0.0, LEVEL)));
 }
 
-/// #4648: a stay-down link that runs back along the chords of a fitted cut
-/// would cross its arcs (the verifier's crossing law); that cut keeps its
-/// chords, and the path has no crossing.
+/// #4559: the retract of an exit is a height along the plane normal, so its
+/// point is checked as each other point. A plane tilted by 3e-7 rad copies
+/// the entry (3 above) within 9e-7 and the cut end (X 1) within 3e-7, but
+/// the retract 12 above at 3.6e-6 off in X: refused by name. The same plan
+/// with a retract that stays within the tolerance is emitted.
 #[test]
-fn a_fitted_cut_that_a_link_runs_along_keeps_its_chords() {
-    let at = |k: u32| {
-        let a = f64::from(k) * std::f64::consts::TAU / 72.0;
-        Point2::new(5.0 * a.cos(), 5.0 * a.sin())
+fn an_exit_retract_on_a_hair_tilted_plane_is_checked_at_its_true_place() {
+    let (s, c) = 3e-7_f64.sin_cos();
+    let tilted = WorkPlane::planar([0.0, 0.0, LEVEL], [s, 0.0, c], [c, 0.0, -s]).unwrap();
+    let emit = |retract: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit_to(retract)]).unwrap();
+        emit_plan(&plan, tilted, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
     };
-    let back: Vec<Point2> = (0..=10).map(at).collect();
-    let end = at(10);
-    let steps = vec![
-        entry_at(5.0, 0.0, 3.0),
-        ring(5.0, 72, false),
-        Step::Link(Hop::stay(back).unwrap()),
-        line((end.x, end.y), (0.0, 0.0)),
-        exit(),
-    ];
-    let plan = Plan::new(steps).unwrap();
-    let level = [LevelPlan { plan: &plan, plane: WorkPlane::setup_xy(LEVEL).unwrap(), top_z: None }];
-    let tol = crate::machining2d::ARC_FIT_TOL;
-    let out = emit_levels_fitted(&level, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap(), Some(tol)).unwrap();
-    assert!(crate::verify::crossed_pairs(&out.path, tol).is_empty(), "no crossing");
-    assert_eq!(out.path.moves[out.cut_moves[0].clone()].iter().filter(|m| m.arc.is_some()).count(), 0, "the ring keeps its chords");
-    assert_eq!(out.cut_moves[0].len(), 72, "each chord of the ring");
-    assert_move_rules(&out.path.moves);
+    let off = emit(CLEAR - LEVEL).map(|_| ()).unwrap_err();
+    assert_eq!((off.reason(), off.step()), (NOT_SETUP_XY, Some(2)), "retract 12 above: 3.6e-6 off in X");
+    // A clearance height 1 above the stock top keeps the retract (3 above
+    // the level) within 9e-7 of its true place.
+    let low = |retract: f64| {
+        let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit_to(retract)]).unwrap();
+        emit_plan(&plan, tilted, EmitHeights::new(1.0, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap())
+    };
+    let out = low(3.0).unwrap();
+    assert_eq!(out.path.moves.last().map(|m| m.to.z), Some(LEVEL + 3.0), "the exit goes to its own height");
+}
+
+/// #4559: the copy is judged by its distance to the true place, not per
+/// axis. A plane moved by 8e-7 in X and in Y puts each point 1.13e-6 off:
+/// over the 1e-6 kernel tolerance, refused by name.
+#[test]
+fn a_copy_off_by_its_distance_is_refused_also_when_each_axis_is_within() {
+    let moved = WorkPlane::planar([8e-7, 8e-7, LEVEL], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).unwrap();
+    let plan = Plan::new(vec![entry_at(0.0, 0.0, 3.0), line((0.0, 0.0), (1.0, 0.0)), exit()]).unwrap();
+    let out = emit_plan(&plan, moved, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap());
+    assert_eq!(out.map(|_| ()).unwrap_err().reason(), NOT_SETUP_XY);
 }

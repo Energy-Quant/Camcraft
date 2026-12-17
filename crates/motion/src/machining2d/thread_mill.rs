@@ -9,9 +9,11 @@
 //! in one revolution; the tool enters and leaves on a tangential arc;
 //! the depth may be taken in several radial passes; the feed is stated
 //! at the cutting edge and programmed at the tool centre, scaled by
-//! centre-circle over edge-circle. Thread depths are the ISO metric
-//! profile's (ISO 724: internal 0.5413 x pitch; ISO 965-1 / DIN 13:
-//! external 0.6134 x pitch). Screw handedness and the G2/G3 sense are
+//! centre-circle over edge-circle. Thread depths are those of the mill's
+//! form (#987, `camcraft_tools::thread_form`): the ISO metric profile's
+//! (ISO 724: internal 0.5413 x pitch; ISO 965-1 / DIN 13: external
+//! 0.6134 x pitch), or the Whitworth profile's (BS 84 / ISO 228-1:
+//! 0.640327 x pitch). Screw handedness and the G2/G3 sense are
 //! RS-274 / ISO 6983's ([`ThreadHand`]). Written clean-room from those
 //! statements; no CAM product's output was consulted.
 //!
@@ -56,7 +58,7 @@ use super::face::GenError;
 pub use super::thread_passes::{PassSchedule, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS};
 
 pub use camcraft_tools::thread_mill::{
-    EXTERNAL_DEPTH_PER_PITCH as EXTERNAL_THREAD_DEPTH_PER_PITCH, INTERNAL_DEPTH_PER_PITCH as THREAD_DEPTH_PER_PITCH,
+    ThreadForm, EXTERNAL_DEPTH_PER_PITCH as EXTERNAL_THREAD_DEPTH_PER_PITCH, INTERNAL_DEPTH_PER_PITCH as THREAD_DEPTH_PER_PITCH,
 };
 
 /// One feature to thread, depths in world Z. On a hole `radius` is the
@@ -86,6 +88,9 @@ pub struct ThreadParams {
     pub holes: Vec<ThreadHole>,
     /// The thread's lead per turn, mm.
     pub pitch: f64,
+    /// The profile the mill's teeth are ground to (#987): it decides the
+    /// thread depth this ride cuts to.
+    pub form: ThreadForm,
     /// Across the tooth crests.
     pub tool_diameter: f64,
     /// Rows of teeth along the axis: 1 rides one turn per thread (a
@@ -122,10 +127,11 @@ pub struct ThreadParams {
 }
 
 impl ThreadParams {
-    /// The radial thread depth this ride cuts, mm.
+    /// The radial thread depth this ride cuts, mm: the depth law of the
+    /// mill's form (#987).
     #[must_use]
     pub fn depth(&self) -> f64 {
-        self.pitch * if self.external { EXTERNAL_THREAD_DEPTH_PER_PITCH } else { THREAD_DEPTH_PER_PITCH }
+        self.form.depth(self.pitch, self.external)
     }
 
     /// The helix's axial travel per turn, mm (#4740): `starts x pitch`.
@@ -250,7 +256,10 @@ impl ThreadParams {
                     x.xy.y
                 ));
             }
-            return Ok(());
+            // #987: the lead arcs keep the form of the lead they ride.
+            let depths = self.passes.depths(h, self.infeed);
+            let lead = super::boss_lead_refusal(self.form, self.pitch, self.passes.starts, self.tool_diameter, x.xy, x.radius, &depths);
+            return lead.map_or(Ok(()), at);
         }
         if x.stepped {
             return at(format!(

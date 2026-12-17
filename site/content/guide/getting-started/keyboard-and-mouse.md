@@ -1,11 +1,11 @@
 +++
 title = "Keyboard and mouse"
-description = "Every keyboard shortcut and mouse action, for Windows, Linux and macOS."
+description = "Every keyboard shortcut and pointer gesture, for Windows, Linux and macOS."
 weight = 3
 aliases = ["guide/keyboard-and-mouse/"]
 +++
 
-This page lists the keys and mouse gestures CamCraft binds today. Each row
+This page lists the keys and pointer gestures CamCraft binds today. Each row
 was checked against the code. The keys use the platform's command key: Ctrl
 on Windows and Linux, Cmd on macOS. Where a row says **Control**, the key is
 the physical Control key on every platform, not Cmd. Anything not in a table
@@ -68,13 +68,17 @@ close button are **Cancel**.
 
 | Action | Windows/Linux | macOS |
 |---|---|---|
-| Orbit | Drag with the left button (past a 4 px travel), or drag with the middle button | Drag with the left button (one finger on a trackpad). Middle-drag needs a middle button |
-| Pan | Drag with the right button | Drag with the right button (two-finger click and drag on a trackpad; not checked on hardware) |
-| Zoom | Mouse wheel, toward the cursor | Two-finger scroll, toward the cursor |
+| Orbit | Drag with the left button (past a 4 px travel), or drag with the middle button | Same. Middle-drag needs a middle button |
+| Pan | Drag with the right button | Same |
+| Zoom | Line or page mouse wheel, toward the cursor | Same |
 | Pick (select a model, or a face, edge or vertex in those modes) | Left-click without dragging | Left-click without dragging |
 | Snap to a standard view from the view compass | Left-click an axis tip (click it again for the opposite side) | Same |
 | Frame all from the view compass | Left-click **Home** | Same |
 | Orbit from the view compass | Drag on the compass | Same |
+
+The Orbit, Pan and Zoom buttons latch a tool for a **physical mouse**. The
+tool owns a mouse drag with any mouse button. Direct touch and precision
+trackpad gestures do not use this latched mouse tool.
 
 A plain click on empty space in model mode clears the selection. A
 right-click in the viewport does not open a menu; it starts a pan, so a
@@ -94,6 +98,11 @@ While a gesture is in progress, the hint line in the view shows the touch
 or touchpad controls in place of the mouse ones ("Touch: tap pick · 1
 finger orbit · 2 fingers pan · pinch zoom"). These moves change only the
 view: they are not undo steps.
+
+A latched mouse tool does not change these touch and touchpad actions. A
+mouse wheel that arrives as line or page scroll
+keeps the mouse Zoom action. Direct touch owns the input while fingers are
+on the screen, so a synthesized scroll cannot add a second pan or zoom.
 
 ## Move and rotate in the viewport bar
 

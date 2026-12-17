@@ -33,6 +33,7 @@ FAMILIES = {
         "Swarf": "Swarf", "AdvancedSwarf": "Advanced Swarf",
         "RotaryContour": "Rotary Contour", "RotaryParallel": "Rotary Parallel",
         "RotaryOffset": "Rotary Offset", "RotaryFlow": "Rotary Flow",
+        "RotaryGuided": "Rotary Guided",
         "MultiAxisRough": "Multi-Axis Rough",
         "MultiAxisDeburr": "Multi-Axis Deburr",
     },

@@ -26,6 +26,8 @@ pub(crate) fn op_icon(kind: OpType) -> Icon {
         // #2826: the band's own drawing - the bar with its two
         // diagonal flow lines crossing it.
         OpType::RotaryFlow => Icon::RotaryFlow,
+        // #6463: its own drawing - two passes along the bar, bent by the guide.
+        OpType::RotaryGuided => Icon::RotaryGuided,
         OpType::Chamfer2D => Icon::Chamfer2D,
         OpType::Deburr => Icon::Deburr,
         // #1894: the break with the axis tilted onto it - its own glyph.

@@ -2,6 +2,7 @@
 //! Provenance: clean-room, from RS-274/NGC (NISTIR 6556) G28/G30 reference return and G53 machine coordinates, and ISO 6983 word syntax; CamCraft's own read-back contract (plan of #5761).
 
 use super::trace::{machine_frame_words, reference_return_words, ReadMove};
+use super::trace_klartext::{klartext_machine_frame, klartext_written_axes};
 
 const AXES: [char; 3] = ['X', 'Y', 'Z'];
 
@@ -21,11 +22,15 @@ pub(crate) struct Known {
     z_stated: bool,
     /// The last 1-based line stepped over.
     done: usize,
+    /// The source is HEIDENHAIN Klartext: its words are read by `trace_klartext`.
+    klartext: bool,
 }
 
-impl Default for Known {
-    fn default() -> Self {
-        Known { axes: [false; 3], z_reference: true, z_stated: false, done: 0 }
+impl Known {
+    /// The known axes at the program start, for a program read by the RS-274 reader or (`klartext`)
+    /// by the Klartext reader.
+    pub fn new(klartext: bool) -> Self {
+        Known { axes: [false; 3], z_reference: true, z_stated: false, done: 0, klartext }
     }
 }
 
@@ -50,7 +55,8 @@ impl Known {
         let mut z_lost = None;
         for line in self.done.saturating_add(1)..r.line {
             let src = src_line(lines, line);
-            if self.apply(src, machine_frame_words(src)) {
+            let machine = if self.klartext { klartext_machine_frame(src) } else { machine_frame_words(src) };
+            if self.apply(src, machine) {
                 z_lost = Some(line);
             }
         }
@@ -60,13 +66,22 @@ impl Known {
         if self.apply(src, r.machine_frame) {
             z_lost = Some(r.line);
         }
-        let written = written_axes(src);
+        let written = self.written(src);
         Step { before, after: self.axes, written, z_reference: self.z_reference, z_stated: self.z_stated, z_lost }
     }
 
     /// Apply one line; true when a machine-frame move leaves a Z read-back cannot know.
     fn apply(&mut self, src: &str, machine_frame: bool) -> bool {
-        let written = written_axes(src);
+        let written = self.written(src);
+        if machine_frame && self.klartext {
+            // `M140 MB MAX`: Z goes to the end of its traverse range, the machine's reference height.
+            if let Some(z) = self.axes.get_mut(2) {
+                *z = false;
+            }
+            self.z_stated = true;
+            self.z_reference = true;
+            return false;
+        }
         if machine_frame {
             let any = written.iter().any(|w| *w);
             for (k, w) in self.axes.iter_mut().zip(written) {
@@ -86,6 +101,13 @@ impl Known {
             self.z_stated |= written[2];
         }
         false
+    }
+}
+
+impl Known {
+    /// The axes the source line states, read by the reader of the program.
+    fn written(&self, src: &str) -> [bool; 3] {
+        if self.klartext { klartext_written_axes(src) } else { written_axes(src) }
     }
 }
 

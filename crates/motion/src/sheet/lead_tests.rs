@@ -87,3 +87,15 @@ fn a_non_finite_point_is_never_clear_with_no_neighbour() {
     assert!(!clear(None, &[Point2::new(0.0, 0.0), Point2::new(f64::INFINITY, 0.0)]));
     assert!(!clear(None, &[Point2::new(f64::NAN, 0.0)]));
 }
+
+/// #4586 / #5107: beside a tab, each style that leans to the gap is laid
+/// square to the cut; an angle of 90 degrees or more leans away and stands.
+#[test]
+fn beside_a_tab_a_style_under_90_degrees_is_laid_square_and_90_or_more_stands() {
+    for leaning in [LeadStyle::Arc, LeadStyle::Tangent, LeadStyle::Perpendicular, LeadStyle::Angled(60.0), LeadStyle::Angled(89.9)] {
+        assert_eq!(leaning.beside_tab(), LeadStyle::Perpendicular, "{leaning:?}");
+    }
+    for away in [LeadStyle::Angled(90.0), LeadStyle::Angled(120.0), LeadStyle::Angled(179.0)] {
+        assert_eq!(away.beside_tab(), away, "{away:?}");
+    }
+}

@@ -25,6 +25,7 @@ use camcraft_motion::geometry::Triangle;
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::{swarf5d, AxisControl};
 
+use super::ruling::STACK;
 use super::swarf_refused::{posted_or_refused, BETWEEN};
 use super::swarf_ruled_flank::{mesh_dist, params, twisted_blade};
 
@@ -84,7 +85,7 @@ fn between_ends(twist: f64, r: f64, tol: f64) -> (Option<String>, usize, f64, St
     let mut p = params();
     p.tool_diameter = 2.0 * r;
     p.tolerance = tol;
-    let got = swarf5d(&facets, &p, &AxisControl::default());
+    let got = swarf5d(&facets, &p, &AxisControl::default(), &STACK);
     let said = match &got {
         Ok(_) => None,
         Err(GenError::Invalid(m) | GenError::Ghosted { msg: m, .. }) => Some(m.clone()),

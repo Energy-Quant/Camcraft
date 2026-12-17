@@ -125,7 +125,7 @@ fn drill(tip: f64, radius: f64) -> OpParams {
 }
 
 fn pocket(predrilled: bool) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(), rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         stepover: 1.6,
         stock_to_leave: 0.0,
@@ -277,7 +277,7 @@ fn a_shallow_hole_serves_only_the_levels_it_reaches() {
     );
     assert!(!first_entry_is_plunge(&t, FLOOR), "the floor level is entered by its helix");
     assert!(helix_moves(&t) > 0);
-    assert!(t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).all(|m| m.from.z <= 16.0 + 1e-9));
+    assert!(t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).all(|m| m.from.z <= 16.0 + Approach::DEFAULT.plunge_height + 1e-9)); // #6138
     assert!(noted(&t, "above this level at Z 12.000"), "{:?}", t.notes);
 }
 

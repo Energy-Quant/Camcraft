@@ -1,7 +1,8 @@
 //! #4563: the UI scale. The user's choice (`State::ui_scale`, kept in the
 //! per-user view file) becomes egui's zoom factor, so text, spacing, icons
 //! and rows all grow together on a display that reports too small a scale.
-//! Ctrl+Plus (or Ctrl+=) and Ctrl+Minus step it, Ctrl+0 puts 100 % back.
+//! Command+Plus (or Command+=) and Command+Minus step it, Command+0 puts 100 % back
+//! (the command key is Cmd on macOS, Ctrl elsewhere).
 //! egui's own keyboard zoom is turned off: it would change the zoom without
 //! the setting, and the next frame would put the setting back.
 //!

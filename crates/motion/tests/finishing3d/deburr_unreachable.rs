@@ -75,6 +75,16 @@ fn skip_with_note_is_the_default_and_names_the_skipped_count() {
 }
 
 #[test]
+fn a_skipped_edge_counts_on_the_path_and_a_complete_path_counts_zero() {
+    // #5942: the count of skipped stretches rides with the path, so the
+    // document can mark it incomplete without reading the notes.
+    let t = deburr(&curtain(), &params(UnreachableEdges::SkipWithNote)).expect("the level rim is in reach");
+    assert_eq!(t.skipped, 2, "the two vertical rims are skipped");
+    let whole = deburr(&patch(0.0), &params(UnreachableEdges::SkipWithNote)).expect("level rim");
+    assert_eq!(whole.skipped, 0, "every edge is in reach");
+}
+
+#[test]
 fn refuse_stops_the_ride_by_name_when_an_edge_is_out_of_reach() {
     let e = deburr(&curtain(), &params(UnreachableEdges::Refuse)).expect_err("two rims are out of reach");
     let GenError::Invalid(msg) = &e else {

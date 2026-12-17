@@ -132,7 +132,7 @@ impl State {
         yaw_deg: f64,
     ) {
         let placement = if fit_stock {
-            VisePlacement::FitStock
+            VisePlacement::FitStockTurned(yaw_deg)
         } else {
             VisePlacement::At(Location {
                 pos: Point3::new(pos[0], pos[1], pos[2]),

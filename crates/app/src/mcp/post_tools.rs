@@ -4,23 +4,22 @@
 //! and save a script of the user's own in the user posts folder.
 //!
 //! Provenance: our own tool surface over this repo's `SelectPost`
-//! command, the post engine (`camcraft_post::post::engine`) and its
-//! preview samples (`camcraft_post::post::preview`).
+//! command, the user post store (`post_store`) and the preview service
+//! (`post_preview`, #2070) over the post engine and its preview samples.
 
 use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
-use super::post_files;
 use super::setup_tools::{cmd_err, obj};
 use super::tools::{opt_str, req_str, Tool};
 use crate::commands::SelectPost;
 use crate::post::options::OptionValue;
-use crate::post::preview::{DEFAULT_VMC_JSON, SAMPLES};
-use crate::post::{cnc, engine};
+use crate::post::preview::SAMPLES;
+use crate::post_preview::{self, PreviewRequest, ScriptError};
 use crate::schema::PostRef;
 use crate::script::Env;
-use crate::{posting, setup};
+use crate::{post_store, posting};
 
 /// The post options rows (#1534), then these, in the order `tools/list` shows.
 pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
@@ -42,9 +41,15 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "preview_post",
-        description: "Run a post script without writing a file, and return the program text. Give the script as source (text) or path (.cps). The stream is a built-in sample (Facing, Contour, Pocket, Drilling; on the default VMC machine) or, without sample, the document's operations with the machine and post options of the setups that own them, as post reads them. A document preview passes the same gate as post with that script: a program that post blocks is refused with the same reasons (post adds the clause on its target), and engine warnings give ok: false and no program. machine names a built-in machine for a sample; a document preview refuses machine, as post takes none. post_options sets declared options of the script. Returns ok, program, lines, warnings and swallowed; a script that fails returns ok: false and errors, each with a message and its 1-based line in the script when the engine states one. The engine's runtime limits stop a script that loops.",
+        description: "Run a post script without writing a file, and return the program text. Give the script as source (text) or path (.cps). The stream is a built-in sample (Facing, Contour, Pocket, Drilling; on the default VMC machine) or, without sample, the document's operations with the machine and post options of the setups that own them, as post reads them. A document preview passes the same gate as post with that script: a program that post blocks is refused with the same reasons (post adds the clause on its target), and engine warnings give ok: false and no program. machine names a built-in machine for a sample; a document preview refuses machine, as post takes none. post_options sets declared options of the script. Returns ok, program, lines, warnings, warning_count and swallowed; a script that fails returns ok: false and errors, each with a message and its 1-based line and column in the script when the engine states them. The engine's runtime limits stop a script that loops.",
         schema: s_preview_post,
         run: preview_post,
+    },
+    Tool {
+        name: "get_readback",
+        description: "Post the document's program with its mounted post in memory and read it back. Returns verdict (passed, partial, not-checked or failed), blocks_post, findings and more. Each finding has rule, severity (error or not-checked), line (1-based program line, or null for the whole program) and message. Read-back can judge a single built-in Heidenhain Klartext program in a supported frame. The post answer checks the writer's actual output, including an explicit post override. The report is advisory. If the program does not post, this tool returns the refusal.",
+        schema: s_empty,
+        run: get_readback,
     },
     Tool {
         name: "save_post_script",
@@ -91,15 +96,15 @@ fn s_save_post_script() -> Value {
 }
 
 fn user_folder(env: &Env) -> Option<std::path::PathBuf> {
-    env.user_posts.clone().or_else(post_files::user_dir)
+    env.user_posts.clone().or_else(post_store::user_dir)
 }
 
 fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let builtin: Vec<Value> = posting::BUILTINS.iter().map(|(n, _)| post_files::builtin_row(n)).collect();
+    let builtin: Vec<Value> = posting::BUILTINS.iter().map(|(n, _)| post_store::builtin_row(n)).collect();
     let folder = user_folder(env);
-    let (user, problem) = match folder.as_deref().map(post_files::user_files) {
-        None => (Vec::new(), Some(format!("no user posts folder (set {} or a home folder)", post_files::ENV_VAR))),
-        Some(Ok(files)) => (files.iter().map(|p| post_files::user_row(p)).collect(), None),
+    let (user, problem) = match folder.as_deref().map(post_store::user_files) {
+        None => (Vec::new(), Some(format!("no user posts folder (set {} or a home folder)", post_store::ENV_VAR))),
+        Some(Ok(files)) => (files.iter().map(|p| post_store::user_row(p)).collect(), None),
         Some(Err(why)) => (Vec::new(), Some(why)),
     };
     Ok(json!({
@@ -123,7 +128,11 @@ fn select_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let previous = posting::post_ref_label(&posting::document_post_of(&env.world));
     let cmd = SelectPost::new(&env.world, next).map_err(cmd_err)?;
     env.history.execute(&env.world, cmd);
-    Ok(json!({ "post": posting::post_ref_label(&posting::document_post_of(&env.world)), "previous": previous }))
+    Ok(json!({
+        "post": posting::post_ref_label(&posting::document_post_of(&env.world)),
+        "previous": previous,
+        "post_source": crate::post_source::document(&env.world).word(),
+    }))
 }
 
 fn preview_script(a: &Map<String, Value>) -> Result<(String, Option<PostRef>), String> {
@@ -159,17 +168,9 @@ fn named_machine(a: &Map<String, Value>) -> Result<Option<Value>, String> {
     serde_json::from_str(text).map(Some).map_err(|e| format!("machine file: {e}"))
 }
 
-/// The 1-based line of the script that an engine message names, when
-/// it names one (`user.cps:3:5`, or `line 3`).
-fn error_line(msg: &str) -> Option<u64> {
-    let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u64>().ok();
-    if let Some(i) = msg.find("user.cps:") {
-        return digits(&msg[i + "user.cps:".len()..]);
-    }
-    // "line" as its own word: "outline 4" or "spline 3" names no line.
-    msg.match_indices("line ")
-        .find(|(i, _)| msg[..*i].chars().next_back().is_none_or(|c| !c.is_alphanumeric()))
-        .and_then(|(i, _)| digits(&msg[i + "line ".len()..]))
+/// One script error as the tool states it.
+fn error_json(e: &ScriptError) -> Value {
+    json!({ "message": e.message, "line": e.line, "column": e.column })
 }
 
 fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -181,60 +182,31 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             format!("no sample named '{n}' - samples: {}", names.join(", "))
         })?),
     };
-    // The document stream passes the gate of `post` with an explicit
-    // script, and reads the records, the machine and the setup that post
-    // reads: a program that `post` blocks is refused here by the same
-    // text. `post` takes no machine, so a document preview takes none
-    // either: the gate judges the mount's machine, and a named machine
-    // would give a program that the gate did not judge. A sample reads
-    // the default VMC, or the named machine.
-    let document = sample.is_none();
-    if document && a.get("machine").is_some_and(|v| !v.is_null()) {
+    // The document uses the machine of its mount (`post_preview::preview`
+    // says why): refuse before the name is looked up.
+    if sample.is_none() && a.get("machine").is_some_and(|v| !v.is_null()) {
         return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
     }
-    let named = named_machine(a)?;
-    let (stream, id, post, mch, setup, not_judged) = match sample {
-        Some(s) => {
-            let vmc = || serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"));
-            let mch = named.map_or_else(vmc, Ok)?;
-            (s.stream().map_err(|e| format!("sample {}: {e}", s.name))?, Default::default(), None, mch, setup::active(&env.world), None)
-        }
-        None => {
-            let label = match &post {
-                Some(PostRef::File(p)) => Some(p.as_str()),
-                _ => None,
-            };
-            let context = posting::program_context(&env.world, &cps, label)?;
-            let stream = cnc::serialize(&context.records);
-            let id = posting::document_program_id(&env.world, 1)?;
-            (stream, id, post.as_ref(), context.machine, context.setup, context.not_judged)
-        }
+    let path = match &post {
+        Some(PostRef::File(p)) => Some(p.as_str()),
+        _ => None,
     };
-    let extra = option_overrides(a)?;
-    let fail = |msg: String| json!({ "ok": false, "errors": [{ "message": msg, "line": error_line(&msg) }] });
-    let opts = match posting::program_options_for_script(&env.world, &cps, post, setup.as_deref(), extra.as_ref()) {
-        Ok(o) => o,
-        Err(why) => return Ok(fail(why)),
-    };
-    Ok(match engine::run_program_with(&cps, &mch, &stream, &opts, &id) {
-        // `post` writes no program with engine warnings; neither does a
-        // document preview. A sample keeps its program for the author.
-        Ok(out) if document && !out.warnings.is_empty() => json!({
-            "ok": false,
-            "errors": [{ "message": format!("post blocked - {} warning(s): {}", out.warnings.len(), out.warnings.join("; ")), "line": null }],
-            "warnings": out.warnings,
+    let options = option_overrides(a)?;
+    let req = PreviewRequest { cps: &cps, path, sample, machine: named_machine(a)?, options: options.as_ref() };
+    let got = post_preview::preview(&env.world, req)?;
+    let errors: Vec<Value> = got.errors.iter().map(error_json).collect();
+    let warning_count = got.warnings.len();
+    Ok(match got.program {
+        Some(program) if errors.is_empty() => json!({
+            "ok": true,
+            "lines": program.lines().count(),
+            "program": program,
+            "warnings": got.warnings,
+            "warning_count": warning_count,
+            "swallowed": got.swallowed,
         }),
-        Ok(mut out) => {
-            out.warnings.extend(not_judged);
-            json!({
-                "ok": true,
-                "program": out.program,
-                "lines": out.program.lines().count(),
-                "warnings": out.warnings,
-                "swallowed": out.swallowed,
-            })
-        }
-        Err(e) => fail(e.to_string()),
+        _ if got.warnings.is_empty() => json!({ "ok": false, "errors": errors }),
+        _ => json!({ "ok": false, "errors": errors, "warnings": got.warnings, "warning_count": warning_count }),
     })
 }
 
@@ -252,9 +224,14 @@ fn save_post_script(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"overwrite\" must be true or false, got {other}")),
     };
-    let dir = user_folder(env).ok_or_else(|| format!("no user posts folder (set {} or a home folder)", post_files::ENV_VAR))?;
-    let (path, replaced) = post_files::save(&dir, file, source, overwrite)?;
+    let dir = user_folder(env).ok_or_else(|| format!("no user posts folder (set {} or a home folder)", post_store::ENV_VAR))?;
+    let (path, replaced) = post_store::save(&dir, file, source, overwrite)?;
     Ok(json!({ "path": path.display().to_string(), "replaced": replaced, "bytes": source.len() }))
+}
+
+/// The `get_readback` tool (#5859): the read-back of the document's posted program.
+fn get_readback(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
+    crate::posting_readback::readback_document(&env.world).map(|v| v.to_json())
 }
 
 /// The `post` tool: write the program to an NC file.
@@ -308,29 +285,21 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
     post_under(env, cmd, opts)
 }
 
-/// Post with `cmd` applied (#4783). A refused post takes the change back
-/// and leaves the history as it was. A program that posts makes the
-/// change one undo step.
+/// Post with `cmd` applied (#4783). The change runs through the session
+/// history as one group (#6879): a refused post rolls the group back and
+/// leaves the document and both stacks as they were. A program that posts
+/// makes the change one undo step.
 fn post_under(env: &mut Env, cmd: impl crate::commands::Command + 'static, opts: Value) -> Result<Value, String> {
-    cmd.apply(&env.world);
-    let out = crate::script::api::v_post(env, vec![opts]);
-    cmd.invert(&env.world);
-    if out.is_ok() {
-        env.history.execute(&env.world, cmd);
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::error_line;
-
-    #[test]
-    fn the_error_line_reads_the_script_position() {
-        assert_eq!(error_line("SyntaxError: bad token at user.cps:3:5"), Some(3));
-        assert_eq!(error_line("post script: unexpected token at line 12, col 1"), Some(12));
-        assert_eq!(error_line("post script: onOpen threw"), None);
-        assert_eq!(error_line("bad outline 4 at line 7"), Some(7));
-        assert_eq!(error_line("spline 3 has no knots"), None);
+    env.history.begin_group("Post with change");
+    env.history.execute(&env.world, cmd);
+    match crate::script::api::v_post(env, vec![opts]) {
+        Ok(value) => {
+            env.history.commit_group();
+            Ok(value)
+        }
+        Err(e) => {
+            env.history.rollback_group(&env.world);
+            Err(e)
+        }
     }
 }

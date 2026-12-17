@@ -17,6 +17,9 @@
 //! folder with ops 1 and 3 but not 2.
 
 use super::write::write_all;
+#[path = "posting_hold.rs"]
+mod hold;
+pub use hold::{post_hold, post_hold_in, AGIE_NOT_RUN};
 use super::{
     mounts::posted_machine_for, op_streams_through, post_of_setup, script_of, script_source, viewer_map, Posted,
 };
@@ -92,6 +95,18 @@ pub fn post_per_op_with_script_options(
     program: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
+    per_op_by_setup(world, dir, program, extra, true)
+}
+
+/// [`post_per_op_with_script_options`]; `write` false (#7037) runs the
+/// whole hold and writes nothing.
+fn per_op_by_setup(
+    world: &World,
+    dir: &Path,
+    program: &str,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+    write: bool,
+) -> Result<Vec<PostedFile>, String> {
     // Every mount's script first: a post that cannot be read refuses
     // before anything is judged.
     let mounts = crate::setup_mount::program_mounts(world, true);
@@ -103,7 +118,7 @@ pub fn post_per_op_with_script_options(
         let (label, text) = script_of(&m.post)?;
         scripts.push((m.setups, (Some(label), text)));
     }
-    post_per_op_with(world, dir, program, ScriptPost::Setup, extra, |setup| {
+    post_per_op_with(world, (dir, write), program, ScriptPost::Setup, extra, |setup| {
         scripts.iter().find(|(s, _)| s.contains(&setup.to_owned())).map(|(_, t)| t.clone())
     })
 }
@@ -131,7 +146,7 @@ pub fn post_per_op_script_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
-    post_per_op_with(world, dir, program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))
+    post_per_op_with(world, (dir, true), program, ScriptPost::Anonymous, extra, |_| Some((None, cps.to_owned())))
 }
 
 /// Post every operation through a resolved post, retaining its identity so
@@ -146,7 +161,7 @@ pub fn post_per_op_for_post_with_options(
 ) -> Result<Vec<PostedFile>, String> {
     post_per_op_with(
         world,
-        dir,
+        (dir, true),
         program,
         ScriptPost::Explicit(post),
         extra,
@@ -158,15 +173,16 @@ pub fn post_per_op_for_post_with_options(
 /// name (`""` for the implicit setup) with its label (a post file's
 /// path, for a refusal to name); the machine is always the op's own
 /// setup's (#388).
+/// `(dir, write)`: `write` false runs the whole hold and writes nothing.
 fn post_per_op_with(
     world: &World,
-    dir: &Path,
+    (dir, write): (&Path, bool),
     program: &str,
     script_post: ScriptPost<'_>,
     extra: Option<&BTreeMap<String, OptionValue>>,
     script: impl Fn(&str) -> Option<Script>,
 ) -> Result<Vec<PostedFile>, String> {
-    if !dir.is_dir() {
+    if write && !dir.is_dir() {
         return Err(format!("{} is not a folder", dir.display()));
     }
     // #5769: each op's first traverse is judged in the order of the
@@ -234,11 +250,13 @@ fn post_per_op_with(
     let mut files = Vec::with_capacity(streams.len());
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
         let index = k + 1;
-        let id = super::document_program_id(world, index)?;
+        let setups = [setup.clone().unwrap_or_default()];
+        let id = super::document_program_id_for_setups(world, index, &setups)?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.
-        let mch = posted_machine_for(&crate::machine::of_setup(world, setup.as_deref()))
+        let mount_machine = crate::machine::of_setup(world, setup.as_deref());
+        let mch = posted_machine_for(&mount_machine)
             .map_err(|why| format!("{name}: {why}"))?;
         let post_ref = match script_post {
             ScriptPost::Setup => Some(post_of_setup(world, setup.as_deref())),
@@ -256,17 +274,26 @@ fn post_per_op_with(
             .map_err(|e| format!("{name}: post engine: {e}"))?;
         if !out.warnings.is_empty() {
             return Err(format!(
-                "post blocked - {name}: {} warning(s): {}",
-                out.warnings.len(),
-                out.warnings.join("; ")
+                "post blocked - {name}: {}",
+                crate::post_refusal_groups::warning_list(&out.warnings)
             ));
         }
         let line_pos = viewer_map(records, &out);
+        let mut warnings: Vec<String> = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps)
+            .into_iter()
+            .collect();
+        warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
+            world,
+            &setups,
+            post_ref.as_ref(),
+            Some(&cps),
+        ));
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),
             posted: Posted {
                 bundle_files: Vec::new(),
+                readback_source: Err("a standalone operation has no whole-program read-back".into()),
                 controller_review: None,
                 ops: 1,
                 lines: out.program.lines().count(),
@@ -274,10 +301,65 @@ fn post_per_op_with(
                 line_pos,
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
+                warnings,
             },
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-    write_all(&texts)?;
+    if write {
+        write_all(&texts)?;
+    }
     Ok(files)
+}
+
+/// List existing NC files in `dir` that match this per-operation post's
+/// `<program>_<nn>_<op>.<ext>` naming and were not written by `files` (#6253).
+/// Nothing is removed.
+#[must_use]
+pub fn leftover_files(dir: &Path, program: &str, files: &[PostedFile]) -> Vec<PathBuf> {
+    let exts: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.path.extension().and_then(|s| s.to_str()).map(str::to_ascii_lowercase))
+        .collect();
+    if exts.is_empty() {
+        return Vec::new();
+    }
+    let written: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.path.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+        .collect();
+    let prefix = format!("{}_", sanitise(program, "program"));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !entry.file_type().is_ok_and(|t| t.is_file()) {
+                return None;
+            }
+            let name = path.file_name()?.to_str()?;
+            if written.iter().any(|w| if cfg!(windows) { w.eq_ignore_ascii_case(name) } else { w == name }) {
+                return None;
+            }
+            let ext = path.extension()?.to_str()?;
+            if !exts.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+                return None;
+            }
+            let stem = path.file_stem()?.to_str()?;
+            let rest = stem.strip_prefix(&prefix)?;
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            if digits < 2 {
+                return None;
+            }
+            let after_digits = &rest[digits..];
+            if !after_digits.starts_with('_') || after_digits.len() <= 1 {
+                return None;
+            }
+            Some(path)
+        })
+        .collect();
+    out.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    out
 }

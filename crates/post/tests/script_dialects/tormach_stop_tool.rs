@@ -15,7 +15,7 @@ fn post(stream: &str) -> String {
     out.program
 }
 
-fn assert_reload_after_stop(program: &str, stop: &str, tool: &str) {
+fn assert_reload_after_stop(program: &str, stop: &str, tool: &str, probe: bool) {
     let lines: Vec<_> = program.lines().collect();
     let at = lines
         .iter()
@@ -39,18 +39,26 @@ fn assert_reload_after_stop(program: &str, stop: &str, tool: &str) {
             .all(|line| !line.starts_with("G43")),
         "{program}"
     );
+    // #6525: a probe states its spindle stop right after its tool change,
+    // before the G43 and the G53 lift.
+    let g43 = if probe {
+        assert_eq!(lines[reload + 1], "M5", "{program}");
+        reload + 2
+    } else {
+        reload + 1
+    };
     assert_eq!(
-        lines[reload + 1],
+        lines[g43],
         tool.replace("T", "G43 H").replace(" M6", ""),
         "{program}"
     );
-    assert_eq!(lines[reload + 2], "G53 G0 Z0", "{program}");
+    assert_eq!(lines[g43 + 1], "G53 G0 Z0", "{program}");
 }
 
 #[test]
 fn same_tool_reloads_after_program_stop() {
     let program = post(&format!("PARAM AfterOperation stop\n{SECTION}{SECTION}"));
-    assert_reload_after_stop(&program, "M0", "T4 M6");
+    assert_reload_after_stop(&program, "M0", "T4 M6", false);
 }
 
 #[test]
@@ -58,7 +66,7 @@ fn same_tool_reloads_after_optional_stop() {
     let program = post(&format!(
         "PARAM AfterOperation optional-stop\n{SECTION}{SECTION}"
     ));
-    assert_reload_after_stop(&program, "M1", "T4 M6");
+    assert_reload_after_stop(&program, "M1", "T4 M6", false);
 }
 
 #[test]
@@ -70,7 +78,7 @@ fn same_tool_reloads_after_setup_change_stop() {
         program.contains("(MSG, SETUP CHANGE - NEXT: Back)\nM0\n"),
         "{program}"
     );
-    assert_reload_after_stop(&program, "M0", "T4 M6");
+    assert_reload_after_stop(&program, "M0", "T4 M6", false);
 }
 
 #[test]
@@ -78,8 +86,8 @@ fn same_probe_reloads_after_probe_result_check() {
     let probe = include_str!("../recorded/inputs/probe_t99_bore_none.cnc");
     let program = post(&format!("{probe}{probe}"));
     assert!(
-        program.contains("(MSG, CHECK PROBE RESULT #190..)\nM0\n"),
+        program.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"),
         "{program}"
     );
-    assert_reload_after_stop(&program, "M0", "T99 M6");
+    assert_reload_after_stop(&program, "M0", "T99 M6", true);
 }

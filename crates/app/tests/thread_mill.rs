@@ -13,7 +13,8 @@
 //! Gate map (M4.4): covers app::operation (thread_op, tool_law, tool_gate),
 //! app::commands (operation gates), camcraft_motion::machining2d (thread_mill, thread_step),
 //! app::stock_sim (plan_program), app::posting, app::project (tool and
-//! params DTOs), camcraft_tools::tools.
+//! params DTOs), camcraft_tools::tools, camcraft_tools::thread_form (#987:
+//! the Whitworth form, BS 84 / ISO 228-1 sizes).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
@@ -27,6 +28,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::post::{cnc, engine};
 use camcraft_app::posting;
+use camcraft_app::thread_mill::ThreadForm;
 use camcraft_app::tools::{Tool, ToolKind};
 use camcraft_app::world::new_world;
 
@@ -219,6 +221,91 @@ fn thread_mills_round_trip_through_the_tool_json_and_the_project_file() {
     assert_eq!(tool, catalog_tool(SINGLE));
     let e = model::find_by_name(&loaded, "Thread1").expect("op");
     assert_eq!(model::operation_of(&loaded, &e).expect("operation").params, params);
+}
+
+/// G 1/8 of ISO 228-1 (#987): 28 threads per inch, major Ø9.728, minor Ø8.566.
+const G18_PITCH: f64 = 25.4 / 28.0;
+const R_G18: f64 = 4.283;
+const WHITWORTH: &str = "TM-0600-G28";
+
+/// The catalog's Ø6 multi-form mill ground to the 55-degree Whitworth form at 28 threads per inch.
+fn whitworth_mill() -> Tool {
+    Tool { tip_angle: 55.0, thread_form: ThreadForm::Whitworth55, pitch: G18_PITCH, ..catalog_tool(MULTI) }
+}
+
+#[test]
+fn a_whitworth_mill_threads_g_one_eighth_clean_and_posts_helical_moves() {
+    let (world, mut history) = world_with(R_G18, &[(WHITWORTH, whitworth_mill())]);
+    let path = make(&world, &mut history, WHITWORTH, thread(R_G18, None, ThreadHand::Right, true));
+    assert_clean(&world);
+    let turns = helix(&path);
+    // BS 84 depth 0.640327 x 0.9071 = 0.581 mm at 0.25 per pass: three passes, two half-turns each.
+    assert_eq!(turns.len(), 6);
+    let reach = turns.iter().map(|m| m.to.x.hypot(m.to.y)).fold(0.0, f64::max);
+    assert!((reach + 3.0 - (R_G18 + 0.640327 * G18_PITCH)).abs() < 2e-6, "the crests land on the Whitworth depth: {reach}");
+    assert!((reach + 3.0 - 9.728 * 0.5).abs() < 1e-3, "the standard's own major circle: {reach}");
+    // The ISO depth of that pitch (0.491 mm) would stop 0.09 mm short of it.
+    assert!(reach + 3.0 - (R_G18 + 0.5413 * G18_PITCH) > 0.08);
+    assert!(path.moves.iter().all(|m| m.to.z >= FLOOR - 1e-9), "the tip keeps the blind floor");
+    let nc = fanuc(&world);
+    let helical = nc.lines().filter(|l| l.contains("G03") && l.contains('Z') && l.contains('I')).count();
+    assert!(helical >= 6, "every half-turn posts as a G03 with Z:\n{nc}");
+}
+
+#[test]
+fn a_whitworth_mill_whose_roots_meet_the_part_is_a_gouge() {
+    // The root law at the Whitworth depth: the hole list says the G 1/8 minor wall, the model's hole is Ø6.2 -
+    // the body under the teeth would cut the wall, so the generator convicts it and the post gate stays shut.
+    // The drill ahead is the G 1/8 tap drill (it gouges the narrow model itself), so the entry law (#992)
+    // lets the thread mill in and the root law is what judges the thread.
+    let (world, mut history) = bare_world(3.1, &[(WHITWORTH, whitworth_mill())]);
+    drill_ahead(&world, &mut history, tap_drill_for(R_G18), DRILL_FLOOR);
+    make(&world, &mut history, WHITWORTH, thread(R_G18, None, ThreadHand::Right, true));
+    assert!(!blocking(&world).is_empty(), "the tooth roots enter the wall");
+    assert!(!posting::verification_gate(&world).is_empty());
+}
+
+#[test]
+fn a_form_with_no_depth_law_is_refused_by_name_at_each_door() {
+    // The operation door: the angle and the stated form must agree.
+    let iso_55 = Tool { thread_form: ThreadForm::Iso60, ..whitworth_mill() };
+    let trapezoidal = Tool { tip_angle: 30.0, ..catalog_tool(MULTI) };
+    let acme = Tool { tip_angle: 29.0, ..catalog_tool(MULTI) };
+    let wrong_angle = Tool { tip_angle: 60.0, ..whitworth_mill() };
+    let tools = [("TM-55", iso_55), ("TM-TR", trapezoidal), ("TM-ACME", acme), ("TM-W60", wrong_angle)];
+    let (world, _history) = world_with(R_G18, &tools);
+    for (name, angle) in [("TM-55", "55"), ("TM-TR", "30"), ("TM-ACME", "29"), ("TM-W60", "60")] {
+        let msg = refusal(&world, name, thread(R_G18, None, ThreadHand::Right, true));
+        assert!(msg.contains(&format!("ground to {angle} degrees")), "{name}: {msg}");
+    }
+    // The file door: a word with no law does not read.
+    let mut json = camcraft_app::project::tool_to_json(&whitworth_mill());
+    assert_eq!(json["thread_form"], "whitworth55");
+    for word in ["trapezoidal30", "acme29", "npt60", "bspt55"] {
+        json["thread_form"] = word.into();
+        let err = camcraft_app::project::tool_from_json(&json).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(err.contains("thread form must be iso60 or whitworth55"), "{word}: {err}");
+    }
+}
+
+#[test]
+fn a_thread_form_round_trips_and_an_older_record_reads_as_the_iso_form() {
+    let tool = whitworth_mill();
+    let json = camcraft_app::project::tool_to_json(&tool);
+    assert_eq!(json["thread_form"], "whitworth55");
+    assert_eq!(camcraft_app::project::tool_from_json(&json).expect("reads back"), tool);
+    // An ISO mill writes no key (every older file), and a record without the key reads as the ISO form.
+    let iso = camcraft_app::project::tool_to_json(&catalog_tool(MULTI));
+    assert!(iso.get("thread_form").is_none(), "written only when it is not the ISO form");
+    assert_eq!(camcraft_app::project::tool_from_json(&iso).expect("reads").thread_form, ThreadForm::Iso60);
+    let (world, mut history) = world_with(R_G18, &[(WHITWORTH, tool.clone())]);
+    make(&world, &mut history, WHITWORTH, thread(R_G18, None, ThreadHand::Right, true));
+    let path = std::env::temp_dir().join(format!("camcraft_987_thread_form_{}.camproj", std::process::id()));
+    camcraft_app::project::save(&world, &path).expect("save");
+    let loaded = new_world();
+    camcraft_app::project::load(&loaded, &path).expect("load");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(model::find_by_name(&loaded, WHITWORTH).and_then(|e| model::tool_of(&loaded, &e)), Some(tool));
 }
 
 #[test]

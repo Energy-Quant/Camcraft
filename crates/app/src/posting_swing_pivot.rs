@@ -19,10 +19,11 @@
 //!   point where their lines meet), mm along the document axes - the
 //!   axes the WCS origin itself is stored in. `[0, 0, 0]` states that
 //!   the origin is on the pivot.
-//! - **Not stated.** The clauses read the WCS origin as the pivot, as
-//!   they did before #5455, and the gate report names the setup on its
-//!   not-judged line ([`PIVOT_NOT_STATED`]): the reading can be too high
-//!   or too low, and the user sees that nobody stated it.
+//! - **Not stated.** A setup whose ops the clauses judge, and that states
+//!   no figure, refuses the post by name ([`PIVOT_NOT_STATED`], as #3127
+//!   refuses a line off the WCS origin): a reading about the WCS origin
+//!   can be too high or too low, and nobody stated which. Decision:
+//!   `docs/decisions/5455-refuse-no-pivot.md`.
 //! - **Garbled.** A figure that is not finite never reaches a setup (the
 //!   command and the loader refuse it, [`invalid`]); one written past
 //!   them makes every swept distance non-finite, which the clauses
@@ -32,7 +33,7 @@ use super::index_swing::{Verdict, verdict};
 use crate::{model, setup};
 use flecs_ecs::prelude::World;
 
-/// The prefix of the not-stated line, said once.
+/// The name of the not-stated refusal, one per setup.
 pub const PIVOT_NOT_STATED: &str = "rotary pivot not stated";
 
 /// The setup's stated WCS origin from its rotary pivot (`None`: not
@@ -80,27 +81,38 @@ pub(super) fn about(world: &World, declared: Option<&str>) -> About {
     }
 }
 
-/// The not-stated line: every setup whose ops the index-swing clause
-/// judges while it states no `wcs_from_pivot`, in program order, once.
-pub(super) fn not_stated(world: &World) -> Option<String> {
-    let ops = super::program_ops(world).ok()?;
-    let mut names: Vec<String> = Vec::new();
+/// The not-stated refusals: one problem for each setup whose ops the
+/// swing clauses judge while it states no `wcs_from_pivot`, in program
+/// order, once.
+pub(super) fn not_stated(world: &World) -> Vec<String> {
+    let Ok(ops) = super::program_ops(world) else {
+        return Vec::new(); // the post refuses the program by name first
+    };
+    let mut names: Vec<Option<String>> = Vec::new();
     for (_, e) in ops {
         let Some(op) = model::operation_of(world, &e) else { continue };
         let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
         if !matches!(verdict(&m), Some(Verdict::Judged { .. })) || stated(world, op.setup.as_deref()).is_some() {
             continue;
         }
-        let name = setup::effective(world, op.setup.as_deref()).unwrap_or_else(|| "the document's setup".to_owned());
+        let name = setup::effective(world, op.setup.as_deref());
         if !names.contains(&name) {
             names.push(name);
         }
     }
-    (!names.is_empty()).then(|| {
-        format!(
-            "{PIVOT_NOT_STATED}: {} - the turn of the work under the tool is judged as if the WCS origin sits on \
-             the rotary's line (state the setup's wcs_from_pivot)",
-            names.join(", ")
-        )
-    })
+    names
+        .into_iter()
+        .map(|name| {
+            // A document with no setup entity has nowhere to state it yet.
+            let (who, fix) = match name {
+                Some(n) => (format!("setup {n}"), "state the setup's wcs_from_pivot"),
+                None => ("the document's setup".to_owned(), "create a setup and state its wcs_from_pivot"),
+            };
+            format!(
+                "{PIVOT_NOT_STATED}: {who} turns the work on a level rotary line but states no wcs_from_pivot - \
+                 its index swing and tool-change clearance would be judged as if the WCS origin sat on the \
+                 rotary's line, so the post is refused ({fix}; [0, 0, 0] when the origin is on the pivot)"
+            )
+        })
+        .collect()
 }

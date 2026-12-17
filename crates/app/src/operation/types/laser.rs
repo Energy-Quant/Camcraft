@@ -9,8 +9,10 @@
 //! The kerf side, lead and tab types are the waterjet's: the same rules.
 
 use super::height::Height;
-use super::waterjet::{JetLead, JetSide, JetTabsOp};
+use super::waterjet::{leads_refusal, JetLead, JetSide, JetTabsOp};
 use crate::path_picks::PathPicks;
+use crate::waterjet::LeadPlan;
+use camcraft_motion::sheet::Voice;
 
 /// The laser profile's parameters.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,9 +53,18 @@ pub struct LaserOp {
     /// Corner loops at the sharp outside corners, and the overcut past
     /// the start of each closed contour, mm (#4584).
     pub finish: crate::sheet::ContourFinish,
+    /// The sheet lead plan (#5107), as the waterjet keeps it.
+    pub leads: LeadPlan,
 }
 
 impl LaserOp {
+    /// The lead plan's refusal in the laser's voice, with the mounted
+    /// laser head's diameter when the op states no kerf (#5107).
+    #[must_use]
+    pub fn leads_refusal_with(&self, head_diameter: Option<f64>) -> Option<String> {
+        leads_refusal(&self.leads, self.control_comp, self.kerf.or(head_diameter), Voice::LASER)
+    }
+
     /// Structural sanity (no world): every number finite and in range.
     /// The motion crate's door repeats the refusals by name at
     /// generation; this is the command door's yes / no.
@@ -75,5 +86,6 @@ impl LaserOp {
             && self.tabs.as_ref().is_none_or(JetTabsOp::is_sane)
             && self.picks.refusal().is_none()
             && self.finish.refusal().is_none()
+            && self.leads_refusal_with(None).is_none()
     }
 }

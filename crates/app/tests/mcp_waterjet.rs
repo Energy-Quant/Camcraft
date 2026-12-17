@@ -3,9 +3,17 @@
 //! redone and generated.
 //! Gate map (#1883): covers app::mcp::tools, app::mcp::edit,
 //! app::mcp::setup_tools, app::project (waterjet_dto).
+//! Gate map (#3983, `mcp_waterjet/picks.rs`): covers app::mcp (edit,
+//! job kind list), app::operation (pick_kinds, waterjet_op).
 //! Provenance: our own MCP tests; the holed plate follows mcp_plasma.rs.
 
 mod pocket_support;
+// #5107: the sheet lead plan on the waterjet profile.
+#[path = "mcp_waterjet/lead_plan.rs"]
+mod lead_plan;
+// #3983: the start and exit picks on the waterjet profile.
+#[path = "mcp_waterjet/picks.rs"]
+mod picks;
 
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;

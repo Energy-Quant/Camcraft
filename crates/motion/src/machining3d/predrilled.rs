@@ -82,8 +82,9 @@ pub fn pocket3d_predrilled(
     holes: &[PreHole],
 ) -> Result<Toolpath, GenError> {
     guard_input(facets, footprint, p)?;
-    let zs = cut_levels(facets, p, coarse_step(p))?;
-    ladder(facets, footprint, p, &zs, None, mask, home(p), false, None, stock, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, holes)
+    let step = coarse_step(p);
+    let zs = cut_levels(facets, p, step)?;
+    ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), false, None, stock, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, holes)
 }
 
 fn usable(h: &PreHole) -> bool {

@@ -8,6 +8,8 @@
 //! Provenance: our own read-only view over `geometry::feature`'s topology
 //! (this repo's M1.5 / M13.4 design); no vendor material consulted.
 
+#[path = "features_brep.rs"]
+mod features_brep;
 #[path = "features_sketch.rs"]
 mod features_sketch;
 
@@ -18,7 +20,7 @@ use crate::geometry::{transform_point, Point3};
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 use crate::pick::align::outward_normal;
-use crate::pick::{FeatureGraph, feature_chains, feature_graph_shared};
+use crate::pick::{FeatureGraph, feature_chains, feature_graph_shared_in, source_partition};
 use crate::schema::Location;
 use crate::script::{fnum, Env};
 
@@ -190,9 +192,11 @@ fn chains_view(
     g: &FeatureGraph,
     loc: &Location,
     limit: usize,
+    table: Option<&crate::geometry::brep_faces::BrepFaces>,
 ) -> (Vec<Value>, usize) {
     let f = &*g.features;
     let all = feature_chains(g);
+    let mut sources = features_brep::Sources::new(table, camcraft_geometry::brep_edge_match::WORK_MAX);
     let rows = all
         .iter()
         .take(limit)
@@ -224,6 +228,7 @@ fn chains_view(
                 "start": pts.first().map(|p| pt(world_pt(loc, *p))),
                 "end": pts.last().map(|p| pt(world_pt(loc, *p))),
                 "bounds": bounds(loc, pts.iter().copied()),
+                "edge_source": sources.view(&pts, c.closed),
             })
         })
         .collect();
@@ -321,10 +326,12 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         _ => req_model(env, name)?,
     };
     let tris = model::facets_of(w, &e).ok_or_else(|| format!("'{name}' has no geometry to pick from"))?;
-    let g = feature_graph_shared(&tris);
+    let g = feature_graph_shared_in(&tris, source_partition(w, &e).as_ref());
     let names = crate::pick::feature_names_of(w, &e);
     let f = &*g.features;
     let loc = model::transform_of(w, &e).unwrap_or_default();
+    // #6594 S3a: the table is in the frame of the model's own facets, as the chains are.
+    let table = crate::brep_faces::of(w, &e);
     let mut out = json!({ "model": name, "frame": "world", "truncated": false });
     let mut truncated = false;
     // #3915: SolidCraft names on the face and patch rows of a `.sc` model.
@@ -332,18 +339,26 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     for k in kinds {
         let (rows, total) = match k {
             "faces" => faces_view(w, name, names.as_deref(), &g, &loc, limit),
-            "chains" => chains_view(name, names.as_deref(), &g, &loc, limit),
+            "chains" => chains_view(name, names.as_deref(), &g, &loc, limit, table.as_deref()),
             "patches" => patches_view(name, names.as_deref(), f, limit),
             "vertices" => vertices_view(name, names.as_deref(), &g, &loc, limit),
             _ => (Vec::new(), 0),
         };
         truncated |= rows.len() < total;
+        if k == "chains" {
+            out["chains_edge_source"] = features_brep::tally(&rows);
+        }
         let rows = if compact { super::compact::compact_rows(k, rows) } else { rows };
         let rows = source.annotate(k, rows);
         out[k] = Value::Array(rows);
         out[format!("{k}_total")] = json!(total);
     }
     out["truncated"] = json!(truncated);
+    // #6539: `faces_total` counts mesh planes, not the faces of the solid:
+    // a curved face of the model is one entry for each of its facets. Say
+    // so, and give the facet count and the smooth-face count beside it.
+    out["facets_total"] = json!(tris.len());
+    out["faces_basis"] = json!("mesh planes: a flat region counts once, a curved face once per facet; patches_total counts smooth faces");
     if compact {
         out["compact"] = json!(true);
     }

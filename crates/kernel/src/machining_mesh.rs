@@ -42,7 +42,7 @@ pub struct MachiningMesh {
     pub positions: Vec<P3>,
     /// Triangles, counter-clockwise seen from outside.
     pub triangles: Vec<[u32; 3]>,
-    /// The record face of each triangle.
+    /// The record face of each triangle (#6594 contract): one entry per triangle, an index into the same body's `record.faces`, dropped only with its triangle (the weld).
     pub tri_face: Vec<u32>,
     /// What was asked and what was measured.
     pub report: MeshReport,
@@ -95,6 +95,10 @@ pub enum MeshRefusal {
     /// A memory bound of the planner left a face off its tolerance.
     #[error("machining mesh: face {face} capped at {sag:.3e} mm sag, tolerance {tol:e} mm")]
     FaceCapped { face: usize, sag: f64, tol: f64 },
+    /// The display planner capped `face` at `sag`, and the constrained
+    /// mesher that was to replace its plan failed (`why`, #3511).
+    #[error("machining mesh: face {face} capped at {sag:.3e} mm sag, tolerance {tol:e} mm, and the constrained mesher failed: {why}")]
+    FallbackFailed { face: usize, sag: f64, tol: f64, why: String },
     /// An edge's sampling stopped with its chords off the curve.
     #[error("machining mesh: edge {edge} capped at {sag:.3e} mm sag, tolerance {tol:e} mm")]
     EdgeCapped { edge: usize, sag: f64, tol: f64 },
@@ -257,9 +261,10 @@ fn judge(stats: &PlanStats, keep_left_out: bool, asked: Option<f64>) -> Result<(
 /// The machining mesh of one imported solid at `tol_mm` (see the module
 /// docs). Bounds: the triangle budget, the planner's own memory bounds
 /// (each one that leaves the tolerance is a refusal), and `stop`, polled
-/// before and after planning and per face while measuring. The planner
-/// itself has no cancellation hook at the pinned commit: it runs to its
-/// end inside its memory bounds. A panic in the mesher becomes
+/// before and after planning, while the constrained mesher runs (its late
+/// plan is dropped, `mesh_fallback`) and per face while measuring. The
+/// display planner has no cancellation hook at the pinned commit: it runs
+/// to its end inside its memory bounds. A panic in the mesher becomes
 /// [`MeshRefusal::Planner`].
 pub fn machining_mesh(
     solid: &StepSolid,
@@ -283,10 +288,10 @@ pub fn machining_mesh(
     let tris: Vec<[usize; 3]> = triangles.iter().map(|t| t.map(|i| i as usize)).collect();
     let mut volume = mesh_signed_volume(&positions, &tris).unwrap_or(f64::NAN);
     let mut triangles = triangles;
-    // An inward solid of one shell is turned outward and said by the
-    // caller from `turned_outward` (#917); a void solid, zero or NaN stays
-    // a refusal (`turn_outward`).
-    let turned_outward = turn_outward(&mut triangles, volume).map(|v| volume = v).is_some();
+    // An inward solid of one shell is turned outward here, or the reader
+    // turned it (#6304). The caller says the turn from `turned_outward`
+    // (#917). A void solid, zero or NaN stays a refusal (`turn_outward`).
+    let turned_outward = turn_outward(&mut triangles, volume).map(|v| volume = v).is_some() || solid.turned_outward;
     if !(volume.is_finite() && volume > 0.0) {
         return Err(MeshRefusal::Volume(volume));
     }
@@ -346,18 +351,12 @@ pub(crate) fn planned(
         }
         let tol = MeshTolerance::chord(chord);
         let t_plan = std::time::Instant::now();
-        let planned = catch_unwind(AssertUnwindSafe(|| {
-            let planned = solidcore_tess::plan(record, &tol, size)?;
-            // The display planner can exhaust its face refinement budget.
-            // Try the constrained mesh path; all acceptance checks still apply.
-            if planned.1.over_tolerance.iter().any(|o| !o.within) && !stop.is_cancelled() {
-                solidcore_tess::mesh(record, &solidcore_tess::MeshSpec::chord(chord), size, None)
-            } else {
-                Ok(planned)
-            }
-        }))
-        .map_err(|_| MeshRefusal::Planner("the planner panicked".into()))?;
-        let (mut plan, stats) = planned.map_err(|e| MeshRefusal::Planner(e.to_string()))?;
+        let display = catch_unwind(AssertUnwindSafe(|| solidcore_tess::plan(record, &tol, size)))
+            .map_err(|_| MeshRefusal::Planner("the planner panicked".into()))?
+            .map_err(|e| MeshRefusal::Planner(e.to_string()))?;
+        // A face the display planner capped: the constrained mesher plans the body again
+        // (#3444); all acceptance checks still apply.
+        let (mut plan, stats, replaced) = crate::mesh_fallback::display_or_constrained(record, display, chord, size, stop)?;
         // #4200: where the mesh time goes; logging only.
         tracing::debug!(stage = "mesh_plan", ms = t_plan.elapsed().as_millis() as u64, "chord {chord:e} mm: plan made, faces={}", plan.faces.len());
         if stop.is_cancelled() {
@@ -381,6 +380,7 @@ pub(crate) fn planned(
             }
         }
         let (mut notes, left_out) = judge(&stats, keep_left_out, (chord < tol_mm).then_some(tol_mm))?;
+        notes.extend(replaced);
         // A runaway strip is divided over its boundary nodes (#2844); the
         // measure below judges the plan as it then stands.
         notes.extend(crate::mesh_redivide::redivide(&mut plan, record, tol_mm, stop));

@@ -3,6 +3,8 @@
 
 use crate::machining2d::GenError;
 
+use super::thin_rest::THIN_REST;
+
 /// The reason when the program ahead already machined the whole area.
 pub const MACHINED_AHEAD: &str =
     "nothing left to cut - the operations ahead in the program already machined this area";
@@ -18,10 +20,12 @@ const TOO_NARROW: &str = "the open area is too narrow for the";
 /// the area, and [`MACHINED_AHEAD`] is the truer sentence than "the
 /// model fills the pocket". A tool that does not fit is a different
 /// cause: the mask did not make the area empty, so the ladder's own
-/// reason stays. Each other error passes unchanged.
+/// reason stays. So does a reason that names thin rest stock (#5624):
+/// stock stands, so "already machined" is false. Each other error
+/// passes unchanged.
 pub fn masked_empty(e: GenError, masked: bool) -> GenError {
     match e {
-        GenError::Empty(why) if masked && !why.contains(TOO_NARROW) => GenError::Empty(MACHINED_AHEAD.into()),
+        GenError::Empty(why) if masked && !why.contains(TOO_NARROW) && !why.contains(THIN_REST) => GenError::Empty(MACHINED_AHEAD.into()),
         e => e,
     }
 }

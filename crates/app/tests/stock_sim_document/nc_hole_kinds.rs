@@ -1,6 +1,7 @@
 //! #3573: the reamer and the counterbore in the NC program simulation.
 //! A square-front reamer and an unpiloted counterbore sweep their body
-//! cylinder. Unsupported lead chamfers and pilots are refused by name.
+//! cylinder. An unsupported lead chamfer is refused by name. A piloted
+//! counterbore is swept stepped (#4990, `drill_prior::piloted_counterbore`).
 //!
 //! Gate map (#3573): covers camcraft_app::nc_sim (tools).
 //!
@@ -35,21 +36,6 @@ fn nc_a_square_front_reamer_and_a_counterbore_sweep_their_body_cylinder() {
         let parsed = parse_with(&text, &known_parse()).expect("NC program");
         play_seed(&world, &parsed, &opts, 4096.0).expect("square front playback");
         assert_eq!(report.sections[0].tool, name);
-    }
-}
-
-#[test]
-fn nc_a_piloted_counterbore_is_refused_by_name() {
-    let world = world();
-    let (text, _) = face(7, 18.0, [0.0; 3], false);
-    let mut piloted = tool("CB-1100");
-    piloted.tip_diameter = 6.0;
-    piloted.width = 3.0;
-    assert_eq!(piloted.why_not_sane(), None, "the tool itself is sane");
-    let err = run(&world, &text, &mapped("CB-P", piloted)).expect_err("no check reads the pilot");
-    match &err {
-        NcSimError::Refused(why) => assert!(why.contains("T7 'CB-P'") && why.contains("pilot"), "{why}"),
-        other => panic!("wrong refusal: {other}"),
     }
 }
 

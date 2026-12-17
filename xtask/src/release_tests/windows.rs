@@ -14,7 +14,8 @@ fn package_stages_and_zips_on_windows() {
         out.push(l)
     })
     .expect("package");
-    assert_eq!(p.files, 17);
+    assert_eq!(p.files, 18);
+    assert!(p.stage.join("camcraft-sim.exe").is_file());
     assert!(p.stage.join("post.exe").is_file() && p.stage.join("assets/ui/fonts/sans.ttf").is_file());
     assert!(p.zip.is_file(), "{out:?}");
     let expanded = r.0.join("expanded");
@@ -47,5 +48,5 @@ fn package_stages_and_zips_on_windows() {
     );
     assert_eq!(cut.phases(), Ok(()));
     let listed: Vec<&String> = cut.out.iter().filter(|l| l.starts_with("[dry-run]   ")).collect();
-    assert_eq!(listed.len(), 17, "{:?}", cut.out);
+    assert_eq!(listed.len(), 18, "{:?}", cut.out);
 }

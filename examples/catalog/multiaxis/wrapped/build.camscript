@@ -6,18 +6,22 @@ cam.call("add_setup", { name: "Wrap" });
 cam.call("set_setup_post", { post: "Tormach PathPilot" });
 cam.call("set_stock", { cylinder: { diameter: 22.0, height: 20.0 }, axis: "x" });
 cam.call("fit_stock", { shape: "cylinder", margin: 1.0 });
+// The bar lies on the A line, so the WCS origin is on the rotary pivot (#5455).
+cam.call("set_setup_wcs_from_pivot", { setup: "Wrap", wcs_from_pivot: [0.0, 0.0, 0.0] });
 // Rotary Parallel also finishes the free end faces down to the A centreline:
 // the 15 mm flutes reach past the 11 mm stock radius.
 cam.call("add_tool", { catalog: "BN-0600", holder: "none" });
 
 // On this laid bar, fixed Top and Bottom would limit the axial stations.
 // Leave those bounds at their model-based defaults and set the clearance radius.
+// #6168: the 0.25 mm stepdown and 0.1 mm leave put one level (9.85 mm) in the
+// groove. With no level there, the stock in the groove stands and the run refuses.
 cam.call("add_operation", {
   kind: "Rotary Offset", name: "Wrap rough", tool: "BN-0600", source: "wrapped",
   params: {
-    tolerance: 0.05, stepover: 2.0, stock_to_leave: 0.3,
+    tolerance: 0.05, stepover: 2.0, stock_to_leave: 0.1,
     clearance_r: { source: "absolute", offset: 20.0 },
-    stepdown: 1.0, feed: 600.0, plunge_feed: 150.0, climb: true
+    stepdown: 0.25, feed: 600.0, plunge_feed: 150.0, climb: true
   }
 });
 cam.call("add_operation", {

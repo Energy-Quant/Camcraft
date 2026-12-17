@@ -36,6 +36,7 @@ pub(crate) fn row_tag(word: crate::operation_state::Word) -> &'static str {
         Word::Stale => "stale",
         Word::PostRefused => "refused",
         Word::Failed => "failed",
+        Word::Incomplete => "incomplete",
         Word::Review => "review",
         Word::UpToDate => "current",
         Word::Blocked => "blocked",
@@ -50,7 +51,7 @@ pub(crate) fn row_state_glyph(word: crate::operation_state::Word) -> super::icon
         Word::Never => Icon::BadgeNever,
         Word::Stale => Icon::BadgeStale,
         Word::UpToDate => Icon::BadgeOk,
-        Word::PostRefused | Word::Failed | Word::Review | Word::Blocked => Icon::BadgeWarning,
+        Word::PostRefused | Word::Failed | Word::Incomplete | Word::Review | Word::Blocked => Icon::BadgeWarning,
     }
 }
 
@@ -59,7 +60,7 @@ pub(crate) fn row_tone(word: crate::operation_state::Word) -> Tone {
     use crate::operation_state::Word;
     match word {
         Word::Never | Word::UpToDate => Tone::Quiet,
-        Word::Stale | Word::Review => Tone::Warn,
+        Word::Stale | Word::Incomplete | Word::Review => Tone::Warn,
         Word::PostRefused | Word::Failed | Word::Blocked => Tone::Refused,
     }
 }
@@ -71,11 +72,8 @@ pub(crate) fn row_state(word: crate::operation_state::Word, kind: &str) -> RowSt
     RowState { word: row_tag(word), tone: row_tone(word), hover: kind.to_owned() }
 }
 
-/// The setup hint at the foot of the Browser (revD, #5498): shown while the
-/// program has no operation yet.
-pub(crate) const SETUP_HINT: &str = "Setup first: machine, stock and work zero, then the operations in program order.";
-
-/// True while the hint stands: no operation in the program.
+/// True while the first-steps guide stands at the foot of the Browser
+/// (revD, #5498; text in `first_steps`, #7017): no operation in the program.
 pub(crate) fn setup_hint_shown(state: &State) -> bool {
     camcraft_app::program_entry::sequence(&state.world).is_empty()
 }

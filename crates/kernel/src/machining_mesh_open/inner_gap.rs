@@ -61,6 +61,11 @@ fn dot(p: P3, q: P3) -> f64 {
     p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
 }
 
+/// Points in x, then y, then z order (`total_cmp`: no NaN panics).
+fn lexi(p: P3, q: P3) -> std::cmp::Ordering {
+    p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])).then(p[2].total_cmp(&q[2]))
+}
+
 /// Every side used by exactly one triangle, with that triangle's face;
 /// sides too short to have a direction are left out.
 fn open_sides(mesh: &MachiningMesh) -> Vec<Side> {
@@ -142,7 +147,10 @@ pub(super) fn inner_gap_note(mesh: &MachiningMesh, tol_mm: f64, stop: &CancelTok
     // Every side takes the role of A in turn (both directions): where the
     // two faces split the crack at different points, one direction's foot
     // may land on an end of the other side.
-    let mut pairs: BTreeMap<(u32, u32), f64> = BTreeMap::new();
+    // Per face pair: the widest distance, and the least crack point found
+    // (lexicographic): the pairs are named in crack-point order, the same
+    // in every member order of the shell (#2903).
+    let mut pairs: BTreeMap<(u32, u32), (f64, P3)> = BTreeMap::new();
     let mut seen: Vec<usize> = vec![usize::MAX; sides.len()];
     for (i, a) in sides.iter().enumerate() {
         let da = sub(a.b, a.a);
@@ -179,8 +187,11 @@ pub(super) fn inner_gap_note(mesh: &MachiningMesh, tol_mm: f64, stop: &CancelTok
                         if dist.is_nan() || dist > reach || (dot(da, db).abs() / (la * lb)) < MIN_PARALLEL_COS {
                             continue;
                         }
-                        let w = pairs.entry((a.face.min(b.face), a.face.max(b.face))).or_insert(0.0);
+                        let (w, at) = pairs.entry((a.face.min(b.face), a.face.max(b.face))).or_insert((0.0, m));
                         *w = w.max(dist);
+                        if lexi(m, *at).is_lt() {
+                            *at = m;
+                        }
                     }
                 }
             }
@@ -189,10 +200,12 @@ pub(super) fn inner_gap_note(mesh: &MachiningMesh, tol_mm: f64, stop: &CancelTok
     if pairs.is_empty() {
         return Ok(None);
     }
-    let named: Vec<String> = pairs
-        .iter()
+    let mut order: Vec<_> = pairs.iter().collect();
+    order.sort_by(|x, y| lexi(x.1.1, y.1.1).then(x.0.cmp(y.0)));
+    let named: Vec<String> = order
+        .into_iter()
         .take(MAX_PAIRS_NAMED)
-        .map(|((p, q), w)| format!("face {} and face {} ({w:.3} mm apart)", p.saturating_add(1), q.saturating_add(1)))
+        .map(|((p, q), (w, _))| format!("face {} and face {} ({w:.3} mm apart)", p.saturating_add(1), q.saturating_add(1)))
         .collect();
     let more = pairs.len().saturating_sub(MAX_PAIRS_NAMED);
     let tail = if more > 0 { format!(", and {more} more face pair(s)") } else { String::new() };

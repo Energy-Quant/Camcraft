@@ -182,8 +182,10 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   setup's WCS (the default) or in World, and say how exact the model's mesh
   is. Measuring changes nothing and adds no undo step. Over MCP, `measure`
   gives the same readings.
-- **The hint line** under the pill reads "Left pick, drag orbit, middle pan,
-  wheel zoom, F fit all", and names the gesture while you drag.
+- **The hint line** under the pill names the active input. At rest it lists
+  the mouse actions. A touchscreen gesture shows tap, one-finger orbit,
+  two-finger pan and pinch zoom. A precision-trackpad gesture shows pan and
+  pinch zoom. The line also names the camera mode while a drag runs.
 - **The heights key** at the top left lists the height planes of the open
   operation, each with its colour and value.
 - **The Move types key** at the top left lists the kinds of move of the

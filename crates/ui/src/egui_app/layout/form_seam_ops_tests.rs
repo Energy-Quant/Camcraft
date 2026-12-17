@@ -80,13 +80,13 @@ struct MachineProbe {
     text: String,
     slots: u32,
     sized_hits: usize,
-    filled_hits: usize,
+    next_hits: usize,
     off_hits: usize,
 }
 
 /// The helpers that the machine pages added draw what `ui.add` drew: a
 /// text field and a number field (the seam's numeric field, #5038) take input, a sized button keeps its
-/// size, and a filled button takes a click only while it is enabled.
+/// size, and a next-step button takes a click only while it is enabled.
 #[test]
 fn the_machine_seam_helpers_keep_input_size_and_clicks() {
     use egui::accesskit::Role;
@@ -104,10 +104,10 @@ fn the_machine_seam_helpers_keep_input_size_and_clicks() {
             if super::button_sized(ui, egui::Vec2::new(150.0, 24.0), "Load machine (.mch)").clicked() {
                 p.sized_hits += 1;
             }
-            if super::button_enabled_fill(ui, true, "New blank", Some(egui::Color32::from_rgb(40, 90, 160))).clicked() {
-                p.filled_hits += 1;
+            if super::button_next_step(ui, true, true, "New blank").clicked() {
+                p.next_hits += 1;
             }
-            if super::button_enabled_fill(ui, false, "Edit machine", None).clicked() {
+            if super::button_next_step(ui, false, false, "Edit machine").clicked() {
                 p.off_hits += 1;
             }
         },
@@ -132,6 +132,6 @@ fn the_machine_seam_helpers_keep_input_size_and_clicks() {
     h.get_by_label("Edit machine").click();
     h.run();
     assert_eq!(h.state().sized_hits, 1);
-    assert_eq!(h.state().filled_hits, 1, "an enabled filled button takes a click");
+    assert_eq!(h.state().next_hits, 1, "an enabled next-step button takes a click");
     assert_eq!(h.state().off_hits, 0, "a greyed-out button takes no click");
 }

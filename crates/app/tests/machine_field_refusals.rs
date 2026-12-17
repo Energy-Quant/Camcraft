@@ -45,3 +45,28 @@ fn the_spindle_speed_refusal_sits_on_the_speed_fields_and_not_on_spindle_power()
     let power: Vec<String> = field(&g, "Spindle power").refusals(&refusals).iter().map(|r| r.to_string()).collect();
     assert!(power.iter().all(|r| r.starts_with("spindle power:")) && power.len() == 1, "{power:?}");
 }
+
+#[test]
+fn path_tolerance_editor_row_sets_clears_and_refuses_non_positive() {
+    let mut m = MachineDraft::blank(Kind::Mill);
+    edit(&mut m, "Path tolerance", "0.02");
+    assert_eq!(field(&m.groups(), "Path tolerance").value, "0.02");
+    assert!(m.refusals().is_empty());
+
+    // Empty removes the key.
+    edit(&mut m, "Path tolerance", "");
+    assert_eq!(field(&m.groups(), "Path tolerance").value, "");
+    assert!(m.refusals().is_empty());
+
+    // Non-positive is refused on the Path tolerance field.
+    edit(&mut m, "Path tolerance", "0");
+    let refusals = m.refusals();
+    let g = m.groups();
+    let msgs: Vec<String> = field(&g, "Path tolerance")
+        .refusals(&refusals)
+        .iter()
+        .map(|r| r.to_string())
+        .collect();
+    assert_eq!(msgs, ["controller.path_tolerance: controller.path_tolerance must be a length above 0, not 0"]);
+    assert!(fields::unplaced(&g, &refusals).is_empty());
+}

@@ -7,7 +7,11 @@
 //! else - an oval, a lobed cam, a radius that changes along the wind,
 //! an axis off the world lines - the stations stay straight chords.
 //! Every emitted arc, like every chord, is proved against every facet
-//! by the swept-ball guard.
+//! by the swept-ball guard. The emitter rides a fitted arc only where
+//! the pose holds over it (#6324): the radial pose turns with every
+//! station about the axis - the rotary the post reads it as turns -
+//! and a G2/G3 that turns A is refused by the 4th-axis posts, so a
+//! posed wind emits its stations as straight chords.
 //!
 //! Provenance: G2/G3 helical interpolation per RS-274 / ISO 6983 (the
 //! cl arc module's own plane and direction convention); the fit is

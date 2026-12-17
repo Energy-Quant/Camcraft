@@ -66,6 +66,35 @@ fn the_machine_list_follows_its_folder() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The machine catalogue follows the registered path on the current filesystem (#2500).
+#[test]
+fn machine_list_follows_registered_filename_resolution() {
+    for filename in ["vmc.mch", "VMC.mch", "vmc.MCH"] {
+        // Separate folders work even on filesystems that fold case.
+        let dir = tempfile::tempdir().expect("machine folder");
+        copy("machines", "vmc.mch", dir.path(), filename);
+        copy("machines", "3axis-vmc.mch", dir.path(), "3AXIS-VMC.MCH");
+        copy("machines", "vmc.mch", dir.path(), "mine.mch");
+
+        let resolves = dir.path().join("vmc.mch").is_file();
+        let present: &[&str] = if resolves { &["VMC 3-axis"] } else { &[] };
+        let extra = dir.path().join("mine.mch");
+        let scan = scan_folder(dir.path(), "mch", posting::MACHINES, &[posting::DEFAULT_MCH_FILE]);
+        assert!(scan.problem.is_none() && scan.skipped.is_empty(), "{scan:?}");
+        assert_eq!(scan.present, present, "wrong registry match for {filename}");
+        assert_eq!(scan.extra, [("mine".to_owned(), extra.clone())], "{filename}");
+
+        let entries = library::shipped_entries(&scan);
+        assert_eq!(entries.len(), present.len() + 1, "{filename}");
+        assert_eq!(entries.iter().any(|e| e.source == MachineSource::Builtin("VMC 3-axis")), resolves, "{filename}");
+        let extra_source = MachineSource::File(extra);
+        assert!(entries.iter().any(|e| e.source == extra_source), "{filename}");
+        for entry in entries {
+            assert!(entry.is_valid(), "{filename}: {:?}", entry.refusals);
+        }
+    }
+}
+
 /// The process lists read the real folders, a refresh reads them again, and
 /// a name without a file is still refused by name.
 #[test]

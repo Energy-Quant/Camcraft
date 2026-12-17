@@ -8,7 +8,8 @@
 //! convention (`tool_rh` and `table_rh`). The check and the post first
 //! account for the stated axis direction. An inherited `table_rh`
 //! convention reverses the sign again because the work turns relative
-//! to the tool. Each fixture's travel includes only the expected sign.
+//! to the tool. Each fixture's travel includes the expected sign and 0
+//! (the return at the program end, #6732), never the opposite sign.
 //!
 //! Provenance: RS-274 / ISO 841 rotary lettering and our own pose law
 //! (`cl::pose`); our own synthetic streams and machine JSON.
@@ -51,8 +52,10 @@ fn rotary_part(v: &mut serde_json::Value) -> Option<&mut serde_json::Value> {
 
 /// The parsed machine, the script's mirror of it, and the stated A
 /// travel. `direction` states the rotary's direction sense along X,
-/// `conv` the machine's rotary sign convention. Center the travel on
-/// the fixture's expected controller A word for the +20 degree tilt.
+/// `conv` the machine's rotary sign convention. The travel holds the
+/// fixture's expected controller A word for the +20 degree tilt and 0
+/// (#6732: the program end returns A to 0 inside the travel), never the
+/// opposite sign.
 fn machine(
     direction: f64,
     conv: &str,
@@ -63,7 +66,7 @@ fn machine(
     let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"]).expect("the shipped file's rotary moved");
     assert_eq!(rot["name"], json!("A"));
     rot["axis"] = json!([direction, 0.0, 0.0]);
-    let (lo, hi) = (expected_a - 5.0, expected_a + 5.0);
+    let (lo, hi) = (expected_a.min(0.0) - 5.0, expected_a.max(0.0) + 5.0);
     rot["travel"] = json!({ "min": lo, "max": hi });
     raw["kinematics"]["default"]["sign_convention"] = json!(conv);
     raw["controller"]["rtcp"] = json!(false);

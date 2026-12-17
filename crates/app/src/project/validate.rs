@@ -299,7 +299,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                 )));
             }
             let params = op.params.to_params();
-            if let Some(why) = params.named_refusal() {
+            if let Some(why) = params.stored_refusal() {
                 return Err(corrupt(format!("'{}': {why}", dto.name)));
             }
             if !params.is_sane() {

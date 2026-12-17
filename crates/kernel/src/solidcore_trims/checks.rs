@@ -213,7 +213,7 @@ mod tests {
         assert_eq!(finite_max(3e-6, 2e-6, 0.5), Ok(3e-6));
     }
 
-    use solidcore_record::brep::Curve;
+    use solidcore_record::brep::{Curve, Surface};
 
     /// The unit line along X as an edge on `interval`, ends at vertices
     /// 0 and 1, tolerance 1e-3 mm.
@@ -302,5 +302,53 @@ mod tests {
         }
         assert_eq!(finite_tolerance("the face's", 1e-5), Ok(()));
         assert_eq!(finite_tolerance("the face's", 0.0), Ok(()));
+    }
+
+    /// #2903 item 2: a pcurve on another sheet of one face is refused. The
+    /// surface folds over itself, as a many-turn flank or a root band
+    /// does: a degree 1 B-spline along v runs out (z 0), back (z 0 to
+    /// 0.04) and out again (z 0.04 to 0.08), over x = u in [0, 1]. The
+    /// edge lies on sheet 1 at y 0.2. Its pcurve there lifts onto it; the
+    /// same edge's pcurve at y 0.2 on sheet 2 (v 1.8, z 0.032) or sheet 3
+    /// (v 2.2, z 0.048) lifts off it and is refused with how far.
+    #[test]
+    fn a_made_pcurve_on_another_sheet_of_a_fold_is_refused_by_name() {
+        let row = |x: f64| vec![[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 0.0, 0.04], [x, 1.0, 0.08]];
+        let fold = Surface::Spline {
+            u_knots: vec![0.0, 0.0, 1.0, 1.0],
+            v_knots: vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0],
+            points: vec![row(0.0), row(1.0)],
+        };
+        let face = TrimFace {
+            surface: &fold,
+            nurbs: None,
+            domain: [[0.0, 1.0], [0.0, 3.0]],
+            edges: Vec::new(),
+            vertices: Vec::new(),
+            vertex_tolerances: Vec::new(),
+            loops: Vec::new(),
+            tolerance: 1e-3,
+        };
+        let line = Curve::Line {
+            start: [0.0, 0.2, 0.0],
+            end: [1.0, 0.2, 0.0],
+        };
+        let ours = line_edge(&line, [0.0, 1.0]);
+        let at_v = |v: f64| Curve2::Spline {
+            knots: vec![0.0, 0.0, 1.0, 1.0],
+            points: vec![[0.0, v], [1.0, v]],
+        };
+        assert_eq!(lifts_onto(&face, &ours, &at_v(0.2), 1e-3), Ok(()), "its own sheet");
+        for (v, gap) in [(1.8, 0.032), (2.2, 0.048)] {
+            let err = lifts_onto(&face, &ours, &at_v(v), 1e-3).expect_err("another sheet must refuse");
+            assert!(err.starts_with("a made pcurve lies "), "{err}");
+            assert!(err.ends_with(" mm off its edge on the surface (tolerance 0.001 mm)"), "{err}");
+            let said: f64 = err["a made pcurve lies ".len()..]
+                .split(' ')
+                .next()
+                .and_then(|n| n.parse().ok())
+                .expect("the gap is said");
+            assert!((said - gap).abs() <= 1e-9, "sheet at v {v}: {err}");
+        }
     }
 }

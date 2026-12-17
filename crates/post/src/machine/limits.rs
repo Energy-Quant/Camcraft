@@ -106,9 +106,8 @@ impl Machine {
             )
         };
         let mut s = format!(
-            "{lead}{} {} - {head}, {} axes ({} with a known stroke)",
-            self.vendor,
-            self.model,
+            "{lead}{} - {head}, {} axes ({} with a known stroke)",
+            self.display_name(),
             self.axes.len(),
             n,
         );

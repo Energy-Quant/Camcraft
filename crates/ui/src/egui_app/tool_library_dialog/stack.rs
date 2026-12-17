@@ -43,6 +43,8 @@ pub(crate) const ADD: &str = "Add component";
 pub(crate) const REMOVE: &str = "Remove last component";
 pub(crate) const APPLY: &str = "Apply stack";
 pub(crate) const DETACH: &str = "Detach to standalone tool";
+/// The state word of a stack that the resolver refuses (#6300); the reasons are its hover text.
+pub(crate) const DOES_NOT_RESOLVE: &str = "Stack does not resolve";
 /// The labels of the derived values under the rows.
 pub(crate) const GAUGE: &str = "Gauge length";
 pub(crate) const DIAMETER: &str = "Cutting diameter";
@@ -135,7 +137,15 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
             }
         });
     }
-    values_row(ui, view.values.as_ref(), applied);
+    // The warnings and the resolver's refusal are the hover text of a state
+    // word (#6300): a draft stack is no issue of the document.
+    let (failed, warned) = values_row(ui, state, view.values.as_ref(), applied);
+    if failed {
+        super::super::issues_card::tool_library_reasons::word(ui, state, true, DOES_NOT_RESOLVE);
+    }
+    if warned {
+        super::super::issues_card::tool_library_reasons::word(ui, state, false, super::super::issues_card::tool_library_reasons::WARNING);
+    }
     let offer = &view.offer;
     let mut add = None;
     ui.horizontal_wrapped(|ui| {
@@ -229,7 +239,9 @@ pub(crate) fn overhang_warning_text(seat: Option<(f64, f64, Option<f64>)>) -> Op
 }
 
 /// The resolver's values for the shown stack, read-only.
-fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied: bool) {
+/// It posts each reason and says which kinds it posted: (refused, warned).
+fn values_row(ui: &mut Ui, state: &mut State, values: Option<&Result<StackValues, String>>, applied: bool) -> (bool, bool) {
+    let mut kinds = (false, false);
     match values {
         None => {}
         Some(Ok(v)) => {
@@ -243,7 +255,8 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
                         ui.label(text);
                     }
                     if let Some(warn) = overhang_warning_text(l.overhang_seat) {
-                        ui.colored_label(crate::egui_app::theme::current().warn_ink, warn);
+                        state.post_tool_reason(false, "stack-warning", warn);
+                        kinds.1 = true;
                     }
                 } else {
                     ui.label(format!("{DIAMETER}: {:.3} mm", v.diameter));
@@ -255,7 +268,9 @@ fn values_row(ui: &mut Ui, values: Option<&Result<StackValues, String>>, applied
             });
         }
         Some(Err(e)) => {
-            ui.weak(format!("The stack does not resolve: {e}"));
+            state.post_tool_reason(true, "stack", format!("The stack does not resolve: {e}"));
+            kinds.0 = true;
         }
     }
+    kinds
 }

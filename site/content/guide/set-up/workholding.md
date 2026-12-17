@@ -24,11 +24,15 @@ jaw; a self-centering vise closes both jaws on its centre, so the stock sits
 centred. **Place** puts it on the machine, fitted to the setup's stock: the
 dialog shows where the vise lands and how far the jaws open before you
 place, or says that the setup has no stock yet (it offers **Open the Stock
-page**).
+page**). With **Fit to the stock** ticked, **Turn about Z (yaw)** accepts
+quarter turns (`0`, `90`, `180` or `270` degrees) so the jaws clamp across Y
+or X; if the stock is too wide at the current turn and a 90 degree turn
+would fit, the refusal names that turn.
 
 On the vise's row, **Jaw opening** with **Set opening** edits the opening,
 and **Open to stock** closes the moving jaw against the stock. MCP:
-`add_builtin_vise`, `set_vise`.
+`add_builtin_vise` (with optional `turn_deg` when `fit_to_stock` is true),
+`set_vise`.
 
 ## Accessories
 

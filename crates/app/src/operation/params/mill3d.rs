@@ -112,7 +112,8 @@ impl OpParams {
                 fill_openings,
                 gap_link,
                 waterlines,
-                chord_tolerance, pass_start, picks: _
+                stepdown,
+                chord_tolerance, pass_start, picks: _, boundary_pass, boundary_feed,
             } => {
                 // v16: the pattern chooses a different kinematic (and
                 // the raster fields only answer to Parallel), so they
@@ -225,6 +226,26 @@ impl OpParams {
                 if let Some(c) = chord_tolerance {
                     h.write_u8(0x51);
                     w(h, *c);
+                }
+                // #5591: only a boundary pass that is on digests (a tag
+                // byte, then its stated feed), so every op without one
+                // keeps its stamp; an inert feed with the pass off is
+                // not a move change.
+                if *boundary_pass {
+                    h.write_u8(0x52);
+                    match boundary_feed {
+                        Some(f) => {
+                            h.write_u8(1);
+                            w(h, *f);
+                        }
+                        None => h.write_u8(0),
+                    }
+                }
+                // #1531: only a stated stepdown digests, so every older
+                // op keeps its stamp.
+                if let Some(s) = stepdown {
+                    h.write_u8(0x53);
+                    w(h, *s);
                 }
             }
             // The deburr ride digests the one authored number, the

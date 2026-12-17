@@ -284,3 +284,50 @@ fn tabs_blends_overlap_and_keep_down_links_are_refused_by_name() {
     let kd = refusal(&kd);
     assert!(kd.contains("keep-down"), "{kd}");
 }
+
+#[test]
+fn control_and_wear_centre_moves_outside_lead_spans_stay_one_radius_from_part() {
+    // #1929: for both Control and Wear compensation, CompSpan.radius holds the
+    // nominal tool radius and every cutting centre move outside the engage and
+    // cancel lead spans stays one tool radius from the part boundary (0.001 mm).
+    let lead = Lead::Perpendicular { length: 8.0 };
+    for comp in [Compensation::Control, Compensation::Wear] {
+        for side in [Side::Outside, Side::Inside] {
+            let p = params(side, lead, true, comp);
+            let r = p.tool_diameter * 0.5;
+            let t = contour(&square(), &p).expect("compensated contour");
+            assert_eq!(t.comps.len(), cut_levels(&t).len(), "{comp:?} {side:?}");
+            let mut lead_indices = Vec::new();
+            for c in &t.comps {
+                assert!((c.radius - r).abs() < 1e-9, "{comp:?} {side:?}: CompSpan.radius {} != {r}", c.radius);
+                assert_eq!(c.wear, matches!(comp, Compensation::Wear));
+                assert!(c.is_sane(&t.moves));
+                lead_indices.push(c.first);
+                lead_indices.push(c.last);
+            }
+            let (mut min_d, mut max_d) = (f64::INFINITY, f64::NEG_INFINITY);
+            let mut count = 0usize;
+            for (idx, m) in t.moves.iter().enumerate() {
+                if m.kind != MoveKind::Feed || (m.from.z - m.to.z).abs() > 1e-9 || lead_indices.contains(&idx) {
+                    continue;
+                }
+                for (a, b) in m.chords(1e-4) {
+                    let mid = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
+                    for q in [a, mid, b] {
+                        let inside = (0.0..=40.0).contains(&q.x) && (0.0..=40.0).contains(&q.y);
+                        assert_eq!(inside, side == Side::Inside, "{comp:?} {side:?}: wrong side at {q:?}");
+                        let d = to_square(q);
+                        min_d = min_d.min(d);
+                        max_d = max_d.max(d);
+                        count += 1;
+                    }
+                }
+            }
+            assert!(count > 0, "{comp:?} {side:?}: expected cutting centre moves outside leads");
+            assert!(
+                (min_d - r).abs() <= 0.001 && (max_d - r).abs() <= 0.001,
+                "{comp:?} {side:?}: centre distance [{min_d:.6}, {max_d:.6}] outside {r} +/- 0.001 mm"
+            );
+        }
+    }
+}

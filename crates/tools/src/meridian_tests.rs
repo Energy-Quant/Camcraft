@@ -408,3 +408,27 @@ fn a_flat_and_a_ball_taper_meridian_agrees_with_the_profile() {
         }
     }
 }
+
+/// #3902: a 180-degree flat-bottom drill has a square meridian and a flat
+/// drawn profile matching an end mill; a 180-degree taper still refuses.
+#[test]
+fn flat_bottom_drill_180_meridian_and_profile_are_square() {
+    let drill = mill(ToolKind::Drill, 8.0, 0.0, 180.0, 20.0);
+    let em = mill(ToolKind::EndMill, 8.0, 0.0, 0.0, 20.0);
+    let md = drill.meridian().expect("180-degree drill meridian");
+    let me = em.meridian().expect("end mill meridian");
+    assert_eq!(md.points(), me.points(), "flat-bottom drill meridian must equal square end mill");
+    let prof = drill.profile();
+    assert_eq!(prof[0], (0.0, 0.0));
+    assert_eq!(prof[1], (0.0, 4.0), "flat bottom rim at z=0, r=4: {prof:?}");
+    assert_eq!(prof[2], (20.0, 4.0), "straight flute wall up to fl: {prof:?}");
+
+    let taper = mill(ToolKind::Taper, 8.0, 0.0, 180.0, 20.0);
+    assert!(taper.meridian().is_err(), "180-degree taper must still refuse");
+
+    let near_flat = mill(ToolKind::Drill, 8.0, 0.0, 180.0 - 1e-10, 20.0);
+    assert_eq!(near_flat.meridian().expect("180-1e-10 drill").points(), me.points());
+    assert!(mill(ToolKind::Drill, 8.0, 0.0, 180.0 + 1e-10, 20.0).meridian().is_err());
+    let conical = mill(ToolKind::Drill, 8.0, 0.0, 179.5, 20.0);
+    assert_ne!(conical.meridian().expect("179.5 drill").points(), me.points(), "179.5 stays conical");
+}

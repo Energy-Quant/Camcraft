@@ -103,9 +103,11 @@ pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
     let flow = op.as_ref().map(|(_, o)| (o.suppressed, o.after));
     // #388: an op's rows (its retype) read its own setup's machine, the
     // one the retype gate judges; a new op joins the active setup.
+    // #4487: both read the work kind, so a part-in-spindle mill setup
+    // offers Turning + Drill and no milling kinds.
     let machine = match &op {
-        Some((_, o)) => camcraft_app::machine::kind_of_setup(&state.world, o.setup.as_deref()),
-        None => camcraft_app::machine::kind_of(&state.world),
+        Some((_, o)) => camcraft_app::part_in_spindle::work_kind(&state.world, o.setup.as_deref()),
+        None => camcraft_app::part_in_spindle::work_kind(&state.world, None),
     };
     let mut lines = vec![Line::head("Operation")];
     if name.is_some() {

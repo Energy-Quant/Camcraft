@@ -75,15 +75,17 @@ fn nav_buttons_have_distinct_labels_and_descriptive_tooltips() {
 
     // Nav tools
     state.nav_tool = None;
-    assert!(tooltip(Nav::Orbit, &state).contains("click to latch"));
-    assert!(tooltip(Nav::Pan, &state).contains("click to latch"));
-    assert!(tooltip(Nav::Zoom, &state).contains("click to latch"));
+    for kind in [Nav::Orbit, Nav::Pan, Nav::Zoom] {
+        let tip = tooltip(kind, &state);
+        assert!(tip.contains("click to latch"), "{kind:?}");
+        assert!(tip.contains("mouse"), "{kind:?}");
+    }
     state.nav_tool = Some(DragMode::Orbit);
-    assert!(tooltip(Nav::Orbit, &state).contains("active"));
+    assert!(tooltip(Nav::Orbit, &state).contains("active for mouse"));
     state.nav_tool = Some(DragMode::Pan);
-    assert!(tooltip(Nav::Pan, &state).contains("active"));
+    assert!(tooltip(Nav::Pan, &state).contains("active for mouse"));
     state.nav_tool = Some(DragMode::Zoom);
-    assert!(tooltip(Nav::Zoom, &state).contains("active"));
+    assert!(tooltip(Nav::Zoom, &state).contains("active for mouse"));
 }
 
 #[test]

@@ -125,7 +125,10 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
         if cause.is_none()
             && matches!(
                 key,
-                Warning::ShankHit { .. } | Warning::HolderHit { .. } | Warning::SweepHit { .. }
+                Warning::ShankHit { .. }
+                    | Warning::HolderHit { .. }
+                    | Warning::SweepHit { .. }
+                    | Warning::ShankEnclosure { .. }
             )
             && let Some(Warning::FluteShort {
                 at: first_short,
@@ -182,6 +185,7 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
         | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::HolderHit { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }

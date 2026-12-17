@@ -79,11 +79,11 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
     let pane = ui.min_rect();
     super::model_group_menu::tree_picker(ui, state, pal, &drawn, &leaves);
     if super::browser_tree::setup_hint_shown(state) {
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         // Wrap inside the card width, not the scroll area's virtual width.
         ui.scope(|ui| {
             ui.set_max_width(pane.width());
-            ui.add(egui::Label::new(egui::RichText::new(super::browser_tree::SETUP_HINT).color(pal.text_dim)).wrap());
+            super::first_steps::guide(ui);
         });
     }
 }
@@ -142,6 +142,12 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
         }
         // #5887: opens the Issues card at the row of its operation (and
         // selects the operation, as a click on the row does).
+        // #6955: stops the generation of that operation (the Jobs tab's rule).
+        Act::CancelGeneration(ix) => {
+            if let Some(Leaf::Op(name)) = leaf(ix) {
+                state.cancel_generation_of(&name);
+            }
+        }
         Act::ShowIssues(ix) => {
             if let Some(Leaf::Op(name)) = leaf(ix) {
                 click(state, Leaf::Op(name.clone()));
@@ -179,6 +185,12 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
         actions::target(state, UiTarget::Tool(String::new()));
         ui.close();
     }
+    // #6570: machine selection and setup are in their own window.
+    if ui.button("Machines…").clicked() {
+        let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
+        state.open_machines_window(&setup);
+        ui.close();
+    }
     ui.separator();
     ui.checkbox(&mut state.show_world_axes, "Show world origin axes");
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
@@ -193,6 +205,12 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
         } else {
             state.hide_all_toolpaths();
         }
+    }
+    // #6571: post selection and setup are in their own window.
+    if ui.button("Post process…").clicked() {
+        let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
+        state.open_post_window(&setup);
+        ui.close();
     }
     // #1567: the machine's work envelope. Enabled only with a machine
     // mounted; the tooltip says why nothing is drawn when its travel
@@ -211,6 +229,12 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     ui.add_enabled(envelope_on, egui::Checkbox::new(&mut state.show_operator_side, crate::operator_side::SWITCH))
         .on_hover_text(crate::operator_side::TIP)
         .on_disabled_hover_text(crate::operator_side::TIP_OFF);
+    // #6868: the generated model of the mounted 3-axis mill. View state
+    // too; a machine with no picture disables the box and names why.
+    let (can_show, tip) = crate::machine_view::switch(state);
+    ui.add_enabled(can_show, egui::Checkbox::new(&mut state.show_machine, crate::machine_view::LABEL))
+        .on_hover_text(&tip)
+        .on_disabled_hover_text(tip);
     // The display mode moved to the viewport's Display menu (#2818).
     // Projection is view state the same way (#434): orthographic keeps
     // a side view straight - parallel edges, no converging - which is

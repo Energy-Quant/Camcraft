@@ -77,7 +77,9 @@ pub fn partial_mesh(solid: &StepSolid, tol_mm: f64, stop: &CancelToken) -> Resul
             reason: "every face of the solid was left out".into(),
         });
     }
-    let mesh = open_mesh(record, tol_mm, planned.deviation, planned.notes, &mesh)?;
+    let mut mesh = open_mesh(record, tol_mm, planned.deviation, planned.notes, &mesh)?;
+    // #6304: a solid the reader turned outward is said as turned.
+    mesh.report.turned_outward = solid.turned_outward;
     Ok(OpenMesh { mesh, left_out })
 }
 

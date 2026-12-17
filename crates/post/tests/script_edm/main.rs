@@ -9,6 +9,7 @@ mod sodick_comment_escape;
 mod sodick_comp;
 mod sodick_dielectric;
 mod sodick_four_axis;
+mod sodick_short_condition;
 mod sodick_skim_flushing;
 mod sodick_taper;
 mod waterjet_engine;

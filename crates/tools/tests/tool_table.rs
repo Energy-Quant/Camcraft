@@ -13,6 +13,9 @@ use camcraft_tools::tool_table::{
 use camcraft_tools::tools::{Tool, ToolKind};
 use std::path::Path;
 
+#[path = "tool_table/tips.rs"]
+mod tips; // #3372: tip-formed chamfer mills and form mills
+
 const PATHPILOT_SAMPLE: &str = "\
 Mill Tool Table,2026-11-18 19:09:05 - v1,This must be the first row - do not edit\r\n\
 Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM\r\n\
@@ -156,6 +159,7 @@ fn hurco_export_roundtrips_and_escapes_xml_without_control_state() {
         diameter: 12.0,
         corner_r: 0.0,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -181,6 +185,8 @@ fn hurco_export_roundtrips_and_escapes_xml_without_control_state() {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
     };
     tool.catalog.vendor = Some("A & B <Carbide>".into());
     let text = export_controller_table(
@@ -271,16 +277,35 @@ Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM\n\
 }
 
 #[test]
-fn pathpilot_refuses_threading_tools_without_known_pitch() {
-    for name in ["tap M6x0.5", "tap M6", "thread mill M6x0.5", "single thread mill M6"] {
+fn pathpilot_thread_mill_rows_import_with_the_pitch_unset_and_taps_still_refuse() {
+    // #7153: the PathPilot format has no pitch column, so a thread-mill
+    // row imports with its pitch not set. A tap still refuses: its pitch
+    // is not optional. Neither description supplies an invented pitch.
+    for name in ["tap M6x0.5", "tap M6"] {
         let csv = format!(
             "Mill Tool Table,x - v1,This must be the first row - do not edit\n\
 Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM\n\
 17,{name},0,6,0,0,0\n"
         );
         let err = parse_controller_table(ToolTableFormat::PathPilot, &csv, Unit::Millimeters)
-            .expect_err("a description must not supply an invented thread pitch");
+            .expect_err("a tap without a pitch refuses by name");
         assert!(err.contains(name) && err.contains("pitch"), "{err}");
+    }
+    for (name, kind) in [
+        ("thread mill M6x0.5", ToolKind::ThreadMill),
+        ("single thread mill M6", ToolKind::ThreadMillSingle),
+    ] {
+        let csv = format!(
+            "Mill Tool Table,x - v1,This must be the first row - do not edit\n\
+Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM\n\
+17,{name},0,6,0,0,0\n"
+        );
+        let entries = parse_controller_table(ToolTableFormat::PathPilot, &csv, Unit::Millimeters)
+            .expect("a thread mill imports with its pitch not set");
+        assert_eq!(entries[0].name, name);
+        assert_eq!(entries[0].tool.kind, kind);
+        assert_eq!(entries[0].tool.pitch, 0.0, "a description must not supply an invented thread pitch");
+        assert_eq!(entries[0].tool.pitch_min, 0.0);
     }
 }
 

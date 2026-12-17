@@ -300,7 +300,7 @@ fn a_tilted_holder_alone_sets_the_complete_tool_floor() {
     assert!(initial_tip.z + shank_low > bottom_z);
     assert!(initial_tip.z + holder_low < bottom_z - 2.0);
 
-    let floor = tool_floor(&lean, &pose, Some(&sh)).expect("the holder dimensions are valid");
+    let floor = tool_floor(&lean, &pose, Some(&crate::multiaxis::deburr_params::Steel::of_shank(&sh))).expect("the holder dimensions are valid");
     let corrected_tip = Point3::new(0.0, 0.0, bottom_z - floor);
     assert!(
         (corrected_tip.z + holder_low - bottom_z).abs() < 1e-8,

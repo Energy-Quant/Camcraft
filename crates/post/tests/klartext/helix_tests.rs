@@ -96,3 +96,15 @@ Arc CCW X 128000 Y 121000 Z 8000 F 350000 I 100000 J 25000\n",
     let why = post(&machine.to_string(), &stream, &Value::Null).expect_err("refused at 1e-6 mm");
     assert!(why.contains("helix end point: CP IPA+73.7398 ends 0.000008 mm from the path end X28 Y96, limit 0.000001 mm"), "{why}");
 }
+
+/// #6567: a thread mill posts its helical moves as the same CP blocks as an
+/// end mill does (a thread-milled hole is a helix in the stream).
+#[test]
+fn a_thread_mill_posts_its_helix_as_cp_blocks() {
+    let stream = with_arcs(HELIX_ENTRY).replace("Flat end mill", "thread mill");
+    let b = blocks(&post(MCH, &stream, &Value::Null).expect("a thread mill posts on the Picomax"));
+    assert!(b.iter().any(|l| l == "CP IPA+360 IZ-1 DR+ F350"), "{b:#?}");
+    let end_mill = blocks(&post(MCH, &with_arcs(HELIX_ENTRY), &Value::Null).unwrap());
+    let motion = |v: &[String]| v.iter().filter(|l| l.starts_with("CP ") || l.starts_with("L ")).cloned().collect::<Vec<_>>();
+    assert_eq!(motion(&b), motion(&end_mill));
+}

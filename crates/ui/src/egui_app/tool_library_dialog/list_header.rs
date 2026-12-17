@@ -10,8 +10,8 @@ use egui::{Align, Key, Layout, TextEdit, Ui, WidgetInfo};
 use solidcraft_ui_kit::{Item, Menu};
 
 use crate::browser_files::{self, NEEDS_PICKER};
-use crate::state::{ErrorScope, State, ToolSource};
-use crate::{actions, egui_app::colorvision, egui_app::error_text};
+use crate::state::{State, ToolSource};
+use crate::actions;
 use camcraft_app::commands::ImportMode;
 
 /// The search box's AccessKit name and its placeholder text.
@@ -36,6 +36,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     // Keep Guided setup reachable on windows that only fit the standard row.
     let inline_guide = ui.available_width() >= BUTTONS_W + GUIDED_W + 320.0;
     let mut guided = false;
+    let mut new_indexable = false;
     let Some(source) = state.tool_library.as_ref().map(|v| v.source) else {
         return;
     };
@@ -70,7 +71,14 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         });
     });
     if !inline_guide {
-        guided = guided_button(ui);
+        ui.horizontal_wrapped(|ui| {
+            guided = guided_button(ui);
+            new_indexable = indexable_button(ui);
+        });
+    } else {
+        ui.horizontal(|ui| {
+            new_indexable = indexable_button(ui);
+        });
     }
     if picked != source
         && let Some(view) = state.tool_library.as_mut()
@@ -92,14 +100,21 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if guided {
         state.guided_tool = Some(crate::state::guided_tool::GuidedTool::new(state));
     }
-    if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-        error_text::error_text(ui, colorvision::text_inks(ui, &state.world).error, &msg);
+    if new_indexable {
+        state.open_indexable_mill();
     }
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
 }
 
 fn guided_button(ui: &mut Ui) -> bool {
     crate::egui_app::layout::button(ui, GUIDED)
         .on_hover_text("Make a new tool in this document, one step at a time")
+        .clicked()
+}
+
+fn indexable_button(ui: &mut Ui) -> bool {
+    crate::egui_app::layout::button(ui, super::indexable_mill::OPEN)
+        .on_hover_text("Make a new indexable mill from a cutter body and an insert")
         .clicked()
 }
 

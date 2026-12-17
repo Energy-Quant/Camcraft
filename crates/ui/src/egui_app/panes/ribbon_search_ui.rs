@@ -204,6 +204,9 @@ fn search_field(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Ico
     state.ribbon_view.search = query;
     if let Some(hit) = picked {
         ribbon_search::run(state, &hit);
+        if let Some(f) = hit.field {
+            super::op_field_search::request(ui.ctx(), f);
+        }
         state.ribbon_view.close_search();
         return;
     }

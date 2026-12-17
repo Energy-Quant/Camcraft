@@ -167,6 +167,7 @@ pub(super) fn push_open_piece(
     hop_z: f64,
     inside: bool,
     tabbed: bool,
+    first_level: bool,
     p: &ContourParams,
     band: &PreparedBand,
     legal_cut: &Legal,
@@ -234,11 +235,15 @@ pub(super) fn push_open_piece(
         let ap = &p.links.approach;
         let lf = ap.lead_feed(p.feed);
         let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
-        let arm = if sink.first_entry { p.entry } else { p.links.arm(p.entry) };
+        // #6254: a level transition applies only from one level down to the
+        // next; the first level's pieces read the asked entry, as
+        // `ring_entry` and the ring link of `emit_band_avoid` do.
+        let arm = if sink.first_entry || first_level { p.entry } else { p.links.arm(p.entry) };
 
         if !sink.first_entry {
             let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
-            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false);
+            // #6254: the dive into a later piece names its stand-in for `arm`.
+            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm));
             if b.at().z > lead_top + 1e-9 {
                 guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);

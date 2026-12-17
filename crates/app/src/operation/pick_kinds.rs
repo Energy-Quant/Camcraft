@@ -96,7 +96,8 @@ impl KindInfo {
             // #4587: the marks run nearest first; no start or exit pick.
             OpType::CenterPunch => PickCapability::NotTaken(PICK_NO_PATH),
             // #3334: the pierce and the torch-off place on a closed contour.
-            OpType::PlasmaProfile => PickCapability::Ring,
+            // #3983: the waterjet's pierce and jet-off place, by the same rules.
+            OpType::PlasmaProfile | OpType::WaterjetProfile => PickCapability::Ring,
             // #3328: the first hole and the last hole of the list.
             OpType::Thread | OpType::Drill | OpType::Bore => PickCapability::HoleOrder,
             // #3331 slice 1: the pick is a point in the lathe (Z, X) plane.
@@ -136,14 +137,16 @@ impl KindInfo {
             | OpType::MultiAxisRough
             | OpType::Flow5D
             | OpType::MultiAxisContour
-            // #1883: the waterjet's lead picks are owed (the plasma's: #3334).
-            | OpType::WaterjetProfile
-            // #4081: the laser rides the waterjet's generator; its lead picks too.
+            // #4081: the laser rides the waterjet's generator; its lead
+            // picks are owed (the waterjet's shipped in #3983).
             | OpType::LaserProfile
             | OpType::SlotUndercut
             // #2826: the flow band's own start and exit ride its
             // picked chains' own ends, the planner's choice.
             | OpType::RotaryFlow
+            // #6462: the guided passes start and exit where the kernel
+            // plans them; user start and exit picks are #3330.
+            | OpType::RotaryGuided
             | OpType::VCarve => PickCapability::NotTaken(PICK_OWED),
         }
     }
@@ -202,7 +205,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }
@@ -261,7 +264,7 @@ impl OpParams {
             OpParams::SlotUndercut(p) => Some(&mut p.picks),
             // #2826: the flow band's picks ride the op's own chain
             // selection, the planner reads them there.
-            OpParams::RotaryFlow { .. } => None,
+            OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. } => None,
             OpParams::Probe { .. } | OpParams::CenterPunch(_) => None,
         }
     }

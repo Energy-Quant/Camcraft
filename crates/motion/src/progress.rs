@@ -129,6 +129,13 @@ impl Drop for Scope {
     }
 }
 
+/// This thread's progress sink, if a scope installed one. The parts of a
+/// generation (`crate::parallel`) install it on their worker threads.
+#[must_use]
+pub fn current_sink() -> Option<Arc<Progress>> {
+    SINK.with(|s| s.borrow().clone())
+}
+
 /// Count one step on this thread's sink, if it has one.
 pub fn step() {
     SINK.with(|s| {

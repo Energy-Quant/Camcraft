@@ -19,7 +19,7 @@ use camcraft_app::units;
 use crate::operations::{height_echo, offset_label, radial_echo};
 
 use super::fields::{combo, num};
-use super::layout::{check_row, consequence, group, hint, prop_row, readout};
+use super::layout::{check_row, consequence, group, hint, prop_row, readout, readout_before_field};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -190,11 +190,12 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     }
     // Both strings are operations.rs's law (the retired imgui height row
     // said the same words); the page only lays them out - the resolved Z
-    // as the row's dimmed suffix (right-to-left: the echo goes first).
+    // in the row (left to right since #5962: the echo, then the box that
+    // fills the rest of the column).
     let tilt = op_tilt(ui);
     let echo = height_echo(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
-        readout(ui, RichText::new(echo).weak());
+        readout_before_field(ui, RichText::new(echo).weak());
         num(ui, u, &mut h.offset);
     });
 }
@@ -241,7 +242,7 @@ pub(super) fn radial_row(
         let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
         let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
         prop_row(ui, label, |ui| {
-            readout(ui, RichText::new(echo).weak());
+            readout_before_field(ui, RichText::new(echo).weak());
             num(ui, u, &mut h.offset);
         });
     });

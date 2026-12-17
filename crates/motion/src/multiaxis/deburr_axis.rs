@@ -8,15 +8,15 @@
 //! and the axis turns about the plane's normal - the one freedom that
 //! leaves the cut the same. On it the ride takes the nominal lean
 //! (`lead - lag`); where the shank or holder would touch the part
-//! (`avoid::shank_hits_at`, the stage F test), it takes the clear pose
+//! (`avoid::bands_hit_at`, the stage F test), it takes the clear pose
 //! nearest the previous one inside `max_tilt_deg`, so the axis moves
 //! as little as it can. An edge segment that no admitted pose reaches
 //! follows the 3D Deburr's unreachable-edge policy: skipped with a
 //! note, or the whole ride refused by name. A turn of more than
 //! `LINK_TURN_DEG` between two segments ends the run, and the tool
-//! leaves along its axis and comes back in the air. A run that turns
-//! toward the tool with one axis is ridden through its corners in one
-//! piece (`deburr_ride`, #5636).
+//! leaves along its axis and comes back in the air. A run whose
+//! segments share one axis is ridden through its corners in one piece
+//! (`deburr_ride`, #5636, #5943).
 //!
 //! Provenance: tilted chamfer-mill deburring and tool-axis tilt
 //! against holder collision are published 5-axis practice (Gosselin
@@ -33,9 +33,10 @@ use crate::finishing3d::{crease, DeburrParams, UnreachableEdges};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::avoid::Shank;
-use super::{deburr_clear, deburr_runout};
-use super::deburr_pose::{cross, dot, sub, DeburrAxisMode, Lean};
+use super::{deburr_clear, deburr_obstacle, deburr_runout};
+pub use super::deburr_obstacle::{DeburrBand, DeburrObstacle};
+pub use super::deburr_params::AxisDeburrParams;
+use super::deburr_pose::{cross, dot, sub, Lean};
 use super::deburr_ride::Ride;
 use super::deburr_station::{pair, Book, Station};
 use super::deburr_unreached::Unreached;
@@ -43,70 +44,25 @@ use super::deburr_unreached::Unreached;
 /// The largest tilt cap, degrees: the escape cone of stage F.
 pub const MAX_TILT_CAP_DEG: f64 = 85.0;
 
-/// One multi-axis Deburr ride's numbers.
-#[derive(Clone, Copy, Debug)]
-pub struct AxisDeburrParams {
-    /// The 3D Deburr's numbers: width, cone, window, feeds, filters,
-    /// the unreachable-edge policy and the break size.
-    pub base: DeburrParams,
-    pub mode: DeburrAxisMode,
-    /// Forward lean of the axis along the travel, degrees.
-    pub lead_deg: f64,
-    /// Backward lean of the axis along the travel, degrees.
-    pub lag_deg: f64,
-    /// The most the axis may turn off the edge's natural pose, degrees.
-    pub max_tilt_deg: f64,
-    /// The cone's largest diameter, mm: it sets the flank length.
-    pub tool_diameter: f64,
-    /// The physical shank and holder; `None` checks the cone only.
-    pub shank: Option<Shank>,
-    /// The line `Axis4` keeps every axis square to, unit, in the facets'
-    /// frame (#3568: the mounted machine's tilting rotary). `Axis5`
-    /// does not read it.
-    pub rotary: Point3,
-}
-
-impl AxisDeburrParams {
-    fn validate(&self, facets: &[Triangle]) -> Result<(), GenError> {
-        self.base.validate(facets)?;
-        let fin = [self.lead_deg, self.lag_deg, self.max_tilt_deg, self.tool_diameter];
-        if fin.iter().any(|v| !v.is_finite()) {
-            return Err(GenError::Invalid("multi-axis deburr angles and tool diameter must be finite".into()));
-        }
-        let len = self.rotary.x.hypot(self.rotary.y).hypot(self.rotary.z);
-        if !(len.is_finite() && (len - 1.0).abs() <= 1e-9) {
-            return Err(GenError::Invalid(format!("multi-axis deburr needs a unit Axis4 rotary axis, not {:?}", self.rotary)));
-        }
-        if self.tool_diameter <= 0.0 {
-            return Err(GenError::Invalid("multi-axis deburr needs a tool diameter above zero".into()));
-        }
-        if !(0.0..=MAX_TILT_CAP_DEG).contains(&self.max_tilt_deg) {
-            return Err(GenError::Invalid(format!(
-                "multi-axis deburr max tilt must be 0 to {MAX_TILT_CAP_DEG} deg, not {}",
-                self.max_tilt_deg
-            )));
-        }
-        for (name, v) in [("lead", self.lead_deg), ("lag", self.lag_deg)] {
-            if !(0.0..=MAX_TILT_CAP_DEG).contains(&v) {
-                return Err(GenError::Invalid(format!("multi-axis deburr {name} must be 0 to {MAX_TILT_CAP_DEG} deg, not {v}")));
-            }
-        }
-        if (self.lead_deg - self.lag_deg).abs() > self.max_tilt_deg {
-            return Err(GenError::Invalid(format!(
-                "multi-axis deburr lead minus lag ({} deg) is more than the max tilt ({} deg) - raise Max tilt or lower the lean",
-                self.lead_deg - self.lag_deg,
-                self.max_tilt_deg
-            )));
-        }
-        Ok(())
-    }
-}
-
 /// Break the exposed edges of `facets` with a tilted cone. See the
 /// module notes for the laws.
 pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &DeburrEdges<'_>) -> Result<Toolpath, GenError> {
+    multiaxis_deburr_with_obstacles(facets, p, edges, &[], &[])
+}
+
+/// Break the exposed edges of `facets` with a tilted cone while keeping
+/// the cutter, shank, holder, and any extra bands clear of `obstacles`
+/// (workholding and table, #5810): no break of theirs is excused.
+pub fn multiaxis_deburr_with_obstacles(
+    facets: &[Triangle],
+    p: &AxisDeburrParams,
+    edges: &DeburrEdges<'_>,
+    obstacles: &[DeburrObstacle<'_>],
+    extra_bands: &[DeburrBand],
+) -> Result<Toolpath, GenError> {
     p.validate(facets)?;
     let b0 = &p.base;
+    let obs_boxes = deburr_obstacle::prepare(obstacles, extra_bands)?;
     let half = 0.5 * b0.tip_angle_deg.to_radians();
     let lean = Lean {
         mode: p.mode,
@@ -116,7 +72,8 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         max_tilt_deg: p.max_tilt_deg,
         rotary: p.rotary,
     };
-    let air_z = deburr_clear::air_height(&lean, p.shank.as_ref(), facets)
+    let steel = p.steel();
+    let air_z = deburr_clear::air_height(&lean, steel.as_ref(), facets)
         .ok_or_else(|| GenError::Invalid("multi-axis deburr: tool clearance exceeds the finite horizon".into()))?;
     if b0.clearance_z <= air_z {
         return Err(GenError::Invalid(format!(
@@ -159,20 +116,32 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     runs.sort_by(|a, b| crease::cmp_pt(a[0], b[0]));
 
     // Pose every segment and cut each run into its pieces (`deburr_ride`).
-    let ride = Ride { lean: &lean, base: b0, shank: p.shank.as_ref(), facets, step: p.tool_diameter };
+    let ride = Ride {
+        lean: &lean,
+        base: b0,
+        shank: p.shank.as_ref(),
+        steel: steel.as_ref(),
+        facets,
+        step: p.tool_diameter,
+        obstacles: &obs_boxes,
+        bands: extra_bands,
+    };
     let mut miss = Unreached::default();
+    let mut struck = vec![false; obs_boxes.len()];
     let mut pieces: Vec<Vec<Station>> = Vec::new();
     for run in &runs {
-        pieces.extend(ride.pieces(run, &book, w, &mut miss));
+        pieces.extend(ride.pieces(run, &book, w, &mut miss, &mut struck));
     }
+    let pieces = rapids_clear(pieces, &ride, &mut miss, &mut struck);
+    let obs_list = deburr_obstacle::blocked_names(&obs_boxes, &struck);
 
     if miss.total() > 0 && b0.unreachable == UnreachableEdges::Refuse {
-        return Err(miss.refuse());
+        return Err(miss.refuse(&obs_list));
     }
     if pieces.is_empty() {
         // Kept edges that no pose reaches are not "no exposed edge" (#5635).
         if miss.total() > 0 {
-            return Err(miss.nothing_reached(!edges.include.is_empty(), p.max_tilt_deg));
+            return Err(miss.nothing_reached(!edges.include.is_empty(), p.max_tilt_deg, &obs_list));
         }
         if let Some(why) = filter.empty() {
             return Err(why);
@@ -183,13 +152,19 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
     }
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, b0.clearance_z));
+    let holder_note = if obs_list.is_empty() {
+        "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped".to_owned()
+    } else {
+        format!("edge segments where every pose touches the cone, shank or holder, crosses the bottom window, has an unsafe entry/exit sweep or strikes {obs_list} were skipped")
+    };
     for (n, what) in [
-        (flips, "shared edges skipped for inconsistent winding"),
-        (manifold, "edges touch more than two facets and were skipped"),
-        (degenerate, "edges have degenerate faces and were skipped"),
-        (out_of_size, "edges have a wedge angle outside the break size's range and were skipped"),
-        (miss.no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped"),
-        (miss.blocked, "edge segments where every pose touches the cone, shank or holder, crosses the bottom window or has an unsafe entry/exit sweep were skipped"),
+        (flips, "shared edges skipped for inconsistent winding".to_owned()),
+        (manifold, "edges touch more than two facets and were skipped".to_owned()),
+        (degenerate, "edges have degenerate faces and were skipped".to_owned()),
+        (out_of_size, "edges have a wedge angle outside the break size's range and were skipped".to_owned()),
+        (miss.no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped".to_owned()),
+        (miss.blocked, holder_note),
+        (miss.alone, "of the skipped edge segments are blocked by the shank or holder alone (the cone has a clear pose there) - check the holder and its projection".to_owned()),
     ] {
         if n > 0 {
             b.note(format!("multi-axis deburr: {n} {what}"));
@@ -206,7 +181,54 @@ pub fn multiaxis_deburr(facets: &[Triangle], p: &AxisDeburrParams, edges: &Debur
         return Err(GenError::Invalid("multi-axis deburr path left the finite horizon".into()));
     }
     path.breaks = pieces.iter().filter_map(|pc| declared(pc, &lean)).filter(EdgeBreak::is_sane).collect();
+    path.skipped = u32::try_from(miss.total()).unwrap_or(u32::MAX); // #5942: reach skips only
     Ok(path)
+}
+
+/// The pieces whose rapids are clear of every obstacle (#5810), in
+/// emit order. The emitter turns the axis in air on the rapid from the
+/// last exit (or the start, upright at the clearance height) to the
+/// first entry of a piece, and rapids between its passes. A piece with
+/// a struck rapid is dropped whole, its stretches counted as blocked,
+/// and the next piece is checked from the last exit kept.
+fn rapids_clear(pieces: Vec<Vec<Station>>, ride: &Ride<'_>, miss: &mut Unreached, struck: &mut [bool]) -> Vec<Vec<Station>> {
+    if ride.obstacles.is_empty() {
+        return pieces;
+    }
+    let (lean, b0) = (ride.lean, ride.base);
+    let diameter = 2.0 * lean.flank * lean.half.sin();
+    let lift = |tip: Point3, a: [f64; 3]| deburr_clear::above(tip, a, b0.clearance_z, diameter);
+    let mut at = (Point3::new(0.0, 0.0, b0.clearance_z), [0.0, 0.0, 1.0]);
+    let mut out = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        let (Some(first), Some(last)) = (piece.first(), piece.last()) else { continue };
+        // A pass whose tips or clearance points do not exist is refused
+        // by `emit`; it is kept here so that refusal stays visible.
+        let mut from = at;
+        let mut hit = Vec::new();
+        let mut exit = None;
+        for sk in b0.sizing.pass_setbacks(first.s) {
+            let (Some((t0, _)), Some((_, end))) = (first.tips(lean, sk), last.tips(lean, sk)) else { continue };
+            let (Some(entry), Some(out_at)) = (lift(t0, first.pose.a), lift(end, last.pose.a)) else { continue };
+            hit.extend(deburr_obstacle::rapid(lean, first.cr.n, from, (entry, first.pose.a), ride.shank, ride.bands, ride.obstacles));
+            from = (out_at, last.pose.a);
+            exit = Some(from);
+        }
+        if hit.is_empty() {
+            at = exit.unwrap_or(at);
+            out.push(piece);
+            continue;
+        }
+        for i in hit {
+            if let Some(slot) = struck.get_mut(i) {
+                *slot = true;
+            }
+        }
+        for st in &piece {
+            miss.add(false, st.p);
+        }
+    }
+    out
 }
 
 /// Ride one posed piece once for each pass: in along the first axis,

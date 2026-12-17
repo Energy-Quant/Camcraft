@@ -7,7 +7,7 @@
 
 use crate::geometry::Aabb;
 use crate::model;
-use crate::operation::{self, KindInfo, SrcRef};
+use crate::operation::{self, SrcRef};
 use crate::project;
 use crate::script::{api, fnum, inventory, Env};
 use crate::setup;
@@ -62,10 +62,12 @@ fn setups_view(env: &Env) -> Vec<Value> {
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
                 "stock_bounds": model::stock_world_aabb_for(w, d).as_ref().map(aabb),
+                "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
+                "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
                 "wcs": wcs,
                 // #1233: the setup's own post (null: follows the document's) and what it posts with.
                 "post": crate::setup_mount::own_post(w, d).as_ref().map(crate::posting::post_ref_label),
-                "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(w, d)),
+                "posts_with": crate::posting::post_ref_label(&crate::setup_mount::post_of(w, d)), "post_source": crate::post_source::view(w, d),
                 // #2374: the post its machine asks for, until the agent takes it.
                 "post_offer": super::post_offer_view::offer_view(w, d),
                 // #1031: the chuck's or collet's rated maximum rpm.
@@ -89,7 +91,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = &env.world;
     let op = model::operation_of(w, e);
-    let warnings = operation::first_traverse_entity_warnings(w, e).len();
+    let hold = operation::post_hold(w, e);
     let needs_review = model::operation_meta_of(w, e).needs_review;
     let mut v = json!({
         "name": model::operation_label(w, key, e),
@@ -99,8 +101,10 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
         "tool": op.as_ref().map(|o| o.tool.clone()),
         "source": op.as_ref().map(|o| src_view(&o.src)),
         "coolant": op.as_ref().and_then(|o| serde_json::to_value(o.coolant).ok()),
-        "status": api::st_str(status),
-        "warnings": warnings,
+        "spindle_rpm": op.as_ref().and_then(|o| o.spindle_rpm),
+        "after": op.as_ref().map(|o| o.after),
+        "status": operation::status_word(status, &hold),
+        "warnings": hold.warnings, "blocking": hold.blocking,
         "needs_review": needs_review,
         "params": op.as_ref().map(|o| project::params_to_json(&o.params)),
         // #1862: an operation on a DXF profile says what it is checked against.
@@ -110,6 +114,13 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(f) = api::failure_view(w, e, status) {
         v["failure"] = f;
     }
+    // #7051: the cached path's notes (refused entries, uncut flanks), as
+    // `generate` answers them; the key is absent when there is none.
+    let notes = model::with_toolpath(w, e, |t| (!t.path.notes.is_empty()).then(|| t.path.notes.clone()));
+    if let Some(notes) = notes.flatten() {
+        v["notes"] = json!(notes);
+    }
+    api::mark_incomplete(w, e, status, &mut v);
     v
 }
 
@@ -170,6 +181,20 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         }))
         .collect();
     let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| crate::op_time::with_json(op_full(env, k, e, *s), w, e)).collect();
+    let program_entries: Vec<Value> = crate::program_entry::sequence(w)
+        .into_iter()
+        .filter_map(|(k, e)| {
+            crate::program_entry::entry_of(w, &e).map(|pe| {
+                json!({
+                    "key": k,
+                    "action": pe.action,
+                    "setup": pe.setup,
+                    "suppressed": pe.suppressed,
+                    "order": model::operation_meta_of(w, &e).order,
+                })
+            })
+        })
+        .collect();
     let mut job = json!({
         "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
@@ -183,6 +208,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,
         "operations": ops,
+        "program_entries": program_entries,
         "machine": machine_view(w),
         "can_undo": env.history.can_undo(),
         "can_redo": env.history.can_redo(),
@@ -199,163 +225,8 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
     Ok(job)
 }
 
-/// The kind's file key (`"face"`, `"pocket3d"` ...) and its default
-/// field object, read off the same default `add_operation` seeds.
-pub(super) fn kind_defaults(index: usize) -> (String, Value) {
-    let p = super::edit::seed(index);
-    match project::params_to_json(&p) {
-        Value::Object(m) => m.into_iter().next().unwrap_or((String::new(), Value::Null)),
-        _ => (String::new(), Value::Null),
-    }
-}
-
-fn json_type(v: &Value) -> &'static str {
-    match v {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
-}
-
-fn push_missing_fields(fields: &mut Vec<Value>, extra: &[(&str, &str, Value)]) {
-    let mut added = false;
-    for (name, ty, default) in extra {
-        if !fields.iter().any(|f| f["name"] == *name) {
-            fields.push(json!({ "name": name, "type": ty, "default": default }));
-            added = true;
-        }
-    }
-    if added {
-        fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    }
-}
-
-pub(super) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let kinds: Vec<Value> = KindInfo::ALL
-        .iter()
-        .enumerate()
-        .map(|(i, k)| {
-            let (key, defaults) = kind_defaults(i);
-            let mut fields: Vec<Value> = defaults
-                .as_object()
-                .map(|m| m.iter().map(|(n, v)| json!({ "name": n, "type": json_type(v), "default": v })).collect())
-                .unwrap_or_default();
-            // `break_through` is skipped when `None` in ParamsDto serialization,
-            // so inject it into `list_operation_types` for every through-hole kind (#2441).
-            if matches!(key.as_str(), "drill" | "bore" | "thread") {
-                push_missing_fields(&mut fields, &[("break_through", "number", Value::Null)]);
-            }
-            // `WireContourDto` skips empty/default optional fields in project
-            // serialization, so inject them into `list_operation_types` (#3217).
-            if key == "wire_contour" {
-                push_missing_fields(
-                    &mut fields,
-                    &[
-                        ("condition", "string", json!("")),
-                        ("picks", "object", json!({})),
-                        ("tabs", "object", Value::Null),
-                        ("capture", "boolean", json!(false)),
-                        ("both_pieces_restrained", "boolean", json!(false)),
-                        ("stock_centered_in_xy_travel", "boolean", json!(false)),
-                        ("taper_deg", "number", json!(0.0)),
-                        ("burnout_clearance", "number", Value::Null),
-                        ("clearance", "number", json!(crate::operation::DEFAULT_CLEARANCE)),
-                        ("skims", "array", json!([])),
-                        ("four_axis", "object", Value::Null),
-                        ("sharp_corners", "boolean", json!(false)),
-                        ("overlap", "number", json!(0.0)),
-                        ("lead_arc_radius", "number", Value::Null),
-                        ("compensation", "string", json!("computer")),
-                    ],
-                );
-            }
-            if matches!(key.as_str(), "sinker_burn" | "sinker_side_burn") {
-                fields.push(json!({ "name": "cavity_outline", "type": "array", "default": Value::Null }));
-                fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-            }
-            // #2830: the Bore strategy flags are skipped when false, so
-            // list them here: `helical` turns the helix on, `spring_pass`
-            // adds the second floor circle.
-            if key == "bore" {
-                for name in ["helical", "spring_pass"] {
-                    if !fields.iter().any(|f| f["name"] == name) {
-                        fields.push(json!({ "name": name, "type": "boolean", "default": false }));
-                    }
-                }
-                fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-            }
-            // The zero default is omitted by ParamsDto to preserve old
-            // project bytes, but it is still an authored operation
-            // parameter on the MCP surface (#3153).
-            if key == "chamfer2_d"
-                && !fields.iter().any(|f| f["name"] == "minimum_cone_radius")
-            {
-                fields.push(json!({
-                    "name": "minimum_cone_radius",
-                    "type": "number",
-                    "default": 0.0
-                }));
-                fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-            }
-            // #3449: every accepted field, optional ones and enum values too.
-            let traced = super::kind_fields::complete(&key, &defaults, &mut fields);
-            super::kind_ranges::annotate(&key, &mut fields); // #5639
-            if key == "drill"
-                && let Some(top) = fields.iter_mut().find(|f| f["name"] == "top_z")
-            {
-                top["description"] = json!(
-                    "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
-                );
-            }
-            let mut kind = json!({
-                "label": k.label,
-                "key": key,
-                "section": format!("{:?}", k.section),
-                "tool_kinds": k.tool_kinds.iter().map(|t| format!("{t:?}")).collect::<Vec<_>>(),
-                "mounts_tool": k.mounts_tool(),
-                "fields": fields,
-                "start_exit": start_exit(k),
-            });
-            if !traced {
-                kind["fields_incomplete"] = json!(true);
-            }
-            if !k.mounts_tool() {
-                kind["note"] = json!("mounts no library tool: add_operation takes no \"tool\" for this kind");
-            } else if key == "drill" {
-                kind["note"] = json!(
-                    "top_z is the drilling cycle R plane (where the rapid stops and feed starts, not the hole mouth); it defaults to 2 mm above model top."
-                );
-            }
-            kind
-        })
-        .collect();
-    // #1944: one kind, or one section, for a small context window.
-    let kinds = super::compact::filter_kinds(kinds, a)?;
-    Ok(json!({
-        "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
-    }))
-}
-
-/// #3324: does the kind take a start / exit pick, and where; or why not.
-fn start_exit(k: &KindInfo) -> Value {
-    use crate::path_picks::PickRole;
-    let cap = k.pick();
-    let mut out = json!({ "start": cap.takes(PickRole::Start), "exit": cap.takes(PickRole::Exit) });
-    match cap {
-        operation::PickCapability::NotTaken(why) => out["why_not"] = json!(why),
-        // #3331: a turning pick is [x, y, z] - the lathe (Z, X) plane needs the z.
-        operation::PickCapability::Meridian => {
-            out["field"] = json!("picks");
-            out["plane"] = json!("lathe (Z, X): each pick states its z; the radius is read about the turning axis");
-        }
-        _ => out["field"] = json!("picks"),
-    }
-    out
-}
+mod op_types;
+pub(super) use op_types::{kind_defaults, list_operation_types};
 
 mod finding;
 
@@ -373,10 +244,19 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     for key in &scope {
         let Some(e) = model::find_by_name(&env.world, key) else { continue };
         let label = model::operation_label(&env.world, key, &e);
+        // #5855: a suppressed operation is not in the program, so its
+        // warnings are shown and block no post.
+        let absent = crate::active_program::is_suppressed(&env.world, &e);
         findings.extend(
             operation::first_traverse_entity_warnings(&env.world, &e)
                 .iter()
-                .map(|w| finding(&label, w)),
+                .map(|w| {
+                    let mut f = finding(&label, w);
+                    if absent {
+                        f["blocks_post"] = json!(false);
+                    }
+                    f
+                }),
         );
     }
     // #3456: a program law's warning (a plasma tip-up, a kerf crossing)

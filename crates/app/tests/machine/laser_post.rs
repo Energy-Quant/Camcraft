@@ -139,9 +139,11 @@ fn the_section_states_the_power_and_the_pierce_time() {
 
 #[test]
 fn a_post_that_does_not_serve_a_laser_cutter_is_refused_by_name() {
-    let (world, _h) = shipped_doc(laser_op());
-    // The document's default post is Fanuc, a milling post: its S word is
-    // an rpm and its M3 a spindle - refused before a line is written.
+    let (world, mut h) = shipped_doc(laser_op());
+    // #6542: the mount selected the laser post; the user picks Fanuc, a
+    // milling post, by hand: its S word is an rpm and its M3 a spindle -
+    // refused before a line is written.
+    h.execute(&world, SelectPost::new(&world, PostRef::Builtin).expect("the user picks Fanuc"));
     let file = std::env::temp_dir().join(format!("camcraft_laser_unserved_{}.nc", std::process::id()));
     let why = posting::post_setup(&world, &file).expect_err("a milling post on a laser cutter");
     assert!(why.contains("Laser1") && why.contains("post Fanuc does not serve") && why.contains("laser cutting"), "{why}");
@@ -150,11 +152,11 @@ fn a_post_that_does_not_serve_a_laser_cutter_is_refused_by_name() {
 
 #[test]
 fn a_laser_document_posts_through_the_app_gate_to_its_golden() {
-    let (world, mut h) = shipped_doc(laser_op());
-    // The mount offers the laser post (the template's file names it).
-    let offer = posting::post_offer(&world).expect("a mill post on a laser cutter is offered the laser post");
-    assert_eq!((&offer.post, offer.why), (&PostRef::Named(POST.into()), posting::OfferWhy::Machine));
-    h.execute(&world, SelectPost::new(&world, offer.post).expect("select"));
+    let (world, _h) = shipped_doc(laser_op());
+    // #6542: the mount selects the laser post (the template's file names it).
+    assert_eq!(posting::post_of(&world), PostRef::Named(POST.into()));
+    assert_eq!(camcraft_app::post_source::document(&world), camcraft_app::post_source::PostSource::Machine);
+    assert!(posting::post_offer(&world).is_none(), "the machine's post is the document's: no offer");
     // The gate: no problem, and the stock sim says by name that it did
     // not judge the laser cut (the generator's kerf and cover laws did).
     let report = posting::verification_report(&world);

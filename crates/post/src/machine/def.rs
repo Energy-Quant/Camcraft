@@ -304,6 +304,11 @@ pub struct Machine {
     /// Optional control generation for the Haas post.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haas_control: Option<super::HaasControl>,
+    /// `controller.g_code_system` (#6321): Fanuc lathe G code system A, B
+    /// or C. `None` means unstated. The Fanuc lathe post reads unstated
+    /// as system A and refuses B and C by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_code_system: Option<super::GCodeSystem>,
     /// Tool-changing procedure supported by this particular installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change: Option<super::ToolChangeMode>,

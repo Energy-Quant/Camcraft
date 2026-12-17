@@ -167,6 +167,37 @@ fn assert_clear_of_circle(points: &[(f64, f64)], (cx, cy, radius): (f64, f64, f6
     }
 }
 
+/// Distance from the island center to the closest point on a planar feed.
+fn island_distance(m: &camcraft_app::cl::Move) -> f64 {
+    let (cx, cy, _) = ISLAND;
+    let (ax, ay) = (m.from.x - cx, m.from.y - cy);
+    let (bx, by) = (m.to.x - cx, m.to.y - cy);
+    if let Some(arc) = m.arc {
+        assert_eq!(arc.plane, camcraft_app::cl::ArcPlane::Xy);
+        let (radius, sweep) = arc.radius_sweep(m.from, m.to);
+        if sweep > 0.0 {
+            let (x, y) = (cx - arc.center.x, cy - arc.center.y);
+            let toward = y.atan2(x);
+            let start = (m.from.y - arc.center.y).atan2(m.from.x - arc.center.x);
+            let travel = if arc.ccw { toward - start } else { start - toward };
+            let ends = ax.hypot(ay).min(bx.hypot(by));
+            return if travel.rem_euclid(std::f64::consts::TAU) <= sweep {
+                ends.min((x.hypot(y) - radius).abs())
+            } else {
+                ends
+            };
+        }
+    }
+    let (dx, dy) = (bx - ax, by - ay);
+    let length_squared = dx * dx + dy * dy;
+    let t = if length_squared > 0.0 {
+        (-(ax * dx + ay * dy) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (ax + dx * t).hypot(ay + dy * t)
+}
+
 /// The lowest cut is the floor, 3 mm below the top of the stock.
 fn assert_floor(cut: &[(f64, f64, f64)]) {
     let lowest = cut.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
@@ -206,6 +237,36 @@ fn a_layer_pick_clears_the_same_area_as_its_chains() {
     let layer_bounds = bounds_of(&cut_xyz(&world, "ByLayer"));
     for (a, b) in chain_bounds.iter().zip(&layer_bounds) {
         assert!((a - b).abs() < 1e-6, "chain bounds {chain_bounds:?} differ from layer bounds {layer_bounds:?}");
+    }
+}
+
+#[test]
+fn a_sketch_pocket_keeps_its_island_with_floor_stock() {
+    let (world, mut history) = two_chain_world();
+    let outer = chain_ids(&world, "plate", "outer")[0];
+    let island = chain_ids(&world, "plate", "island")[0];
+    let picks = vec![pick("plate", FeatureSel::SketchChain(outer)), pick("plate", FeatureSel::SketchChain(island))];
+    let mut params = pocket_params(OpType::Pocket);
+    let OpParams::Pocket { floor_stock, .. } = &mut params else { panic!("pocket seed") };
+    *floor_stock = 0.5;
+    create(&world, &mut history, "Pocket", picks, params);
+    generate(&world, &mut history, "Pocket");
+    let cut = cut_xyz(&world, "Pocket");
+    let floor = cut.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
+    assert!((floor - (FLOOR + 0.5)).abs() < TOL, "cut floor {floor}");
+    let entity = model::find_by_name(&world, "Pocket").expect("operation");
+    let cache = model::toolpath_of(&world, &entity).expect("cached toolpath");
+    let mut feeds = cache.path.moves.iter().filter(|m| {
+        m.kind == MoveKind::Feed
+            && (m.to.z - floor).abs() < TOL
+            && (m.from.z - floor).abs() < TOL
+            && (m.from.x != m.to.x || m.from.y != m.to.y)
+    }).peekable();
+    assert!(feeds.peek().is_some(), "no planar feed at the adjusted floor");
+    for m in feeds {
+        assert_inside_rect(&[(m.from.x, m.from.y), (m.to.x, m.to.y)], OUTER);
+        let distance = island_distance(m);
+        assert!(distance >= ISLAND.2 + R - ARC_TOL, "floor feed {m:?} enters the island at {distance}");
     }
 }
 

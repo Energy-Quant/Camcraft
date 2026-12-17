@@ -125,14 +125,6 @@ together, and the app keeps it for the next start.
 | `ribbon_caption_gap` | Gap from the cell box to the caption row | 0 to 24 |
 | `ribbon_caption_row_h` | Height of the caption row | 12 to 48 |
 | `ribbon_bottom_gap` | Gap below the caption row | 0 to 24 |
-| `op_tab_h` | Height of the operation tab row | 12 to 64 |
-| `op_tab_pad_x` | Horizontal padding in an operation tab | 0 to 32 |
-| `op_tab_gap` | Gap between two operation tabs | 0 to 32 |
-| `op_tab_bottom_gap` | Gap below the operation tab row | 0 to 24 |
-| `op_tab_icon_px` | Edge of an operation tab icon | 8 to 64 |
-| `op_tab_icon_gap` | Gap from an operation tab icon to its label | 0 to 32 |
-| `op_tab_radius` | Top corner radius of an operation tab | 0 to 12 |
-| `font_op_tab` | Operation tab label | 6 to 32 |
 | `tree_glyph_px` | Edge of a browser tree glyph | 8 to 64 |
 | `tree_inset_x` | Left inset of the browser tree root | 0 to 32 |
 | `tree_indent` | Indent for each level of the browser tree | 0 to 32 |
@@ -148,3 +140,5 @@ together, and the app keeps it for the next start.
 | `ribbon_tab_stroke` | Thickness of the underline of the active ribbon tab | 1 to 8 |
 
 The ribbon's buttons and group labels use the sizes of the SolidCraft kit's ribbon (#5889). The settings `cell_h`, `cell_w`, `glyph_px`, `font_label_min`, `ribbon_cell_top_gap`, `ribbon_caption_gap`, `ribbon_caption_row_h` and `ribbon_bottom_gap` still load from a theme file, but the ribbon does not use them.
+
+The operation tab settings `op_tab_h`, `op_tab_pad_x`, `op_tab_gap`, `op_tab_bottom_gap`, `op_tab_icon_px`, `op_tab_icon_gap`, `op_tab_radius` and `font_op_tab` no longer exist (#5962). A theme file that has them still loads. CamCraft ignores them and notes each one.

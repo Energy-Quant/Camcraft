@@ -4,17 +4,15 @@
 //!
 //! The law. Two neighbouring edge segments whose poses have the same
 //! axis are joined at their vertex when the two tip lines meet in one
-//! point and the turn is toward the tool (or the run goes straight on).
-//! The tip then stops at that meeting point (a mitre) and does not go
-//! to the vertex: at the vertex the cone would cut the next break too
-//! deep by `d (1 - cos turn)`, with `d` the distance from the axis to
-//! the wall. A cone with its apex on both chamfer planes and one axis
-//! is tangent to both planes, so it stays on the outer side of both.
-//! A joined stretch is checked with the breaks of its neighbours
-//! excused (`deburr_clear::Near`). A join counts only while the two
-//! stretches at the vertex are both cut with the joined pose: the
-//! joins are taken away one by one until that holds for each of them,
-//! so no stretch relies on a neighbour that is not cut.
+//! point on each pass, turning either toward the tool (#5636) or away
+//! from it (#5943, bounded by one tool diameter). The tip turns at
+//! that meeting point (a mitre), where the cone is tangent to both
+//! chamfer planes. A joined stretch is checked with the breaks of its
+//! neighbours excused (`deburr_region`, `deburr_clear::Near`). A join
+//! counts only while the two stretches at the vertex are both cut with
+//! the joined pose: the joins are taken away one by one until that
+//! holds for each of them, so no stretch relies on a neighbour that is
+//! not cut.
 //!
 //! Provenance: the cone tangency law of `deburr_pose` and the mitre of
 //! `deburr_station`. Our own design notes; no vendor material consulted.
@@ -22,10 +20,12 @@
 use crate::finishing3d::DeburrParams;
 use crate::geometry::{Point3, Triangle};
 
-use super::avoid::Shank;
 use super::deburr_clear::{self, Near};
+use super::avoid::Shank;
+use super::deburr_obstacle::{self, DeburrBand, Obstacle};
+use super::deburr_params::Steel;
 use super::deburr_pose::{ang, Lean, Pose};
-use super::deburr_station::{clipped, dist2, layout, meet, Book, Seg, Side, Station, WELD2};
+use super::deburr_station::{clipped, dist2, layout, meet, Book, Seg, Side, Station, Turn, WELD2};
 use super::deburr_unreached::Unreached;
 
 /// The most neighbour breaks on each side that one stretch is checked
@@ -34,12 +34,15 @@ use super::deburr_unreached::Unreached;
 const MAX_NEAR: usize = 64;
 
 /// Why one stretch is not cut.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Skip {
     /// No pose inside the max tilt, the rotary plane or the flank.
     NoPose,
-    /// Every admitted pose fails the clearance check.
-    Blocked,
+    /// Every admitted pose fails the clearance check. `hit`: the
+    /// indices of the obstacles (#5810) that some of those poses strike.
+    /// `alone`: a pose clears the part with the cone only (and clears
+    /// every obstacle), so the shank or holder is the one cause (#5637).
+    Blocked { hit: Vec<usize>, alone: bool },
 }
 
 /// What one stretch came to: its posed station, or why it has none.
@@ -49,18 +52,27 @@ type Pick = Result<Station, Skip>;
 pub(super) struct Ride<'a> {
     pub lean: &'a Lean,
     pub base: &'a DeburrParams,
+    /// The stated shank: where the flutes end, and the two enclosing
+    /// cylinders the obstacle check sweeps when no `bands` are given.
     pub shank: Option<&'a Shank>,
+    /// The shank and holder as the part check sweeps them (#5637); `None`
+    /// checks the cone only.
+    pub steel: Option<&'a Steel>,
     pub facets: &'a [Triangle],
     /// The longest stretch, mm: the tool diameter.
     pub step: f64,
+    /// Workholding and table (#5810): no break of theirs is excused.
+    pub obstacles: &'a [Obstacle<'a>],
+    /// Extra coaxial bands (spindle) checked against the obstacles only.
+    pub bands: &'a [DeburrBand],
 }
 
 /// One run laid out: segments, their first pose and the live joints.
-/// `link[i]` joins segment `i` to the segment after it.
+/// `link[i]` joins segment `i` to the segment after it with its turn kind.
 struct Net {
     segs: Vec<Seg>,
     lead: Vec<Option<Pose>>,
-    link: Vec<bool>,
+    link: Vec<Option<Turn>>,
     closed: bool,
 }
 
@@ -87,15 +99,15 @@ impl Net {
         let others = self.segs.len().saturating_sub(1);
         let (mut lo, mut left, mut far) = (i, 0usize, 0.0);
         while left < MAX_NEAR.min(others) && far < reach {
-            let Some(p) = self.prev(lo).filter(|&p| self.link[p]) else { break };
+            let Some(p) = self.prev(lo).filter(|&p| self.link[p].is_some()) else { break };
             (lo, left, far) = (p, left + 1, far + self.segs[p].len);
         }
         let (mut hi, mut right, mut far) = (i, 0usize, 0.0);
         while right < MAX_NEAR.min(others - left) && far < reach {
-            let Some(j) = self.next(hi).filter(|_| self.link[hi]) else { break };
+            let Some(j) = self.next(hi).filter(|_| self.link[hi].is_some()) else { break };
             (hi, right, far) = (j, right + 1, far + self.segs[j].len);
         }
-        let wrap = self.closed && others > 0 && left + right == others && self.link[hi];
+        let wrap = self.closed && others > 0 && left + right == others && self.link[hi].is_some();
         (left, right, wrap)
     }
 
@@ -108,7 +120,8 @@ impl Net {
         let mut out = Vec::with_capacity(left + right + 1);
         for k in 0..=left + right {
             let g = &self.segs[at];
-            out.push(Near { cr: g.cr, edge: g.edge, joined: k < left + right || wrap });
+            let joint = (k < left + right || wrap).then(|| self.link[at]).flatten();
+            out.push(Near { cr: g.cr, edge: g.edge, joint });
             at = self.next(at).unwrap_or(at);
         }
         out
@@ -120,18 +133,19 @@ impl Ride<'_> {
     /// and one retract. A piece ends where a stretch is unreachable,
     /// and where the pose or the plane changes without a joint: no
     /// unchecked interpolation at contact.
-    pub fn pieces(&self, run: &[Point3], book: &Book, w: f64, miss: &mut Unreached) -> Vec<Vec<Station>> {
+    /// `struck[i]` is set where obstacle `i` blocks a skipped stretch.
+    pub fn pieces(&self, run: &[Point3], book: &Book, w: f64, miss: &mut Unreached, struck: &mut [bool]) -> Vec<Vec<Station>> {
         let (segs, stations) = layout(run, book, w, self.step, self.lean);
         let n = segs.len();
         let closed = n >= 3 && run.first().zip(run.last()).is_some_and(|(a, b)| dist2(*a, *b) <= WELD2);
         let lead = segs.iter().map(|g| self.lean.candidates(&g.cr, g.t, g.cr.chord(g.s)).first().copied()).collect();
-        let mut net = Net { segs, lead, link: vec![false; n], closed };
+        let mut net = Net { segs, lead, link: vec![None; n], closed };
         for i in 0..n {
-            net.link[i] = net.next(i).is_some_and(|j| self.joins(&net, i, j, run.len()));
+            net.link[i] = net.next(i).and_then(|j| self.joins(&net, i, j, run.len()));
         }
         // Take the joints away that are not ridden on both sides, until
         // none is left: each round ends with fewer joints.
-        let mut picks: Vec<(Option<Key>, Pick)> = vec![(None, Err(Skip::Blocked)); stations.len()];
+        let mut picks: Vec<(Option<Key>, Pick)> = vec![(None, Err(Skip::Blocked { hit: Vec::new(), alone: false })); stations.len()];
         loop {
             let mut toward: Option<[f64; 3]> = None;
             for (k, st) in stations.iter().enumerate() {
@@ -143,10 +157,10 @@ impl Ride<'_> {
             }
             let mut cut = false;
             for i in 0..net.segs.len() {
-                let Some(j) = net.next(i).filter(|_| net.link[i]) else { continue };
+                let Some(j) = net.next(i).filter(|_| net.link[i].is_some()) else { continue };
                 let rides = matches!(&picks[net.segs[i].last].1, Ok(a) if a.to.is_some()) && matches!(&picks[net.segs[j].first].1, Ok(b) if b.from.is_some());
                 if !rides {
-                    net.link[i] = false;
+                    net.link[i] = None;
                     cut = true;
                 }
             }
@@ -166,6 +180,16 @@ impl Ride<'_> {
                     cur.push(*st);
                 }
                 Err(why) => {
+                    if let Skip::Blocked { hit, alone } = why {
+                        for &i in hit {
+                            if let Some(slot) = struck.get_mut(i) {
+                                *slot = true;
+                            }
+                        }
+                        if *alone {
+                            miss.alone = miss.alone.saturating_add(1);
+                        }
+                    }
                     miss.add(matches!(why, Skip::NoPose), stations[k].p);
                     out.extend((!cur.is_empty()).then(|| std::mem::take(&mut cur)));
                 }
@@ -188,23 +212,34 @@ impl Ride<'_> {
     /// Whether segment `i` can ride on into segment `j` at their vertex:
     /// consecutive whole edges, one break (setback and wedge, so the
     /// piece declares one depth and one width), one axis, and tip lines
-    /// that meet on each pass.
-    fn joins(&self, net: &Net, i: usize, j: usize, points: usize) -> bool {
+    /// that meet on each pass with one turn kind.
+    fn joins(&self, net: &Net, i: usize, j: usize, points: usize) -> Option<Turn> {
         let (a, b) = (&net.segs[i], &net.segs[j]);
         let follows = if j > i { b.win == a.win + 1 } else { a.win + 2 == points && b.win == 0 };
         let vertex = dist2(a.ends.1, b.ends.0) <= WELD2 && dist2(a.edge.1, a.ends.1) <= WELD2 && dist2(b.edge.0, b.ends.0) <= WELD2;
-        let (Some(sa), Some(sb)) = (net.side(i), net.side(j)) else { return false };
+        let (Some(sa), Some(sb)) = (net.side(i), net.side(j)) else { return None };
         let one_break = a.s == b.s && (a.cr.wedge_deg - b.cr.wedge_deg).abs() <= 1e-9;
         let one_axis = net.lead[i].zip(net.lead[j]).is_some_and(|(x, y)| same_axis(x.a, y.a));
-        follows && vertex && one_break && one_axis && self.base.sizing.pass_setbacks(a.s).all(|sk| meet(self.lean, &sa, &sb, a.ends.1, sk).is_some())
+        if !(follows && vertex && one_break && one_axis) {
+            return None;
+        }
+        let mut kind: Option<Turn> = None;
+        for sk in self.base.sizing.pass_setbacks(a.s) {
+            let (_, k) = meet(self.lean, &sa, &sb, a.ends.1, sk)?;
+            if kind.is_some_and(|prev| prev != k) {
+                return None;
+            }
+            kind = Some(k);
+        }
+        kind
     }
 
     /// The joints at the two ends of stretch `k`, when they are live.
     fn ends(&self, net: &Net, k: usize, st: &Station) -> (bool, bool) {
         let g = &net.segs[st.seg];
         (
-            k == g.first && net.prev(st.seg).is_some_and(|p| net.link[p]),
-            k == g.last && net.next(st.seg).is_some() && net.link[st.seg],
+            k == g.first && net.prev(st.seg).is_some_and(|p| net.link[p].is_some()),
+            k == g.last && net.next(st.seg).is_some() && net.link[st.seg].is_some(),
         )
     }
 
@@ -218,30 +253,52 @@ impl Ride<'_> {
         let (from, to) = self.ends(net, k, st);
         let from = from.then(|| net.prev(st.seg).and_then(|p| net.side(p))).flatten();
         let to = to.then(|| net.next(st.seg).and_then(|j| net.side(j))).flatten();
-        if let Some(got) = self.clear(st, first, (from, to), &net.near(st.seg, span)) {
-            return Ok(got);
-        }
+        let mut hit = match self.clear(st, first, (from, to), &net.near(st.seg, span), self.steel) {
+            Ok(got) => return Ok(got),
+            Err(hit) => hit,
+        };
         let mut rest = cands[1..].to_vec();
         let toward = toward.unwrap_or(first.a);
         rest.sort_by(|x, y| ang(x.a, toward).total_cmp(&ang(y.a, toward)));
-        rest.into_iter().find_map(|c| self.clear(st, &c, (None, None), &[])).ok_or(Skip::Blocked)
+        for c in &rest {
+            match self.clear(st, c, (None, None), &[], self.steel) {
+                Ok(got) => return Ok(got),
+                Err(more) => hit.extend(more),
+            }
+        }
+        hit.sort_unstable();
+        hit.dedup();
+        // #5637: blocked, but a pose clears the part with the cone only
+        // and strikes no obstacle: there the shank or holder is the one
+        // cause. A diagnostic count only; the stretch stays uncut.
+        let alone = self.steel.is_some() && cands.iter().any(|c| self.clear(st, c, (None, None), &[], None).is_ok());
+        Err(Skip::Blocked { hit, alone })
     }
 
     /// The stretch with `pose`, trimmed to the bottom window, when each
-    /// pass of it is clear. A joint is kept only at an untrimmed end.
-    fn clear(&self, st: &Station, pose: &Pose, (from, to): (Option<Side>, Option<Side>), near: &[Near]) -> Option<Station> {
-        let mut probe = clipped(st, self.lean, pose, self.base, self.shank)?;
+    /// pass of it is clear of the part and of every obstacle. A joint is
+    /// kept only at an untrimmed end. Where it is not clear: the
+    /// obstacles that it strikes (empty when the part alone blocks it).
+    /// `steel` is what the part check sweeps above the cone: the ride's
+    /// own, or `None` to judge the cone alone (#5637). The obstacle check
+    /// always sweeps the whole tool (`shank`, `bands`), never less.
+    fn clear(&self, st: &Station, pose: &Pose, (from, to): (Option<Side>, Option<Side>), near: &[Near], steel: Option<&Steel>) -> Result<Station, Vec<usize>> {
+        let mut probe = clipped(st, self.lean, pose, self.base, steel).ok_or_else(Vec::new)?;
         probe.from = from.filter(|_| dist2(probe.p, st.p) == 0.0);
         probe.to = to.filter(|_| dist2(probe.q, st.q) == 0.0);
-        self.base
-            .sizing
-            .pass_setbacks(probe.s)
-            .all(|sk| {
-                probe.tips(self.lean, sk).is_some_and(|tips| {
-                    deburr_clear::clear(self.lean, pose, &probe.cr, sk, probe.edge, tips, self.base.clearance_z, self.shank, self.facets, near)
-                })
-            })
-            .then_some(probe)
+        let mut hit = Vec::new();
+        for sk in self.base.sizing.pass_setbacks(probe.s) {
+            let Some(tips) = probe.tips(self.lean, sk) else { return Err(Vec::new()) };
+            if !deburr_clear::clear(self.lean, pose, &probe.cr, sk, probe.edge, tips, self.base.clearance_z, steel, self.facets, near) {
+                return Err(Vec::new());
+            }
+            hit.extend(deburr_obstacle::blocking(self.lean, pose, &probe.cr, tips, self.base.clearance_z, self.shank, self.bands, self.obstacles));
+        }
+        if hit.is_empty() {
+            Ok(probe)
+        } else {
+            Err(hit)
+        }
     }
 }
 

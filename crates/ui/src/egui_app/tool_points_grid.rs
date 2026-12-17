@@ -94,7 +94,7 @@ pub(crate) fn remove_label(k: usize) -> String {
 /// A length as a cell shows it, in the unit in use: up to three decimals
 /// in mm, four in inches. The unit stands in the note over the table:
 /// the cells are narrow, and the kit draws them in a monospace face.
-fn shown(v: f64, u: Unit) -> String {
+pub(crate) fn shown(v: f64, u: Unit) -> String {
     let places = if u == Unit::Millimeters { 3 } else { 4 };
     let s = format!("{:.*}", places, units::to_display(v, u));
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -104,7 +104,7 @@ fn shown(v: f64, u: Unit) -> String {
 
 /// The length (mm) typed into the `what` cell of point `k`, or why it is
 /// refused.
-fn parse(k: usize, what: &str, text: &str, u: Unit) -> Result<f64, String> {
+pub(crate) fn parse(k: usize, what: &str, text: &str, u: Unit) -> Result<f64, String> {
     let unit = u.suffix();
     let t = text.trim();
     let t = t.strip_suffix(unit).unwrap_or(t).trim();

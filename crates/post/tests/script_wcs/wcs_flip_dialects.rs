@@ -222,7 +222,8 @@ fn a_plain_section_after_a_flipped_one_writes_no_flip_note() {
         }));
         let program = post(p, &[], &records);
         assert_eq!(program.matches("FLIPPED").count(), 1, "{}:\n{program}", p.stem);
-        let (note, plain_op) = (program.find("FLIPPED"), program.find("OPERATION: Plain"));
+        // #4531: Mazak writes its comment text in upper case.
+        let (note, plain_op) = (program.find("FLIPPED"), program.to_uppercase().find("OPERATION: PLAIN"));
         assert!(note < plain_op && plain_op.is_some(), "{}: the note is in the first section:\n{program}", p.stem);
     }
 }

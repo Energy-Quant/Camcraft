@@ -35,6 +35,10 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // The envelope's unjudged hidden half (M13.1) reads apart from
             // its measured numbers: "not judged" is not a deviation.
             Warning::RestUnjudged { .. } => (210, false),
+            // #7036: the envelope not judged at all - its own line.
+            Warning::EnvelopeUnjudged { .. } => (236, false),
+            // #1531: rest a flat or bull-nose cannot form, its own line.
+            Warning::RestUnformed { .. } => (234, false),
             // The scallop reading (M13.9): a quality note, its own line.
             Warning::Scallop { .. } => (211, false),
             // A probe's deep search limit (#570): advisory, its own line.
@@ -72,10 +76,15 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #6030: the station budget stopped before this rapid was
             // judged. It holds the post, and it is not a stock hit.
             Warning::RapidNotJudged { .. } => (233, false),
+            // #3696: rest material held back where no pass holds the load.
+            Warning::RestMaterialLeft { .. } => (234, false),
+            // #5645: the column reading, when the axis is no direction.
+            // Its own line: the words differ from a cylinder collision.
+            Warning::ShankEnclosure { part, .. } => (235, *part),
             // #4715: a level not planned as asked - it holds the post.
-            Warning::PlanIncomplete { .. } => (234, false),
+            Warning::PlanIncomplete { .. } => (237, false),
             // #4879: a path of the path kernel - experimental, post held.
-            Warning::KernelExperimental { .. } => (235, false),
+            Warning::KernelExperimental { .. } => (238, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -87,6 +96,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StockChamferGouge { at }
             | Warning::StockDeburrGouge { at }
             | Warning::ShankHit { at, .. }
+            | Warning::ShankEnclosure { at, .. }
             | Warning::HolderHit { at, .. }
             | Warning::SweepHit { at, .. }
             | Warning::RapidInStock { at }
@@ -101,6 +111,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::NonFinite { at }
             | Warning::Envelope { at, .. }
             | Warning::RestUnjudged { at, .. }
+            | Warning::EnvelopeUnjudged { at, .. }
+            | Warning::RestUnformed { at, .. }
             | Warning::Scallop { at, .. }
             | Warning::ProbeSearch { at, .. }
             | Warning::SinkerFinishOrder { at, .. }
@@ -113,6 +125,7 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::PlungeIntoStock { at }
             | Warning::StandInDive { at, .. }
             | Warning::EngagementExceeded { at, .. }
+            | Warning::RestMaterialLeft { at, .. }
             | Warning::PlanIncomplete { at, .. }
             | Warning::KernelExperimental { at } => *at,
         }
@@ -139,5 +152,23 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
         }
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rest_material_left_surfaces_as_advisory_status_line_in_own_group() {
+        let w = [
+            Warning::EngagementExceeded { at: 2, measured_deg: 102.5, limit_deg: 90.0 },
+            Warning::RestMaterialLeft { at: 7, area_mm2: 1.35 },
+        ];
+        assert!(!w[1].blocks_post());
+        let located = fold_warnings_located(&w);
+        assert_eq!(located.len(), 2, "{located:?}");
+        assert_eq!(located[1].1, Some(7));
+        assert!(located[1].0.contains("1.35 mm2 of rest material") && located[1].0.contains("move 7"), "{:?}", located[1]);
+    }
 }
 

@@ -14,6 +14,8 @@ use crate::machining2d::{GenError, Side};
 use super::contour_sketch_pick::collect_chains;
 use super::{FeatureSel, OpParams, SrcRef};
 
+mod vcarve;
+
 /// The chord tolerance for sketch arcs. It is the default of a new 2D Contour.
 const SKETCH_AREA_TOL: f64 = 0.01;
 /// Shared area at or below this is a touch, not an overlap.
@@ -24,8 +26,8 @@ const NEST_AREA_REL: f64 = 1e-6;
 const PICK_HINT: &str = "pick closed chains or a layer of the DXF profile to pocket";
 
 /// The region that the picked chains bound, with its counts.
-struct Resolved {
-    region: Region,
+pub(super) struct Resolved {
+    pub(super) region: Region,
     closed: usize,
     islands: usize,
 }
@@ -51,8 +53,10 @@ pub(crate) fn is_area_kind(params: &OpParams) -> bool {
 
 /// True when `params` is an area kind and `src` names at least one DXF sketch profile.
 #[must_use]
+/// A V-Carve on a whole profile (#7134) reads its region here too.
 pub(crate) fn is_sketch_area(world: &World, src: &SrcRef, params: &OpParams) -> bool {
-    is_area_kind(params) && !crate::sketch_model::source_profiles(world, src).is_empty()
+    (is_area_kind(params) && !crate::sketch_model::source_profiles(world, src).is_empty())
+        || vcarve::applies(world, src, params)
 }
 
 /// True when an area kind picks a layer on which the chainer rejected geometry (#5609). A path
@@ -64,6 +68,9 @@ pub(crate) fn lost_picked_geometry(world: &World, src: &SrcRef, params: &OpParam
 
 /// The region that the picked closed chains and layers bound.
 pub(crate) fn resolve_region(world: &World, src: &SrcRef, params: &OpParams) -> Result<Region, GenError> {
+    if vcarve::applies(world, src, params) {
+        return vcarve::resolve_region(world, src, params);
+    }
     resolve(world, src, params).map(|r| r.region)
 }
 
@@ -103,20 +110,34 @@ fn resolve(world: &World, src: &SrcRef, params: &OpParams) -> Result<Resolved, G
         ));
     }
     refuse_lost_geometry(world, src)?;
+    closed_region(world, src, climb, "pocket", PICK_HINT)
+}
+
+/// The region that the closed chains of `src` bound, nested by shared area (even depth is
+/// material to cut, odd depth an island). `verb` names the cut in the refusals; `hint` is the
+/// refusal when `src` names no chain. An open chain, a chain with no area and two chains that
+/// overlap in part are refused by name (#1867; V-Carve on a whole profile, #7134).
+pub(super) fn closed_region(
+    world: &World,
+    src: &SrcRef,
+    climb: bool,
+    verb: &str,
+    hint: &str,
+) -> Result<Resolved, GenError> {
     // A pocket has no side, so the side and the overrides are neutral here.
     let items = match collect_chains(world, src, SKETCH_AREA_TOL, Side::Inside, climb, &[]) {
         Ok(items) => items,
-        Err(GenError::Empty(_)) => return Err(GenError::Invalid(PICK_HINT.to_string())),
+        Err(GenError::Empty(_)) => return Err(GenError::Invalid(hint.to_string())),
         Err(e) => return Err(e),
     };
     if let Some(open) = items.iter().find(|i| !i.closed) {
         return Err(GenError::Invalid(format!(
-            "{} is an open chain, and a pocket needs closed chains",
+            "{} is an open chain, and a {verb} needs closed chains",
             open.label
         )));
     }
     if items.is_empty() {
-        return Err(GenError::Invalid(PICK_HINT.to_string()));
+        return Err(GenError::Invalid(hint.to_string()));
     }
 
     let mut pieces = Vec::with_capacity(items.len());
@@ -187,7 +208,7 @@ fn resolve(world: &World, src: &SrcRef, params: &OpParams) -> Result<Resolved, G
         total = total.union(&region)?;
     }
     if total.area() <= TOUCH_AREA_MM2 {
-        return Err(GenError::Invalid("the picked chains leave no area to pocket".into()));
+        return Err(GenError::Invalid(format!("the picked chains leave no area to {verb}")));
     }
     let islands = pieces.iter().filter(|p| p.depth % 2 == 1).count();
     Ok(Resolved {

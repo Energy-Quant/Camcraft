@@ -36,7 +36,7 @@ use camcraft_app::tool_body;
 use camcraft_app::units::{self, Unit};
 
 use super::super::kit_rows::{self, Row as KitRow, Section, Spec};
-use crate::state::{ComponentAction, ComponentGroup, ComponentRow, ErrorScope, HolderHits, HolderItem, State, holder_hits};
+use crate::state::{ComponentAction, ComponentGroup, ComponentRow, HolderHits, HolderItem, State, holder_hits};
 
 /// The label of the row that shows every taper.
 pub(crate) const ALL: &str = "All holders";
@@ -227,9 +227,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.separator();
         ui.vertical(|ui| {
             clicks = header_row(ui, &mut filter, &hits);
-            if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-                super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
-            }
+            super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
             edit = user_holders(ui, &derived.rows, &hits);
             egui::ScrollArea::both().id_salt("tool_library_holders").auto_shrink([false, false]).show(ui, |ui| {
                 open = table(ui, &rows, &users, machine.as_deref(), &hits, state.units());

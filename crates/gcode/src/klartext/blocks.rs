@@ -96,6 +96,9 @@ impl Machine<'_> {
         }
         if number.is_some() || name.is_some() {
             self.modal.active_tool = number;
+            // TOOL CALL n activates the length of tool table row n: the length
+            // offset is the tool number. A named tool states no row number.
+            self.modal.length_offset = number;
             self.tool_name = name;
             if let Some(n) = number
                 && !self.tools.contains(&n)

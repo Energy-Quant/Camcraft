@@ -24,7 +24,6 @@
 
 use camcraft_app::geometry::feature;
 use camcraft_app::geometry::{Aabb, Point3, transform_point};
-use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::{model, operation, pick};
 use winit::keyboard::ModifiersState;
@@ -179,8 +178,8 @@ fn pick_model(state: &mut State, p: [f32; 2]) {
             feature: None,
         });
     let hit = hit.map(|(name, _, _)| name);
-    // Status is the feedback channel: "nothing happened" should be
-    // impossible to believe when a pick always says what it did.
+    state.remember_selection_for_undo(hit.as_deref());
+    // Status is the feedback channel: a pick always says what it did.
     *state.status = match &hit {
         Some(name) => format!("selected {name}"),
         None => String::from("no model under the cursor"),
@@ -416,8 +415,8 @@ pub(crate) struct Gizmo {
     pub rot: [f64; 4],
     /// Triad axes sit on X/Y/Z at this exact position with no rotation.
     pub world_axes: bool,
-    /// #727: whose origin this is - the work offset's entity name as the
-    /// Setup pane shows it (`G54`, `Setup2/WCS`), or `World` for the
+    /// #727, #7015: whose origin this is - the offset name of the post of
+    /// the setup that owns it (`G54`, `preset 1`), or `World` for the
     /// dimmed neutral axes. Drawn beside the origin so whose-zero is
     /// whose reads at a glance, with no hover.
     pub name: String,
@@ -528,7 +527,7 @@ pub(crate) fn gizmos(state: &State) -> Vec<Gizmo> {
             pos: [loc.pos.x, loc.pos.y, loc.pos.z],
             rot: loc.rot,
             world_axes: false,
-            name: name.clone(),
+            name: crate::gizmo_label::of_wcs(&state.world, &name),
             flip: camcraft_app::setup_wcs_flip::of_entity(&state.world, &entity),
         });
     }
@@ -946,6 +945,7 @@ pub(crate) fn overlay_parts(
     out.append(time("scene/overlay.sketches", || crate::sketch_overlay::sketch_parts(state)));
     out.own(time("scene/overlay.radial_rings", || crate::radial_view::ring_lines(state)));
     out.own(time("scene/overlay.envelope", || crate::work_envelope::overlay_lines(state)));
+    out.own(time("scene/overlay.machine", || crate::machine_view::overlay_lines(state)));
     out.share_slice(time("scene/overlay.selection_features", || selection_feature_lines(state)));
     out
 }
@@ -987,114 +987,8 @@ pub(crate) fn arc_segments(m: &camcraft_app::cl::Move) -> Vec<(Point3, Point3)> 
     m.segments3(DISPLAY_CHORD_TOL)
 }
 
-/// The selected operation's cutting region, in warning orange (our own
-/// display choice): "what gets cut", outlined even before the operation
-/// has ever been generated. The loops come straight from
-/// [`operation::region_of`] and the open runs a Contour pick list adds
-/// from [`operation::chains_of`] - both the generators' own construction,
-/// one source each - so the outline cannot disagree with the path, and an
-/// operation whose source vanished shows nothing rather than a stale
-/// outline.
-pub(crate) fn region_lines(state: &State) -> Vec<[f32; 6]> {
-    let mut out = Vec::new();
-    let color = overlay(Overlay::Region);
-    visit_region_outlines(state, |_| true, |z, points, closed| {
-        let point = |p: Point2| Point3::new(p.x, p.y, z);
-        for pair in points.windows(2) {
-            push_line(&mut out, point(pair[0]), point(pair[1]), color);
-        }
-        if closed {
-            push_line(&mut out, point(points[points.len() - 1]), point(points[0]), color);
-        }
-    });
-    out
-}
-
-fn visit_region_outlines(
-    state: &State,
-    includes_level: impl Fn(f64) -> bool,
-    mut visit: impl FnMut(f64, &[Point2], bool),
-) {
-    for (name, entity) in model::named_entities(&state.world) {
-        if state.hidden_paths.contains(&name)
-            || !model::is_operation(&state.world, &entity)
-            || !model::is_selected(&state.world, &entity)
-        {
-            continue;
-        }
-        let Some(op) = model::operation_of(&state.world, &entity) else {
-            continue;
-        };
-        let Some(z) = operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params) else {
-            continue; // the region plane's source is gone - draw nothing
-                      // rather than an outline at a guessed level
-        };
-        if !includes_level(z) {
-            continue;
-        }
-        if let Some(region) = crate::frame_memo::region_of(&state.world, &name, &op) {
-            for shape in region.loops() {
-                let points = shape.points();
-                if points.len() >= 3 {
-                    visit(z, points, true);
-                }
-            }
-        }
-        // Open runs have no closing chord.
-        for run in crate::frame_memo::chains_of(&state.world, &name, &op) {
-            if run.len() >= 2 {
-                visit(z, &run, false);
-            }
-        }
-    }
-}
-
-// The region outline's orange is shared by `region_lines` and the height
-// planes, so the "what gets cut" level reads as one thing: the
-// `LineInks::region` row through `overlay(Overlay::Region)` (#4209).
-
-/// What `region_lines` actually paints, per SELECTED operation whose
-/// source resolves geometry: the operation's committed `region_z` and its
-/// region - `None` for an open-runs-only pick (a Contour chain has outline
-/// but no area to fill). `height_planes` defers a region rectangle to
-/// these levels and the scene collectors fill these areas: the same gate
-/// the outline runs under, no parallel truth, so a rectangle neither
-/// doubles a standing outline nor vanishes because the panel disagrees
-/// with the selection about who is shown - and a translucent fill never
-/// covers where no outline stands.
-pub(crate) fn shown_regions(state: &State) -> Vec<(f64, Option<Region>, Option<u64>)> {
-    let mut out = Vec::new();
-    for (name, entity) in model::named_entities(&state.world) {
-        if state.hidden_paths.contains(&name)
-            || !model::is_operation(&state.world, &entity)
-            || !model::is_selected(&state.world, &entity)
-        {
-            continue;
-        }
-        let Some(op) = model::operation_of(&state.world, &entity) else {
-            continue;
-        };
-        // A per-frame display read: a sketch Z span may come from the frame memo.
-        let ((region, fill_id), z) = operation::display_heights(|| {
-            (
-                crate::frame_memo::region_with_id(&state.world, &name, &op),
-                operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params),
-            )
-        });
-        if let Some(z) = z
-            && (region.is_some() || !crate::frame_memo::chains_of(&state.world, &name, &op).is_empty())
-        {
-            out.push((z, region, fill_id));
-        }
-    }
-    out
-}
-
-/// The levels of [`shown_regions`] - one truth, read at the height-plane
-/// gate.
-pub(crate) fn shown_region_levels(state: &State) -> Vec<f64> {
-    shown_regions(state).into_iter().map(|(z, _, _)| z).collect()
-}
+/// #6866: the region outline and fills moved to their plane's home.
+pub(crate) use crate::region_plane::{region_lines, shown_region_levels, shown_regions, visit_region_outlines};
 /// Safety level (our own palette): the clearance plane everything starts
 /// above, and - Contour only - the shorter retract between passes.
 pub(crate) const CLEARANCE_RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.clearance;
@@ -1166,6 +1060,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
     let src_owned = state.op_ui.src();
     let src = Some(&src_owned);
     let resolve = |h| crate::height_memo::height(world, setup, src, draft.tilt(), h).ok();
+    let cut_depth = |h| crate::interact_heights::cut_depth(draft, &resolve, h);
     let mut out = Vec::new();
     let clr = draft.clearance();
     if let Some(z) = resolve(clr) {
@@ -1176,109 +1071,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
             skip_rect: false,
         });
     }
-    // Retract is the between-pass hop plane, every kind that stores one.
-    // It draws at the effective hop - `min(retract, clearance)` of the
-    // RESOLVED planes - because that is the Z the rapids actually travel
-    // at, even when a legacy file parked retract above clearance. Kinds
-    // whose retract is unset hop at clearance and get no extra plane: the
-    // Clearance plane above already says where those rapids run.
-    let hop = match draft {
-        operation::OpParams::Contour { retract_z, .. } => Some(*retract_z),
-        operation::OpParams::Pocket { retract_z, .. }
-        // The roughing twins hop like their parent ladder (M2.4 A).
-        | operation::OpParams::Adaptive2D { retract_z, .. }
-        | operation::OpParams::Offset2D { retract_z, .. }
-        | operation::OpParams::Pocket3D { retract_z, .. }
-        | operation::OpParams::Finish3D { retract_z, .. }
-        | operation::OpParams::Contour5D { retract_z, .. }
-        | operation::OpParams::Parallel5D { retract_z, .. }
-        | operation::OpParams::Swarf { retract_z, .. }
-        | operation::OpParams::AdvancedSwarf { retract_z, .. }
-        // The rotary twins store the hop the same way (M5.1 stage E).
-        | operation::OpParams::RotaryContour { retract_z, .. }
-        | operation::OpParams::RotaryParallel { retract_z, .. }
-        // The stamped ladder keeps the pocket-family hop (M5.1 E3),
-        // flow stores the finish's (M5.1 I), and the drive-curve
-        // contour hops between its chain runs the same way (M5.1 J).
-        | operation::OpParams::MultiAxisRough { retract_z, .. }
-        | operation::OpParams::Flow5D { retract_z, .. }
-        | operation::OpParams::MultiAxisContour { retract_z, .. }
-        | operation::OpParams::Slot { retract_z, .. }
-        | operation::OpParams::TrochoidalSlot { retract_z, .. }
-        // The engrave twin hops where trace hops, the circular ladder
-        // where the pocket hops, and the chamfer ride between its
-        // chains the trace's way (M2.4 B) - all the store-either shape.
-        | operation::OpParams::Trace { retract_z, .. }
-        | operation::OpParams::VCarve { retract_z, .. }
-        | operation::OpParams::Engrave { retract_z, .. }
-        | operation::OpParams::Chamfer2D { retract_z, .. }
-        | operation::OpParams::Circular { retract_z, .. }
-        // The boring ride and the thread mill hop between holes the
-        // drill's way - the same store-either shape (M2.4 C).
-        | operation::OpParams::Drill { retract_z, .. }
-        | operation::OpParams::Bore { retract_z, .. }
-        | operation::OpParams::Thread { retract_z, .. } => *retract_z,
-        // The wrap ladder stores no hop at all - its rapids ride
-        // the kernel's law off the skin (M5.1 stage E2) - exactly
-        // Face's answer of "hop at clearance, say nothing extra".
-        // Facing is the same answer for the same reason (M5.2 A):
-        // its rapids slide tangentially off the fresh face at the
-        // clear radius, and the descent between rungs is a feed
-        // move in air - no plane to name. The profile kinds say it
-        // again (M5.2 B): their rungs slide radially in and out at
-        // the window's ends, and the air between rungs is a rapid
-        // at the clear radius, not a plane.
-        // The blades say it a third time (M5.2 C): their rapids ride
-        // the clear radius over the bar too, and Part's kerf ladder
-        // lifts out and back at the same height - no hop plane. The
-        // wave says it a fourth (M5.2 D): a thread's rungs pass over
-        // the crest radius in the clear, never lifting to a plane.
-        operation::OpParams::Face { .. }
-        | operation::OpParams::RotaryOffset { .. }
-        | operation::OpParams::Facing { .. }
-        | operation::OpParams::ProfileRough { .. }
-        | operation::OpParams::ProfileFinish { .. }
-        | operation::OpParams::GrooveRough { .. }
-        | operation::OpParams::GrooveFinish { .. }
-        | operation::OpParams::Part { .. }
-        // The contour rides name their rapids plane off the ride's
-        // own reach too - no authored hop to draw (M5.2 E).
-        | operation::OpParams::Threading { .. }
-        // The gauge rapids plane names itself off the bar's radius
-        // the same way - no authored hop to draw (M5.2 E2).
-        | operation::OpParams::Chamfering { .. }
-        | operation::OpParams::TaperTurning { .. }
-        | operation::OpParams::MultiPassTurning { .. }
-        // The boring bar hops to the axis, not to a plane - the
-        // rapids in and out are the lead-off and lead-back, and the
-        // travel home rides the clearance height (M5.2 F).
-        | operation::OpParams::FormTurning { .. }
-        | operation::OpParams::BoringTurning { .. }
-        // The deburr ride says it too: every run starts and ends at
-        // the clearance plane by the kernel's own word - no hop
-        // height exists to author or draw (M2.5 E B).
-        | operation::OpParams::Deburr { .. } | operation::OpParams::MultiAxisDeburr { .. }
-        // The flow band's links ride the RETRACT RADIUS about the
-        // stated axis (#2826) - a radius is no world-Z plane to draw,
-        // and the links are the kernel's own radial law. "Hop at
-        // clearance, say nothing extra" is the honest answer.
-        | operation::OpParams::RotaryFlow { .. }
-        // The probe travels at its clearance plane only (#108), and
-        // so does the torch between contours (#670).
-        | operation::OpParams::Probe { .. }
-        | operation::OpParams::PlasmaProfile(_)
-        // #4587: the center punch travels at its clearance plane only.
-        | operation::OpParams::CenterPunch(_)
-        // The jet travels at its clearance plane only too (#1883).
-        | operation::OpParams::WaterjetProfile(_) | operation::OpParams::LaserProfile(_)
-        // The wire never lifts out of the work (#532): no hop plane.
-        | operation::OpParams::WireContour(_) => None,
-        // The electrode retracts to its approach plane only (#541).
-        | operation::OpParams::SinkerBurn(_)
-        | operation::OpParams::SinkerSideBurn(_) => None,
-        // #1444: the undercut's feed-down plane at its entry station.
-        operation::OpParams::SlotUndercut(p) => p.retract_z,
-    };
+    let hop = crate::interact_heights::hop_height(draft);
     if let Some(hop) = hop
         && let (Some(r), Some(c)) = (resolve(hop), resolve(draft.clearance()))
     {
@@ -1295,7 +1088,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
         // stages: then its Top is the first level, drawn like the depth
         // kinds' Top, with the finished Cut below it.
         operation::OpParams::Face { top_z, cut_z, .. } => {
-            let cut = resolve(*cut_z);
+            let cut = cut_depth(*cut_z);
             if let (Some(t), Some(c)) = ((*top_z).to_owned(), cut)
                 && let Some(tz) = resolve(t)
                 && tz != c
@@ -1426,7 +1219,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
                     skip_rect: stands(z),
                 });
             }
-            if let Some(z) = resolve(*bottom_z) {
+            if let Some(z) = cut_depth(*bottom_z) {
                 out.push(HeightPlane {
                     z,
                     rgb: overlay(Overlay::Cut),
@@ -1515,7 +1308,8 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
         // axis (#2826) - never world Z planes: a radius drawn at a Z
         // would advertise a window the band does not have. The picked
         // chains bound it; nothing to paint here.
-        operation::OpParams::RotaryFlow { .. } => {}
+        // #6462: the guided passes' heights are the same radii.
+        operation::OpParams::RotaryFlow { .. } | operation::OpParams::RotaryGuided { .. } => {}
     }
     out.retain(|p| p.z.is_finite());
     out
@@ -1555,8 +1349,9 @@ pub(crate) fn height_plane_labels(state: &State, aspect: f64) -> Vec<([f32; 2], 
             operation::display_heights(|| visit_region_outlines(
                 state,
                 |z| planes.iter().any(|plane| plane.skip_rect && plane.z == z),
-                |z, points, _| {
-                    let right = points.iter()
+                |z, plane, points, _| {
+                    // A tilted outline stands in for no flat rectangle.
+                    let right = points.iter().filter(|_| plane.is_none())
                         .filter_map(|p| project_uv(&mvp, [p.x, p.y, z]))
                         .max_by(|a, b| a[0].total_cmp(&b[0]));
                     if let Some(right) = right {
@@ -1639,14 +1434,14 @@ pub(crate) fn height_plane_lines(state: &State) -> Vec<[f32; 6]> {
 /// [`crate::pick_line_memo`] on other frames.
 pub(crate) fn selection_feature_lines(state: &State) -> std::sync::Arc<[[f32; 6]]> {
     let items = shown_picks(state);
-    crate::pick_line_memo::lines(state, &items, overlay(Overlay::Pick), || gizmo_len(state), || feature_lines(state, &items))
+    crate::pick_line_memo::lines(state, &items, overlay(Overlay::Pick), || gizmo_len(state), |its| feature_lines(state, its))
 }
 
 /// [`selection_feature_lines`] without the memo: one real build, for the
 /// pins that prove a hit equals a fresh build.
 #[cfg(test)]
 pub(crate) fn selection_feature_lines_fresh(state: &State) -> Vec<[f32; 6]> {
-    feature_lines(state, &shown_picks(state))
+    crate::pick_line_memo::fresh(state, &shown_picks(state), |its| feature_lines(state, its))
 }
 
 /// The picks shown: the collecting Setups page draft, else the open operation's.

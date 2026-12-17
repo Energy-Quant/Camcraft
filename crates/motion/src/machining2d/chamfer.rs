@@ -196,6 +196,10 @@ pub fn chamfer_picked(
         }
         original.push(pass);
     }
+    // The stretches the edge break is declared on: the whole selected
+    // loops, unless the tip offset skips a span of them.
+    let mut break_edges: Vec<Vec<Point2>> = original.clone();
+    let mut notes: Vec<String> = Vec::new();
     let passes = if !picks.is_empty() {
         let rings = original.iter().map(|pass| {
             pass.iter().take(pass.len().saturating_sub(1)).copied().collect()
@@ -240,13 +244,25 @@ pub fn chamfer_picked(
             })
             .collect();
         let surviving = Region::sweep(&restored_edges, 0.011)?;
+        // A span that the round trip loses is one the cone cannot reach at
+        // its tip offset (#5621): the ride skips it, the edge break is
+        // declared on the kept stretches only, and each skipped stretch is
+        // named. Nothing kept at all is still refused.
+        let mut kept: Vec<Vec<Point2>> = Vec::new();
         for edge in &original {
-            if !surviving.clip_polyline(edge, false)?.is_empty() {
-                return Err(GenError::Invalid(format!(
-                    "the tip offset of {} mm loses a selected boundary span; pick a smaller offset or a gentler boundary",
-                    p.minimum_cone_radius
-                )));
+            for lost in seam_joined(surviving.clip_polyline(edge, false)?) {
+                notes.push(skipped_note(p.minimum_cone_radius, &lost));
             }
+            kept.extend(seam_joined(surviving.clip_polyline(edge, true)?));
+        }
+        if kept.is_empty() {
+            return Err(GenError::Invalid(format!(
+                "the tip offset of {} mm loses a selected boundary span; pick a smaller offset or a gentler boundary",
+                p.minimum_cone_radius
+            )));
+        }
+        if !notes.is_empty() {
+            break_edges = kept;
         }
         let mut shifted: Vec<&Loop> = offset.loops().iter().collect();
         shifted.sort_by(|x, y| y.area().abs().total_cmp(&x.area().abs()));
@@ -284,7 +300,8 @@ pub fn chamfer_picked(
     // numbers - never read back off the moves, so the sim judges the
     // ride against the promise.
     let slope = p.angle_deg.to_radians().tan();
-    path.breaks = original
+    path.notes = notes;
+    path.breaks = break_edges
         .iter()
         .map(|pass| EdgeBreak {
             edge: pass.iter().map(|q| Point3::new(q.x, q.y, p.top_z)).collect(),
@@ -295,4 +312,35 @@ pub fn chamfer_picked(
         .filter(EdgeBreak::is_sane)
         .collect();
     Ok(path)
+}
+
+/// Join the first and last stretch of a closed loop's clip when they meet
+/// at the loop's seam, so that one stretch is never split in two there.
+fn seam_joined(mut stretches: Vec<Vec<Point2>>) -> Vec<Vec<Point2>> {
+    if stretches.len() >= 2 {
+        let joins = match (stretches.last().and_then(|s| s.last()), stretches[0].first()) {
+            (Some(end), Some(start)) => (end.x - start.x).hypot(end.y - start.y) < 1e-9,
+            _ => false,
+        };
+        if joins {
+            let first = stretches.remove(0);
+            if let Some(last) = stretches.last_mut() {
+                last.extend(first.into_iter().skip(1));
+            }
+        }
+    }
+    stretches
+}
+
+/// The note that names one skipped stretch of a selected boundary.
+fn skipped_note(offset: f64, lost: &[Point2]) -> String {
+    let length: f64 = lost.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    let (a, b) = match (lost.first(), lost.last()) {
+        (Some(a), Some(b)) => (*a, *b),
+        _ => (Point2::new(0.0, 0.0), Point2::new(0.0, 0.0)),
+    };
+    format!(
+        "2D Chamfer: the tip offset of {offset} mm skips {length:.3} mm of the selected boundary from X{:.3} Y{:.3} to X{:.3} Y{:.3} (no room for the cone there); pick a smaller tip offset or a wider boundary to cut it",
+        a.x, a.y, b.x, b.y
+    )
 }

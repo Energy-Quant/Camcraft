@@ -5,6 +5,10 @@ use super::*;
 use crate::cl::Move;
 use crate::geo2d::Point2;
 use crate::multiaxis::stamp_link::flank_clear;
+use super::super::avoid::Shank;
+
+/// The tool stack a rapid of the guard is proved for (#6264).
+const STACK: Shank = Shank { flute_len: 4.0, shank_r: 1.0, shank_len: 6.0, holder_r: 0.0, holder_len: 0.0 };
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -146,12 +150,12 @@ fn a_leaned_arc_cannot_use_its_clear_straight_chord_as_a_proof() {
     // straight chord from (0, 0) to (24, 0): the chord's sweep is clear
     // of it, the arc's column (10 deg off upright at (12, 12)) pierces it.
     let shelf = [Triangle::new(p(9.0, 9.0, 5.0), p(15.0, 9.0, 5.0), p(12.0, 15.0, 5.0))];
-    assert!(guard_between(&leaned_then(false), &shelf, R, TOL).is_ok(), "the straight chord is clear of the shelf");
-    match guard_between(&leaned_then(true), &shelf, R, TOL) {
+    assert!(guard_between(&leaned_then(false), &shelf, R, TOL, &STACK).is_ok(), "the straight chord is clear of the shelf");
+    match guard_between(&leaned_then(true), &shelf, R, TOL, &STACK) {
         Err(GenError::Invalid(m)) => assert!(m.contains("between its move ends at move 1") && m.contains("arc"), "{m}"),
         other => panic!("a leaned arc is not proved by its chord, got {other:?}"),
     }
     // An arc the pose never leans on is the base plan's own: no claim here.
     let upright = Toolpath::new(leaned_then(true).moves[1..].to_vec());
-    assert!(guard_between(&upright, &shelf, R, TOL).is_ok());
+    assert!(guard_between(&upright, &shelf, R, TOL, &STACK).is_ok());
 }

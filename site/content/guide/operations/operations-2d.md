@@ -70,8 +70,11 @@ Chamfer, Trace, Engrave, Slot, Trochoidal slot, 2D Pocket, 2D Adaptive
 and 2D Offset generate from picked chains or layers.** Other 2D kinds,
 including Face, refuse by name and leave no toolpath.
 2D Contour, 2D Chamfer, Trace and Engrave also generate from a whole
-profile. Chamfer requires closed chains; Contour, Trace and Engrave also
-support open chains with their own restrictions.
+profile. Chamfer requires closed drawn chains: an open drawing gives no
+material side. To chamfer an open edge of the part, pick that edge on the
+model instead; an open model edge takes its side from the wall under it.
+Contour, Trace and Engrave also support open chains with their own
+restrictions.
 A whole profile is refused as the source of 2D Pocket, Adaptive and
 Offset. Pick the intended closed chains or a layer instead.
 Slot and Trochoidal slot require one picked slot outline or centerline,
@@ -95,6 +98,24 @@ checks below. Analytically nested curves closer than their sampling error
 can have crossing sampled boundaries and be refused. Tiny grid aliases
 can also turn a real touch into a coincident-boundary refusal; this is
 not a guarantee that every true touch or nested curve will generate.
+
+## Floor stock
+
+On **Heights** in **Face**, **2D Contour** or **2D Pocket**, set **Floor
+stock** to adjust the last cutting level. A positive value leaves material
+above **Bottom Z** or **Cut Z**. A negative value cuts below that height
+where the part, stock and fixture checks permit it. Zero keeps the usual
+cutting levels. **Stock to leave** still sets the radial wall allowance.
+CamCraft refuses a last level at or above the operation's **Top Z**.
+For a nonzero **Face** allowance, turn on **Stage down to Cut Z** and set
+**Top Z** and **Stepdown**. **Top Z** gives CamCraft an explicit limit for
+the last cut. For a single-plane **Face** without **Top Z**, leave **Floor
+stock** at zero.
+
+Older projects and cut recipes with no saved **Floor stock** load with
+zero. A library containing any nonzero allowance uses cut recipe version
+2. An older CamCraft refuses the whole library while any recipe in it has
+a nonzero allowance. A library with only zero allowances uses version 1.
 
 ## Face
 
@@ -122,6 +143,7 @@ bound it to a smaller area.
 |---|---|---|
 | Heights | Cut Z | stock top + 0 |
 | Heights | Stage down to Cut Z (Top Z, Stepdown) | off: one level |
+| Heights | Floor stock | 0 |
 | Passes | Stepover (Y spacing) | 3 |
 | Passes | Holes | Lift over (or Cut across air, lift over islands; Cut straight through) |
 | Passes | Pass starts at | Auto, not used: the rows run edge to edge, so there is no inside or outside order |
@@ -181,13 +203,36 @@ more menu.
 
 **Finish in this operation** (Passes group) cuts a finish sequence after the
 rough pass. Off, the operation has no finish record. On, it starts from a
-**Finish allowance** of 0.25 mm (the material the finishing passes remove
-on top of stock to leave), **Finishing passes** 1 (1 to 64) and **Spring
-passes** 0 (0 to 4). **Override finish feed** (Tool and cutting data group) copies the
-current Feed into **Finish feed**, which then does not follow later Feed
-edits; clearing it makes the finishing passes use Feed again. The override
-stays in the operation while the sequence is off. Apply sends the values
-through the same undoable edit as MCP, and a bad value is refused by name.
+**Finish allowance** (`A`) of 0.25 mm (the radial material the finishing
+passes remove on top of **Stock to leave** `S`), **Finishing passes** (`N`)
+1 (1 to 64), and **Spring passes** 0 (0 to 4).
+
+- **Radial bands:** the rough band cuts at `S + A`, each finishing pass
+  `i` (`1..=N`) cuts at `S + A * ((N - i) / N)` so the last finishing pass
+  lands at `S`, and each spring pass repeats that final wall path at `S`.
+  Final **Stock to leave** (`S`) remains on the wall and floor. For
+  example, `S = 0` mm, `A = 0.30` mm, `N = 2` and `1` spring pass give
+  the band allowances `0.30, 0.15, 0, 0` mm: the rough band leaves
+  `0.30` mm, finishing pass 1 leaves `0.15` mm, finishing pass 2 cuts to
+  `0` mm (`S`), and the spring pass repeats that `0` mm wall path. With
+  `S = 0.10` mm and the same `A`, `N` and spring pass, every band is
+  `0.10` mm larger (`0.40, 0.25, 0.10, 0.10`) and `0.10` mm of stock to
+  leave remains; the finishing allowance `A` is the material between the
+  rough band and `S`, not the final stock.
+- **Finish feed:** **Override finish feed** (Tool and cutting data group)
+  copies the current **Feed** into **Finish feed** when enabled, and then
+  holds it independent of later **Feed** edits; clearing it makes the
+  finishing and spring passes inherit **Feed** again. The override stays
+  in the operation while the sequence is off.
+- **Leads, retracts, and refusals:** every band reuses the operation's
+  lead settings and retracts to the clearance plane between radial bands.
+  Existing cutter compensation (G41/G42) restrictions apply, and if a later
+  band cannot be cut cleanly, the operation is refused by name.
+- **When to use a separate operation:** use a separate rough and finish
+  operation when finishing needs a different tool or entry strategy, and
+  use a separate **2D Pocket** finish pass for pocket area clearing rather
+  than repeating an area-clearing path. Apply sends the values through the
+  same undoable edit as MCP, and a bad value is refused by name.
 
 For a placed DXF profile, each open sketch chain has a **Centerline**,
 **Left** or **Right** choice under **Per-chain overrides**. Left and Right
@@ -272,6 +317,7 @@ tilted work offset, the preview can show a ride that Generate refuses.
 | Geometry | Side | Auto (Inside, Outside); Auto may resolve to Inside from the picked rings, and says so |
 | Heights | Retract (between passes) | stock top + 10 |
 | Heights | Stepdown | 5 |
+| Heights | Floor stock | 0 |
 | Passes | Stock to leave | 0 |
 | Passes | Tab count / width / height | 0 / 5 / 1 |
 | Lead in / Lead out | Lead in/out | Linear, length 8 (None, Arc, Tangential, Perpendicular) |
@@ -404,11 +450,11 @@ before the next band starts. A band that cannot be cut refuses the
 operation by name, with the band and its distance from the wall, for
 example `rough band 1 of 2 at 6.0000 mm from the wall`.
 
-A finish sequence on closed rings together with open runs in one pick list
-is refused by name: use one kind of pick for each operation. Tabs, **Do not
-touch** items, Control or Wear compensation, a 3+2 tilt and a DXF sketch
-source are refused with the sequence, by name, and not cut as a single
-pass.
+One pick list can hold closed rings together with open runs. Each radial
+band then cuts its rings first and its runs after them, and the tool rises
+to the clearance plane between the two. Tabs, **Do not touch** items,
+Control or Wear compensation, a 3+2 tilt and a DXF sketch source are
+refused with the sequence, by name, and not cut as a single pass.
 
 **Start point on an open run.** A start point that you pick on an open run
 of the part or of the stock is taken at the end of the run where the cut
@@ -475,6 +521,7 @@ the heights from the stock, because a DXF profile has no model heights.
 | Passes | Optimal load (% of D) | about 14.6 (used by Offset rings) |
 | Passes | Pass starts at | Auto (Inside, Outside); used by Waterline and Offset rings |
 | Heights | Stepdown | 5 |
+| Heights | Floor stock | 0 |
 | Lead in / Lead out | Entry | Helix, radius 1 (Plunge, Ramp, Arc) |
 
 **A step too small to post.** The pass spacing (the stepover, or the step
@@ -1258,6 +1305,30 @@ nearest the exit point is cut last. A pick together with **Do not touch**
 items, on a sketch-stroke Engrave or on a tilted (3+2) Engrave is refused
 by name, not dropped. Without a pick the path is unchanged.
 
+### Typed text
+
+To engrave a part number or a label, type it on the Engrave page. In
+the **Source** list, choose **New text…**. A form opens under the
+Source row: the text, the cap height, the letter spacing, the stock X
+and Y and the angle. **Pick on stock** fills X and Y from a point on the
+stock top. **Engrave this text** places the text as a profile on the
+stock top and makes it the Source of this operation, in one undo step.
+
+The form refuses the same inputs as the Stock page, and names each one:
+an empty text, a character with no glyph (lower-case letters too), a
+height or spacing out of limits, or no stock. A refused text stays in
+the form for you to correct.
+
+With a typed text as the Source, **Update text** changes that profile
+in one undo step. A new place is a move of the profile; a new text,
+height or spacing makes the profile again under the same name. The
+profile is a normal stock profile: it is listed under **Stock →
+Profiles**, and another operation can use it too. An update changes it
+for each operation that uses it, and they need to be generated again.
+**Close text** closes the form; **Edit text** opens it again. The form
+knows the values of a text made in this session; after a project is
+opened again, choose **New text…** to make a new one.
+
 ## V-Carve
 
 <!-- catalog:examples:start -->
@@ -1428,6 +1499,20 @@ reads the wall just under the picked edge instead, and the cone works from
 the edge's own height. A run with a wall at neither place is refused: "the
 selected open chamfer edge has no model wall at the programmed chamfer
 depth". Leave area-shaping **Boundary** settings off for open chains.
+
+**Do not touch** on the Geometry tab protects model faces or edge chains
+from a 2D Chamfer. Choose **Pick protected**, pick the items and
+**Apply**. **Clearance** adds standoff. The other Boundary settings still
+do not apply. The cone's ride is the picked edge, so it is not moved or
+trimmed around an item. Every cut, plunge and link is checked against the
+whole tool: the cone, the flutes above it, the shank and the holder. The
+cone is read as a cone, not as the cylinder around it. Rapid links rise
+over a protected item on an upright setup. A ride that still comes nearer
+than the clearance is refused by name
+(`2D Chamfer: violates 'Do not touch' <item> at move <n> ...`) and nothing
+posts. Pick open chains to chamfer only the edges that keep clear. A face
+of the chamfered edge itself cannot be protected: the cone cuts it, and
+the refusal names it.
 
 | Tab | Setting | Default |
 |---|---|---|

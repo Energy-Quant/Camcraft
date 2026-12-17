@@ -59,7 +59,7 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
         Some(Toggled::True)
     );
     // The workflow tabs are AccessKit tabs; the selected one says so.
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     assert_eq!(h.get_by_role_and_label(Role::Tab, "Simulate").accesskit_node().is_selected(), Some(true));
@@ -170,6 +170,13 @@ fn workspace_tabs_expose_button_accesskit_nodes_and_switch() {
     assert_eq!(h.get_by_role_and_label(Role::MenuItem, "Milling").accesskit_node().toggled(), Some(Toggled::True));
     h.get_by_role_and_label(Role::MenuItem, "Turning").click();
     h.run_steps(2);
+    // #5489: the seeded Contour1 exists, so the tab asks first.
+    assert_eq!(camcraft_app::machine::kind_of(&h.state().state.world), camcraft_app::machine::Kind::Mill);
+    h.get_by_label("Switch machine mode");
+    h.get_by_label("1 operation does not fit this machine: Contour1");
+    h.get_by_label("Switch").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Switch machine mode").is_none(), "the prompt closes on its answer");
     assert_eq!(
         camcraft_app::machine::kind_of(&h.state().state.world),
         camcraft_app::machine::Kind::Lathe

@@ -50,7 +50,7 @@ pub(crate) fn rules_travel(
     slack: f64,
     out: &mut Vec<Finding>,
 ) -> Result<Option<String>, Cancelled> {
-    let mut known = Known::default();
+    let mut known = Known::new(ctx.trace.klartext);
     let mut judged = [false; 3];
     let total = ctx.trace.moves.len();
     for (ti, r) in ctx.trace.moves.iter().enumerate() {

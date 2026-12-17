@@ -45,7 +45,8 @@ fn a_rotor_floor_band_flows_multi_turn_without_gouge() {
         path.notes
     );
     // The passes run MULTI-TURN: the first pass's centers wind the
-    // groove's whole three turns about the stated axis.
+    // groove's whole three turns about the stated axis - -theta, the
+    // climb walk of this +v band (#6288).
     let centers = first_pass_centers(&path, 14.0, 1.0);
     assert!(
         centers.len() > 10,
@@ -54,7 +55,7 @@ fn a_rotor_floor_band_flows_multi_turn_without_gouge() {
     );
     let span = wound(&centers);
     assert!(
-        (span - TAU * TURNS as f64).abs() < 0.3,
+        (span + TAU * TURNS as f64).abs() < 0.3,
         "the first pass winds {span:.3} rad, not the groove's {:.3}",
         TAU * TURNS as f64
     );
@@ -164,7 +165,7 @@ fn the_spiral_link_flows_the_groove_without_a_hop() {
     let centers = first_pass_centers(&path, 14.0, 1.0);
     let span = wound(&centers);
     assert!(
-        (span - TAU * TURNS as f64).abs() < 0.3,
+        (span + TAU * TURNS as f64).abs() < 0.3,
         "the first pass winds {span:.3} rad, not the groove's {:.3}",
         TAU * TURNS as f64
     );

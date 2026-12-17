@@ -71,8 +71,10 @@ fn the_mirror_form_default_machine_states_no_part_tree() {
 #[test]
 fn the_three_axis_vmc_keeps_its_parent_chain() {
     let t = shipped("vmc.mch");
-    assert_eq!(chain(&t, "sld"), ["base", "col", "ram", "sld"]);
-    assert_eq!(chain(&t, "head"), ["base", "head"]);
+    // #4124: a C-frame mill. The table rides X on the Y saddle; the head
+    // rides Z on the column.
+    assert_eq!(chain(&t, "sld"), ["base", "ram", "sld"]);
+    assert_eq!(chain(&t, "head"), ["base", "col", "head"]);
     let x = t.part("sld").expect("sld");
     assert_eq!((x.name.as_str(), x.kind), ("X", PartKind::Linear));
     assert_eq!(x.travel, Some((-600.0, 600.0)));
@@ -81,9 +83,10 @@ fn the_three_axis_vmc_keeps_its_parent_chain() {
     assert_eq!(t.parts[base].kind, PartKind::Table);
     assert_eq!(t.parts[base].parent, None);
     let kids: Vec<&str> = t.children(base).map(|p| p.id.as_str()).collect();
-    assert_eq!(kids, ["col", "head"]);
-    // The head hangs beside the axes: no axis is on the path to it.
-    for id in ["col", "ram", "sld"] {
+    assert_eq!(kids, ["ram", "col"]);
+    // The head hangs under Z: Z moves the tool, X and Y move the table.
+    assert_eq!(side(&t, "col"), Some(MovingSide::Tool));
+    for id in ["ram", "sld"] {
         assert_eq!(side(&t, id), Some(MovingSide::Table), "{id}");
     }
     assert_eq!(side(&t, "base"), None);
@@ -116,7 +119,7 @@ fn the_tilt_head_puts_the_head_chain_on_the_tool_side() {
 #[test]
 fn an_inch_file_scales_lengths_and_keeps_angles() {
     let t = shipped("tormach-770mx-microarc4.mch");
-    assert_eq!(chain(&t, "sld"), ["base", "col", "ram", "sld"]);
+    assert_eq!(chain(&t, "arc4"), ["base", "ram", "sld", "arc4"], "the 4th axis rides the table");
     assert_eq!(t.part("sld").expect("sld").travel, Some((-14.0 * 25.4, 14.0 * 25.4)));
     assert_eq!(t.part("col").expect("col").travel, Some((-13.25 * 25.4, 13.25 * 25.4)));
     let a = t.part("arc4").expect("arc4");

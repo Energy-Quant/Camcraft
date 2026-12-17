@@ -122,7 +122,7 @@ pub fn source_problem(world: &World, declared: Option<&str>, src: &SrcRef, param
             } else if !matches!(
                 params,
                 OpParams::Contour { .. } | OpParams::Chamfer2D { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }
-                    | OpParams::Engrave { .. } | OpParams::Trace { .. }
+                    | OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::PlasmaProfile(_)
             ) && !(crate::operation::area_sketch::is_area_kind(params)
                 && items.iter().all(|g| matches!(g.feature,
                     crate::operation::FeatureSel::SketchChain(_) | crate::operation::FeatureSel::SketchLayer(_))))
@@ -195,7 +195,15 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
     if let Some(why) = source_problem(world, op.setup.as_deref(), &op.src, &op.params) {
         return Some(why);
     }
-    if matches!(op.params, OpParams::Contour { .. } | OpParams::Chamfer2D { .. } | OpParams::Engrave { .. } | OpParams::Trace { .. }) || crate::operation::wire_sketch::selected(&op.src, &op.params) {
+    if matches!(
+        op.params,
+        OpParams::Contour { .. }
+            | OpParams::Chamfer2D { .. }
+            | OpParams::Engrave { .. }
+            | OpParams::Trace { .. }
+            | OpParams::PlasmaProfile(_)
+    ) || crate::operation::wire_sketch::selected(&op.src, &op.params)
+    {
         return None;
     }
     // #4081: a Laser Profile cuts every chain of the whole profile (picked
@@ -205,6 +213,10 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
     }
     // #1867: a sketch area reads its picked chains through area_sketch.
     if crate::operation::area_sketch::is_area_kind(&op.params) && matches!(op.src, SrcRef::Selection(_)) {
+        return None;
+    }
+    // #7134: a V-Carve carves the closed chains of a whole profile.
+    if matches!(op.params, OpParams::VCarve { .. }) && matches!(op.src, SrcRef::Entity(_)) {
         return None;
     }
     // #1868: a slot kind reads one picked chain of a profile; the whole

@@ -10,7 +10,7 @@ use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
 
 fn failed(cause: String) -> IssueRow {
-    IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(String::new()) }
+    IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(String::new()), op: None }
 }
 
 /// The rows for the selected machine, the file that did not open, and the

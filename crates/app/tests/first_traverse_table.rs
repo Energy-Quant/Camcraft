@@ -116,7 +116,7 @@ fn generate_on_at(rig: Rig, x_half: f64, b_deg: f64, stock_z: f64, clear: f64) -
         t.flute_len = 80.0;
     }
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
-    let p = OpParams::Face {
+    let p = OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg, origin: [0.0, 0.0, origin_z] }),
         blend_radius: None,

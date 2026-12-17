@@ -20,7 +20,7 @@ use solidcore_step::topology;
 
 use crate::solidcore_impl::SolidcoreKernel;
 use crate::solidcore_trims::KernelTrims;
-use crate::step_edge_gap::{EdgeGap, EdgeGapCap, raised_edge_gap};
+use crate::step_edge_gap::{EdgeGap, EdgeGapCap, proved_raised_edge_gap};
 use crate::step_vertex_gap::VertexGapLimit;
 use crate::{KernelError, Measure};
 
@@ -59,10 +59,19 @@ pub struct StepSolid {
     /// Surface area (mm^2), the port's estimate at [`crate::solidcore_impl::VOLUME_ACCURACY`].
     pub area: f64,
     /// Largest vertex-to-edge-end distance left in the solid (mm), always
-    /// at or under the file's [`VertexGapLimit`] (#5119).
+    /// at or under the solid's [`VertexGapLimit`] (#5119, #6655).
     pub vertex_gap: f64,
     /// What the reader repaired or noted on this solid.
     pub notes: Vec<String>,
+    /// The reader turned this solid outward because its shells faced
+    /// inward (#917, #6304). Its own note is taken out of [`Self::notes`],
+    /// and the machining mesh says the turn
+    /// ([`crate::machining_mesh::MeshReport::turned_outward`]).
+    pub turned_outward: bool,
+    /// The measured gap (mm) of each edge of [`Self::record`], in record
+    /// order ([`crate::step_edge_gap::measured_edge_gaps`]). `None` or a
+    /// missing entry is not measured; empty for a solid not read from STEP.
+    pub edge_gaps: Vec<Option<f64>>,
 }
 
 /// A solid item of the file that did not become a [`StepSolid`], and why.
@@ -100,6 +109,8 @@ pub struct StepRead {
     pub sheets: Vec<StepSheet>,
     /// The file's edge-gap cap and the widest gap kept (#2976).
     pub edge_gap: EdgeGap,
+    /// Where each body stands in the file's assembly (#4127), by its `item`.
+    pub assembly: crate::step_assembly::StepAssembly,
 }
 
 /// The time bound's watcher of the Part 21 parse.
@@ -261,9 +272,6 @@ fn read_guarded(
     // are made by the kernel, each checked by its lift (#917), each edge
     // held to the cap that the file's stated tolerance sets (#2976).
     let cap = EdgeGapCap::read(&ex);
-    // #5119: a vertex may sit off its edge ends by the tolerance the file
-    // states, inside the bounds of VertexGapLimit.
-    let vertex_limit = VertexGapLimit::from_stated(cap.stated_mm);
     let t_read = std::time::Instant::now();
     let (read, measured) = {
         let trims = KernelTrims::with_cap(&mut k.k, cap);
@@ -283,15 +291,37 @@ fn read_guarded(
             cap.cap_mm
         ));
     }
-    let raised = read.solids.iter().map(|s| raised_edge_gap(&s.brep)).fold(0.0, f64::max);
+    // #6304: the reader's edge tolerances are 1.5 or 3 times the gaps it
+    // measured, so each raised edge is measured again by a proved bound.
+    // #4200: this stage is timed like the other reads - on a twisted rotor
+    // it was the largest untimed part of the read.
+    let t_gap = std::time::Instant::now();
+    let raised = read
+        .solids
+        .iter()
+        .map(|s| proved_raised_edge_gap(&s.brep, measured, stop))
+        .fold(0.0, f64::max);
+    tracing::debug!(stage = "topology", ms = t_gap.elapsed().as_millis() as u64, "proved edge-gap bounds done, widest={raised:.6} mm");
+    if stop.is_cancelled() {
+        return Err(timed_out("measuring edge gaps"));
+    }
     out.edge_gap = EdgeGap {
         cap,
         widest_mm: measured.max(raised),
+        vertex_mm: 0.0,
     };
     // An item with no unit context reads its angles in radians (#3079).
     let unlisted = crate::step_units_guard::UnlistedAngles::new(&ex);
+    // #6707: a body that the file's assembly moves or places more than once.
+    let structure = solidcore_record::step::product::read(&ex);
+    let placements = crate::step_placement::Placements::read(&structure);
+    // #4127: the same structure names where each body belongs.
+    out.assembly = crate::step_assembly::StepAssembly::from_structure(&ex, &structure);
+    if stop.is_cancelled() {
+        return Err(timed_out("reading the assembly structure"));
+    }
     let mut read = read;
-    read.solids.retain(|s| match unlisted.refusal(s.item) {
+    read.solids.retain(|s| match unlisted.refusal(s.item).or_else(|| placements.refusal(s.item, &s.name)) {
         Some(reason) => {
             out.refused.push(StepRefusal { item: s.item, stage: "read", reason });
             false
@@ -325,8 +355,23 @@ fn read_guarded(
             out.sheets.push(StepSheet { item, name: s.name, record: s.brep, notes: s.notes });
             continue;
         }
+        // #5119: a vertex may sit off its edge ends by the tolerance the
+        // file states, inside the bounds of VertexGapLimit. #6655: the
+        // tolerance of the item's own contexts, the least when more than
+        // one representation lists it; a writer that states one context
+        // for each accuracy (SolidCraft) holds no body to a finer body's
+        // tolerance, and no context lends a body a looser one.
+        let own = units
+            .contexts(item)
+            .iter()
+            .filter_map(|&c| solidcore_step::units::context(&ex, c).uncertainty)
+            .filter(|u| u.is_finite() && *u > 0.0)
+            .reduce(f64::min);
+        let vertex_limit = VertexGapLimit::for_item(own, cap.stated_mm);
         match build_record(k, RecordSource::Step(item), s.name, s.brep, s.notes, vertex_limit) {
-            Ok(solid) => {
+            Ok(mut solid) => {
+                // #6594: the gap of each edge, for an exact ride's budget.
+                solid.edge_gaps = crate::step_edge_gap::measured_edge_gaps(&solid.record, measured, stop);
                 tracing::debug!(stage = "build", ms = t_solid.elapsed().as_millis() as u64, "solid #{item} '{}' built, faces={}", solid.name, solid.record.faces.len());
                 out.solids.push(solid)
             }
@@ -339,6 +384,9 @@ fn read_guarded(
         }
     }
     tracing::debug!(stage = "build", ms = t_build.elapsed().as_millis() as u64, "solid build loop done");
+    // #3252: a vertex gap kept over the chord must loosen the mesh like an
+    // edge gap does. It is kept apart, so a note names what it measured.
+    out.edge_gap.vertex_mm = out.solids.iter().map(|s| s.vertex_gap).fold(0.0, f64::max);
     out.refused.sort_by_key(|r| r.item);
     Ok(out)
 }

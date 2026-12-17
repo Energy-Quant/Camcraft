@@ -96,3 +96,38 @@ pub(super) fn document_rotary_hint(
         ". This document uses the default {selected} post. The machine names {offered}. You can select it as the document post."
     ))
 }
+
+/// Non-blocking warning at post time when the mounted machine names a
+/// built-in post that differs from the built-in post being run (#6132).
+/// Preserves #2374: a mount never changes the post by itself, and a user
+/// `.cps` file post is never second-guessed.
+#[must_use]
+pub fn post_mismatch_warning(
+    machine: &Option<crate::machine::Machine>,
+    post: Option<&PostRef>,
+    cps: &str,
+) -> Option<String> {
+    let m = machine.as_ref()?;
+    let wanted_raw = m.post.as_deref()?;
+    let wanted = super::aliases::current_name(wanted_raw);
+    let kind = crate::machine::kind(machine.as_ref());
+    if !BUILTINS.iter().any(|(b, _)| *b == wanted) || !post_serves(wanted, kind) {
+        return None;
+    }
+    let used_raw = match post {
+        Some(PostRef::File(_)) => return None,
+        Some(p) => post_name(p)?,
+        None => BUILTINS
+            .iter()
+            .find(|(n, _)| super::builtin_post_text(n).is_ok_and(|t| t == cps))
+            .map(|(n, _)| *n)?,
+    };
+    let used = super::aliases::current_name(used_raw);
+    if used == wanted {
+        return None;
+    }
+    Some(format!(
+        "post {used} does not match machine {}, which names post {wanted} - select {wanted} or verify the dialect before running on the control",
+        m.model
+    ))
+}

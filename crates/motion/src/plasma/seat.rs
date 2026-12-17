@@ -23,7 +23,7 @@ use crate::sheet::ring::{dist, longest_mid, nearest, unit, walk_from};
 use crate::sheet::start::{corner_seats, edge_lead, edge_seat, CORNER_MIN_TURN};
 use crate::sheet::Voice;
 
-use super::picks::{length, run_on, Ask};
+use crate::sheet::picks::{length, run_on, Ask};
 use super::PlasmaParams;
 
 /// What a lead must stay clear of, and the plate that an edge start
@@ -43,6 +43,7 @@ pub(super) struct Seat<'a> {
     pub ask: Ask,
     pub ground: Ground<'a>,
     pub label: &'a str,
+    pub reverse: bool,
 }
 
 /// A seated cut: the pierce, the lit pieces (the lead-in, the ride, the
@@ -80,8 +81,8 @@ impl From<Miss> for GenError {
 }
 
 impl Seat<'_> {
-    fn ccw(&self) -> bool {
-        (self.c.role == ContourRole::Inner) != self.p.reversed
+    pub(super) fn ccw(&self) -> bool {
+        ((self.c.role == ContourRole::Inner) != self.p.reversed) ^ self.reverse
     }
 
     /// Choose the start and lay the cut. A pick is never moved. A corner

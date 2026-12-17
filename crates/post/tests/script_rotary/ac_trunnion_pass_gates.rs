@@ -20,10 +20,11 @@ fn post(cps: &str, mch: &Value, stream: &str) -> Result<String, PostError> {
 }
 
 /// Each posted line is the stream point itself, with no inverse-time F.
+/// The stream states the last point two times; it is posted once (#3454).
 fn untouched(program: &str) {
     let posted = lines(program);
-    assert_eq!(posted.len(), 5, "{program}");
-    for (l, p) in posted.iter().zip([0, 1, 2, 3, 3]) {
+    assert_eq!(posted.len(), 4, "{program}");
+    for (l, p) in posted.iter().zip([0, 1, 2, 3]) {
         assert_eq!(l.xyz, POINTS[p].0, "{program}");
         assert!(l.fi.is_none(), "{program}");
     }

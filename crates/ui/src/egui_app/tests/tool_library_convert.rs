@@ -77,10 +77,10 @@ fn the_preview_converts_the_ticked_rows_in_one_undo_step() {
     assert!(shows(&h, convert::LINK_NOTE), "the preview says that a converted tool leaves its library holder");
     assert!(shows(&h, "BT30 ER20 > ER20 collet 8 mm > Six"), "the proposed stack of Six");
     assert!(shows(&h, "same"), "Six derives the same tool");
-    assert!(shows(&h, "no match: no holder: the tool names no library holder"), "Bare names its reason");
+    assert!(shows(&h, "no match") && !shows(&h, "no match: no holder: the tool names no library holder"), "Bare shows the word only");
     let six = cat("EM-0600-4FL");
     let diff = format!("different: shank length {:.3} -> {:.3} mm", six.shank_len, six.shank_len + six.shank_d);
-    assert!(shows(&h, &diff), "Legacy names its difference: {diff}");
+    assert!(shows(&h, "different") && !shows(&h, &diff), "Legacy shows the word only");
     assert!(!tick_disabled(&h, SIX) && !tick_disabled(&h, LEGACY) && tick_disabled(&h, BARE), "a no-match row cannot be ticked");
     assert_eq!(picked(&h), vec![SIX.to_owned()], "only the same row starts ticked");
 

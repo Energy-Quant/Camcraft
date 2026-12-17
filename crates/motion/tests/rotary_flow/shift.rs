@@ -136,8 +136,9 @@ fn a_shift_past_the_band_at_its_stations_is_refused_by_name() {
 #[test]
 fn the_guard_still_refuses_a_plunge_through_an_overhang_with_a_shift() {
     // The sweep suite's overhang over the first flow station, with the
-    // ball 0.2 mm to the front: the plunge still runs through it, and
-    // the swept-ball guard still refuses it by name.
+    // ball 0.2 mm to the front: the station rides over the facet
+    // (#6600, the drop's touch floors it), and the chord down from it
+    // under the facet's edge is still refused by name at that spot.
     let mut facets = groove(N_CIRC, TURNS, 0.0);
     facets.push(Triangle::new(p3(13.5, -0.5, -0.5), p3(13.5, 0.5, -0.5), p3(13.5, 0.0, 0.5)));
     let chains = root_pair(N_CIRC, TURNS, 0.0);
@@ -145,14 +146,20 @@ fn the_guard_still_refuses_a_plunge_through_an_overhang_with_a_shift() {
     let mut q = params(&tool, Some(0.9));
     q.clearance = 16.0;
     q.lateral_shift = 0.2;
+    // The overhang stands over the as-picked entry: the conventional
+    // walk of this band (#6288), so the program opens under it.
+    q.climb = false;
     let e = match rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()) {
         Ok(path) => panic!("the kernel posted a path through the overhang: {} moves", path.moves.len()),
         Err(e) => e,
     };
     let msg = format!("{e}");
-    assert!(msg.contains("sweeps the ball") && msg.contains("plunge"), "{msg}");
+    assert!(msg.contains("sweeps the ball") && msg.contains("material stands over the flow line"), "{msg}");
+    assert!(!msg.contains("smaller ball"), "{msg}");
     let at = e.location().expect("the refusal names its spot");
-    assert!(at.x > 8.0 && at.x < 13.5 && at.y.abs() < 1.0, "the refusal stands at {at:?}");
+    // Under the facet, within one ball radius of its half-width (the
+    // sweep suite's own bound).
+    assert!(at.x > 8.0 && at.x < 13.5 && at.y.abs() < 0.5 + 1.0, "the refusal stands at {at:?}");
 }
 
 #[test]

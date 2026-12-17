@@ -241,7 +241,9 @@ function coolantCode() {
     return "";
   }
   var code = typeof floodEntry === "string" ? "" : String(floodEntry.mCode || "").trim().toUpperCase();
-  if (code !== "M8") {
+  // #4291: the M number is compared, not the text: M8, M08 and M008 are one code.
+  var num = /^M0*([0-9]+)$/.exec(code);
+  if (!num || Number(num[1]) !== 8) {
     fail(coolantWho() + "RichAuto DSP A11 flood coolant requires M8, got " + (code || "empty"));
     return "";
   }
@@ -444,7 +446,9 @@ function onOpen() {
   note("Filename: " + (clean(title) || "RICHAUTO DSP A11"));
   note("A11 MM - ABSCNTR OFF - INCREMENTAL I J K");
   note(readG54 ? "WORK ORIGIN: G54-G59 - PENDANT SET TO READ G54" : "WORK ORIGIN: THE ZERO SET ON THE PENDANT, NO G54");
-  note("VFD MULTI-SPEED: 8 STEPS ON INPUTS S1-S8");
+  // #4291: the A11 drives the VFD from 3 outputs (Y2-Y4, marked S1-S3);
+  // their states encode 8 speed steps. note() keeps 48 characters.
+  note("VFD: 3 OUTPUT LINES S1-S3 ENCODE 8 SPEED STEPS");
   block(["G21", "G90", "G17"]);
 }
 
@@ -512,7 +516,7 @@ function onSpindleSpeed() {
 }
 
 function onRadiusCompensation() {
-  fail("cutter radius compensation (G41/G42) is unsupported by RichAuto DSP A11; use In computer");
+  fail("cutter radius compensation (G41/G42) is not supported by this post: the A11 has no D word and no tool radius table; use In computer");
 }
 
 function onSection() {
@@ -696,7 +700,7 @@ function onCycle() {
   }
   var kind = String(p.CycleType || "").toUpperCase();
   if (kind === "TAP" || kind === "FLOATINGTAP") {
-    fail("tapping cycle (G84 / floating tap) is unsupported by RichAuto DSP A11; use thread milling");
+    fail("tapping cycle (G84 / floating tap) is not supported by this post: a standard A11 has no spindle encoder input and no reverse spindle output; use thread milling");
     return;
   }
   if (!has(p.FeedRate) || Number(p.FeedRate) <= 0) {

@@ -40,8 +40,14 @@ pub(super) fn resolve_plan(
     // must not disappear from a mixed profile's generated result.
     for item in &items {
         if !item.closed {
+            // #5621: a drawn open chain states no material side, and a
+            // sketch chamfer gets no edge-break credit to judge it by.
+            // Name the two selections that do cut an open edge.
             return Err(GenError::Invalid(format!(
-                "{} is an open sketch chain - 2D Chamfer needs closed chains; select closed chains only",
+                "{} is an open sketch chain - 2D Chamfer cuts a drawn chain only when it is closed, \
+                 because an open drawing gives no material side; to chamfer an open edge of the part, \
+                 pick that edge on the model (an open model edge takes its side from the wall under it), \
+                 or close the drawn chain",
                 item.label
             )));
         }

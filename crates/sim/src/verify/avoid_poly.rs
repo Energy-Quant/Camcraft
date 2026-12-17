@@ -24,7 +24,7 @@ pub(super) fn add_poly_for_atoms(
     for a in atoms {
         // #1444: no cap allowance - a protected item is never cut. (The
         // keep-out reads only `rho_expanded`, which never reads `cap`.)
-        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof: a.prof, cap: false };
+        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof: a.prof, cap: false, seat: false };
         let slab_lo = swept_atom.z0 - req;
         let slab_hi = swept_atom.z1 + req;
         if f_zhi < slab_lo || f_zlo > slab_hi {

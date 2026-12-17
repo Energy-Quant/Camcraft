@@ -13,6 +13,10 @@ use crate::model;
 
 #[path = "posting_agie_group.rs"]
 mod group;
+#[path = "posting_agie_separation.rs"]
+mod separation;
+
+pub use separation::{SeparationGap, SeparationInputs, separation_gap, separation_gap_of, separation_inputs};
 
 pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
 pub use camcraft_post::agie::valid_name;
@@ -52,11 +56,24 @@ pub fn is_native(post: &PostRef) -> bool {
     matches!(post, PostRef::Named(name) if super::aliases::current_name(name) == POST)
 }
 
-pub(super) fn post(
-    world: &World,
-    dest: &Path,
-    extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+/// Every check of the Agie post that needs no controller file: the machine,
+/// the job rules and the verification gate. The hold of the Post dialog
+/// runs this and writes nothing (#7037).
+pub(super) fn gate(world: &World) -> Result<(), String> {
+    checked(world, None, None).map(|_| ())
+}
+
+/// What the checks of [`gate`] decide and the writer uses.
+struct Checked {
+    report: super::GateReport,
+    round: Option<(AgieJob, crate::operation::AgieSketch)>,
+    jobs: Vec<AgieJob>,
+    quality: Quality,
+    separation: f64,
+}
+
+/// The checks of [`gate`], with the job-name check when `dest` is known.
+fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, OptionValue>>) -> Result<Checked, String> {
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
         return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
@@ -75,8 +92,9 @@ pub(super) fn post(
             axis.name
         ));
     }
-    let name = dest.file_name().and_then(|x| x.to_str()).filter(|s| valid_name(s))
-        .ok_or("Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter")?;
+    if let Some(dest) = dest {
+        job_name(dest)?;
+    }
     let ops = super::program_ops(world)?;
     if !(1..=MAX_PUNCH_WORKS).contains(&ops.len()) {
         return Err(format!("An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate"));
@@ -179,6 +197,22 @@ pub(super) fn post(
         .get("separationLengthMm")
         .and_then(|v| v.as_f64())
         .ok_or("The Agie Wire EDM post must declare its separation cut length in millimetres")?;
+    Ok(Checked { report, round, jobs, quality, separation })
+}
+
+/// The job name of `dest`: 1 to 8 uppercase letters or digits, starting with a letter.
+fn job_name(dest: &Path) -> Result<&str, String> {
+    dest.file_name().and_then(|x| x.to_str()).filter(|s| valid_name(s))
+        .ok_or_else(|| "Choose a new Agie Wire EDM job directory named with 1 to 8 uppercase letters or digits, starting with a letter".to_owned())
+}
+
+pub(super) fn post(
+    world: &World,
+    dest: &Path,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+) -> Result<Posted, String> {
+    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra)?;
+    let name = job_name(dest)?;
     let (bundle, works) = match &round {
         Some((job, crate::operation::AgieSketch::Punch(shape))) => {
             (camcraft_post::agie::export_round_with_review(job, shape, dest, name, separation)?, 1)
@@ -201,6 +235,7 @@ pub(super) fn post(
     };
     Ok(Posted {
         bundle_files: bundle.files,
+        readback_source: Err("a native multi-file post has no program text to read back".into()),
         controller_review: Some(bundle.controller_review),
         ops: works,
         lines: 0,
@@ -208,5 +243,6 @@ pub(super) fn post(
         line_pos: Vec::new(),
         blocks: Vec::new(),
         not_judged: report.not_judged,
+        warnings: Vec::new(),
     })
 }

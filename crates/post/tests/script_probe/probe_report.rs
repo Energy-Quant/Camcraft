@@ -2,9 +2,13 @@
 //! the control before it writes the work offset, in the dialect's own
 //! non-stopping message, or writes nothing where the dialect has none.
 //! - Tormach PathPilot / LinuxCNC: one `(DEBUG, PROBE <axis> ERROR #19n
-//!   <unit>)` per probed axis, after that axis's tolerance test and before
-//!   the `G10 L20` (or the measure-only MSG/M0 stop); the unit word is
-//!   `IN` in a G20 program and `MM` in a G21 one.
+//!   <unit>)` per probed axis; the unit word is `IN` in a G20 program and
+//!   `MM` in a G21 one. In a set-WCS op it sits after the tolerance test
+//!   (inside `#<_task> EQ 1`) and before `G10 L20`. In a Tormach
+//!   measure-only op (#6140) each axis's `DEBUG` line sits before its
+//!   out-of-tolerance `M2` stop so an out-of-tolerance probe still shows
+//!   the measured deviation. Each of those lines is inside its own
+//!   `#<_task> EQ 1` test (#6142), so a preview prints no unprobed value.
 //! - Fanuc (custom macro B): no non-stopping display exists (#3000 alarms,
 //!   #3006 stops), so nothing is added before the `G10 L2`.
 //!
@@ -19,6 +23,7 @@
 //! Gate map (M4.4): covers assets/posts (tormach + fanuc probe result),
 //! post::probe_rec.
 
+use crate::linuxcnc_probe::{self, Config, Stop};
 use crate::recorded;
 
 use camcraft_post::machine::parse_mch;
@@ -43,6 +48,7 @@ fn stream(mode: &str, set_wcs: Option<u8>) -> String {
 
 const FACE: &str = "face";
 const CORNER: &str = "corner";
+const BORE: &str = "bore";
 
 fn tormach(p: &str, set_wcs: Option<u8>) -> String {
     let m = machine::mirror(&parse_mch(MX770).expect("770MX parses"));
@@ -100,7 +106,100 @@ fn tormach_corner_reports_each_axis_before_g10() {
 fn tormach_measure_only_reports_before_its_stop() {
     let prog = tormach(FACE, None);
     assert!(!prog.contains("G10"), "nothing is set:\n{prog}");
-    assert!(prog.contains("(DEBUG, PROBE Z ERROR #190 IN)\n(MSG, CHECK PROBE RESULT #190..)\nM0\n"), "{prog}");
+    assert!(
+        prog.contains(
+            "o901 if [#<_task> EQ 1]\n\
+             (DEBUG, PROBE Z ERROR #190 IN)\n\
+             o901 endif\n\
+             o902 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.0197]]\n\
+             (MSG, PROBE Z OUT OF TOLERANCE - CHECK DEBUG)\n\
+             M2\n\
+             o902 endif\n\
+             (MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\n\
+             M0\n"
+        ),
+        "{prog}"
+    );
+}
+
+#[test]
+fn tormach_measure_only_multi_axis_reports_each_axis_before_its_m2() {
+    for (prog, unit) in [(tormach(BORE, None), "IN"), (tormach_mm(BORE, None), "MM")] {
+        assert!(!prog.contains("G10"), "nothing is set:\n{prog}");
+        let dbg_x = line_of(&prog, &format!("(DEBUG, PROBE X ERROR #190 {unit})"));
+        let msg_x = line_of(&prog, "(MSG, PROBE X OUT OF TOLERANCE - CHECK DEBUG)");
+        let dbg_y = line_of(&prog, &format!("(DEBUG, PROBE Y ERROR #191 {unit})"));
+        let msg_y = line_of(&prog, "(MSG, PROBE Y OUT OF TOLERANCE - CHECK DEBUG)");
+        let check = line_of(&prog, "(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)");
+        assert!(dbg_x < msg_x, "X DEBUG must precede X out-of-tolerance M2:\n{prog}");
+        assert!(dbg_y < msg_y, "Y DEBUG must precede Y out-of-tolerance M2:\n{prog}");
+        assert!(msg_y < check, "tolerance checks precede final M0 check:\n{prog}");
+    }
+}
+
+#[test]
+fn tormach_measure_only_out_of_tolerance_shows_debug_before_m2_at_runtime() {
+    let prog = tormach(FACE, None);
+    let mut cfg = Config { task: true, ..Config::default() };
+    cfg.tool_tlo.insert(99, 100.0);
+
+    // Out-of-tolerance shift (+1.0 mm > 0.5 mm tolerance): M2 stops the run,
+    // and the DEBUG line has already been emitted so the operator sees the value.
+    let oot = linuxcnc_probe::run(&prog, cfg.clone(), &|p| p[2] <= 21.0).expect("eval oot");
+    assert_eq!(oot.stop, Stop::M2, "out-of-tolerance must still stop with M2");
+    assert_eq!(oot.debug_lines, vec!["DEBUG, PROBE Z ERROR #190 IN"]);
+
+    // In-tolerance shift (+0.1 mm <= 0.5 mm tolerance): reaches the M0 operator check.
+    let ok = linuxcnc_probe::run(&prog, cfg, &|p| p[2] <= 20.1).expect("eval ok");
+    assert!(matches!(ok.stop, Stop::Halt(_)), "in-tolerance reaches M0 stop, got {:?}", ok.stop);
+    assert_eq!(ok.debug_lines, vec!["DEBUG, PROBE Z ERROR #190 IN"]);
+}
+
+/// #6142: the preview interpreter (`#<_task>` 0) probes nothing, so no
+/// measure-only `DEBUG` line may run in it.
+#[test]
+fn tormach_measure_only_debug_lines_are_inside_the_task_test() {
+    for prog in [tormach(FACE, None), tormach(BORE, None), tormach_mm(BORE, None)] {
+        let lines: Vec<&str> = prog.lines().collect();
+        let mut reports = 0;
+        for (n, line) in lines.iter().enumerate().filter(|(_, l)| l.starts_with("(DEBUG,")) {
+            let o = lines[n - 1].strip_suffix(" if [#<_task> EQ 1]");
+            let o = o.unwrap_or_else(|| panic!("{line} has no task test:\n{prog}"));
+            assert_eq!(lines[n + 1], format!("{o} endif"), "{prog}");
+            reports += 1;
+        }
+        assert!(reports > 0, "a measure-only program reports:\n{prog}");
+    }
+
+    let mut cfg = Config::default();
+    cfg.tool_tlo.insert(99, 100.0);
+    assert!(!cfg.task, "the default is the preview");
+    let preview = linuxcnc_probe::run(&tormach(FACE, None), cfg, &|p| p[2] <= 21.0).expect("eval preview");
+    assert!(preview.debug_lines.is_empty(), "a preview prints no value: {:?}", preview.debug_lines);
+}
+
+/// #6141: PathPilot puts a parameter value into a `DEBUG` comment only. A
+/// `MSG` comment shows its text as written, so a `#` in it reads as a value
+/// that is not one. No `MSG` line of a measure-only program names a
+/// parameter; the value stays on the `DEBUG` lines, and the closing stop
+/// names them.
+#[test]
+fn tormach_measure_only_msg_lines_name_no_parameter() {
+    // #6143: a Bore or Boss also reports its X and Y diameter error on its
+    // own `DEBUG` lines.
+    for (prog, axes, sizes) in [(tormach(FACE, None), 1, 0), (tormach(BORE, None), 2, 2), (tormach_mm(BORE, None), 2, 2)] {
+        let msg: Vec<&str> = prog.lines().filter(|l| l.starts_with("(MSG,")).collect();
+        let tol = msg.iter().filter(|l| l.contains("OUT OF TOLERANCE")).count();
+        assert_eq!(tol, axes, "one MSG for each tolerance test:\n{prog}");
+        for line in &msg {
+            assert!(!line.contains('#'), "a MSG puts in no parameter value: {line}\n{prog}");
+        }
+        assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
+        let debug: Vec<&str> = prog.lines().filter(|l| l.starts_with("(DEBUG, PROBE ")).collect();
+        let dia = debug.iter().filter(|l| l.contains(" DIA ERROR #")).count();
+        assert_eq!(debug.len() - dia, axes, "the value stays on the DEBUG lines:\n{prog}");
+        assert_eq!(dia, sizes, "each diameter error is on a DEBUG line:\n{prog}");
+    }
 }
 
 #[test]

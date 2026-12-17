@@ -2,19 +2,19 @@
 //! stock whose holes come from numbers - a point list, a line, a grid or
 //! a full or partial bolt-hole circle (`camcraft_geometry::hole_pattern`),
 //! with no 3D model, and an optional spot drill ahead of it. Both
-//! operations are made by `CreateOperation` in one undo group.
+//! operations are made by `CreateOperation` in one undo group, through
+//! the app's door `hole_pattern_op::add` (#4476), which the Stock page's
+//! form uses too.
 //!
 //! Provenance: our own tool surface over this repo's commands; hole
 //! coordinates by plain bolt-circle trigonometry (Smid, *CNC Programming
 //! Handbook*).
 
-use super::edit::{kind_index, patched, seed};
+use super::edit::{kind_index, patched};
 use super::tools::{opt_str, req_str, Tool};
-use crate::commands::CreateOperation;
 use crate::geo2d::Point2;
-use crate::model;
-use crate::operation::{self, KindInfo, OpParams, SrcRef};
-use crate::project;
+use crate::hole_pattern_op::{self, HoleKind, HolePatternSpec, SpotSpec};
+use crate::operation;
 use crate::script::Env;
 use camcraft_geometry::hole_pattern::{CircleSpacing, HolePattern};
 
@@ -115,62 +115,10 @@ fn positive(a: &Map<String, Value>, key: &str, ctx: &str) -> Result<f64, String>
     if v > 0.0 { Ok(v) } else { Err(format!("{ctx} \"{key}\" must be more than 0 mm (it is {v})")) }
 }
 
-fn holes(pts: &[Point2], radius: f64, top: f64, depth: f64, through: bool) -> Value {
-    Value::Array(pts.iter().map(|p| json!({ "xy": [p.x, p.y], "radius": radius, "entry_z": top, "floor_z": top - depth, "through": through })).collect())
-}
-
-/// The seed's heights that measure from the model, measured from the
-/// stock instead: a pattern stands on the stock, and a stock-only setup
-/// has no model top to resolve. A stated height in params still wins.
-fn stock_heights(params: &OpParams) -> Map<String, Value> {
-    let Value::Object(tagged) = project::params_to_json(params) else {
-        return Map::new();
-    };
-    let Some((_, Value::Object(fields))) = tagged.into_iter().next() else {
-        return Map::new();
-    };
-    fields
-        .into_iter()
-        .filter_map(|(k, mut v)| {
-            let to = match v.get("reference")?.as_str()? {
-                "top_of_model" => "top_of_stock",
-                "bottom_of_model" => "bottom_of_stock",
-                _ => return None,
-            };
-            v["reference"] = json!(to);
-            Some((k, v))
-        })
-        .collect()
-}
-
-/// The operation's create command: the kind's seed, the tool's helix,
-/// slot and feed seeds (as `add_operation` does), the heights on the
-/// stock, then the patch.
-fn build(env: &Env, kind: usize, tool: &str, name: &str, patch: Map<String, Value>, holes: Value) -> Result<CreateOperation, String> {
-    let mut params = seed(kind);
-    if let Some(t) = model::find_by_name(&env.world, tool).and_then(|e| model::tool_of(&env.world, &e)) {
-        operation::seed_helix_for_tool(&mut params, t.diameter);
-        operation::seed_slot_for_tool(&mut params, t.diameter);
-        crate::cutting_rows::seed_feed_for_tool(&env.world, &mut params, &t);
-    }
-    let named_entry = patch.contains_key("entry");
-    let mut full = stock_heights(&params);
-    full.extend(patch);
-    full.insert("holes".into(), holes);
-    let params = patched(&params, &Value::Object(full))?;
-    CreateOperation::with_named_entry(&env.world, name, tool, SrcRef::Stock, params, named_entry).map_err(|e| e.to_string())
-}
-
-fn free_name(env: &Env, label: &str) -> String {
-    (1..).map(|n| format!("{label}{n}")).find(|c| model::name_is_free(&env.world, c)).unwrap_or_else(|| label.to_owned())
-}
-
 fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let kind_word = req_str(a, "kind")?;
-    let kind = kind_index(kind_word)?;
-    if !matches!(seed(kind), OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. }) {
-        return Err(format!("a hole pattern makes a Drill, Bore or Thread operation, not '{kind_word}'"));
-    }
+    let kind = HoleKind::of_ordinal(kind_index(kind_word)?)
+        .ok_or_else(|| format!("a hole pattern makes a Drill, Bore or Thread operation, not '{kind_word}'"))?;
     let tool = req_str(a, "tool")?;
     let pts = pattern(a.get("pattern").ok_or("\"pattern\" is required")?)?.points()?;
     let diameter = positive(a, "diameter", "the hole")?;
@@ -179,12 +127,10 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         None | Some(Value::Null) => false,
         Some(v) => v.as_bool().ok_or_else(|| format!("\"through\" must be true or false, got {v}"))?,
     };
-    let setup = crate::setup::active(&env.world);
-    let stock = model::stock_world_aabb_for(&env.world, setup.as_deref());
-    let top = match (num(a, "top", "the hole")?, &stock) {
-        (Some(t), _) => t,
-        (None, Some(b)) if b.max.z.is_finite() => b.max.z,
-        _ => return Err("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)".into()),
+    let top = match num(a, "top", "the hole")? {
+        Some(t) => t,
+        None => hole_pattern_op::default_top(&env.world)
+            .ok_or("the setup has no stock to start the holes on - give \"top\" (the Z where the holes start)")?,
     };
     let patch = match a.get("params") {
         None | Some(Value::Null) => Map::new(),
@@ -193,9 +139,12 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     if patch.contains_key("holes") {
         return Err("the pattern makes the holes - leave \"holes\" out of params".into());
     }
-    let label = KindInfo::ALL.get(kind).map_or("Operation", |k| k.label);
-    let name = opt_str(a, "name")?.map_or_else(|| free_name(env, label), str::to_owned);
-    let radius = diameter / 2.0;
+    let name = match opt_str(a, "name")? {
+        Some(n) => n.to_owned(),
+        // #6882: the one free-name rule, refused by name when no serial
+        // is free.
+        None => operation::free_name(&env.world, kind.label()).ok_or_else(|| format!("no free name for {}", kind.label()))?,
+    };
 
     let spot = match a.get("spot") {
         None | Some(Value::Null) => None,
@@ -210,50 +159,16 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
             if spot_name == name {
                 return Err(format!("the spot drill and the operation cannot both be named '{name}'"));
             }
-            let drill = kind_index("Drill")?;
-            let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot"))]);
-            let cmd = build(env, drill, spot_tool, &spot_name, spot_patch, holes(&pts, radius, top, spot_depth, false))?;
-            Some((spot_name, cmd))
+            Some(SpotSpec { tool: spot_tool.to_owned(), name: spot_name, depth: spot_depth })
         }
     };
-    let main_holes = holes(&pts, radius, top, depth, through);
-    // Both commands are built (and so checked) before either runs: a
-    // refusal leaves the document and its history as they were.
-    let main = build(env, kind, tool, &name, patch.clone(), main_holes.clone())?;
+    let spec = HolePatternSpec { kind, tool: tool.to_owned(), name: name.clone(), points: pts, diameter, depth, top, through, patch, spot };
+    let made = hole_pattern_op::add(&env.world, &mut env.history, spec, &|base, full| patched(base, &Value::Object(full)))?;
 
-    env.history.begin_group(format!("Hole pattern: {name}"));
-    let mut made = Vec::new();
-    let main = match spot {
-        None => main,
-        Some((spot_name, cmd)) => {
-            env.history.execute(&env.world, cmd);
-            made.push(spot_name);
-            // A create command takes its program position when it is
-            // built: build the operation again so it runs after the spot.
-            match build(env, kind, tool, &name, patch, main_holes) {
-                Ok(again) => again,
-                Err(e) => {
-                    env.history.cancel_group();
-                    env.history.undo(&env.world);
-                    return Err(e);
-                }
-            }
-        }
-    };
-    env.history.execute(&env.world, main);
-    made.push(name.clone());
-    env.history.commit_group();
-
-    let mut out = json!({ "operations": made, "holes": pts.len(), "top": top, "status": "never" });
-    if let Some(b) = stock {
-        let off: Vec<String> = pts
-            .iter()
-            .filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y)
-            .map(|p| format!("({:.3}, {:.3})", p.x, p.y))
-            .collect();
-        if !off.is_empty() {
-            out["warning"] = json!(format!("{} hole(s) off the stock: {}", off.len(), off.join(", ")));
-        }
+    let mut out = json!({ "operations": made.operations, "holes": made.holes, "top": made.top, "status": "never" });
+    if !made.off_stock.is_empty() {
+        let off: Vec<String> = made.off_stock.iter().map(|p| format!("({:.3}, {:.3})", p.x, p.y)).collect();
+        out["warning"] = json!(format!("{} hole(s) off the stock: {}", off.len(), off.join(", ")));
     }
     super::edit::clearance_warning(env, &name, &mut out);
     Ok(out)

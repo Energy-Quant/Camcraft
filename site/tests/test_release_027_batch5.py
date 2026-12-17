@@ -121,7 +121,7 @@ class Release027Batch5(unittest.TestCase):
         proving = section("fundamentals/proving-out.md", "What CamCraft does")
         self.facts(
             proving,
-            "straight, upright bull-nose",
+            "straight, upright flat end mill or bull-nose",
             "upright geometry check completes",
             "without this rest warning",
             "arc or tilted",
@@ -132,7 +132,7 @@ class Release027Batch5(unittest.TestCase):
         trouble = section("reference/troubleshooting.md", "Verify warnings (collisions)")
         self.facts(
             trouble,
-            "### `bull-nose rest unmeasured from move <n>`",
+            "### `flat or bull-nose rest unmeasured from move <n>`",
             "straight, upright",
             "`rest_unjudged`",
             "holds the post",

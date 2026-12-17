@@ -38,6 +38,14 @@ is small so that the case fits the slow-runner debug budget (#4514).
   - [#3671](https://github.com/NeoTech/Camcraft/issues/3671) (fixed): the
     rapid between two levels stops at feed height above the last cut floor.
     The lowest `G0` in `3D Pocket1` is at `Z12`.
+  - [#5837](https://github.com/NeoTech/Camcraft/issues/5837) (fixed): `3D
+    Finish Parallel` and `3D Finish Waterline` never climb to the clearance
+    plane (`Z47`) between cuts. Continuous pass steps stay on the surface
+    over cleared stock; hops across standing roughing steps clear them at a
+    low plane (`Z15`–`Z17`), rapid down to feed height over local stock, and
+    only then feed at plunge rate (`F300`). An explicit `retract_z` over
+    cleared stock (`17`) is accepted, while one through standing `Z16` prior
+    stock (`15`, when `3D Pocket1` stops at `Z16`) is still refused.
 - The parallel passes are close on the flat top of the dome and far apart
   on its steep sides. The waterline loops are the opposite: close on the
   steep sides and far apart near the top. The two patterns together give

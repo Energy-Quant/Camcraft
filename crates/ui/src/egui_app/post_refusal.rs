@@ -36,8 +36,8 @@ pub struct PostRefusal {
     /// The file the post would have written. The gate writes nothing on
     /// refusal, so a program already at this path is unchanged.
     pub path: PathBuf,
-    /// The gate's reason, the same text the status gives after
-    /// "post refused: ".
+    /// The gate's reason. The status line says only "Post refused"; the
+    /// reason is here and in the Issues card.
     pub reason: String,
     /// [`State::doc_version`] when the post was refused. Once the
     /// document moves on, the reason may no longer hold.
@@ -87,7 +87,7 @@ impl PostRefusal {
 /// end the notice, never the refusal.
 pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
     let doc_version = state.doc_version;
-    let error_ink = super::colorvision::palette_of(&state.world).text_on(super::theme::current().ink).error;
+    let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(super::theme::current().ink).error;
     let Some(refusal) = state.post_refusal.as_mut().filter(|r| r.details_open) else {
         return;
     };

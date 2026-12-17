@@ -111,7 +111,7 @@ fn more_menu(ui: &mut Ui, state: &mut State, skin: &theme::AppBar, bar: Rect, x:
     if !resp.clicked() && !KitMenu::response_is_open(&resp) {
         return;
     }
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     let mut rows = Rows::default();
     let mut items = Vec::new();
     for &m in hidden {

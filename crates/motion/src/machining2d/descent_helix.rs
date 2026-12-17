@@ -26,6 +26,9 @@ pub(super) fn plan_helix(
     pitch_of: impl Fn(f64) -> f64,
     m: &Motion,
 ) -> Result<Hel, &'static str> {
+    if let Some(disk) = m.ring_links.as_ref().and_then(|rl| rl.circular) {
+        return super::circular::circular_flat::plan_helix(&disk, e, z, from, pitch_of, m);
+    }
     let room: &Region = l.cen.room();
     let mut why = "the widened disc fits nowhere at this level";
     for r in m.links.approach.helix_radii(m.helix_radius) {
@@ -35,7 +38,7 @@ pub(super) fn plan_helix(
         };
         if let Cert::RingDisk { center, radius, .. } = l.cen {
             if let Some(c) = super::circular_helix::tangent_center(*center, *radius, e, r) {
-                return Ok(Hel { start: e, center: c, turns: t, r, from });
+                return Ok(Hel { start: e, center: c, turns: t, r, from, link_arc: None });
             }
             why = "no helix fits inside this ring with a chord long enough to post";
             continue;
@@ -48,7 +51,7 @@ pub(super) fn plan_helix(
                 let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
                 let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
                 if disc_clears(room, c, r + 1e-3) {
-                    return Ok(Hel { start: q, center: c, turns: t, r, from });
+                    return Ok(Hel { start: q, center: c, turns: t, r, from, link_arc: None });
                 }
             }
         }
@@ -58,7 +61,7 @@ pub(super) fn plan_helix(
         if let Some(c) = dive_room(room, r + 1e-3) {
             let s = Point2::new(lattice(c.x - r), lattice(c.y));
             let center = Point2::new(lattice(s.x + r), lattice(s.y));
-            return Ok(Hel { start: s, center, turns: t, r, from });
+            return Ok(Hel { start: s, center, turns: t, r, from, link_arc: None });
         }
     }
     Err(why)

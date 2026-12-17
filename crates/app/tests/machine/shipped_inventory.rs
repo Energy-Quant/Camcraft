@@ -22,6 +22,8 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Tormach 770MX (ML)", Kind::Mill),
         // #785: an A about X leans the tool - still a mill, never a mill-turn.
         ("Tormach 770MX + microARC 4", Kind::Mill),
+        // #5666: the same unit on the right side of the table, `axis` [-1, 0, 0].
+        ("Tormach 770MX + microARC 4 (right side)", Kind::Mill),
         ("Tormach 770M", Kind::Mill),
         ("Tormach 1100MX", Kind::Mill),
         ("Tormach 1500MX", Kind::Mill),
@@ -38,6 +40,8 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("grblHAL 4-axis", Kind::Mill),
         ("TinyG 3-axis", Kind::Mill),
         ("LinuxCNC 3-axis", Kind::Mill),
+        // #6743: an A about X leans the tool - a mill, like the microARC 4.
+        ("LinuxCNC 4-axis", Kind::Mill),
         ("Mikron WF3 DCM (LinuxCNC)", Kind::Mill),
         ("Grbl 3-axis", Kind::Mill),
         ("3040 router (FluidNC)", Kind::Mill),

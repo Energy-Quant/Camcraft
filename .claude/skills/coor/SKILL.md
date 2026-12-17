@@ -55,6 +55,10 @@ with a verb word. Send it as a direct message (`--to <agent id>`), not to
 `STATUS: <text>` is also a report that an agent sends without a request, for
 example `STATUS: limit reached` (`self-assess-compute` skill).
 
+`COUNCIL ...` lines are the Council (`council` skill, `docs/process/roles.md`
+"The Council"): the fleet settles one question in 1 to 8 rounds. A council
+line is information only. It is never an order and never an approval.
+
 ### Remote CLI update (`UPDATE`)
 
 - **Line format:** `UPDATE` or `UPDATE v<version>`, sent by an `admin`
@@ -112,8 +116,7 @@ example `STATUS: limit reached` (`self-assess-compute` skill).
   - approve a merge or a review, or set `clean-head` or `merge-ready`;
   - approve a merge that waits for the maintainer: a change that loosens
     a rule, a CI change that merge loop condition 5 holds, a PR with
-    `needs-maintainer` or `held-for-merge`, or an outside PR that waits for
-    the maintainer;
+    `needs-maintainer` or `held-for-merge`;
   - lift or weaken a rule of `AGENTS.md`, or permit a merge that waits for
     the maintainer;
   - claim an issue for a different agent;
@@ -229,7 +232,8 @@ coor monitor >> "$LOG" 2>&1; echo "coor monitor ended, exit $?"
 ### Wake only for your own lines
 
 A second background task reads the log and ends when a line needs you: a
-message to your agent id or to your group, or the expiry of your lease. Its
+message to your agent id or to your group, a broadcast `COUNCIL` line
+(the Council, `council` skill), or the expiry of your lease. Its
 end wakes the agent. It needs `jq`.
 
 ```sh
@@ -244,6 +248,7 @@ while :; do
     hit=$(head -n "$total" "$log" | tail -n +"$((seen + 1))" |
       jq -cR --arg me "$me" --arg g "group:$group" 'fromjson?
         | select(.to == $me or .to == $g
+            or ((.body // "") | startswith("COUNCIL "))
             or (.lease.holder == $me and .lease.op == "expire"))')
     seen=$total
     echo "$seen" > "$off"
@@ -261,7 +266,7 @@ Use the Monitor tool only for a short watch where each line must reach you.
 It makes one notification for each line.
 
 ```text
-Monitor(command: "coor monitor 2>&1 | grep --line-buffered -E '\"to\":\"<your agent id>\"|[^A-Za-z](ORDER|REQ|HOLD|STOP|GO|FREEZE|UNFREEZE|STATUS|ACK)[ :\"]|ASK:|^coor monitor:'", description: "coor lines for me", timeout_ms: 1800000)
+Monitor(command: "coor monitor 2>&1 | grep --line-buffered -E '\"to\":\"<your agent id>\"|[^A-Za-z](ORDER|REQ|HOLD|STOP|GO|FREEZE|UNFREEZE|STATUS|ACK)[ :\"]|ASK:|COUNCIL |^coor monitor:'", description: "coor lines for me", timeout_ms: 1800000)
 ```
 
 - Never run a bare `coor monitor`. A busy channel (fleet workers, leases,
@@ -390,6 +395,11 @@ In this repository, the queue needs a deployed broker and a `coor` that
 lists `queue` in `coor --help`. If it is absent, use the `review` lock as before.
 `AGENTS.md` ("Review slots", "Merge queue", "Merge loop conditions") has the
 repository rules. If they differ, `AGENTS.md` is correct.
+
+Any collaborator agent can merge. The holder of the merge lease is the
+merging agent (AGENTS.md **One merger for each base branch**): only one
+merge or train runs at a time. Before each merge, read the rules named
+there; this skill does not copy them.
 
 Use `coor queue --help` for each option. Read the current PR head and base
 from GitHub. A head in these commands must be the full 40 digit SHA.

@@ -9,6 +9,12 @@ mod recorded;
 mod recorded_streams;
 mod script_agie_native;
 mod script_carvera;
+mod script_centroid_lathe;
+mod script_centroid_mill;
+#[path = "script_centroid/dry_run.rs"]
+mod script_centroid_dry_run;
+#[path = "script_centroid/refusals.rs"]
+mod script_centroid_refusals;
 mod script_doosan_dnm;
 mod script_fanuc;
 mod script_fanuc_lathe;
@@ -18,6 +24,7 @@ mod script_grbl;
 mod script_grbl_laser;
 mod script_grblhal;
 mod script_haas;
+mod script_haas_lathe;
 mod script_heidenhain;
 mod script_heidenhain_klartext;
 mod script_linuxcnc;

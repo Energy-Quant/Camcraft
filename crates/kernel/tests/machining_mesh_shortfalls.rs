@@ -369,3 +369,25 @@ fn a_degree_8_by_7_wave_face_meshes_within_tolerance() {
         assert!(m.triangles.len() > 50_000, "degree {deg:?}: a wave face, not a flat one ({} triangles)", m.triangles.len());
     }
 }
+
+#[test]
+fn a_failed_fallback_keeps_the_capped_face_in_its_refusal() {
+    // #3511: face 0 is capped by the display planner (as in 4a), so the
+    // constrained mesher runs; face 1's pcurve is moved off its domain (as
+    // in 1), so that mesher fails on it. The refusal keeps face 0's cap.
+    let mut s = solid("box.step");
+    s.record.faces[0].surface = build_spline_surface(&s.record.faces[0], 60, 3, |i, j, _, _| {
+        if (i + j) % 2 == 0 { 0.5 } else { -0.5 }
+    });
+    let f1 = &mut s.record.faces[1];
+    let Loop::Edges { edges } = &mut f1.loops[0] else { panic!("expected edge loop") };
+    match &mut edges[0].pcurve {
+        Curve2::Spline { points, .. } => points.iter_mut().for_each(|p| p[0] += 0.5),
+        Curve2::RationalSpline { homogeneous, .. } => homogeneous.iter_mut().for_each(|p| p[0] += 0.5 * p[2]),
+    }
+    f1.domain[0][1] += 0.5;
+    let res = machining_mesh(&s, 0.001, &CancelToken::new());
+    let said = res.as_ref().map(|_| String::new()).unwrap_or_else(|e| e.to_string());
+    assert!(said.starts_with("machining mesh: face 0 capped at "), "the refusal must keep the capped face, got {res:?}");
+    assert!(said.contains("constrained mesher"), "and say the fallback failed: {said}");
+}

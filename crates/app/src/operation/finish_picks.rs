@@ -25,7 +25,7 @@ use crate::machining2d::GenError;
 use crate::model;
 use crate::schema::Operation;
 
-use super::types::{FeatureSel, GeoSel, OpParams, SrcRef};
+use super::types::{CornerStyle, FeatureSel, GeoSel, OpParams, SrcRef};
 
 /// The label of the kind that a selection drives (its refusals and notes name it).
 fn kind_of(params: &OpParams) -> &'static str {
@@ -39,8 +39,10 @@ pub(super) enum Picked {
     /// The picked faces' facets, as indices into the picked model's
     /// facet list, and the labels of the picks that are not faces.
     /// `open`: the footprint may grow past its open edges (#5181: a 3D
-    /// Pocket whose Boundary settings are not edited).
-    Faces { facets: Vec<u32>, faces: usize, others: Vec<String>, open: bool },
+    /// Pocket whose Boundary settings are not edited, or whose one edit
+    /// is a positive offset, #5678). `grow`: that offset and its corner
+    /// style, by which the footprint itself grows.
+    Faces { facets: Vec<u32>, faces: usize, others: Vec<String>, open: bool, grow: Option<(f64, CornerStyle)> },
     /// The selection cannot limit the path; the reason, said by name.
     Unusable(String),
 }
@@ -49,11 +51,15 @@ pub(super) enum Picked {
 /// other kind and source (the whole-model read, untouched).
 pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<Picked, GenError>> {
     let SrcRef::Selection(items) = &op.src else { return None };
-    let open = matches!(op.params, OpParams::Pocket3D { .. }) && !op.area.has_boundary_edits();
-    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params), open))
+    let pocket = matches!(op.params, OpParams::Pocket3D { .. });
+    // #5678: a positive Boundary offset grows the picked footprint, and
+    // never takes away the open-edge growth that no offset gives.
+    let grow = if pocket { op.area.grows_selection() } else { None };
+    let open = pocket && (grow.is_some() || !op.area.has_boundary_edits());
+    matches!(op.params, OpParams::Finish3D { .. } | OpParams::Pocket3D { .. }).then(|| resolve(world, items, kind_of(&op.params), open, grow))
 }
 
-fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Picked, GenError> {
+fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool, grow: Option<(f64, CornerStyle)>) -> Result<Picked, GenError> {
     let Some(first) = items.first() else {
         return Ok(Picked::Unusable("the selection is empty".into()));
     };
@@ -95,7 +101,7 @@ fn resolve(world: &World, items: &[GeoSel], kind: &str, open: bool) -> Result<Pi
     if faces == 0 {
         return Ok(Picked::Unusable(format!("{} is not a face", list(&others))));
     }
-    Ok(Picked::Faces { facets, faces, others, open })
+    Ok(Picked::Faces { facets, faces, others, open, grow })
 }
 
 fn list(labels: &[String]) -> String {
@@ -116,6 +122,10 @@ pub(super) struct Limit {
     /// grow past its open edges (`open_edge::past_open_picks`); None
     /// where it stays as picked.
     pub(super) open_floor: Option<f64>,
+    /// #5678: the positive Boundary offset (mm) and its corner style by
+    /// which the footprint grows (`open_edge::grown_by_offset`); None
+    /// where the offset is not the selection's own.
+    pub(super) grow: Option<(f64, CornerStyle)>,
 }
 
 /// A selection that cannot limit the path. The 3D Finish says so in a
@@ -133,6 +143,7 @@ fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
             "{kind} machines the whole model: {reason}, so the selection cannot limit the path - pick faces the tool sees from above, or set a machining boundary"
         )),
         open_floor: None,
+        grow: None,
     })
 }
 
@@ -140,10 +151,10 @@ fn whole(kind: &str, reason: &str, refuse: bool) -> Result<Limit, GenError> {
 /// job's own frame, +Z the tool axis). No selection limits nothing and
 /// says nothing.
 pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangle], kind: &str, refuse: bool) -> Result<Limit, GenError> {
-    let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None, open_floor: None }) };
-    let (facets, faces, others, open) = match picks? {
+    let Some(picks) = picks else { return Ok(Limit { footprint: None, note: None, open_floor: None, grow: None }) };
+    let (facets, faces, others, open, grow) = match picks? {
         Picked::Unusable(reason) => return whole(kind, &reason, refuse),
-        Picked::Faces { facets, faces, others, open } => (facets, faces, others, open),
+        Picked::Faces { facets, faces, others, open, grow } => (facets, faces, others, open, grow),
     };
     let mut loops = Vec::with_capacity(facets.len());
     let mut floor = f64::INFINITY;
@@ -173,7 +184,7 @@ pub(super) fn limit(picks: Option<Result<Picked, GenError>>, material: &[Triangl
     }
     let note = (!others.is_empty()).then(|| format!("{kind} keeps to the picked faces; {} is not a face and does not limit the path", list(&others)));
     let open_floor = (open && floor.is_finite()).then_some(floor);
-    Ok(Limit { footprint: Some(footprint), note, open_floor })
+    Ok(Limit { footprint: Some(footprint), note, open_floor, grow })
 }
 
 /// The 3D Pocket's region kept to the picked faces (#5184): the model's

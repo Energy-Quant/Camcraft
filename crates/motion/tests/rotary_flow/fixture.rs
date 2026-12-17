@@ -155,6 +155,7 @@ pub fn ball(d: f64) -> Tool {
         diameter: d,
         corner_r: d * 0.5,
         tip_angle: 0.0,
+        thread_form: Default::default(),
         pitch: 0.0,
         pitch_min: 0.0,
         thread_hand: Default::default(),
@@ -180,6 +181,8 @@ pub fn ball(d: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
     }
 }
 
@@ -195,6 +198,7 @@ pub fn params<'a>(tool: &'a Tool, stepover: Option<f64>) -> RotaryFlowParams<'a>
         climb: true,
         link_style: camcraft_motion::multiaxis::RotaryLinkStyle::Lift,
         lateral_shift: 0.0,
+        pass_lead: Default::default(),
     }
 }
 
@@ -228,7 +232,22 @@ pub fn no_gouge(path: &Toolpath, facets: &[Triangle], r: f64) {
         let Some(c) = center_of(m, r) else {
             panic!("a cut move states no pose: {m:?}");
         };
-        let d = seg_dist(c, c, facets);
+        // The screen: a facet whose box stands more than `r` off the
+        // centre on some axis is farther than `r` from it, so it cannot
+        // fail the pin; only the rest are measured.
+        let d = facets
+            .iter()
+            .filter(|f| {
+                let (a, b, e) = (f.a, f.b, f.c);
+                a.x.max(b.x).max(e.x) >= c.x - r
+                    && a.x.min(b.x).min(e.x) <= c.x + r
+                    && a.y.max(b.y).max(e.y) >= c.y - r
+                    && a.y.min(b.y).min(e.y) <= c.y + r
+                    && a.z.max(b.z).max(e.z) >= c.z - r
+                    && a.z.min(b.z).min(e.z) <= c.z + r
+            })
+            .map(|f| dist_seg_tri(c, c, f))
+            .fold(f64::INFINITY, f64::min);
         assert!(
             d >= r - 1e-6,
             "a station's ball at {c:?} stands {:e} inside the part",

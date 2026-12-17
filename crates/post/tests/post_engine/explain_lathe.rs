@@ -130,9 +130,11 @@ fn fanuc_lathe_explains_its_own_feed_modes_tool_word_and_speed_limit() {
     assert_eq!(line("T0101"), "T0101 (TOOL 1, OFFSET 1)", "{on}");
     assert_eq!(line("T0202"), "T0202 (TOOL 2, OFFSET 2)", "{on}");
     assert_eq!(line("G50 S"), "G50 S4000 (SPINDLE SPEED LIMIT 4000)", "{on}");
-    // The opening block's G99 falls past the 60-character cap: whole
-    // meanings up to it, never the mill reading in its place.
-    assert_eq!(line("G21 G18"), "G21 G18 G40 G80 G99 (MM UNITS, XZ PLANE, RADIUS COMP CANCEL, CANCEL DRILL CYCLE)", "{on}");
+    // The unit word on its own block (#4351). The modal block's G99
+    // falls past the 60-character cap: whole meanings up to it, never
+    // the mill reading in its place.
+    assert_eq!(line("G21"), "G21 (MM UNITS)", "{on}");
+    assert_eq!(line("G18 G40"), "G18 G40 G80 G99 (XZ PLANE, RADIUS COMP CANCEL, CANCEL DRILL CYCLE)", "{on}");
     assert_eq!(line("G98"), "G98 (FEED PER MINUTE)", "{on}");
     assert_eq!(line("G99"), "G99 (FEED PER REVOLUTION)", "{on}");
     // The mill readings never appear.

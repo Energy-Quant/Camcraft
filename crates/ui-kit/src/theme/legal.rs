@@ -27,9 +27,7 @@ const fn geom_legal(t: &Tokens) -> bool {
         ribbon_tab_h, ribbon_cell_top_gap, ribbon_caption_gap,
         ribbon_caption_row_h, ribbon_bottom_gap, window_margin, status_h,
         ribbon_tab_pad_x, ribbon_tab_gap, ribbon_tab_stroke,
-        font_label_min, op_tab_h, op_tab_pad_x, op_tab_gap, op_tab_bottom_gap,
-        op_tab_icon_px, op_tab_icon_gap, op_tab_radius, font_op_tab,
-        tree_glyph_px, tree_inset_x, tree_indent, tree_eye_reserve,
+        font_label_min, tree_glyph_px, tree_inset_x, tree_indent, tree_eye_reserve,
         tree_pad_x, tree_pad_y, tree_suffix_gap, tree_header_boost,
         highlight_stroke_px,
         menu_width, menu_gap, menu_pad_x,
@@ -82,21 +80,6 @@ const fn geom_legal(t: &Tokens) -> bool {
         && font_label_min >= clamp::FONT.0
         && font_label_min <= clamp::FONT.1
         && font_label_min <= font_label
-        && op_tab_h >= clamp::CONTROL_H.0
-        && op_tab_h <= clamp::CONTROL_H.1
-        && op_tab_pad_x >= clamp::SPACING.0
-        && op_tab_pad_x <= clamp::SPACING.1
-        && op_tab_gap >= clamp::SPACING.0
-        && op_tab_gap <= clamp::SPACING.1
-        && op_tab_bottom_gap >= clamp::RIBBON_GAP.0
-        && op_tab_bottom_gap <= clamp::RIBBON_GAP.1
-        && op_tab_icon_px >= clamp::GLYPH.0
-        && op_tab_icon_px <= clamp::GLYPH.1
-        && op_tab_icon_gap >= clamp::SPACING.0
-        && op_tab_icon_gap <= clamp::SPACING.1
-        && op_tab_radius <= clamp::RADIUS
-        && font_op_tab >= clamp::FONT.0
-        && font_op_tab <= clamp::FONT.1
         && tree_glyph_px >= clamp::GLYPH.0
         && tree_glyph_px <= clamp::GLYPH.1
         && tree_inset_x >= clamp::SPACING.0

@@ -91,6 +91,8 @@ pub struct AddTool {
     skipped: Option<String>,
     /// #3792: the speed is outside the mounted machine's spindle range.
     warning: Option<String>,
+    /// #6537: the catalog speed was held to the machine's spindle limit.
+    clamp: Option<String>,
 }
 
 impl AddTool {
@@ -143,6 +145,7 @@ impl AddTool {
             holder: None,
             skipped: None,
             warning: None,
+            clamp: None,
         })
     }
 
@@ -375,6 +378,9 @@ impl Command for ChangeTool {
         }
     }
 }
+
+#[path = "tool_clamp.rs"]
+mod clamp;
 
 #[path = "tool_delete.rs"]
 mod delete;

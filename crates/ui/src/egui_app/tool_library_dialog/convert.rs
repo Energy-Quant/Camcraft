@@ -52,8 +52,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     ui.strong(HEADING);
     ui.weak("Each standalone tool of the document with the component stack that gives it. The ticked rows convert in one undo step; a tool record never changes without your tick.");
     ui.weak(LINK_NOTE);
+    // The reasons are hover texts (#6300): a preview is no issue of the
+    // document. The page keeps a state word for the preview and each row.
     if let Some(e) = &view.error {
-        ui.weak(format!("No preview: {e}"));
+        ui.weak(NO_PREVIEW).on_hover_text(format!("No preview: {e}"));
     }
     if view.at != done {
         ui.weak("The document changed after this preview: Refresh before you convert.");
@@ -75,7 +77,10 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
                     tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, *picked, &name));
                     ui.label(&row.tool);
                     ui.label(if row.names.is_empty() { "-".to_owned() } else { row.names.join(" > ") });
-                    ui.label(result_text(&row.verdict));
+                    let cell = ui.label(result_word(&row.verdict));
+                    if !matches!(row.verdict, Verdict::Same) {
+                        cell.on_hover_text(result_text(&row.verdict));
+                    }
                     ui.end_row();
                 }
             });
@@ -119,6 +124,20 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         Some(Ask::Refresh) => state.open_convert(),
         Some(Ask::Close) => state.close_convert(),
         None => {}
+    }
+}
+
+/// The state word of a preview that failed (#6300).
+pub(crate) const NO_PREVIEW: &str = "No preview";
+
+/// The result column: the verdict only; the differences or the reason are
+/// the hover text of the word (#6300).
+#[must_use]
+pub(crate) fn result_word(v: &Verdict) -> &'static str {
+    match v {
+        Verdict::Same => "same",
+        Verdict::Different(_) => "different",
+        Verdict::NoMatch(_) => "no match",
     }
 }
 

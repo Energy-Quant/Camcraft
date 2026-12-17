@@ -5,7 +5,7 @@
 use super::*;
 use crate::cl::ThreadHand;
 use crate::geo2d::Point2;
-use crate::machining2d::{ThreadHole, ThreadParams, ThreadPasses};
+use crate::machining2d::{ThreadForm, ThreadHole, ThreadParams, ThreadPasses};
 
 /// M8 x 1.25's minor radius.
 const R: f64 = 3.3235;
@@ -33,6 +33,7 @@ fn plan() -> ThreadParams {
         through_run: None,
         holes: vec![ThreadHole { xy: Point2::new(0.0, 0.0), radius: R, top_z: 20.0, floor_z: 8.0, stepped: true, through: false }],
         pitch: 1.25,
+        form: ThreadForm::Iso60,
         tool_diameter: 6.0,
         rows: 10,
         infeed: 0.25,

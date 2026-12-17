@@ -97,7 +97,7 @@ pub fn ribbon(
         p.rect(rect, r, pal.ink, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Inside);
     }
     let base = ui.scope_id().with("ribbon");
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     // Opening an operation selects the tab of its family (view state); a
     // door that is open stands on its own tab.
     let op = state.op_ui.name.clone();

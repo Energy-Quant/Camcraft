@@ -76,6 +76,18 @@ pub struct ChainOverride {
     pub reverse: bool,
 }
 
+/// Structural check on per-chain override rows: non-empty entity names and
+/// at most one row per `(entity, chain)`.
+#[must_use]
+pub fn chain_overrides_sane(overrides: &[ChainOverride]) -> bool {
+    overrides.iter().enumerate().all(|(i, o)| {
+        !o.entity.is_empty()
+            && !overrides[..i]
+                .iter()
+                .any(|prev| prev.entity == o.entity && prev.chain == o.chain)
+    })
+}
+
 impl FeatureSel {
     /// The raw 64-bit geometry hash for mesh features (`0` for sketch variants).
     #[must_use]
@@ -371,6 +383,13 @@ pub enum OpType {
     /// family (see [`crate::center_punch`]). Appended: stored kind ids
     /// never move.
     CenterPunch,
+    /// Rotary Guided (#6462, slice 2 of #6460): the 4-axis ball-nose
+    /// finish whose passes run end to end over the part's whole axial
+    /// extent, STEERED by picked guide chains about a stated rotation
+    /// axis - the guides set the pass direction and never bound the
+    /// area (see [`crate::multiaxis::rotary_guided`]). Appended: stored
+    /// kind ids never move.
+    RotaryGuided,
 }
 
 impl core::fmt::Display for OpType {

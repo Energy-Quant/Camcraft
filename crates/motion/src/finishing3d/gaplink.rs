@@ -14,6 +14,13 @@
 //!   when the facets themselves say the move keeps the ball out of
 //!   steel - exactly, not sampled. Anything else answers no and the
 //!   hop stands, byte for byte as every older file ran.
+//! - **Ball only (no shank above `z_hi`).** `straight_ok` /
+//!   `straight_verdict` checks only the swept ball and drops facets
+//!   whose vertices all lie above `a.z.max(b.z) + r`. On a model with
+//!   an undercut or overhang, a horizontal move below `model_top`
+//!   does not check the tool shank against facets above the ball;
+//!   only a traverse at or above `model_top` clears the full tool
+//!   above the part.
 //! - **The link is decided, not derived.** `Straight` fixes the
 //!   line - both run ends, at their own heights - and the exact
 //!   sweep verdict is the whole answer: tangent rests pass, a bite

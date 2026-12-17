@@ -149,10 +149,22 @@ impl<'a> SolidIndex<'a> {
     /// `bores` grants a thread mill its threads ([`super::thread_bore`], #1071).
     #[allow(clippy::too_many_arguments)] // the sweep, its atoms and the grants
     pub(super) fn hits(
+        &mut self, fr: &Frame, d: [f64; 3], atoms: &[Atom], allow: f64, grow: f64,
+        walls: &[[f64; 2]], bores: &[ThreadBore], cut_opening: bool, reliefs: &[CornerReliefZone],
+    ) -> bool {
+        self.hits_lo(fr, d, atoms, allow, allow, grow, walls, bores, cut_opening, reliefs)
+    }
+
+    /// [`Self::hits`] with the tip's allowance `tip` (how far the atoms'
+    /// bottoms are raised) apart from the radial `allow` (#4855: an
+    /// envelope rapid out of a cut keeps each of that cut's engagements).
+    #[allow(clippy::too_many_arguments)] // the sweep, its atoms and the grants
+    pub(super) fn hits_lo(
         &mut self,
         fr: &Frame,
         d: [f64; 3],
         atoms: &[Atom],
+        tip: f64,
         allow: f64,
         grow: f64,
         walls: &[[f64; 2]],
@@ -176,7 +188,7 @@ impl<'a> SolidIndex<'a> {
             let set = &atoms[g0..g1];
             let r = set.iter().map(Atom::rho_max).fold(0.0, f64::max) + grow;
             let (b0, b1) = if upright {
-                let zl = set.iter().map(|a| a.z0.max(allow)).fold(f64::INFINITY, f64::min);
+                let zl = set.iter().map(|a| a.z0.max(tip)).fold(f64::INFINITY, f64::min);
                 let zh = set.iter().map(|a| a.z1).fold(f64::NEG_INFINITY, f64::max);
                 let (za, zb) = (p0.z.min(q0.z), p0.z.max(q0.z));
                 ([axis_lo[0] - r, axis_lo[1] - r, za + zl], [axis_hi[0] + r, axis_hi[1] + r, zb + zh])
@@ -188,7 +200,7 @@ impl<'a> SolidIndex<'a> {
                 let t = fr.tri(&self.facets[f as usize]);
                 let body = Body::new(&t, d);
                 for a in set {
-                    let pen = pen(&body, a, allow, allow, grow, &mut pts);
+                    let pen = pen(&body, a, tip, allow, grow, &mut pts);
                     if pen > allow {
                         let ex = wall_excuse(&t, d, a, allow, grow, walls);
                         // #1071: a thread being cut into its own minor wall;

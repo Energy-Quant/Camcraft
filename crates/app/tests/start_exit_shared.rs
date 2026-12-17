@@ -8,6 +8,10 @@
 //! path_picks accessor, sane), app::mcp (tools schema, job kind list).
 //! Gate map (#3334): covers app::operation (plasma_op, the Plasma Profile
 //! picks), camcraft_motion::plasma (picks, emit).
+//! Gate map (#3983, `start_exit_shared/waterjet.rs`): covers
+//! app::operation (waterjet_op, the Waterjet Profile picks),
+//! camcraft_motion::waterjet (emit, seat, plan), camcraft_motion::sheet
+//! (picks).
 //! #3330: app::operation (generate, the 5-Axis Contour arm) and
 //! motion::finishing3d (ring_seam) through the application.
 //! #3330: app::operation (generate, the 5-Axis Parallel arm), app::mcp
@@ -39,6 +43,9 @@ mod common;
 // #3334: the Plasma Profile's picks (the pierce and the torch off).
 #[path = "start_exit_shared/plasma.rs"]
 mod plasma;
+// #3983: the Waterjet Profile's picks (the pierce and the jet off).
+#[path = "start_exit_shared/waterjet.rs"]
+mod waterjet;
 // #3328: the hole order of Drill, Bore and Thread under the picks.
 #[path = "start_exit_shared/hole_order.rs"]
 mod hole_order;
@@ -145,6 +152,8 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             OpType::WireContour => assert_eq!(cap, PickCapability::Threading, "the wire takes its threading point"),
             // #3334: the pierce and the torch-off place on a closed contour.
             OpType::PlasmaProfile => assert_eq!(cap, PickCapability::Ring, "the plasma profile takes a ring pick"),
+            // #3983: the pierce and the jet-off place, by the plasma's rules.
+            OpType::WaterjetProfile => assert_eq!(cap, PickCapability::Ring, "the waterjet profile takes a ring pick"),
             // #3326: the Face takes the corner of its first row and the side of its last.
             OpType::Face => assert_eq!(cap, PickCapability::Raster, "the face takes a raster pick"),
             // #3328: the first hole and the last hole of the list.

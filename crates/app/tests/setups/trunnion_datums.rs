@@ -22,7 +22,15 @@ fn datum_job() -> (World, History) {
         }
     }
     machine::set(&world, "datum.mch", Some(&m));
+    let mut history = history;
+    on_pivot(&world, &mut history, "Setup1");
     (world, history)
+}
+
+/// #5455: the setup states its WCS origin on the rotary line.
+fn on_pivot(world: &World, history: &mut History, setup: &str) {
+    let state = camcraft_app::commands::SetSetupWcsFromPivot::new(world, setup, Some([0.0; 3]));
+    run(world, history, state, "WCS origin on the pivot");
 }
 
 fn second_face(world: &World, history: &mut History, transfer: bool) {
@@ -32,6 +40,7 @@ fn second_face(world: &World, history: &mut History, transfer: bool) {
         CreateSetup::new(world, None, transfer.then_some("Setup1")),
         "second setup",
     );
+    on_pivot(world, history, "Setup2");
     if !transfer {
         box_stock(world, history, 60.0, 60.0, 20.0);
     }

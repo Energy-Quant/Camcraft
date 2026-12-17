@@ -73,20 +73,27 @@ pub struct MillingDto {
     pub center_cutting: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seat_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ramp_angle_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_material: Option<camcraft_tools::milling_cutter::BodyMaterial>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engaged_edges_per_insert: Option<u32>,
 }
 
-/// #3646: what an insert gives each tool that cuts with it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RunningDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_material: Option<ToolMaterialDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insert_grade: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cutting: Vec<CuttingRowDto>,
 }
 
 pub(super) fn milling_dto(m: &MillingBody) -> MillingDto {
-    MillingDto { dc: m.dc, kapr_deg: m.kapr_deg, apmx: m.apmx, center_cutting: m.center_cutting, seat_count: m.seat_count }
+    MillingDto { dc: m.dc, kapr_deg: m.kapr_deg, apmx: m.apmx, center_cutting: m.center_cutting, seat_count: m.seat_count, max_ramp_angle_deg: m.max_ramp_angle_deg, body_material: m.body_material, engaged_edges_per_insert: m.engaged_edges_per_insert }
 }
 
 pub(super) fn running_dto(r: &InsertRunning) -> RunningDto {
@@ -95,6 +102,7 @@ pub(super) fn running_dto(r: &InsertRunning) -> RunningDto {
             camcraft_tools::cutting::ToolMaterial::Hss => ToolMaterialDto::Hss,
             camcraft_tools::cutting::ToolMaterial::Carbide => ToolMaterialDto::Carbide,
         }),
+        insert_grade: r.insert_grade.clone(),
         cutting: r.cutting.iter().map(CuttingRowDto::from_row).collect(),
     }
 }
@@ -105,6 +113,7 @@ fn running(r: &RunningDto) -> InsertRunning {
             ToolMaterialDto::Hss => camcraft_tools::cutting::ToolMaterial::Hss,
             ToolMaterialDto::Carbide => camcraft_tools::cutting::ToolMaterial::Carbide,
         }),
+        insert_grade: r.insert_grade.clone(),
         cutting: r.cutting.iter().map(|c| c.to_row()).collect(),
     }
 }
@@ -359,11 +368,9 @@ pub fn component_from_dto(dto: &ComponentDto) -> Result<DocumentComponent, Strin
         geometry,
         library_ref,
         milling: dto.milling.as_ref().map(|m| MillingBody {
-            dc: m.dc,
-            kapr_deg: m.kapr_deg,
-            apmx: m.apmx,
-            center_cutting: m.center_cutting,
-            seat_count: m.seat_count,
+            dc: m.dc, kapr_deg: m.kapr_deg, apmx: m.apmx, center_cutting: m.center_cutting,
+            seat_count: m.seat_count, max_ramp_angle_deg: m.max_ramp_angle_deg,
+            body_material: m.body_material, engaged_edges_per_insert: m.engaged_edges_per_insert,
         }),
         running: dto.running.as_ref().map(running),
         lathe_body: dto.lathe_body.as_ref().map(lathe::lathe_body).transpose().map_err(named)?,

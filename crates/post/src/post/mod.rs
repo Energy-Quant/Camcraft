@@ -57,11 +57,14 @@ pub mod nose_tip;
 pub mod options;
 mod options_parse;
 pub mod probe_rec;
+mod probe_size;
 mod program_bounds;
 mod program;
 mod tool_change;
 mod tool_number;
+mod manual_load;
 pub mod trunnion_config;
+mod trunnion_dogleg;
 mod trunnion_frame;
 mod trunnion_ik;
 mod trunnion_opening;
@@ -70,6 +73,7 @@ pub mod rotary_cap;
 pub mod arc_fit;
 pub mod arc_guard;
 pub mod cut_resume;
+mod repeat_move;
 pub mod section_mode;
 pub mod table_station;
 pub mod tap_hand;
@@ -125,6 +129,10 @@ pub struct Dump<'a> {
     pub tool_number: u32,
     pub tool_name: &'a str,
     pub tool_diameter: f64,
+    /// #7127: the tool is loaded by hand, never by the changer. True
+    /// writes `PARAM ToolManualLoad 1` right before `TOOL`; false writes
+    /// nothing, so every other stream stays byte-identical.
+    pub tool_manual_load: bool,
     /// Commentary only (#257): the op's kind, its setup's name, the
     /// tool's kind and corner radius - read by the scripts' program
     /// comments, never by motion. Empty / 0 writes no PARAM.
@@ -132,6 +140,12 @@ pub struct Dump<'a> {
     pub setup_name: &'a str,
     pub tool_kind: &'a str,
     pub tool_corner_r: f64,
+    /// Commentary too (#3372): a tip-formed taper's tip form ("flat",
+    /// "ball") and flat tip diameter (mm), a form mill's preset name.
+    /// Empty / 0 writes no PARAM.
+    pub tool_tip_form: &'a str,
+    pub tool_tip_diameter: f64,
+    pub tool_form_preset: &'a str,
     /// Commentary too (#630): the lathe tool orientation the section's
     /// moves were converted for ([`nose_tip`]) - the code the operator
     /// touches the tool off by. None writes no PARAM.
@@ -253,10 +267,14 @@ impl<'a> Default for Dump<'a> {
             tool_number: 0,
             tool_name: "",
             tool_diameter: 0.0,
+            tool_manual_load: false,
             op_kind: "",
             setup_name: "",
             tool_kind: "",
             tool_corner_r: 0.0,
+            tool_tip_form: "",
+            tool_tip_diameter: 0.0,
+            tool_form_preset: "",
             tool_orientation: None,
             rpm: 0.0,
             clearance_z: 0.0,
@@ -401,6 +419,9 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         out.push(Record::Warn { text: w.clone() });
     }
     if d.tool_number > 0 && !d.tool_name.is_empty() {
+        if d.tool_manual_load {
+            out.push(Record::Param { name: manual_load::PARAM.into(), value: json!(1.0) });
+        }
         out.push(Record::Tool { number: d.tool_number, name: d.tool_name.into() });
     }
     // The plasma header (#671) precedes the section, so a plasma post
@@ -650,7 +671,8 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
         if axes.is_empty() {
             out.push(Record::Warn { text: "probing: no measuring touch finds an axis - refused".into() });
         } else {
-            out.push(Record::Found(probe_rec::FoundRec { set_wcs: r.set_wcs, tol_mm: r.tol_mm, axes }));
+            let sizes = probe_rec::found_sizes(t);
+            out.push(Record::Found(probe_rec::FoundRec { set_wcs: r.set_wcs, tol_mm: r.tol_mm, axes, sizes }));
         }
     }
     if let Some(t) = d.probe_tol {
@@ -673,7 +695,13 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
 /// stated, so a stream without them reads exactly as before and a
 /// script that does not know them ignores them.
 fn comment_params(d: &Dump, out: &mut Vec<Record>) {
-    let texts = [("OperationKind", d.op_kind), ("SetupName", d.setup_name), ("ToolKind", d.tool_kind)];
+    let texts = [
+        ("OperationKind", d.op_kind),
+        ("SetupName", d.setup_name),
+        ("ToolKind", d.tool_kind),
+        ("ToolTipForm", d.tool_tip_form),
+        ("ToolFormPreset", d.tool_form_preset),
+    ];
     for (name, v) in texts {
         if !v.is_empty() {
             out.push(Record::Param { name: name.into(), value: json!(v) });
@@ -681,6 +709,9 @@ fn comment_params(d: &Dump, out: &mut Vec<Record>) {
     }
     if d.tool_corner_r.is_finite() && d.tool_corner_r > 0.0 {
         out.push(Record::Param { name: "ToolCornerRadius".into(), value: json!(d.tool_corner_r) });
+    }
+    if d.tool_tip_diameter.is_finite() && d.tool_tip_diameter > 0.0 {
+        out.push(Record::Param { name: "ToolTipDiameter".into(), value: json!(d.tool_tip_diameter) });
     }
     if let Some(q) = d.tool_orientation {
         out.push(Record::Param { name: "ToolOrientation".into(), value: json!(q) });

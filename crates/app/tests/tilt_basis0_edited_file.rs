@@ -14,7 +14,8 @@
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SelectPost, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost,
+    SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -82,6 +83,9 @@ fn bar_world() -> (World, History) {
     )
     .expect("stock");
     h.execute(&world, stock);
+    // #5455: the bar is centred on the A line, so the WCS origin is on the pivot.
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
     t.diameter = 6.0;
     t.shank_d = 6.0;

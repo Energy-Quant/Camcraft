@@ -36,6 +36,7 @@ fn tool(name: &str) -> camcraft_app::tools::Tool {
 
 fn pocket_40x30(retract_feed: Option<f64>) -> OpParams {
     OpParams::Pocket {
+        floor_stock: 0.0,
         stepover: 3.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),

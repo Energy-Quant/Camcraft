@@ -174,7 +174,7 @@ brief: name the rule.
 | Order | Home |
 |---|---|
 | Post-merge hold, small batches, never merge a held PR, never `--admin` | AGENTS.md "Merge law" |
-| Take over after 24 hours; the 90-minute `P1` / `P2` claim | AGENTS.md **Take over**, **A claim must be live** |
+| Take over after 1 hour; the 90-minute `P1` / `P2` claim | AGENTS.md **Take over**, **A claim must be live** |
 | Delta review; the second review of a `P1` PR under the safety floor | AGENTS.md **A clean merge of main keeps its review**, **Review tier** |
 | Screenshots in a UI PR; no build of a PR branch for the maintainer | AGENTS.md "Pull Request Law", **Scouts do not count as builds** |
 | Process bump after a merge batch; `in-review` at the merge | AGENTS.md **Process changes bump `PROCESS_VERSION` and are announced**, **When a PR merges** |

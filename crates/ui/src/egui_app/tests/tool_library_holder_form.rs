@@ -30,6 +30,9 @@ use crate::state::{ComponentDraft, ErrorScope, State};
 // #4390: Edit outline… and Import model (STEP)… of the holder form.
 #[path = "tool_library_holder_outline.rs"]
 mod outline;
+// #6302 G3: the taper and clamp dropdowns of the form.
+#[path = "tool_library_holder_kit.rs"]
+mod kit;
 
 const ID: &str = "user:holder:Shrink 20";
 pub(super) const OTHER_ID: &str = "user:holder:Second holder";
@@ -287,7 +290,8 @@ fn an_edit_that_breaks_a_tools_fit_is_refused_by_name() {
     let msg = h.state().state.error_for(ErrorScope::Tool).map(str::to_owned).unwrap_or_default();
     assert!(msg.contains("refused") && msg.contains(ID), "the refusal names the holder: {msg}");
     assert!(msg.contains(A) || msg.contains("fly-25"), "the refusal names what no longer fits: {msg}");
-    assert!(shows(&h, &msg), "the form shows the refusal");
+    assert!(super::tool_library_assembly::reasons::row_has(&h, &msg), "the refusal is an Issues row");
+    assert!(!shows(&h, &msg), "the form prints no reason");
     assert_eq!(done(&h), n0, "a refused edit is no undo step");
     assert_eq!(row_shape(&h, ID), before, "the holder stays");
     assert_eq!(body(&h, A), a0, "the tool stays");

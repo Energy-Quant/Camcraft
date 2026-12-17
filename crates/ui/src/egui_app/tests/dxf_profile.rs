@@ -158,7 +158,7 @@ impl egui::DroppedFile for Fake {
     }
 }
 
-fn drop_file(h: &mut Harness<'static, ShellUi>, path: &Path) {
+pub(super) fn drop_file(h: &mut Harness<'static, ShellUi>, path: &Path) {
     h.input_mut().dropped_files.push(std::sync::Arc::new(Fake(path.to_path_buf())));
     h.run_steps(2);
     h.run();
@@ -170,7 +170,7 @@ fn a_dropped_dxf_lands_on_the_stock_or_asks_for_one() {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
     h.run();
     drop_file(&mut h, &path);
-    let status = h.state().state.status.clone();
+    let status = h.state().state.issues_view.reasons.text();
     assert!(sketch::sketches(&h.state().state.world).is_empty(), "no stock, no profile");
     assert!(status.contains("drop.dxf") && status.contains("make a stock first"), "refused by name: {status}");
 

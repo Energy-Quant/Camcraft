@@ -5,75 +5,13 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
-    // #3368: a tip-form file reads as the v78 file it is (file.rs).
-    file.version = super::tip_form_read_version(file.version);
-    // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
-    // project shape; read it natively. It stands above #5985's v96: such a
-    // file may also hold the shared geometry rows, which the DTOs read
-    // natively too.
-    if file.version == super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && super::file::WCS_FROM_PIVOT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #5985: the shared geometry step (v96) adds geometry rows to the
-    // current project shape; read them natively. Such a file may also hold
-    // the v91, v93, v94 and v95 records, which the DTOs read natively too.
-    if file.version == super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
-        && super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
-    // read it natively.
-    if file.version == super::file::COARSE_CAUSE_PROJECT_VERSION
-        && super::file::COARSE_CAUSE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #1449: the pre-drilled only step (v94) adds one approach key to the
-    // current project shape; read it natively. Such a file may also hold
-    // the v93 retract-feed key, which the DTOs read natively too.
-    if file.version == super::file::PREDRILLED_ONLY_PROJECT_VERSION
-        && super::file::PREDRILLED_ONLY_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4596: the model group step adds group rows to the current project
-    // shape; read them natively.
-    if file.version == super::file::MODEL_GROUP_PROJECT_VERSION
-        && super::file::MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4303: the finish step adds records to the current project shape.
-    // Read them natively, without sending the file through older migrations.
-    if file.version == super::file::CONTOUR_FINISH_PROJECT_VERSION
-        && super::file::CONTOUR_FINISH_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #4719: the retract-feed step adds one optional key to the current
-    // project shape, which the DTOs read natively.
-    if file.version == super::file::RETRACT_FEED_PROJECT_VERSION
-        && super::file::RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #3406: v86 adds spindle mode to the v85 shape; read the mode
-    // natively while retaining the existing migrations for older files.
-    if file.version == super::file::PART_IN_SPINDLE_PROJECT_VERSION
-        && super::file::PART_IN_SPINDLE_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
-    // #3592: v89 adds the setup's trunnion mount to the v88 shape; the keys
-    // are read natively.
-    if file.version == super::file::TRUNNION_MOUNT_PROJECT_VERSION
-        && super::file::TRUNNION_MOUNT_PROJECT_VERSION > PROJECT_VERSION
-    {
-        file.version = PROJECT_VERSION;
-    }
+    // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101
+    // and #7127's v102 read natively.
+    file.version = super::manual_load_version::read_natively(super::op_spindle_version::read_natively(
+        super::tip_form_read_version(file.version),
+    ));
+    // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
+    super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
     if file.version == 1 {
         // v1 -> v2: entities gained `rotation`; v1 had translation-only
@@ -709,6 +647,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 .ok_or_else(|| corrupt(format!("unknown wcs-rotation choice {w:?}")))?,
         },
     };
+    // #6542: who chose the document's post; an unknown word reads as the inferred source.
+    let doc_post_source = super::post_source_dto::read(file.post_source.as_deref(), &super::post_source_dto::doc_ref(file.post.clone()));
     let mut doc_script = crate::schema::PostScriptOptions {
         by_post: file
             .post_options
@@ -745,9 +685,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             notes.push(format!("Tool '{}' is held because {why}. Correct it before generating or posting.", dto.name));
         }
     }
-    super::pattern_dto::validate_members(&file.entities)?; // #3012
-    super::model_group_dto::validate_members(&file.entities)?; // #4596
-    super::shared_geometry_dto::validate_all(&file.entities)?; // #5985
+    super::cross_checks::validate_all(&file.entities)?;
     // #3645: the component table and every tool's stack, read whole.
     let (components, mut assemblies) = super::assembly_wire::read_all(&file).map_err(corrupt)?;
     freeze_legacy_tool_numbers(&mut file.entities);
@@ -804,6 +742,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             corrupt(format!("unknown workpiece material {w:?}"))
         })?),
     };
+    let doc_work_offset = super::wcs_pick::parse_doc_work_offset(file.work_offset.as_deref()).map_err(corrupt)?;
     if file.active_setup.as_deref().is_some_and(str::is_empty) {
         return Err(corrupt(
             "the active setup names nothing - an empty setup name",
@@ -823,6 +762,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // legal: `setup::active`'s existence fallback is the same law the
     // live world uses mid-history, so the file reads as it was saved.
     crate::setup::set_active(world, file.active_setup);
+    crate::setup::set_document_work_offset(world, doc_work_offset);
     // Opening lands the post choice too - including the default, so a
     // stale singleton from the previous document can never leak in (the
     // units law again). Paths and registry names are landed as written,
@@ -830,17 +770,10 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // refusal is the net (`script_source` reads both, and both refuse
     // by name when gone).
     crate::posting::post_options_set(world, post_options);
+    crate::post_source::document_set(world, doc_post_source);
     crate::setup_post_options::script_document_set(world, doc_script);
     crate::posting::program_info_set(world, program);
-    crate::posting::post_set(
-        world,
-        &match file.post {
-            // #3537: a hidden alias name reads as the registry name it selects.
-            Some(PostDto::Named(name)) => crate::posting::aliases::current_ref(crate::schema::PostRef::Named(name)),
-            Some(PostDto::File(path)) => crate::schema::PostRef::File(path),
-            None => crate::schema::PostRef::Builtin,
-        },
-    );
+    crate::posting::post_set(world, &super::post_source_dto::doc_ref(file.post));
     // The theme is not the document's (#877): opening leaves the user's
     // preference as it is, whatever an older file's `theme` key says.
     // Opening lands the pins too - including the empty default, so a
@@ -893,17 +826,17 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 // #864: the flag lands with the facets it describes; an
                 // absent key, or a value that is no coarse chord, is none.
                 crate::model_fidelity::set_with_reason(world, &entity, crate::model_fidelity::loaded(dto.coarse_mm, dto.fidelity_unknown), dto.file_tolerance, dto.coarse_cause);
-                // #1610: validate_kind refused a hole without the mark.
-                crate::mesh_open::set(world, &entity, dto.mesh_open.as_deref());
+                crate::mesh_open::set(world, &entity, dto.mesh_open.as_deref()); // #1610: validate_kind refused a hole without the mark.
                 // #1339: validate_kind refused a vouch beside a flag.
                 crate::model_vouch::set(world, &entity, dto.fidelity_vouched.as_ref().map(super::VouchDto::to_record));
-                // #1054: validate_kind refused a budget out of bounds.
-                crate::model_fidelity::set_budget(world, &entity, dto.facet_budget);
+                crate::model_fidelity::set_budget(world, &entity, dto.facet_budget); // #1054: validate_kind refused a budget out of bounds.
                 crate::step_source::set(world, &entity, dto.step_source.as_deref());
-                // #2463: validate_kind refused a malformed source.
-                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref());
+                crate::model_source::set(world, &entity, dto.source.as_ref().map(super::SourceDto::to_source).as_ref()); // #2463: validate_kind refused a malformed source.
                 // #3915: a record that does not tile the facets is dropped.
                 super::source_faces_dto::land(world, &entity, dto.source_faces.as_ref(), &dto.name);
+                // #6374: kept as saved, stale or not; a record that is not valid is dropped.
+                super::modeled_threads_dto::land(world, &entity, dto.modeled_threads.as_ref(), &dto.name);
+                notes.extend(super::brep_faces_dto::land(world, &entity, dto.brep_faces.as_ref(), &dto.name)); // #6594: dropped with a note unless it tiles and fits.
             }
             EntityKind::Stock => {
                 // validate_kind already refused these; Result, never unwrap.
@@ -1025,6 +958,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     coolant: odto.coolant,
                     after: odto.after,
                     suppressed: odto.suppressed,
+                    spindle_rpm: odto.spindle_rpm,
                 });
                 if odto.label.is_some() || odto.order.is_some() || !odto.needs_review.is_empty() {
                     entity.entity_view(world).set(OperationMeta {
@@ -1127,6 +1061,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     part_alignment,
                     machine,
                     post: sdto.post.as_ref().map(SetupPostDto::to_ref),
+                    // #6542: absent in every earlier file - a post of its own reads as a user pick.
+                    post_source: super::post_source_dto::setup(&sdto.post, sdto.post_source.as_deref()),
                     relative_to: sdto.relative_to.clone(),
                     stock_source,
                     post_options,

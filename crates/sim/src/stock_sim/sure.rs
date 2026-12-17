@@ -36,6 +36,7 @@ use super::cut::{check_ops, first_posed, SimOp, POSED_REFUSAL};
 use super::dexel::{reach, Dexel};
 use super::dexel_arc::ArcSweep;
 use super::kernel::StockError;
+use super::tiles::{Tile, TILE};
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 
@@ -177,6 +178,209 @@ fn corner_cut(dex: &mut Dexel, a: Point3, b: Point3, r: f64) {
             }
             // `lower` never writes a NaN: an uncovered cell keeps its stock.
             dex.lower(ix + iy * dex.nx, z);
+        }
+    }
+}
+
+/// Highest finite material column on a grid within `bounds` (`None` reads every
+/// column; `Some((x0, x1, y0, y1))` requires the grid to cover the full
+/// requested span and checks every cell overlapping that span, including
+/// partial edge cells). Returns `None` when the grid is empty, laid, has bad
+/// spacing, fails to cover `bounds`, holds any unknown (`NaN` / `+inf`) height,
+/// or holds only air (`-inf`).
+#[must_use]
+pub fn sure_top(dex: &Dexel, bounds: Option<(f64, f64, f64, f64)>) -> Option<f64> {
+    if dex.laid.is_some() || dex.nx == 0 || dex.ny == 0 || !(dex.cell.is_finite() && dex.cell > 0.0) {
+        return None;
+    }
+    let eps = dex.cell * 1e-9;
+    let axis = |origin: f64, n: usize, span: Option<(f64, f64)>| -> Option<(usize, usize)> {
+        match span {
+            None => Some((0, n)),
+            Some((a, b)) if a.is_finite() && b.is_finite() && b >= a => {
+                let grid_hi = origin + n as f64 * dex.cell;
+                if origin > a + eps || grid_hi < b - eps {
+                    return None;
+                }
+                let start = ((a - origin) / dex.cell).floor().clamp(0.0, (n - 1) as f64) as usize;
+                let end = (((b - origin) / dex.cell).ceil().max(start as f64 + 1.0)).clamp(1.0, n as f64) as usize;
+                (end > start).then_some((start, end))
+            }
+            Some(_) => None,
+        }
+    };
+    let (ix0, ix1) = axis(dex.x0, dex.nx, bounds.map(|(x0, x1, _, _)| (x0, x1)))?;
+    let (iy0, iy1) = axis(dex.y0, dex.ny, bounds.map(|(_, _, y0, y1)| (y0, y1)))?;
+    let mut max: Option<f64> = None;
+    let mut consider = |z: f64| -> bool {
+        if z.is_finite() {
+            max = Some(max.map_or(z, |m| m.max(z)));
+            true
+        } else {
+            z == f64::NEG_INFINITY
+        }
+    };
+    let tx = dex.nx.div_ceil(TILE);
+    for tiy in (iy0 / TILE)..=((iy1 - 1) / TILE) {
+        let y_lo = iy0.max(tiy * TILE) - tiy * TILE;
+        let y_hi = iy1.min((tiy + 1) * TILE) - tiy * TILE;
+        for tix in (ix0 / TILE)..=((ix1 - 1) / TILE) {
+            let x_lo = ix0.max(tix * TILE) - tix * TILE;
+            let x_hi = ix1.min((tix + 1) * TILE) - tix * TILE;
+            match dex.tiles.get(tix + tiy * tx)? {
+                None => {
+                    if !consider(dex.stock_z) {
+                        return None;
+                    }
+                }
+                Some(Tile::Uniform(z)) => {
+                    if !consider(*z) {
+                        return None;
+                    }
+                }
+                Some(Tile::Cut(b)) => {
+                    for ly in y_lo..y_hi {
+                        for lx in x_lo..x_hi {
+                            if !consider(b[ly * TILE + lx]) {
+                                return None;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    max
+}
+
+/// Maximum profile rise at the tool rim (`d = op.radius`).
+fn rim_rise(op: &SimOp<'_>) -> Option<f64> {
+    let rise = match (op.cone, op.corner) {
+        (Some(cot), _) => op.radius * cot,
+        (None, Some(c)) => c,
+        (None, None) if op.ball => op.radius,
+        (None, None) => 0.0,
+    };
+    (rise.is_finite() && rise >= 0.0).then_some(rise)
+}
+
+const BOX_STRIP_TOL: f64 = 1e-9;
+
+fn box_strip_axes(m: &Move, (x0, x1, y0, y1): (f64, f64, f64, f64)) -> (bool, bool) {
+    if m.kind == MoveKind::Rapid || m.arc.is_some() || m.rotary.is_some()
+        || m.axis.is_some_and(|a| !crate::cl::is_vertical(&a))
+        || !(m.from.is_finite() && m.to.is_finite())
+    {
+        return (false, false);
+    }
+    let horizontal = (m.from.y - m.to.y).abs() <= BOX_STRIP_TOL
+        && m.from.x.min(m.to.x) <= x0 + BOX_STRIP_TOL
+        && m.from.x.max(m.to.x) >= x1 - BOX_STRIP_TOL;
+    let vertical = (m.from.x - m.to.x).abs() <= BOX_STRIP_TOL
+        && m.from.y.min(m.to.y) <= y0 + BOX_STRIP_TOL
+        && m.from.y.max(m.to.y) >= y1 - BOX_STRIP_TOL;
+    (horizontal, vertical)
+}
+
+impl Dexel {
+    /// Whether a move can supply a strip to the full-box coverage proof.
+    #[must_use]
+    pub fn is_box_strip_candidate(m: &Move, bounds: (f64, f64, f64, f64)) -> bool {
+        let (horizontal, vertical) = box_strip_axes(m, bounds);
+        horizontal || vertical
+    }
+}
+
+/// Exact continuous upper bound over every point of an axis-aligned box
+/// `(x0, x1, y0, y1)` proved by full-span straight upright cutting passes in
+/// `ops` (such as a Face operation whose outer rows run tangent to the box
+/// edges). Each move is lifted to its tool's rim (`rim_rise`), and any edge
+/// sliver or inter-lane gap wider than 1e-9 mm refuses coverage (`None`).
+#[must_use]
+pub fn sure_box_top(ops: &[SimOp<'_>], bounds: (f64, f64, f64, f64), raw_top: f64) -> Option<f64> {
+    let (x0, x1, y0, y1) = bounds;
+    if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite() && raw_top.is_finite() && x1 > x0 && y1 > y0) {
+        return None;
+    }
+    let mut h_slabs: Vec<(f64, f64, f64)> = Vec::new();
+    let mut v_slabs: Vec<(f64, f64, f64)> = Vec::new();
+    for op in ops {
+        if !(op.radius.is_finite() && op.radius > 0.0) {
+            continue;
+        }
+        let Some(rise) = rim_rise(op) else { continue };
+        for m in op.moves {
+            let (horizontal, vertical) = box_strip_axes(m, bounds);
+            if !(horizontal || vertical) {
+                continue;
+            }
+            let z_hi = m.from.z.max(m.to.z) + rise;
+            if !(z_hi.is_finite() && z_hi < raw_top) {
+                continue;
+            }
+            if horizontal {
+                let (ylo, yhi) = (m.from.y.min(m.to.y), m.from.y.max(m.to.y));
+                let (lo, hi) = (yhi - op.radius, ylo + op.radius);
+                if hi > lo {
+                    h_slabs.push((lo, hi, z_hi));
+                }
+            }
+            if vertical {
+                let (xlo, xhi) = (m.from.x.min(m.to.x), m.from.x.max(m.to.x));
+                let (lo, hi) = (xhi - op.radius, xlo + op.radius);
+                if hi > lo {
+                    v_slabs.push((lo, hi, z_hi));
+                }
+            }
+        }
+    }
+    let mut zs: Vec<f64> = h_slabs.iter().chain(v_slabs.iter()).map(|s| s.2).collect();
+    zs.sort_by(f64::total_cmp);
+    zs.dedup();
+    let covers = |slabs: &[(f64, f64, f64)], a: f64, b: f64, z_cap: f64| -> bool {
+        let mut ivs: Vec<(f64, f64)> = slabs.iter().filter(|s| s.2 <= z_cap).map(|s| (s.0, s.1)).collect();
+        ivs.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut covered = a;
+        let mut started = false;
+        for (lo, hi) in ivs {
+            if !started {
+                if lo > a + BOX_STRIP_TOL {
+                    return false;
+                }
+                started = true;
+            } else if lo > covered + BOX_STRIP_TOL {
+                return false;
+            }
+            covered = covered.max(hi);
+            if covered >= b - BOX_STRIP_TOL {
+                return true;
+            }
+        }
+        false
+    };
+    zs.into_iter().find(|&z| covers(&h_slabs, y0, y1, z) || covers(&v_slabs, x0, x1, z))
+}
+
+/// Lower every finite column above `top` to `top`, preserving air (`-inf`),
+/// unknown (`NaN`), and deeper cuts. Only called once [`sure_box_top`] has
+/// proved every point of the physical box is at or below `top`.
+pub fn cap_finite_top(dex: &mut Dexel, top: f64) {
+    if !(top.is_finite() && dex.stock_z.is_finite()) || dex.laid.is_some() || top >= dex.stock_z {
+        return;
+    }
+    dex.history = None;
+    for slot in &mut dex.tiles {
+        match slot {
+            None => *slot = Some(Tile::Uniform(top)),
+            Some(Tile::Uniform(z)) if z.is_finite() && *z > top => *z = top,
+            Some(Tile::Cut(b)) => {
+                for v in b.iter_mut() {
+                    if v.is_finite() && *v > top {
+                        *v = top;
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }

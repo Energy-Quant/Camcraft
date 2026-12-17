@@ -30,7 +30,7 @@ mod pocket_outside;
 #[path = "pass_start_levels/shared_planner.rs"]
 mod shared_planner;
 
-use camcraft_motion::cl::Toolpath;
+use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
@@ -245,24 +245,60 @@ fn the_wall_first_and_narrow_cases_are_named_on_the_path() {
 }
 
 /// The start-side plan's walks meet only at shared points: the
-/// verifier's crossing law finds no two PLANAR feeds that cross (ring
-/// piece ends on the walls, lead-in chords, joins). The helix entries
-/// are the entry law's: two re-entries in one area can bore side by
-/// side (#3316 follow-up), so pairs with a descending move are not this
-/// plan's.
+/// verifier's crossing law finds no two feeds that cross (ring piece ends
+/// on the walls, lead-in chords, joins, and - #3397 - the helices of the
+/// re-entries too).
 #[test]
 fn the_start_side_plan_posts_no_crossing_feeds() {
-    let (_, _, reach) = band();
+    for (start, p) in band_plans() {
+        let path = pocket_started(&band().2, &p, &[], &CornerRelief::default(), start).expect("plan");
+        let crossed = camcraft_motion::verify::crossed_pairs(&path, 0.01);
+        assert!(crossed.is_empty(), "{start:?} step {}: {crossed:?}", p.stepover);
+    }
+}
+
+/// The band plans of #3316 and #3397: each start side at steps 4 and 3.
+fn band_plans() -> [(PassStart, PocketParams); 4] {
     let mut fine = params();
     fine.stepover = 3.0;
-    for (start, p) in [(PassStart::Outside, params()), (PassStart::Inside, params()), (PassStart::Outside, fine), (PassStart::Inside, fine)] {
-        let path = pocket_started(&reach, &p, &[], &CornerRelief::default(), start).expect("plan");
-        let planar = |i: usize| path.moves.get(i).is_some_and(|m| (m.from.z - m.to.z).abs() < 1e-9);
-        let crossed: Vec<[usize; 2]> = camcraft_motion::verify::crossed_pairs(&path, 0.01)
-            .into_iter()
-            .filter(|pr| planar(pr[0]) && planar(pr[1]))
-            .collect();
-        assert!(crossed.is_empty(), "{start:?} step {}: {crossed:?}", p.stepover);
+    [(PassStart::Outside, params()), (PassStart::Inside, params()), (PassStart::Outside, fine), (PassStart::Inside, fine)]
+}
+
+/// Each helix of `path`: its first move, centre, orbit radius and the
+/// depth it bores to (a run of descending XY arc feeds about one centre).
+fn helices(path: &Toolpath) -> Vec<(usize, Point2, f64, f64)> {
+    let mut out: Vec<(usize, Point2, f64, f64)> = Vec::new();
+    let mut last: Option<usize> = None;
+    for (i, m) in path.moves.iter().enumerate() {
+        let Some(arc) = m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-9) else {
+            continue;
+        };
+        let r = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
+        match out.last_mut() {
+            Some(h) if last.is_some_and(|l| l + 1 == i) && h.1.x == arc.center.x && h.1.y == arc.center.y => h.3 = m.to.z,
+            _ => out.push((i, arc.center, r, m.to.z)),
+        }
+        last = Some(i);
+    }
+    out
+}
+
+/// #3397: on the band, no re-entry helix bores the column of an earlier
+/// helix at the same depth - the orbits of two helices that bore to one
+/// level do not overlap (Outside step 3 read moves 2 and 16, 0.73 mm
+/// apart; Inside step 4 read moves 2 and 12, 0.50 mm apart).
+#[test]
+fn no_two_band_helices_bore_one_column() {
+    for (start, p) in band_plans() {
+        let path = pocket_started(&band().2, &p, &[], &CornerRelief::default(), start).expect("plan");
+        let hs = helices(&path);
+        assert!(hs.len() > 1, "{start:?} step {}: the band re-enters by helix: {hs:?}", p.stepover);
+        for (k, a) in hs.iter().enumerate() {
+            for b in hs.iter().skip(k + 1).filter(|b| (b.3 - a.3).abs() < 1e-3) {
+                let d = (a.1.x - b.1.x).hypot(a.1.y - b.1.y);
+                assert!(d >= a.2 + b.2 - 1e-6, "{start:?} step {}: helices at moves {} and {} are {d:.3} apart", p.stepover, a.0, b.0);
+            }
+        }
     }
 }
 
@@ -315,3 +351,4 @@ fn a_pocket_with_a_hollow_boss_is_cut_whole() {
 // #4153: the old-planner baseline of each phase-1 kind (golden pins).
 #[path = "pass_start_levels/kernel_baseline/mod.rs"]
 mod kernel_baseline;
+

@@ -154,8 +154,22 @@ fn a_foreign_owned_unwritable_file_is_refused_by_name() {
     if old.uid() == file.metadata().expect("meta").uid() {
         return; // running as that owner: nothing foreign to test
     }
-    let err = refuse_foreign_file(&file, root_file, &old).expect_err("refused");
-    assert!(err.to_string().contains("another user"), "{err}");
+    // On some hosts a write-open of /etc/passwd by a non-root user blocks
+    // (a file-access policy) instead of failing (#6659). The guard runs on a
+    // helper thread; a host where it does not return in time skips the pin.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(refuse_foreign_file(&file, root_file, &old).map_err(|e| e.to_string()));
+    });
+    let result = match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+        Ok(result) => result,
+        Err(_) => {
+            eprintln!("skipped: a write-open of {} does not return on this host (#6659)", root_file.display());
+            return;
+        }
+    };
+    let err = result.expect_err("refused");
+    assert!(err.contains("another user"), "{err}");
 }
 
 #[cfg(unix)]

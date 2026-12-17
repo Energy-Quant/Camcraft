@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_gcode::{Dialect, ParseOptions, ReferencePositions};
+use camcraft_gcode::{DReading, Dialect, ParseOptions, ReferencePositions};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
 
@@ -107,7 +107,7 @@ fn g_words(line: &str) -> Vec<f64> {
 /// # Errors
 /// The parser's line-numbered refusal, as text.
 pub fn read(text: &str, dialect: Dialect, wcs: &BTreeMap<u8, [f64; 3]>, start: Option<[f64; 3]>) -> Result<Program, String> {
-    read_with(text, dialect, wcs, start, &[], None)
+    read_with(text, dialect, wcs, start, &[], None, None)
 }
 
 /// Parse `text` with `dialect`. `wcs` maps the offsets that the run
@@ -116,6 +116,8 @@ pub fn read(text: &str, dialect: Dialect, wcs: &BTreeMap<u8, [f64; 3]>, start: O
 /// `start` is the tool tip before the first move, in its work frame.
 /// `passive_m` lists the machine M codes that move no axis (`--passive-m`,
 /// #4723). `indexed_a` states the machine's indexed A axis (`--indexed-a`, #5091).
+/// `comp` is the stated D reading (`--comp`, #4784) with the `(T number, radius mm)` of each
+/// `--tools` entry; with none, a `G41`/`G42` program is refused (its radius is unset).
 ///
 /// # Errors
 /// The parser's line-numbered refusal, as text.
@@ -126,10 +128,12 @@ pub fn read_with(
     start: Option<[f64; 3]>,
     passive_m: &[u16],
     indexed_a: Option<camcraft_gcode::IndexedA>,
+    comp: Option<(DReading, &[(u32, f64)])>,
 ) -> Result<Program, String> {
+    let cutter_radii = comp.map(|(reading, tools)| reading.radii(tools)).unwrap_or_default();
     // The parse below gets the caller's passive M codes and indexed A axis.
     let parse_with = |text: &str, options: &ParseOptions| {
-        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, ..options.clone() })
+        camcraft_gcode::parse_with(text, &ParseOptions { passive_m: passive_m.to_vec(), indexed_a, cutter_radii: cutter_radii.clone(), ..options.clone() })
     };
     let mut references = ReferencePositions {
         g28: Some(Point3::ZERO),
@@ -148,6 +152,10 @@ pub fn read_with(
         *slot = Some(Point3::new(at[0], at[1], at[2]));
     }
     let parsed = parse_with(text, &ParseOptions { dialect, references, ..Default::default() }).map_err(|e| e.to_string())?;
+    // #4784: under the radius reading a D word must name the cutting tool.
+    if let Some((DReading::Radius, tools)) = comp {
+        camcraft_gcode::check_span_tools(&parsed, tools).map_err(|e| e.to_string())?;
+    }
     let turns = parsed.index_turns.iter().map(|t| (t.line, t.from_deg, t.to_deg)).collect();
     let source: Vec<&str> = text.lines().collect();
     let words_at = |line: usize| source.get(line.wrapping_sub(1)).map(|l| g_words(l)).unwrap_or_default();

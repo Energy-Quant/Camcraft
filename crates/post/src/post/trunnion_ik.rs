@@ -38,10 +38,10 @@
 //! subdivided from there. After a tilted pose that the pass did not solve,
 //! the machine pose is not known, and the section is refused.
 //!
-//! A script that declares `trunnionTimedTurns = true` has each rapid that
-//! turns A or C timed by the stated axis limits and carrying its `F`
-//! (#5313: a control whose G0 moves each axis at its own speed would leave
-//! the line); a rotary with no stated limit leaves it an untimed rapid.
+//! A script that declares `trunnionTimedTurns = true` has each rapid that turns A or C timed by the
+//! stated axis limits and carrying its `F` (#5313: a control whose G0 moves each axis at its own speed
+//! would leave the line); a rotary with no stated limit leaves it an untimed rapid. A rapid that holds
+//! A and C is a G0 only where its dogleg stays in the part-frame box of its ends (#6273, `trunnion_dogleg`).
 //!
 //! A script that declares `trunnionIndexAtSectionStart = true` indexes to
 //! every section's first move itself (lift, turn, approach). The pass then
@@ -63,7 +63,7 @@ use super::wcs_rotate::chunk_bounds;
 use super::PostError;
 use crate::cl::angles_to_axis;
 use crate::kinematics::{
-    forward_part, solve_g93_solved_moves, solve_path_platter, solve_path_wound, AcTrunnionConfig, G93Decision, G93Options,
+    forward_part, solve_path_platter, solve_path_wound, AcTrunnionConfig, G93Decision, G93Options,
     MachinePose, PathMove, PathOptions, SolvedMove,
 };
 use crate::machine::Machine;
@@ -244,7 +244,7 @@ fn stated_platter(cfg: &AcTrunnionConfig, axis: [f64; 3], abc: [f64; 3]) -> Opti
     Some(cfg.c.zero_offset_deg + cfg.c.sign.unwrap_or(cfg.sign).factor() * phi)
 }
 
-fn same(a:([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
+fn same(a: Pose, b: Pose) -> bool {
     let near = |p: [f64; 3], q: [f64; 3], tol: f64| p.iter().zip(q).all(|(x, y)| (x - y).abs() <= tol);
     near(a.0, b.0, 1e-9) && near(a.1, b.1, 1e-12)
 }
@@ -361,7 +361,7 @@ fn section(
     }
     .map_err(|e| refuse(e.to_string()))?;
     within_travel(machine, &solved, &cfg.c.name).map_err(refuse)?;
-    let feeds = solve_g93_solved_moves(&solved, &limits, g93).map_err(|e| refuse(e.to_string()))?;
+    let feeds = super::trunnion_dogleg::g93_feeds(&cfg, &solved, &limits, g93).map_err(refuse)?;
     let mut segs = solved.iter().zip(feeds).peekable();
     for (k, r) in chunk.iter().enumerate() {
         let Record::Move(m) = r else {

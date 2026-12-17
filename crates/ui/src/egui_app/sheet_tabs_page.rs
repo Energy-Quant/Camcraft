@@ -136,3 +136,39 @@ fn suppress_rows(ui: &mut Ui, u: Unit, t: &mut JetTabsOp) {
         }
     });
 }
+
+const LOOP_SHAPES: [&str; 2] = ["Triangle", "Arc"];
+
+/// Corner loops and contour overcut of a sheet cut (#5060, #4584).
+pub(super) fn finish_fields(
+    ui: &mut Ui,
+    u: Unit,
+    finish: &mut camcraft_app::sheet::ContourFinish,
+    control_comp: bool,
+    id_prefix: &str,
+) {
+    use camcraft_app::sheet::{CornerLoops, LoopShape};
+    let mut loops_on = finish.corner_loops.is_some();
+    check_row(ui, "Corner loops", &mut loops_on);
+    if loops_on {
+        let l = finish.corner_loops.get_or_insert(CornerLoops {
+            min_angle: 45.0,
+            size: 2.0,
+            shape: LoopShape::Triangle,
+        });
+        prop_row(ui, "Minimum corner angle", |ui| num_unit(ui, &mut l.min_angle, "\u{b0}"));
+        prop_row(ui, "Loop size", |ui| num(ui, u, &mut l.size));
+        let mut si = usize::from(l.shape == LoopShape::Arc);
+        prop_row(ui, "Loop shape", |ui| combo(ui, &format!("{id_prefix}.loop_shape"), &mut si, &LOOP_SHAPES));
+        l.shape = if si == 1 { LoopShape::Arc } else { LoopShape::Triangle };
+    } else {
+        finish.corner_loops = None;
+    }
+    prop_row(ui, "Overcut", |ui| num(ui, u, &mut finish.overcut));
+    if control_comp {
+        consequence(
+            ui,
+            "corner loops and overcut require computer compensation (in-control G41/G42 refuses them)",
+        );
+    }
+}

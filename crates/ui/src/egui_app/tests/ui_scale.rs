@@ -97,3 +97,19 @@ fn the_appearance_ui_scale_pick_zooms_and_reset_restores_it() {
     super::settings_window::press(&mut h, settings::APPLY);
     assert_eq!(view::load(&file).0.ui_scale, UiScale::P100, "the reset is kept");
 }
+
+/// #6440: the UI-scale hint names the key that works: Cmd on macOS, Ctrl
+/// elsewhere, for all three zoom keys, and never the other word.
+#[test]
+fn ui_scale_hint_names_the_platform_command_key() {
+    let mac = settings::ui_scale_hint_for(true);
+    for key in ["Cmd+Plus", "Cmd+Minus", "Cmd+0"] {
+        assert!(mac.contains(key), "macOS hint names {key}: {mac}");
+    }
+    assert!(!mac.contains("Ctrl"), "macOS hint has no Ctrl: {mac}");
+    let other = settings::ui_scale_hint_for(false);
+    for key in ["Ctrl+Plus", "Ctrl+Minus", "Ctrl+0"] {
+        assert!(other.contains(key), "other hint names {key}: {other}");
+    }
+    assert!(!other.contains("Cmd"), "other hint has no Cmd: {other}");
+}

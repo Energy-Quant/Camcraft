@@ -26,6 +26,8 @@ use serde_json::{Value, json};
 
 #[path = "tool_library/converted_3662.rs"]
 mod converted_3662;
+#[path = "tool_library/flat_bottom_drill_3902.rs"]
+mod flat_bottom_drill_3902;
 #[path = "tool_library/reamer_counterbore_3573.rs"]
 mod reamer_counterbore_3573;
 

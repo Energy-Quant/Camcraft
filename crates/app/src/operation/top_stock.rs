@@ -43,13 +43,14 @@ pub(super) fn carried(
     stock: &[Triangle],
     prior: Option<&mut PriorCell>,
 ) -> Option<f64> {
-    let top = top.filter(|z| z.is_finite())?;
-    let raw = regional_top(region, stock).filter(|z| *z > top + Z_TOL)?;
     // Simulate only when the raw comparison finds stock above the top;
     // share the same lazy prior used by reach/rapid laws. Unknown
-    // removal never counts as air.
-    let remaining = prior.and_then(|p| lowered_top(raw, region, p)).unwrap_or(raw);
-    (remaining > top + Z_TOL).then_some(remaining)
+    // removal never counts as air (#6555: the law is StockAtStart's).
+    let raw = || regional_top(region, stock);
+    match prior {
+        Some(p) => p.carry_top(top, raw, region),
+        None => crate::stock_sim::first_level_top(top, raw, Z_TOL, |_| None),
+    }
 }
 
 /// #5641: a readable prior surface can lower the stock top used by a 2D
@@ -57,12 +58,7 @@ pub(super) fn carried(
 /// Unknown removal leaves the generator's original stock top unchanged.
 pub(super) fn remaining(region: &Region, stock: &[Triangle], prior: &mut PriorCell) -> Option<f64> {
     let raw = regional_top(region, stock)?;
-    lowered_top(raw, region, prior)
-}
-
-fn lowered_top(raw: f64, region: &Region, prior: &mut PriorCell) -> Option<f64> {
-    let dex = prior.get()?;
-    prior_top(region, &Columns::of_grid(dex)).map(|z| raw.min(z))
+    prior.lowered_top(raw, region)
 }
 
 fn regional_top(region: &Region, stock: &[Triangle]) -> Option<f64> {
@@ -199,43 +195,11 @@ fn raw_top(region: &Region, stock: &[Triangle]) -> Result<Option<f64>, GenError>
     Ok(top)
 }
 
-/// Read every prior cell that can meet the region, not just its centre or the
-/// approach point. Padding by a cell diagonal includes boundary cells (and may
-/// conservatively keep a warning at a pocket wall). No sampled cell = unknown.
-fn prior_top(region: &Region, dex: &Columns<'_>) -> Option<f64> {
-    // #586 (M7.3): read through the column seam, a rest grid or a field
-    // stock alike - the same lattice formulas as before.
-    let (cell, o) = (dex.cell(), dex.origin());
-    let padded = region.offset(cell * std::f64::consts::SQRT_2).ok()?;
-    let (lo, hi) = padded.bounds()?;
-    let ix0 = ((lo.x - o.x) / cell).floor().max(0.0) as usize;
-    let iy0 = ((lo.y - o.y) / cell).floor().max(0.0) as usize;
-    let ix1 = ((hi.x - o.x) / cell)
-        .ceil()
-        .clamp(0.0, dex.nx() as f64) as usize;
-    let iy1 = ((hi.y - o.y) / cell)
-        .ceil()
-        .clamp(0.0, dex.ny() as f64) as usize;
-    let mut top: Option<f64> = None;
-    for iy in iy0..iy1 {
-        for ix in ix0..ix1 {
-            if padded.contains(dex.center(ix, iy)) {
-                let z = dex.top_at(ix, iy);
-                if z.is_nan() {
-                    return None;
-                }
-                top = Some(top.map_or(z, |a| a.max(z)));
-            }
-        }
-    }
-    top.filter(|z| z.is_finite())
-}
-
 #[cfg(test)]
 mod tests {
     /// The tests' grids read through the seam, as production does.
     fn prior_top_grid(region: &crate::geo2d::Region, dex: &super::Dexel) -> Option<f64> {
-        super::prior_top(region, &super::Columns::of_grid(dex))
+        crate::stock_sim::region_top(region, &crate::stock_sim::Columns::of_grid(dex))
     }
     use super::*;
     use crate::geometry::{Point3, cube};
@@ -333,6 +297,21 @@ mod tests {
             dex.lower(k, f64::NEG_INFINITY);
         }
         assert_eq!(prior_top_grid(&patch(1.0, 3.0), &dex), None);
+    }
+
+    /// #6555: both tops read the stock at the start through
+    /// `StockAtStart`, lowered by the grid the program ahead leaves.
+    #[test]
+    fn carried_and_remaining_tops_are_lowered_by_the_stock_at_start() {
+        let stock = cube(Point3::ZERO, Point3::new(5.0, 5.0, 10.0)).facets.to_vec();
+        let grid = || Dexel::block(0.0, 0.0, 5.0, 5.0, 7.0, 0.25).expect("grid");
+        let mut cell = PriorCell::of_grids(Some(grid()), None);
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut cell)), Some(7.0));
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, None), Some(10.0));
+        assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut cell), Some(7.0));
+        let mut unknown = PriorCell::of_grids(None, None);
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut unknown)), Some(10.0));
+        assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut unknown), None);
     }
 }
 

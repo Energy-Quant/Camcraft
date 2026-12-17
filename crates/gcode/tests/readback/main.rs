@@ -7,6 +7,7 @@ mod coverage;
 mod every_rule;
 mod false_pass;
 mod golden_sweep;
+mod klartext;
 mod limits;
 mod motion_probes;
 mod path_tolerance;
@@ -14,6 +15,7 @@ mod plan;
 mod plan_match;
 mod rapid_in_stock;
 mod report;
+mod stepped_plunge;
 mod travel_limits;
 mod two_ops;
 
@@ -26,7 +28,7 @@ use camcraft_gcode::readback::{
     check, plan_op, CheckInput, ExpectedPlan, Limits, OpContext, OpFacts, OpPlan, PlanFrame, Report, RuleId, Status,
     StockBox, Unit,
 };
-use camcraft_gcode::{Dialect, ParseOptions, ReferencePositions};
+use camcraft_gcode::{Dialect, KlartextOptions, ParseOptions, ReferencePositions};
 
 const GOLDEN_POCKET_CL: &str = include_str!("../../../app/tests/golden/pocket_zigzag_plate_with_island.cl");
 const GOLDEN_DRILL_CL: &str = include_str!("../../../app/tests/golden/drill_plate.cl");
@@ -52,6 +54,8 @@ pub struct Case {
     pub travel: [Option<(f64, f64)>; 3],
     pub path_tolerance: Option<f64>,
     pub blends: bool,
+    /// Some: the program is Klartext, read with these options.
+    pub klartext: Option<KlartextOptions>,
 }
 
 impl Case {
@@ -70,7 +74,13 @@ impl Case {
             travel: [None; 3],
             path_tolerance: None,
             blends: false,
+            klartext: None,
         }
+    }
+
+    /// The same case, read as a Klartext program with `options`.
+    pub fn as_klartext(&self, options: KlartextOptions) -> Case {
+        Case { klartext: Some(options), ..self.clone() }
     }
 
     pub fn with_travel(&self, travel: [Option<(f64, f64)>; 3]) -> Case {
@@ -95,6 +105,7 @@ impl Case {
             travel: self.travel,
             path_tolerance: self.path_tolerance,
             blends: self.blends,
+            klartext: self.klartext.as_ref(),
             limits,
         }
     }

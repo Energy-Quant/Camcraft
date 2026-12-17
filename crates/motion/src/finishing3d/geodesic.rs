@@ -172,7 +172,7 @@ fn resting(c: Point3, p: &Finish3DParams, r: f64, sups: &SupSet) -> bool {
     if !lim.is_finite() || lim <= 0.0 {
         return false; // a non-positive currency answers nothing
     }
-    for s in sups {
+    for s in sups.near(c.x, c.y) {
         if c.x < s.xmin || c.x > s.xmax || c.y < s.ymin || c.y > s.ymax {
             continue;
         }
@@ -248,7 +248,8 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     let mut buckets: Vec<Vec<Seg>> = (0..nlevels).map(|_| Vec::new()).collect();
     let mut seen: Vec<HashSet<WeldedPair>> = (0..nlevels).map(|_| HashSet::new()).collect();
     let mut refused_pts = 0usize;
-    for t in &tris {
+    for (idx, t) in tris.iter().enumerate() {
+        crate::cancel::check_every(idx, 255)?;
         let mut hits: Vec<(i64, Point3)> = Vec::new();
         for &(a, b) in &[(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (da, db) = (d[a], d[b]);
@@ -309,6 +310,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     let mut trimmed = 0usize;
     let law = LinkLaw { clearance_z: p.clearance_z, r, limit: r - p.tolerance, sups: &sups };
     'levels: for segs in &buckets {
+        crate::cancel::check()?;
         let mut runs = chain(segs);
         runs.retain(|pts| pts.len() >= 2);
         runs.sort_by(|a, b| cmp_pt(a[0], b[0]));
@@ -392,9 +394,7 @@ pub fn geodesic(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Gen
     law.lift(&mut b);
     let path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid(
-            "geodesic path left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("geodesic path left the finite horizon".into()));
     }
     Ok(path)
 }

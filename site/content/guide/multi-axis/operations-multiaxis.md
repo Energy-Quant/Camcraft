@@ -8,7 +8,8 @@ aliases = ["guide/operations-multiaxis/"]
 This page is the reference for the kinds in the **Multi-axis** group of
 the [operations](@/guide/operations/_index.md) ribbon: 5-Axis Contour, 5-Axis
 Parallel, 5-Axis Flow, Multi-Axis Contour, Swarf, Advanced Swarf, Rotary
-Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Multi-Axis Rough and
+Contour, Rotary Parallel, Rotary Offset, Rotary Flow, Rotary Guided,
+Multi-Axis Rough and
 Multi-Axis Deburr. For the
 tabs themselves and what a click picks, see that page; for what a refusal
 means in general, see [Reading a refusal](@/guide/reference/refusals.md).
@@ -287,7 +288,7 @@ an upright Z part axis and a horizontal X part axis.
 | Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
 
 **Resolved rotation axis.** On the **Passes** tab, Rotary Contour, Rotary
-Parallel, Rotary Offset and Rotary Flow show **Resolved rotation axis**
+Parallel, Rotary Offset, Rotary Flow and Rotary Guided show **Resolved rotation axis**
 with its source (**Stated by operation**, **Stated by machine** or **Fitted
 from model**), the **Axis point (setup frame)** and the **Axis direction**.
 The rows read the current draft and use the same resolver as generation. They
@@ -305,6 +306,7 @@ along it: Rotary Parallel".
 <!-- catalog:examples:start -->
 **Example cases**
 
+- [multiaxis/wrap-right-inch](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrap-right-inch)
 - [multiaxis/wrapped](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/wrapped)
 <!-- catalog:examples:end -->
 
@@ -461,6 +463,74 @@ opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
 stated ... - raise it"; "Rotary Flow needs a ball-nose tool, ...".
+
+## Rotary Guided
+
+<!-- catalog:examples:start -->
+**Example cases**
+
+- [multiaxis/guided](https://github.com/NeoTech/Camcraft/tree/main/examples/catalog/multiaxis/guided)
+<!-- catalog:examples:end -->
+
+{{ <icon name="op-rotary-guided" /> }} ![View of passes that run the length of a turned bar, each bent like the picked guide edge that steers it.](../../../operation-paths.svg#RotaryGuided)
+
+**For:** finishing a twisted or fluted part on a continuous 4-axis
+rotary, such as a twist drill blank, a twisted bar or a screw whose lead
+changes, with passes that run the length of the part. Each pass follows
+the twist of the picked guides, so the tool cuts along the flutes, not
+across them. Choose it when Rotary Parallel's straight passes cross the
+twist at a bad angle, or when the twist changes hand along the part.
+
+**Picks:** one or more edge chains on the Geometry tab: the guides.
+Chains that share an end join into one guide, and the Geometry tab names
+them **Guide 1**, **Guide 2**, and so on. A face or a point is refused.
+
+**The guides steer; they do not bound.** Unlike Rotary Flow, the guides
+do not mark the edges of the area. The passes cover the whole part all
+the way round and from end to end along the axis. Between two guides the
+twist of each pass blends from one guide to the next. To machine only
+part of the length, state an **Axial window**.
+
+- Every pass runs one way along the axis and cuts climb (or
+  conventional) the same way. Between passes the tool lifts to the
+  retract radius (or the clearance radius) and returns to the start
+  side.
+- Where the twist changes hand, the passes follow it and the A axis
+  reverses there; the notes say at which station.
+- A guide that turns back along the axis is refused by name: a pass
+  cannot follow it end to end.
+
+**Rotation axis.** As for Rotary Flow: the operation's own stated axis,
+else the machine's rotary axis through the work offset, else the axis
+fitted to the model. A **Lateral shift** needs a stated axis.
+
+| Tab | Setting | Default |
+|---|---|---|
+| Heights | Clearance radius | 25 above the stock top, read as a ball-center radius about the axis |
+| Heights | Retract radius | off: links at the clearance radius |
+| Passes | Rotation axis | follows the machine |
+| Passes | Lateral shift | 0: the ball stands over the axis |
+| Passes | Stepover | Auto: by the scallop law; a stated value is the largest distance between neighbouring passes' ball centres, at every station (the passes are spaced unevenly) |
+| Passes | Cusp height | 0.05: the scallop budget between passes |
+| Passes | Axial window | off: the whole part along the axis; from and to in mm along the axis from the work offset origin |
+| Feeds | Feed / Plunge feed / Climb milling | 1200 / 300 / on |
+
+The tool stands on the radial from the axis. Lead and lag are not
+available on this kind yet; a project that states them is refused by
+name, and the Passes tab then shows the two angles so you can set them
+to 0.
+
+**Common refusals:** "Rotary Guided machines picked edge chains - pick
+them in the Geometry section, ..."; "Rotary Guided needs a ball-nose tool,
+..."; "Rotary Guided:
+guide chain N turns back along the axis at point ... - pick a guide that
+advances one way along the axis"; "Rotary Guided: guide chains N and M
+disagree at axial station ... - pick guides that follow one flute, or
+guides at different stations"; "Rotary Guided: the ball would cross the
+rotation axis at axial station ... - use a smaller ball"; "Rotary Guided:
+a lateral shift needs a stated rotation axis ...". On a machine with a
+limited rotary travel, a pass that turns past the travel is refused, and
+the post is blocked by name.
 
 ## Multi-Axis Rough
 

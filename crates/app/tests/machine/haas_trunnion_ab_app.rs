@@ -54,6 +54,7 @@ fn app_stream(turn: bool) -> (Vec<cnc::Record>, Option<Location>) {
     let at = Location { pos: Point3::new(15.0, 10.0, -6.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 44.0, dy: 54.0, dz: 21.0 }, at).expect("stock"));
     let params = OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(30.0),
         retract_z: Height::fixed(24.0),

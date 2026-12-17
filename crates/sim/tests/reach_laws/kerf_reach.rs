@@ -351,9 +351,10 @@ fn a_conviction_that_is_not_the_kerf_laws_keeps_its_verdict() {
         })
     };
     // 9.5 mm of flute reach Z 16.5 from the pass, over the stock's highest point: law (c4) does
-    // not name the pass, so a shank hit on it is another law's word.
+    // not name the pass, so a stock word on it is law (c)'s, re-read since #5695 by its bands:
+    // the holder stands 45 mm over the walls' top.
     let other = [Warning::ShankHit { at: 2, part: false }];
-    assert_eq!(reread(&short(9.5, 35.5), &other), other.to_vec());
+    assert_eq!(reread(&short(9.5, 35.5), &other), Vec::<Warning>::new());
     // A hit on the part is never law (c4)'s.
     let on_part = [Warning::ShankHit { at: 2, part: true }];
     assert_eq!(reread(&short(4.5, 40.5), &on_part), on_part.to_vec());

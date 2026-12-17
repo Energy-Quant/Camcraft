@@ -18,15 +18,31 @@ pub(super) struct ReachStats {
     pub(super) raw_sum: usize,
 }
 
-/// See [`band_reach_counted`].
+/// See [`band_reach_counted`]. When `acquit_ceiling` is `Some(ceil)`, every
+/// move is upright, non-turning, non-rotary and non-cycle, and
+/// `acquit_reach_by_prior` will unconditionally acquit any move whose wider
+/// bands all stay at or above `ceil` at every reach sample point; the slow
+/// stock-only `hidden_in_annulus` backstop is skipped only for those moves.
 pub(super) fn band_reach(
     path: &Toolpath,
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
 ) {
-    band_reach_counted(path, cx, rest, chord_tol, warns);
+    band_reach_with(path, cx, rest, chord_tol, acquit_ceiling, warns);
+}
+
+#[cfg(test)]
+pub(super) fn band_reach_counted(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    rest: &Rest,
+    chord_tol: f64,
+    warns: &mut Vec<Warning>,
+) -> ReachStats {
+    band_reach_with(path, cx, rest, chord_tol, None, warns)
 }
 
 /// (c) Shank/holder reach against rest material, then (c3) its
@@ -46,11 +62,12 @@ pub(super) fn band_reach(
 /// disc is a max over its samples (part outranks stock outranks clean)
 /// and every reading is pure in the sample, so neither the order nor a
 /// repeated sample can move it.
-pub(super) fn band_reach_counted(
+fn band_reach_with(
     path: &Toolpath,
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
 ) -> ReachStats {
     let mut stats = ReachStats::default();
@@ -62,7 +79,7 @@ pub(super) fn band_reach_counted(
         cx.mode,
         Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary
     ) {
-        super::sample_batch::judge(path, cx, rest, chord_tol, warns, &mut stats);
+        super::sample_batch::judge(path, cx, rest, chord_tol, acquit_ceiling, warns, &mut stats);
     }
     stats
 }

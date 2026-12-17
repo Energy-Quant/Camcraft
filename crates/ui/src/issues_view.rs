@@ -14,6 +14,8 @@ pub struct IssuesView {
     pub selected: Option<String>,
     /// The marked row is scrolled into view once, on the next draw.
     pub scroll: bool,
+    /// #6300 slice A: the reasons of failed actions; their rows are the card's.
+    pub reasons: crate::status_reasons::StatusReasons,
 }
 
 impl IssuesView {
@@ -36,7 +38,7 @@ impl IssuesView {
 pub(crate) fn tell_in_issues(state: &mut crate::state::State, name: &str) {
     use crate::operation_state::{OperationState, Word};
     let stands = camcraft_app::model::find_by_name(&state.world, name)
-        .is_some_and(|e| OperationState::of(&state.world, &e).word == Word::Failed);
+        .is_some_and(|e| OperationState::read(state, &e).word == Word::Failed);
     if stands {
         *state.status = format!("generation of {name} failed - see Issues");
         state.issues_view.ask(name);

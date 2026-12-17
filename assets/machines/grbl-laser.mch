@@ -5,9 +5,10 @@
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
         { "id": "gantry", "name": "Y", "type": "linear", "parts": [
-          { "id": "carriage", "name": "X", "type": "linear" }
-        ] },
-        { "id": "beam", "name": "laser head", "type": "head" }
+          { "id": "carriage", "name": "X", "type": "linear", "parts": [
+            { "id": "beam", "name": "laser head", "type": "head" }
+          ] }
+        ] }
       ] }
     ] } },
   "controller": { "post": "Grbl 1.1 Laser", "synced_configuration": { "parts": {

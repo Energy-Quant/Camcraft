@@ -19,6 +19,10 @@ pub(crate) const KEY_LABEL: &str = "Heights key";
 /// The card's title; the open operation's name follows it. The card shows
 /// it in capitals, as revD.
 pub(crate) const KEY_TITLE: &str = "Heights";
+/// #6441: the note under the rows while a shown operation's cached path is
+/// not current. A state word and the action only; the reason is in the
+/// Issues card.
+pub(crate) const CACHED_NOTE: &str = "Cached path \u{b7} regenerate";
 /// The card's inset from the view's left edge.
 pub(crate) const INSET: f32 = 10.0;
 /// The card's distance from the view's top edge (revD: about 20 px). A
@@ -48,12 +52,19 @@ pub(crate) struct Row {
 /// open operation (or a hidden one) gives no rows, and no card.
 #[must_use]
 pub(crate) fn rows(state: &State) -> Vec<Row> {
+    let u = state.units();
     interact::height_planes(state)
         .iter()
-        .map(|p| Row {
-            rgb: p.rgb,
-            name: p.name.to_string(),
-            value: crate::height_display::value_with_unit(state, p.z),
+        .map(|p| {
+            let mut value = crate::height_display::value_with_unit(state, p.z);
+            if matches!(p.name, "Bottom" | "Cut")
+                && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
+            {
+                value.push_str(" (Floor stock ");
+                value.push_str(&camcraft_app::units::len_signed(stock, u, 2));
+                value.push(')');
+            }
+            Row { rgb: p.rgb, name: p.name.to_string(), value }
         })
         .collect()
 }
@@ -134,7 +145,15 @@ pub(crate) fn paint(
     let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
     let title = lay(title_text(&state.op_ui.name), ink.title);
     let cells: Vec<_> = rows.iter().map(|r| (lay(r.name.clone(), ink.text), lay(r.value.clone(), ink.text))).collect();
-    let sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
+    let mut sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
+    // #6441: one more line under the rows, in the name column.
+    let note = crate::path_stale::shown_stale_path(state).then(|| {
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+        (lay(CACHED_NOTE.to_owned(), warn), warn)
+    });
+    if let Some((n, _)) = &note {
+        sizes.push((n.size(), egui::Vec2::ZERO));
+    }
     let top = pane.top() + TOP_INSET;
     let card = card_rect(pane, top, title.size(), &sizes, cube, pill)?;
     let painter = ui.painter_at(pane);
@@ -157,6 +176,9 @@ pub(crate) fn paint(
         let vx = value_x(card, value.size().x);
         painter.galley(egui::pos2(vx, y), value, ink.text);
         y += h + ROW_GAP;
+    }
+    if let Some((n, warn)) = note {
+        painter.galley(egui::pos2(x + SWATCH + SWATCH_GAP, y), n, warn);
     }
     // Hover only: the viewport under the card keeps its pointer.
     let resp = ui.interact(card, ui.scope_id().with("viewport_heights_key"), egui::Sense::hover());

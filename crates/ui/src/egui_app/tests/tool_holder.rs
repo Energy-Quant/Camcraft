@@ -108,10 +108,11 @@ fn apply_holder_lands_the_bt30_er20_and_undo_restores() {
 fn a_shank_the_holder_cannot_take_is_refused_by_name() {
     let mut harness = editor();
     pick(&mut harness, "BT30 Weldon 12 mm");
-    assert!(shows(&harness, "does not fit"), "the live check names it");
+    assert!(super::tool_library_assembly::reasons::posted_has(&harness, "does not fit"), "the live check names it in the hover text");
     click_apply_holder(&mut harness);
     assert!(drawn(&harness.state().state).is_none(), "nothing lands");
-    assert!(shows(&harness, "holder not set"), "Apply refuses by name, inside the window");
+    assert!(super::tool_library_assembly::reasons::row_has(&harness, "holder not set"), "Apply refuses by name, in the Issues card");
+    assert!(shows(&harness, "Refused - see Issues"), "the window shows the state word");
     let win = library_window(&harness);
     assert!(win.rect().contains_rect(win.get_by_role_and_label(egui::accesskit::Role::Button, "Apply").rect()), "Apply stays inside the window with an error");
 }

@@ -160,7 +160,9 @@ impl State {
             },
             None => (Vec::new(), Some("no folder for the user component library on this system".to_owned())),
         };
-        let l = Rc::new(LoadedLibrary { generation, all: component_library::with_builtins(user), path, error });
+        let (all, builtin_error) = component_library::with_builtins_checked(user);
+        let error = match (error, builtin_error) { (Some(u), Some(b)) => Some(format!("{u}; {b}")), (u, b) => u.or(b) };
+        let l = Rc::new(LoadedLibrary { generation, all, path, error });
         self.component_lib.loaded = Some(Rc::clone(&l));
         l
     }

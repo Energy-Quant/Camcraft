@@ -4,8 +4,8 @@
 //! pinned with its own figures: a WCS on the plate top under a tall block
 //! (the old reading passes a turn that strikes the tool) and a WCS on the
 //! block top (the old reading refuses a turn that clears). A setup that
-//! states nothing keeps the old reading and is named on the not-judged
-//! line. One undoable command writes the figure, and the project file
+//! states nothing is refused by name, beside the old reading's own lines.
+//! One undoable command writes the figure, and the project file
 //! keeps it under a version an older reader refuses.
 //! Provenance: our own tests over our own commands and a test-only
 //! machine file; the distances are plain geometry on the issue's boxes.
@@ -114,8 +114,9 @@ fn swing(report: &GateReport) -> Vec<&String> {
         .collect()
 }
 
+/// The not-stated refusal (#5455): a problem, so the post is refused.
 fn not_stated(report: &GateReport) -> bool {
-    report.not_judged.as_deref().is_some_and(|l| l.contains(PIVOT_NOT_STATED))
+    report.problems.iter().any(|p| p.starts_with(PIVOT_NOT_STATED))
 }
 
 fn dist(p: [f64; 3]) -> f64 {
@@ -133,11 +134,15 @@ fn a_wcs_on_the_plate_top_under_a_tall_block_is_judged_about_the_stated_pivot() 
     assert!((from_wcs - 219.4).abs() < 0.05 && (from_pivot - 238.7).abs() < 0.05, "{from_wcs} {from_pivot}");
     assert!(230.0 - from_wcs >= MARGIN_MM && 230.0 - from_pivot < 0.0, "the old reading clears, the block strikes");
 
-    // Not stated: the old reading, and the post says who was not placed.
+    // Not stated: the old reading clears, and the post is refused by name.
     let report = posting::verification_report(&world);
     assert!(swing(&report).is_empty(), "{:?}", report.problems);
-    let line = report.not_judged.clone().expect("named, never silent");
-    assert!(line.contains(PIVOT_NOT_STATED) && line.contains("Setup1") && line.contains("wcs_from_pivot"), "{line}");
+    let refused: Vec<_> = report.problems.iter().filter(|p| p.starts_with(PIVOT_NOT_STATED)).collect();
+    assert_eq!(refused.len(), 1, "one refusal per setup: {:?}", report.problems);
+    for text in ["Setup1", "wcs_from_pivot", "the post is refused"] {
+        assert!(refused[0].contains(text), "{text}: {}", refused[0]);
+    }
+    assert!(!posting::verification_gate(&world).is_empty(), "the gate refuses the post");
 
     // Stated: the block's top corner swings 8.7 into the tool - refused.
     run(&world, &mut history, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0, 0.0, up])), "state the pivot");
