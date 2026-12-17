@@ -120,6 +120,7 @@ mod rotary_guided_link;
 mod rotary_guided_pass;
 mod rotary_guided_ridge;
 mod rotary_guided_scan;
+mod rotary_guided_stop;
 mod rotary_guided_twist;
 mod rotary_lead;
 mod rotary_lead_drive;
