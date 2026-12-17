@@ -53,6 +53,7 @@ fn circular(start: Pick, exit: Pick, vault: bool) -> camcraft_app::schema::Opera
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
+        spindle_rpm: None,
     }
 }
 
