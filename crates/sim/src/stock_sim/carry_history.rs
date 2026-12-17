@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use super::carry_exact::{Frame, box_span};
+use super::cut_reach_index::ReachCache;
 use super::carry_profile::Profile;
 use super::cut::SimOp;
 use super::dexel::Dexel;
@@ -65,6 +66,8 @@ pub(super) struct History {
     pub(super) clips: Vec<Clip>,
     pub(super) active: bool,
     pub(super) entry: Option<Arc<History>>,
+    /// XY reach index. Empty after a clone; rebuilt when `cuts.len` changes.
+    pub(super) reach_cache: ReachCache,
 }
 
 impl History {
@@ -80,6 +83,7 @@ impl History {
             clips: Vec::new(),
             active: false,
             entry: None,
+            reach_cache: ReachCache::default(),
         }
     }
 
@@ -95,6 +99,7 @@ impl History {
             clips: Vec::new(),
             active: false,
             entry: None,
+            reach_cache: ReachCache::default(),
         }
     }
 
@@ -153,7 +158,7 @@ impl History {
     }
 
     pub(super) fn spans(&self, x: f64, y: f64) -> Result<Vec<Span>, String> {
-        self.spans_among(x, y, None)
+        super::cut_reach_index::spans_reaching(self, x, y)
     }
 
     /// `spans` over `among` only: cut indices in their order, with every

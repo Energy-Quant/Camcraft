@@ -48,7 +48,7 @@ fn sample_box_tile(
     worst: &mut Option<f64>,
     work: &mut ScanWork,
 ) {
-    if !work.pay_points(body, 5) {
+    if !work.pay_points(body, x, y, tol, 5) {
         return; // spent: the caller reads `work`, never this tile as clear
     }
     let (cx, cy) = ((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5);
@@ -91,7 +91,7 @@ fn resolve_box_tile(
 ) {
     let [x, y, z] = bounds;
     let span_z = z.1 - z.0;
-    if !(span_z.is_finite() && span_z > tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(body) {
+    if !(span_z.is_finite() && span_z > tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(body, x, y, tol) {
         return;
     }
     match body.classify_region(x, y, z, tol, tol, budget) {
@@ -200,10 +200,10 @@ impl<'a> MeshQuery<'a> {
     }
 
     fn leaf(&self, bounds: [(f64, f64); 3], inside: bool, max_reach: f64, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
-        if !work.pay_points(self.body, 5) {
+        let [x, y, z] = bounds;
+        if !work.pay_points(self.body, x, y, self.tol, 5) {
             return; // spent: the caller reads `work`
         }
-        let [x, y, z] = bounds;
         let (cx, cy) = ((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5);
         for (px, py) in [(cx, cy), (x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)] {
             let Ok(stock) = self.body.eroded_spans_at(px, py, self.tol) else {
@@ -235,7 +235,7 @@ impl<'a> MeshQuery<'a> {
     fn resolve(&self, bounds: [(f64, f64); 3], inside: bool, prefer_x: bool, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
         let [x, y, z] = bounds;
         let span_z = z.1 - z.0;
-        if !(span_z.is_finite() && span_z > self.tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(self.body) {
+        if !(span_z.is_finite() && span_z > self.tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(self.body, x, y, self.tol) {
             return;
         }
         // Each region may read the stock's mesh up to HISTORY_BUDGET facets;
