@@ -170,6 +170,58 @@ impl<'a> Ctx<'a> {
     pub fn holds(&self, path: &[Point2]) -> Result<bool, Refusal> {
         geo(self.legal.holds_path(path))
     }
+    /// The shared check of each entry path (#4895 a1 review): no stretch of
+    /// `path` leaves the legal room, and the tool keeps its full radius from
+    /// each keep-out face along the exact moves. `sag` is how far the exact
+    /// move can stand off a stretch of `path` (the chord tolerance of a
+    /// sampled arc; 0 for straight moves). A geometry error is a refusal.
+    pub fn clears(&self, path: &[Point2], sag: f64) -> Result<bool, Refusal> {
+        Ok(self.holds(path)? && self.keep_out_gap(path) >= self.r() + sag.max(0.0))
+    }
+    /// [`Ctx::clears`] for the exact circle of `radius` about `c`: the
+    /// inscribed and the circumscribed polygons of the circle at chords
+    /// within `tol` stay in the legal room (the circle is between them), and
+    /// the tool on the circle keeps its full radius from each keep-out face
+    /// (the exact distance from `c`).
+    pub fn circle_clears(&self, c: Point2, radius: f64, tol: f64) -> Result<bool, Refusal> {
+        let inner = geo(camcraft_geometry::geo2d::arc_points(c, Point2::new(c.x + radius, c.y), std::f64::consts::TAU, tol))?;
+        let Some(segs) = inner.len().checked_sub(1).filter(|n| *n > 0) else { return Ok(false) };
+        let half = std::f64::consts::PI / segs as f64;
+        let out = radius / half.cos();
+        let outer: Vec<Point2> = (0..=segs)
+            .map(|j| (2 * j + 1) as f64 * half)
+            .map(|a| Point2::new(c.x + out * a.cos(), c.y + out * a.sin()))
+            .collect();
+        if !(self.holds(&inner)? && self.holds(&outer)?) {
+            return Ok(false);
+        }
+        Ok(self.keep_out_gap(&[c]) >= radius + self.r())
+    }
+    /// The shortest distance from `path` (its points and stretches) to the
+    /// keep-out: 0 when a point is inside it; infinite with no keep-out.
+    fn keep_out_gap(&self, path: &[Point2]) -> f64 {
+        let k = self.region.keep_out();
+        if k.is_empty() {
+            return f64::INFINITY;
+        }
+        if path.iter().any(|q| k.contains(*q)) {
+            return 0.0;
+        }
+        let mut gap = f64::INFINITY;
+        for l in k.loops() {
+            let pts = l.points();
+            for (i, &b0) in pts.iter().enumerate() {
+                let b1 = pts[(i + 1) % pts.len()];
+                if let [q] = path {
+                    gap = gap.min(camcraft_geometry::geo2d::point_segment_distance(*q, b0, b1));
+                }
+                for w in path.windows(2) {
+                    gap = gap.min(camcraft_geometry::geo2d::segment_gap(w[0], w[1], b0, b1));
+                }
+            }
+        }
+        gap
+    }
     /// The straight lead at depth from `from` to the cut start, or none
     /// when `from` is the cut start; `Err` when it leaves the legal room.
     pub fn straight_lead(&self, from: Point2) -> Result<Option<super::Lead>, Refusal> {

@@ -12,15 +12,16 @@
 //! list export is a read of the document plus a file write: no command,
 //! no history (the setup-sheet law).
 //! The setup's stated nose-to-rotary figure (#821) lands here too: one
-//! undoable `SetSetupNoseToAxis`.
+//! undoable `SetSetupNoseToAxis`; so does its WCS origin from the rotary
+//! pivot (#5465): one undoable `SetSetupWcsFromPivot`.
 //! Provenance: our own routing law (issues #389, #1526); no vendor material consulted.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_app::commands::{
-    CommandError, PostSettingsEdit, SetPostOptions, SetPostScriptOptions, SetPostSettings,
-    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion,
+    Command, CommandError, PostSettingsEdit, SetPostOptions, SetPostScriptOptions, SetPostSettings,
+    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion, SetSetupWcsFromPivot,
 };
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::schema::{PostOptions, PostRef};
@@ -194,16 +195,35 @@ impl State {
 
     /// #821: `setup` states its own nose-to-rotary figure (mm), or clears it.
     pub(super) fn set_setup_nose(&mut self, setup: &str, value: Option<f64>) {
-        match SetSetupNoseToAxis::new(&self.world, setup, value) {
+        let done = match value {
+            Some(v) => format!("{setup} states nose_to_axis {v:.3} mm"),
+            None => format!("{setup} judges its rotary from the machine's nose_to_axis less its stack"),
+        };
+        self.setup_figure(SetSetupNoseToAxis::new(&self.world, setup, value), done, "nose_to_axis");
+    }
+
+    /// #5465: `setup` states its WCS origin less its rotary pivot (mm,
+    /// document axes), or clears it.
+    pub(super) fn set_setup_wcs_from_pivot(&mut self, setup: &str, value: Option<[f64; 3]>) {
+        let done = match value {
+            Some([x, y, z]) => format!("{setup} states its WCS origin from the rotary pivot: [{x:.3}, {y:.3}, {z:.3}] mm"),
+            None => format!("{setup} states no WCS origin from the rotary pivot"),
+        };
+        let c = SetSetupWcsFromPivot::new(&self.world, setup, value);
+        self.setup_figure(c, done, "WCS origin from the rotary pivot");
+    }
+
+    /// One setup figure's command: run it as one undo step and say `done`,
+    /// or refuse it by the figure's `name` (#5465: the nose and the pivot
+    /// share this one history call).
+    fn setup_figure<C: Command + 'static>(&mut self, c: Result<C, CommandError>, done: String, name: &str) {
+        match c {
             Ok(c) => {
                 self.history.execute(&self.world, c);
                 self.doc_version += 1;
-                *self.status = match value {
-                    Some(v) => format!("{setup} states nose_to_axis {v:.3} mm"),
-                    None => format!("{setup} judges its rotary from the machine's nose_to_axis less its stack"),
-                };
+                *self.status = done;
             }
-            Err(err) => self.refuse(ErrorScope::Setup, format!("nose_to_axis not changed: {err}")),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("{name} not changed: {err}")),
         }
     }
 

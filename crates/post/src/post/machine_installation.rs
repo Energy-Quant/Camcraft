@@ -11,6 +11,8 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
     // states only this key stays raw, so lathe.mch does not gain the
     // mirrored name, spindle cap or coolant (#6321).
     installation::g_code_system(m)?;
+    // #7321: the same for the Grbl sender (`controller.grbl_control`).
+    installation::grbl_control(m)?;
     let has_facts = installation::FACT_KEYS
         .iter()
         .any(|key| m.pointer(key).is_some_and(|v| !v.is_null()));
@@ -62,6 +64,9 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     }
     if let Some(system) = m.g_code_system {
         out.entry("controller").or_insert_with(|| json!({}))["g_code_system"] = json!(system);
+    }
+    if let Some(control) = m.grbl_control {
+        out.entry("controller").or_insert_with(|| json!({}))["grbl_control"] = json!(control);
     }
     if let Some(n) = m.work_offset_max {
         out.entry("controller").or_insert_with(|| json!({}))["work_offset_max"] = json!(n);
@@ -136,6 +141,9 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     }
     if let Some(system) = m.pointer("/controller/g_code_system").filter(|v| !v.is_null()) {
         props["gCodeSystem"] = system.clone();
+    }
+    if let Some(control) = m.pointer("/controller/grbl_control").filter(|v| !v.is_null()) {
+        props["grblControl"] = control.clone();
     }
     if let Some(mode) = m.pointer("/tooling/tool_change").and_then(Value::as_str) {
         props["toolChangeMode"] = json!(mode);

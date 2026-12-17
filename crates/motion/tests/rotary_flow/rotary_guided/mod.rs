@@ -9,7 +9,9 @@
 //! law reads - the final proof and the walked jump law (`guards`) -
 //! share the part builders of `parts`. The #6466 containment (the
 //! angular and radial bands, their refusals) is `containment`; the
-//! bands under the #6464 link options are `containment_links`.
+//! bands under the #6464 link options are `containment_links`. The
+//! #7176 end stops are `ends`; the jump law over the travel along the
+//! cylinder under twisting guides (#7340) is `leads`.
 //!
 //! Provenance: our own test layout (AGENTS.md "New tests join a
 //! directory suite"); the parts are elementary radial height fields
@@ -17,9 +19,11 @@
 
 mod containment;
 mod containment_links;
+mod ends;
 mod flutes;
 mod guards;
 mod guides;
+mod leads;
 mod links;
 mod one_way;
 mod parts;

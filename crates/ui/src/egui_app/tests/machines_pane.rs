@@ -68,10 +68,17 @@ pub(super) fn click_steps(h: &mut Harness<'static, ShellUi>, at: egui::Pos2) {
 /// Open the Machines pane the way a user does: the ribbon's View door,
 /// then its "Machines" row.
 pub(super) fn open_machines(h: &mut Harness<'static, ShellUi>) {
+    open_groups(h);
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Machines").click();
     h.run_steps(2);
+}
+
+/// Open every kind group of the list, so a test finds any machine's row.
+pub(super) fn open_groups(h: &mut Harness<'static, ShellUi>) {
+    let browse = &mut h.state_mut().state.machines_pane.browse;
+    (0..super::super::machines_window::rows::GROUPS.len()).for_each(|slot| browse.set_open(slot, true));
 }
 
 pub(super) fn assert_no_commands(h: &Harness<'static, ShellUi>) {
@@ -128,9 +135,10 @@ fn selecting_a_shipped_machine_shows_its_sheet_and_a_clean_validation() {
     let sel = h.state().state.machines_pane.selected;
     let picked = h.state().state.machines_pane.list.as_ref().and_then(|l| sel.and_then(|i| l.get(i)));
     assert_eq!(picked.map(|e| e.name.as_str()), Some("Lathe"));
-    h.get_by_label("Validation: passes");
-    h.get_by_label("Axes");
-    h.get_by_label("Spindle");
+    h.get_by_label("Valid machine");
+    for group in ["Axes", "Spindle"] {
+        h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, group);
+    }
     assert_no_commands(&h);
 }
 
@@ -285,7 +293,7 @@ fn a_refused_machine_cannot_be_assigned_and_names_why() {
     {
         let p = &mut h.state_mut().state.machines_pane;
         let list = p.list.as_mut().expect("the catalogue was read");
-        list.push(bad.clone());
+        std::sync::Arc::make_mut(list).push(bad.clone());
         p.selected = Some(list.len() - 1);
     }
     h.run_steps(2);
@@ -338,14 +346,13 @@ fn use_for_this_setup_replaces_an_own_machine_and_leaves_the_document_alone() {
         .expect("the library lists the lathe");
     click_row(&mut h, &row_label(&lathe));
     h.run_steps(2);
-    h.get_by_label(USE_FOR_SETUP).click();
+    h.get_by_label(&format!("Use for {s}")).click();
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(camcraft_app::machine::of(&st.world).0, lathe_path, "status: {}", st.status);
     let own = camcraft_app::setup_mount::own_machine(&st.world, Some(&s)).map(|d| d.path);
     assert_eq!(own.as_deref(), Some(lathe_path.as_str()), "the setup's own machine took the pick");
     assert_eq!(camcraft_app::machine::document_of(&st.world), doc_before, "the document's machine is untouched");
-    assert!(button_disabled(&h));
     ctrl_z(&mut h);
     let world = &h.state().state.world;
     assert_eq!(camcraft_app::machine::of(world), own_before, "undo restores the setup's machine");
@@ -363,38 +370,26 @@ fn the_machines_pane_names_every_input() {
     assert!(bad.is_empty(), "unnamed inputs in machines pane: {bad:?}");
 }
 
-/// #2030: every machine kind has a filter entry, including both EDM kinds.
+/// #6570: every kind that the library holds has a group, which names it and
+/// folds exactly its own rows.
 #[test]
-fn the_kind_filter_offers_every_machine_kind_and_filters_its_rows() {
-    use camcraft_app::machine::Kind;
+fn every_machine_kind_has_a_group_that_folds_its_rows() {
+    use super::super::machines_window::rows::GROUPS;
     use egui::accesskit::Role;
-    let kinds = [
-        Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma,
-        Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm,
-    ];
     let mut h = blank_harness();
     h.run();
     open_machines(&mut h);
-    h.run_steps(3);
-    let rows: Vec<_> = h.state().state.machines_pane.list.as_ref()
-        .expect("the catalogue was read").iter()
-        .map(|e| (e.kind, row_label(e))).collect();
-    let mut current = "All";
-    for kind in kinds {
-        let at = h.get_by(|n| n.role() == Role::ComboBox
-            && n.value().as_deref() == Some(current)).rect().center();
-        click(&mut h, at);
-        h.run_steps(10);
-        for entry in kinds {
-            h.get_by_label(entry.word());
+    let list = h.state().state.machines_pane.list.clone().expect("the catalogue was read");
+    for (kind, label) in GROUPS.into_iter().filter(|(k, _)| list.iter().any(|e| e.kind == *k)) {
+        for open in [false, true] {
+            h.get_by_role_and_label(Role::DisclosureTriangle, label).scroll_to_me();
+            h.run_steps(10);
+            let at = h.get_by_role_and_label(Role::DisclosureTriangle, label).rect().center();
+            click(&mut h, at);
+            for e in list.iter() {
+                assert_eq!(h.query_by_label(&row_label(e)).is_some(), open || e.kind != kind, "{} with {label} open: {open}", e.name);
+            }
         }
-        h.get_by_label(kind.word()).click();
-        h.run_steps(3);
-        for (row_kind, label) in &rows {
-            assert_eq!(h.query_by_label(label).is_some(), *row_kind == Some(kind),
-                "{label} under the {} filter", kind.word());
-        }
-        current = kind.word();
     }
     assert_no_commands(&h);
 }

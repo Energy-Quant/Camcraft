@@ -77,8 +77,12 @@ note, because the file does not say where the preset stands on the slide:
 check at the control that the preset leaves the whole span on the slide.
 The shipped files that name a public source for their travel state their
 strokes: the Picomax 55, the Doosan DNM 5700 (both files), the EMCO
-VMC-200, the MAXICAM S0609 and the Mikron WF3 DCM. The other shipped files
-state none, so no span is judged on them.
+VMC-200, the MAXICAM S0609, the Mikron WF3 DCM, and the Tormach mills,
+24R router and xsTECH routers. Where two Tormach documents give different
+lengths, the file keeps the smaller one (the PCNC 1100 Z is 16.25 in). The
+Tormach lathes and the 1300PL plasma table state no stroke, because no span
+check reads one on their kind. The other shipped files state none, so no
+span is judged on them.
 
 The Z slide carries the spindle, so its span is measured at the gauge line:
 the tip Z plus the length of the tool. Two tools of different lengths in one
@@ -282,7 +286,12 @@ Genmitsu 3030-PROVer Ultra**, paired with the **Grbl 1.1** post. These
 files state only the travel and the spindle that the makers publish (the
 3030-PROVer Ultra also states its 2,000 mm/min axis rate). They state no
 machine-Z retract, so the Z lift stays in the work offset, and each tool
-change is an M0 stop.
+change is an M0 stop. The Shapeoko files state that Carbide Motion runs
+the program. Carbide 3D's guide "Supported G-codes" lists M6 as the tool
+change of Carbide Motion and M0 as program pause and end, so on a
+Shapeoko the post refuses each M0 stop by name: a tool change after the
+first tool, and a Program stop after an operation. Post each tool as its
+own program.
 **grblHAL 3-axis** and
 **TinyG 3-axis** are generic controller examples. Check their travel,
 spindle and retract settings against your actual machine before use. For a
@@ -304,7 +313,7 @@ constant rpm (G97) an operation over the limit is refused at the program
 gate, never silently capped. Slide strokes are judged on the posted path.
 
 The Tormach 8L, 15L Slant-PRO and 15LX Slant-PRO files state rigid
-tapping (from their operator manuals), so the Machines pane shows **yes**
+tapping (from their operator manuals), so the Machines window shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
@@ -395,8 +404,10 @@ judge laser removal, and the post gate says so. Machine file:
 ## Wire and sinker EDM
 
 The library includes **Sodick ALC400G** (`sodick-alc400g.mch`): X/Y
-travel is 400/300 mm and U/V travel is 150/150 mm, centred on zero in
-the file. Its stated taper maximum is 25 degrees at 130 mm work height.
+travel is 400/300 mm and U/V travel is 150/150 mm. The file states X
+and Y as the full stroke each way from the work origin, because it
+cannot know where the work origin is on the table; U and V are centred
+on the vertical wire. Its stated taper maximum is 25 degrees at 130 mm work height.
 The file ships an example starter set: the conditions `C110`,
 `C120` and `C130`, guide heights 0 and 130 mm, and automatic threading.
 These are not Sodick figures. Replace them with the rows of your
@@ -408,10 +419,14 @@ The ALC400G control has not been confirmed to match the Mark 21 post.
 
 The library also includes **Sodick AQ600L** (`sodick-aq600l.mch`) for
 the LN2W control. Its default post is **Sodick Wire EDM (LN2W)**. The
-file states X/Y travel 600/400 mm, U/V travel 80/80 mm and a taper
-maximum of 20 degrees: check these figures against the specification
-sheet of your machine. The conditions `C001`, `C002` and `C903` and the
-guide heights are examples. Replace them before you cut.
+file states X/Y travel 600/400 mm and U/V travel 80/80 mm: check these
+figures against the specification sheet of your machine. It states a
+taper maximum of 15 degrees, the limit of the standard guides in
+Sodick's training manual for the LN1W / LN2W control. A steeper taper
+needs other guides and flush nozzles: if your machine has them, raise
+`edm.max_taper_deg`. The file states no wire diameter list, so enter
+the wire sizes of your machine there. The conditions `C001`, `C002` and
+`C903` and the guide heights are examples. Replace them before you cut.
 
 The **Sodick Wire EDM (LN2W)** post starts each cut in this order:
 `G00 X Y U0. V0.` on one line, `Z0.`, `T91`, `T84`, `T94`, the `C` word,

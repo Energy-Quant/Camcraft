@@ -85,6 +85,8 @@ pub fn want_focus(ui: &Ui, on: bool) {
 pub fn claim_focus(ui: &Ui, id: Id) {
     if with(ui.ctx(), |r| std::mem::take(&mut r.want)) {
         ui.memory_mut(|m| m.request_focus(id));
+        // #7202: the request stays open until `id` kept the focus.
+        super::field_find::claimed(ui.ctx(), id);
     }
 }
 

@@ -170,7 +170,7 @@ pub fn axial_warnings(facets: &[Triangle], path: &Toolpath, tool_d: f64, tol: f6
         // the floor. #4757: a through hole that stops above its far face
         // (a depth override) has rest too.
         if c.kind != CycleKind::Spot && c.bottom_z > h.floor_z + tol {
-            warns.push(Warning::Envelope { at, gouge_mm: 0.0, rest_mm: c.bottom_z - h.floor_z });
+            warns.push(Warning::Envelope { at, gouge_mm: 0.0, rest_mm: c.bottom_z - h.floor_z, over: None });
         }
     }
     warns

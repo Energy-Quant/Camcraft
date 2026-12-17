@@ -137,6 +137,39 @@ fn the_edge_is_ridden_at_the_radius_and_under_its_height_and_a_side_into_the_par
     assert!(ys[0] * ys[1] > 0.0 && (ys[0] - ys[1]).abs() > 9.0, "left and right stand on the two sides: {ys:?}");
 }
 
+/// #2832: the edge follow's ladder is its depth under the edge. 5 mm in
+/// 2 mm stepdowns rides 2, 4 and 5 under the edge (z 10); with equal
+/// steps the same three passes ride 5/3 apart. Neither goes under the
+/// depth, and no step is over the stepdown.
+#[test]
+fn the_edge_follow_passes_read_the_ladder_mode() {
+    let passes = |equal: bool| {
+        let (world, mut h) = brick();
+        let mut p = trace(Some(EdgeFollow { depth: 5.0, ..follow(EdgeFollowSide::Left) }));
+        if let OpParams::Trace { stepdown, picks, .. } = &mut p {
+            (*stepdown, picks.equal_steps) = (2.0, equal);
+        }
+        h.execute(&world, CreateOperation::new(&world, "T1", MILL, SrcRef::Entity("plate".into()), p).expect("create"));
+        h.execute(&world, SetOperationGeometry::new(&world, "T1", front_top_edge(&world)).expect("pick"));
+        let (path, _) = generate(&world).unwrap_or_else(|e| panic!("equal {equal}: {e}"));
+        let mut zs: Vec<f64> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9).map(|m| m.to.z).collect();
+        zs.sort_by(|a, b| b.total_cmp(a));
+        zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        let lowest = path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+        assert!(lowest >= 5.0 - 1e-9, "equal {equal}: nothing under the depth: {lowest}");
+        let mut above = 10.0;
+        for z in &zs {
+            assert!(above - z <= 2.0 + 1e-9, "equal {equal}: a step over the stepdown: {zs:?}");
+            above = *z;
+        }
+        zs
+    };
+    let near = |got: &[f64], want: [f64; 3]| got.len() == 3 && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6);
+    let (rem, eq) = (passes(false), passes(true));
+    assert!(near(&rem, [8.0, 6.0, 5.0]), "the remainder ladder: {rem:?}");
+    assert!(near(&eq, [10.0 - 5.0 / 3.0, 10.0 - 10.0 / 3.0, 5.0]), "the equal ladder: {eq:?}");
+}
+
 #[test]
 fn a_closed_side_on_an_open_edge_is_refused_by_name() {
     let (world, mut h) = brick();

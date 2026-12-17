@@ -7,7 +7,7 @@
 //! prove each check (`standins`), and the registry of the 16 phase-1 kinds
 //! (`registry`).
 //!
-//! Gate map: covers pathkernel::{frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::hole, entry::material, entry::proof, entry::room, entry::stage, plan, recipe}.
+//! Gate map: covers pathkernel::{frame, verdict, region, region_build, region_check, region_chain, selection, guide, guide::choice, guide::rings, guide::parts, guide::rows, guide::cover, guide::mark, guide::all, guide::medial, guide::trace, guide::helix, guide::lead, order, order::side, order::chain, order::stage, load, link, link::proof, link::route, link::approach, entry, entry::air, entry::column, entry::exit, entry::helix_exact, entry::hole, entry::material, entry::proof, entry::room, entry::seed, entry::stage, plan, recipe}.
 //! Provenance: our own design record, RECOMMENDED.md heading "#4024 - Path
 //! kernel K0" (the laws as checks), and the delivery plan
 //! docs/decisions/4325-path-kernel-delivery.md.
@@ -48,6 +48,8 @@ mod guide_rings;
 mod guide_rows;
 #[path = "laws/guide_trace.rs"]
 mod guide_trace;
+#[path = "laws/helix_entry.rs"]
+mod helix_entry;
 #[path = "laws/kit.rs"]
 mod kit;
 #[path = "laws/kit_geo.rs"]
@@ -94,5 +96,7 @@ mod refusals;
 mod region;
 #[path = "laws/registry.rs"]
 mod registry;
+#[path = "laws/seed_pick.rs"]
+mod seed_pick;
 #[path = "laws/standins.rs"]
 mod standins;

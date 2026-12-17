@@ -17,7 +17,7 @@
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
 use camcraft_app::view::{Antialias, UiScale};
-use egui::{ComboBox, Ui};
+use egui::Ui;
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
 
@@ -39,6 +39,8 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
 /// The prefix of the names the kit's window publishes (`settings:ok`, ...).
 pub(crate) const PREFIX: &str = "settings";
+/// The width of an Appearance dropdown, at least (it grows to its longest row).
+const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
@@ -229,6 +231,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);
+        super::settings_planner::set_debug_v2_paths(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -255,7 +258,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     let help = "The colours of the whole application.";
     row(ui, THEME, Some(help), |ui| {
         layout::prop_row_hint(ui, THEME, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-theme").selected_text(selected).show_ui(ui, |ui| {
+            let r = layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
                 for (k, (label, cmd)) in options.iter().enumerate() {
                     let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
                     let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
@@ -269,20 +272,20 @@ fn appearance(ui: &mut Ui, state: &mut State) {
                     }
                 }
             });
-            layout::name_by_row(ui, r.response);
+            layout::name_by_row(ui, r);
         });
     });
     let help = "Remap the colours for a colour-vision deficiency.";
     row(ui, COLOR_VISION, Some(help), |ui| {
         layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-vision").selected_text(vision.label()).show_ui(ui, |ui| {
-                for mode in ColorVision::ALL {
-                    if ui.selectable_label(mode == vision, mode.label()).clicked() && mode != vision {
-                        chose = Some(CommandKind::SelectColorVision(mode));
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
+            let rows: Vec<(ColorVision, String, Option<&str>)> =
+                ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
+            let mut mode = vision;
+            let r = layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W);
+            if mode != vision {
+                chose = Some(CommandKind::SelectColorVision(mode));
+            }
+            layout::name_by_row(ui, r);
         });
     });
     ui_scale_row(ui, state);
@@ -331,14 +334,14 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let hint = ui_scale_hint();
     row(ui, UI_SCALE, Some(hint), |ui| {
         layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-            let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
-                for s in UiScale::ALL {
-                    if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
-                        chose = Some(s);
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
+            let rows: Vec<(UiScale, String, Option<&str>)> =
+                UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
+            let mut pick = state.ui_scale;
+            let r = layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W);
+            if pick != state.ui_scale {
+                chose = Some(pick);
+            }
+            layout::name_by_row(ui, r);
         });
     });
     if let Some(s) = chose {

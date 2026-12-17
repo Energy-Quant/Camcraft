@@ -55,6 +55,11 @@ const DELETE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 
 const COPY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 22L50 22L50 52L22 52Z M14 42L14 12L42 12" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 const STATUS_PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 54L32 36M20 36L44 36L40 14L24 14Z" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
 
+/// #6570: a search box's glass, and the circling arrow of Refresh, our own
+/// strokes on the 64 grid.
+const ZOOM: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="27" cy="27" r="16" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M39 39L54 54" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+const REFRESH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M50 24A20 20 0 1 0 52 36" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M51 11L51 25L37 25" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>"#;
+
 /// CamCraft's kit icon data: one colour role (`line`, the stroke of both
 /// masters) and the masters. The role's light and dark values only
 /// show where a caller paints without an ink; the kit's controls pass one.
@@ -85,6 +90,8 @@ const DATA: IconData = IconData {
         (KIT_GLYPHS[16], "flat", DELETE),
         (KIT_GLYPHS[17], "flat", COPY),
         (KIT_GLYPHS[18], "flat", STATUS_PIN),
+        (KIT_GLYPHS[19], "flat", ZOOM),
+        (KIT_GLYPHS[20], "flat", REFRESH),
     ],
     aliases: &[],
     icon_accents: &[],

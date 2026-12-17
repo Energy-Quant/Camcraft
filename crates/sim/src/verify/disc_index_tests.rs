@@ -133,3 +133,36 @@ fn a_bad_cell_width_asks_every_disc_of_every_sample() {
     index.cover(Point2::new(0.0, 0.0), &mut got);
     assert_eq!(got, vec![0, 1]);
 }
+
+/// #7104: the bit map of disc boxes holds every cell of every box, its
+/// bounding rectangle's outer rows and columns included. Each cell centre
+/// from two cells outside the rectangle to two cells inside its far edge
+/// reads the copy-per-cell answer, for a lone disc, two discs that stretch
+/// the rectangle, and both at negative coordinates.
+#[test]
+fn every_cell_on_the_rim_of_the_box_map_reads_the_copy_per_cell_answer() {
+    let cell = 1.25;
+    for layout in [vec![(3.1, 2.2, 2.0)], vec![(3.1, 2.2, 2.0), (17.3, -6.4, 3.1)], vec![(-41.7, -13.9, 2.6), (-30.2, -2.5, 1.4)]] {
+        let discs: Vec<Disc> = layout.iter().map(|&(x, y, r)| disc(x, y, r)).collect();
+        let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+        for d in &discs {
+            lo = (lo.0.min(d.pc.x - d.rad), lo.1.min(d.pc.y - d.rad));
+            hi = (hi.0.max(d.pc.x + d.rad), hi.1.max(d.pc.y + d.rad));
+        }
+        let at = |v: f64| (v / cell).floor();
+        let mut samples = Vec::new();
+        for ix in (at(lo.0) as i64 - 2)..=(at(hi.0) as i64 + 2) {
+            for iy in (at(lo.1) as i64 - 2)..=(at(hi.1) as i64 + 2) {
+                samples.push(Point2::new((ix as f64 + 0.5) * cell, (iy as f64 + 0.5) * cell));
+            }
+        }
+        let want = copy_per_cell(&discs, cell, &samples);
+        let index = DiscIndex::new(layout.iter().map(|&(x, y, r)| disc(x, y, r)).collect(), cell);
+        let mut got = Vec::new();
+        for (q, want) in samples.iter().zip(&want) {
+            index.cover(*q, &mut got);
+            assert_eq!(&got, want, "{layout:?}, sample {q:?}");
+        }
+        assert!(want.iter().any(|w| !w.is_empty()), "the boxes hold samples");
+    }
+}

@@ -3691,3 +3691,15 @@
 "{verb} {name}{note}" = "{verb}{name}{note}"
 "cutter profile not set: {err}" = "切削刃轮廓未设置：{err}"
 "holder profile not set: {err}" = "刀柄轮廓未设置：{err}"
+
+# #5465: the setup's WCS origin from the rotary pivot.
+"WCS origin from the rotary pivot" = "工件坐标系原点相对回转枢轴"
+"This setup states its WCS origin from the rotary pivot" = "此装夹声明其工件坐标系原点相对回转枢轴的位置"
+"WCS origin from the rotary pivot: not stated" = "工件坐标系原点相对回转枢轴：未声明"
+"The post refuses this setup's rotary program until it is stated ([0, 0, 0] when the WCS origin is on the pivot)." = "声明之前，后处理拒绝此装夹的回转程序（工件坐标系原点位于枢轴上时为 [0, 0, 0]）。"
+"The swing checks do not judge this machine's rotary, so the post does not ask for it." = "回转扫掠检查不评判此机床的回转轴，因此后处理不要求声明。"
+"X 0, Y 0, Z 0: the WCS origin sits on the pivot." = "X 0、Y 0、Z 0：工件坐标系原点位于枢轴上。"
+"The WCS origin less a point on the rotary's line (for two rotaries that turn the work, the point where their lines meet), in mm along the document axes (shown in the document unit). [0, 0, 0] when the origin sits on the pivot. The index swing check, and the check of the swept work against the mounting face and fixed fixtures, measure from this point." = "工件坐标系原点减去回转轴线上的一点（两个回转轴同时转动工件时，取两轴线的交点），沿文档坐标轴以 mm 计（按文档单位显示）。原点位于枢轴上时为 [0, 0, 0]。分度扫掠检查，以及扫掠工件与安装面和固定夹具的检查，都从此点测量。"
+"Add a setup to state its WCS origin from the rotary pivot." = "添加一个装夹以声明其工件坐标系原点相对回转枢轴的位置。"
+"WCS from pivot {axis}" = "相对枢轴的工件坐标系 {axis}"
+"Refused: X, Y and Z must each be finite and within ±{limit}. The stated figure is kept." = "已拒绝：X、Y 和 Z 必须均为有限值且在 ±{limit} 以内。保留已声明的数值。"

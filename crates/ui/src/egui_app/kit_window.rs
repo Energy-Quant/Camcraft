@@ -100,6 +100,53 @@ pub(crate) fn dialog(
     }))
 }
 
+/// A library window (#6570): pages of a fixed size at `card`, the footer's
+/// primary and closing action (an empty primary is left out), and `left` in
+/// the footer's left slot. Enter picks nothing (the search box has it);
+/// Escape closes only while the window is the top one. The kit fixes the
+/// primary action before the body draws: the caller reads its subject again
+/// when the action comes. Returns whether the title row's close was clicked,
+/// and the footer answer.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn library(
+    ctx: &Context,
+    id: Id,
+    (icon, title): (&str, &str),
+    card: egui::Rect,
+    footer: (&str, &str),
+    valid: bool,
+    body: impl FnOnce(&mut Ui),
+    left: impl FnOnce(&mut Ui),
+) -> (bool, Action) {
+    super::icons::ensure_kit_icons();
+    #[cfg(test)]
+    test_theme(ctx);
+    let window = solidcraft_ui_kit::Window::new(id, icon, title)
+        .cards(cards(card.width()))
+        .placed(egui::Align2::LEFT_TOP, card.min)
+        .actions(footer.0, footer.1, None)
+        .fields();
+    under_escape_rule(ctx, id, || window.show_with_left(ctx, valid, body, left))
+}
+
+/// Hover words for a kit window's primary action, whether it can run or not.
+/// The kit's footer gives no response for that button: this hovers over the
+/// place that the footer published for it. Call it from the footer's left
+/// slot, which the kit draws after its buttons.
+pub(crate) fn primary_hint(ui: &mut Ui, words: impl FnOnce() -> String) {
+    let Some(rect) = solidcraft_ui_registry::rect_of("dialog:ok") else { return };
+    let mut over = ui.new_child(egui::UiBuilder::new().id_salt("primary-hint").max_rect(rect));
+    // The slot is clipped to its own room, left of the buttons.
+    over.set_clip_rect(rect);
+    let id = over.scope_id().with("hover");
+    over.interact(rect, id, egui::Sense::hover()).on_hover_ui(|ui| hover_words(ui, &words()));
+}
+
+/// The words of a hover, built only while it shows.
+pub(crate) fn hover_words(ui: &mut Ui, words: &str) {
+    ui.label(words);
+}
+
 /// Help and notes in a kit window wrap to its width: the kit's scope cuts
 /// a long line with an ellipsis, made for its compact rows.
 pub(crate) fn wrap_text(ui: &mut Ui) {

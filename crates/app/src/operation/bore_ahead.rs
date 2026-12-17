@@ -41,8 +41,9 @@ pub(super) enum Shut {
 /// stock's facets read over `r` less [`RIM`], the grid over `r` less one
 /// cell (a drill of exactly that diameter cuts every column whose centre
 /// falls inside it; [`PriorRead::material_top`] pads by half a cell's
-/// diagonal, still inside the circle). An absent stock is never air:
-/// only the prior grid can open the hole then.
+/// diagonal, still inside the circle). A bore the program ahead cut below
+/// the stock's lowest point is open down to any `low` (#7218). An absent
+/// stock is never air: only the prior grid can open the hole then.
 pub(super) fn open_to(
     hole: &Hole,
     r: f64,
@@ -66,7 +67,26 @@ pub(super) fn open_to(
         Some(s) => super::drill_reach::top_over(&[], s, x, y, r - RIM, Some(ahead)),
         None => Some(ahead),
     };
-    if open(top) { Ok(()) } else { Err(Shut::Stands(top.unwrap_or(ahead))) }
+    // #7218: the program ahead cut every column of the bore below the
+    // stock's lowest point - nothing of the stock is left in it, and
+    // under the stock is air (as a gap the stock carries is, #5622).
+    let through = stock.and_then(lowest).is_some_and(|b| ahead <= b + Z_SLACK);
+    if open(top) || through { Ok(()) } else { Err(Shut::Stands(top.unwrap_or(ahead))) }
+}
+
+/// The lowest point of the stock's facets (#7218): no stock stands below
+/// it. Read over the whole stock, not the bore alone - a stock lower
+/// elsewhere only reads lower, never air too soon. `None` for no facet or
+/// a non-finite vertex: an unreadable stock has no bottom to run out of.
+fn lowest(stock: &[Triangle]) -> Option<f64> {
+    let mut lo = f64::INFINITY;
+    for p in stock.iter().flat_map(|t| [t.a, t.b, t.c]) {
+        if !p.z.is_finite() {
+            return None;
+        }
+        lo = lo.min(p.z);
+    }
+    lo.is_finite().then_some(lo)
 }
 
 /// The bore laws of a hole cycle's tool: a tap's ([`super::tap_entry`],

@@ -159,7 +159,9 @@ fn missed(asked: EntryKind) -> &'static str {
 /// The kinds to try, in order: the asked kind first when it is an entry
 /// outside material, then the record's order (air, hole, column), then the
 /// asked entry into material and the other one of helix and ramp. A plunge
-/// is tried only when it is the asked kind: never as a fallback.
+/// is tried only when it is the asked kind: never as a fallback. An asked
+/// helix that does not fit refuses by name (#4895 a1), so the ramp after it
+/// is never flown in its place.
 fn order(asked: EntryKind) -> Vec<EntryKind> {
     let asked = if asked == EntryKind::Air { EntryKind::ArcLead } else { asked };
     let mut out = Vec::with_capacity(6);

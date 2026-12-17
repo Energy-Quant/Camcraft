@@ -106,6 +106,10 @@ fn an_include_or_a_target_path_keeps_the_crate_reach() {
     assert_eq!(seen_by(&r, "demo", "t.rs"), Seen::Library, "[lib] path");
     assert_eq!(seen_by(&r, "demo", "main.rs"), Seen::Library, "[lib] path");
     let _ = std::fs::remove_dir_all(&r);
+    let rooted = ("Cargo.toml", "[package]\nname = \"camcraft-demo\"\n[[test]]\nname = \"r\"\npath = \"tests/roots/r.rs\"\n");
+    let r = scratch("testroot", &[rooted, ("src/lib.rs", lib), ("src/t.rs", "")]);
+    assert!(matches!(seen_by(&r, "demo", "t.rs"), Seen::UnitTestsOnly(_)), "a [[test]] path is no src target");
+    let _ = std::fs::remove_dir_all(&r);
     let r = scratch("nomanifest", &[("src/lib.rs", lib), ("src/t.rs", "")]);
     assert_eq!(seen_by(&r, "demo", "t.rs"), Seen::Library, "no manifest");
     let _ = std::fs::remove_dir_all(&r);

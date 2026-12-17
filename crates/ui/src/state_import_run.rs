@@ -128,6 +128,13 @@ impl State {
         }
     }
 
+    /// #7432: the worker polls of `drain_actions` alone (import, then
+    /// generation), for a window that draws no frame (`hidden_poll::wake`).
+    pub(crate) fn poll_workers(&mut self) {
+        self.poll_import();
+        self.poll_generation();
+    }
+
     /// The shell polls a running import on a timer while otherwise idle.
     pub(crate) fn import_in_progress(&self) -> bool {
         self.import.rx.is_some() || !self.import.queue.is_empty()

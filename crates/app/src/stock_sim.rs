@@ -34,9 +34,9 @@ pub mod held;
 pub mod breaks;
 #[path = "stock_sim_bores.rs"]
 mod bores;
-// #1595: the marks an Engrave or Trace on the part declares.
-#[path = "stock_sim_marks.rs"]
-mod marks;
+// Carried declared-cut credits across setup transforms.
+#[path = "stock_sim_carry_credits.rs"]
+mod carry_credits;
 // The wire clause (#1110): a wire cut stays out of the plan, by name.
 #[path = "stock_sim_wire.rs"]
 pub mod wire;
@@ -73,7 +73,7 @@ pub(crate) use plan::{bull_corner, pilot_pass, plan_program, plan_program_until_
 pub fn simulate_document(
     world: &flecs_ecs::prelude::World,
 ) -> Result<ProgramSim, String> {
-    let (dev, display, _, off) = simulate_program(world, false)?;
+    let (dev, display, _, off, _) = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
     Ok(ProgramSim { dev, surface, off_part })
@@ -81,17 +81,23 @@ pub fn simulate_document(
 
 /// Check the program against the part, reporting explicitly acknowledged
 /// incoming stock deficits separately when their columns are unchanged.
+/// #7192: with the worst convicted column's reach into the part, so the
+/// refusal states the overcut, not only the height of the column cut.
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
-) -> Result<(Deviation, Option<String>), String> {
-    let (dev, _, inherited, _) = simulate_program(world, true)?;
-    Ok((dev, inherited))
+) -> Result<(Deviation, Option<String>, Overcut), String> {
+    let (dev, _, inherited, _, reach) = simulate_program(world, true)?;
+    Ok((dev, inherited, reach))
 }
+
+/// The verdict, the grid it was read on, the incoming-stock note, the
+/// off-part measure (document only) and the overcut (post only, #7192).
+type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, Overcut);
 
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
     for_post: bool,
-) -> Result<(Deviation, Dexel, Option<String>, Option<OffPart>), String> {
+) -> Result<ProgramVerdict, String> {
     let planned = plan_program(world)?;
     wire::refuse_wire_cuts(world)?;
     waterjet::refuse_waterjet_cuts(world)?;
@@ -112,17 +118,19 @@ fn simulate_program(
     } else {
         part_facets(world)?
     };
-    let (mut dev, display) = walked.held.verdict(&model_facets, tol)?;
-    // #303: the op owns its break - a chamfer's or deburr's declared
-    // bevel is part of the finished part, judged by its own depth.
-    let breaks = breaks::program_breaks(world, &planned, walked.spanned, &walked.frame, &model_facets, tol);
-    credit_breaks(&mut dev, &display, &model_facets, &breaks);
-    // #1595: and its mark - an Engrave's or Trace's own sweep, within
-    // the budget the operation's own law holds it to.
-    credit_marks(&mut dev, &display, &model_facets, &marks::program_marks(world, &planned, walked.spanned, &walked.frame));
-    // #2400: declared pocket/slot corner reliefs, bounded by cutter radius and cut floor.
-    let reliefs = program_corner_reliefs(world, &planned, walked.spanned, &walked.frame);
-    credit_corner_reliefs(&mut dev, &display, &model_facets, &reliefs);
+    let scope = carry_credits::CreditScope {
+        world,
+        ops: &planned[walked.block_start..],
+        spanned: walked.spanned,
+        frame: &walked.frame,
+        tol,
+    };
+    let (mut dev, display) = walked.held.verdict_with_credits(
+        &model_facets,
+        tol,
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets),
+        |d, dex, flipped| carry_credits::credit_face(&scope, true, d, dex, flipped),
+    )?;
     // #7091: a column in a through bore's chord band is air, though the
     // mesh's chord of the bore's wall stands in it - named, not judged.
     let credited = if dev.gouge_cells > 0 {
@@ -142,7 +150,9 @@ fn simulate_program(
     // #7052: what stands where the model has no surface, judged against
     // the model's lowest point - the document verdict only.
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off))
+    // #7192: the gate's refusal states how far its worst column reaches.
+    let reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
+    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off, reach))
 }
 
 /// The kinds the column verdict cannot judge, refused by name before
@@ -174,19 +184,6 @@ pub(crate) fn refuse_unjudged(planned: &[Planned]) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-pub(super) fn program_corner_reliefs(
-    world: &flecs_ecs::prelude::World,
-    planned: &[Planned],
-    spanned: bool,
-    frame: &Option<String>,
-) -> Vec<crate::verify::CornerReliefZone> {
-    planned
-        .iter()
-        .filter(|p| !spanned || crate::setup::effective(world, p.setup.as_deref()) == *frame)
-        .flat_map(|p| p.corner_reliefs.iter().copied())
-        .collect()
 }
 
 /// The field eye's refusal of a sinker electrode (#541), said once.

@@ -210,12 +210,12 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
         OpParams::Contour { picks, top_z, tilt: None, .. }
         | OpParams::Offset2D { picks, top_z, tilt: None, .. }
         | OpParams::Slot { picks, top_z, tilt: None, .. }
-        | OpParams::TrochoidalSlot { picks, top_z, .. }
         | OpParams::Bore { picks, top_z, .. }
         | OpParams::Drill { picks, top_z, .. }
         | OpParams::Thread { picks, top_z, .. } => (picks, top_z),
+        OpParams::TrochoidalSlot { picks, top_z, .. } => (&picks.path, top_z),
         // #3998: the Face's rows are cut at `cut_z`.
-        OpParams::Face { picks, cut_z, tilt: None, .. } => (picks, cut_z),
+        OpParams::Face { picks, cut_z, tilt: None, .. } => (&picks.path, cut_z),
         _ => return (start_segs, exit_segs),
     };
     let Some(op) = model::find_by_name(&state.world, &state.op_ui.name)

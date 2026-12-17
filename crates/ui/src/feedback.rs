@@ -127,9 +127,17 @@ pub fn apply_hint(live: Option<&OpParams>, draft: &OpParams, unchanged: bool) ->
                 .to_owned(),
         );
     }
+    apply_refusal(live, draft).map(|why| format!("Apply will be refused: {why}"))
+}
+
+/// Why the door will refuse the draft on Apply (#6300: this reason is an
+/// Issues row; the page shows the state word `APPLY_REFUSED`). `None` when
+/// the draft is usable.
+#[must_use]
+pub fn apply_refusal(live: Option<&OpParams>, draft: &OpParams) -> Option<String> {
     if let Some(why) = draft.named_refusal() {
         let end = if why.ends_with('.') { "" } else { "." };
-        return Some(format!("Apply will be refused: {why}{end}"));
+        return Some(format!("{why}{end}"));
     }
     if draft.is_sane() {
         return None;
@@ -137,14 +145,15 @@ pub fn apply_hint(live: Option<&OpParams>, draft: &OpParams, unchanged: bool) ->
     let kind = draft.kind();
     let fields = live.map(|l| changed_fields(l, draft)).unwrap_or_default();
     Some(if fields.is_empty() {
-        format!("Apply will be refused: a value is not usable for a {kind} operation (non-finite, or a feed/step that must be positive).")
+        format!("a value is not usable for a {kind} operation (non-finite, or a feed/step that must be positive).")
     } else {
-        format!(
-            "Apply will be refused: check {} - the value is not usable for a {kind} operation.",
-            fields.join(", ")
-        )
+        format!("check {} - the value is not usable for a {kind} operation.", fields.join(", "))
     })
 }
+
+/// The state word on the operation page and the Apply hover when the door
+/// will refuse the draft; the reason is an Issues row.
+pub const APPLY_REFUSED: &str = "Apply will be refused - see Issues";
 
 /// The draft fields that differ from the stored operation, by their
 /// parameter names made readable (`plunge_feed` -> "plunge feed"). Read

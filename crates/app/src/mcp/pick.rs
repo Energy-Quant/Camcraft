@@ -362,7 +362,7 @@ pub(super) fn s_set_geometry() -> Value {
                         "model": { "type": "string", "description": "The model or DXF profile the feature is on." },
                         "id": { "type": "string", "description": "A feature id from list_features: face:0x…, chain:0x…, patch:0x…, vertex:0x…, sketch_chain:<hex>, or sketch_layer:<layer>." },
                         "side": { "type": ["string", "null"], "enum": ["inside", "outside", "left", "right", null], "description": "Closed chain: inside/outside. Open chain: left/right looking from list_features drawn_start to drawn_end, flipped by reverse; offset is cutter radius plus wall stock. Null keeps the default (open centerline). 2D Contour only." },
-                        "reverse": { "type": "boolean", "description": "Reverse the drawn_start to drawn_end direction before choosing Left/Right. On unset or closed chains, flip travel relative to operation climb." }
+                        "reverse": { "type": "boolean", "description": "Reverse the drawn_start to drawn_end direction before choosing Left/Right. An unset open chain is cut from drawn_start to drawn_end, and reverse cuts it the other way. On a closed chain, flip travel relative to operation climb." }
                     },
                     "required": ["model", "id"],
                     "additionalProperties": false

@@ -290,8 +290,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // heights read as radii about the rotation axis, so the
                 // axis stands above the pose trio it answers for.
                 rotary_stated_axis_editor(ui, stated_axis);
-                prop_row(ui, "Lateral shift", |ui| num(ui, u, lateral_shift));
-                hint(ui, "the ball stands this far beside the axis along axis x radial (+ is the front, machine -Y, on an A axis about +X); the contact lands on the side of the ball. Needs a stated axis; the heights stay the radial component");
+                // #7342: the lean or the shift, never both (`rotary_flow_lean`).
+                super::rotary_flow_lean::shift_row(ui, u, lateral_shift, *lead_deg, *lag_deg);
                 auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", (24.0 * tolerance.max(1e-9)).sqrt(), |ui, s| {
                     num(ui, u, s)
                 });
@@ -313,7 +313,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     };
                 }
                 hint(ui, "Lift: every pass retracts onto the link cylinder and steps over, as always. Spiral: the tool stays in the cut - on a full band (both edges closed loops within the stepover) one continuous spiral advances one stepover per revolution, entering on the first edge and leaving on the second; on an open pair one ramp on the band surface advances one stepover per lap, and where the surface cannot certify the crossing, the Lift hop stands. Spiral lap: the lap+link ramp kept selectable, even on a full band. Refused on a machine whose C travel is limited (no link to unwind the C at)");
-                rotary_axis_editor(ui, lead_deg, lag_deg, max_tilt_deg);
+                super::rotary_flow_lean::lean_rows(ui, lead_deg, lag_deg, max_tilt_deg, *lateral_shift);
                 prop_row(ui, "Cusp height", |ui| num(ui, u, tolerance));
                 hint(ui, "surface finish: the highest ridge left between adjacent passes, by the scallop law. The flow passes blend between the picked chains and the cusps between them stay within it");
                 hint(ui, "the guides: each side is the picked edge chains joined end to end - Side A, Side B on the Geometry tab; the whole picks of a side wrap the part, a partial side falls back to the band between the sides as picked (the notes say so)");

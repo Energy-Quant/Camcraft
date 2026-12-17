@@ -150,12 +150,18 @@ fn a_missing_unrelated_source_does_not_block_a_free_explicit_import_name() {
     let rows = models(&mut client);
     assert!(rows.iter().any(|row| row["name"] == json!("Part")));
     assert!(rows.iter().any(|row| row["name"] == json!("Fresh")));
-    // An update of an existing model still reads every link and refuses.
-    let refused = client.refused(
+    // #7193: an update of the model whose file is gone relinks it to the
+    // new file (it no longer refuses on the missing old link).
+    let updated = client.ok(
         "import_model",
         json!({ "path": fresh.display().to_string(), "name": "Part" }),
     );
-    assert!(refused.contains("cannot resolve linked model path"), "{refused}");
+    assert_eq!(updated["model"], json!("Part"), "{updated}");
+    let rows = models(&mut client);
+    assert_eq!(
+        source(&rows, "Part")["path"],
+        json!(fresh.display().to_string())
+    );
 }
 
 #[test]

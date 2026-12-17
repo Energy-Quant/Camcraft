@@ -1,13 +1,14 @@
 // #2227: every milling catalog case, put on the qualified Picomax with the Heidenhain Klartext
 // post, posts or is refused by name; a posted program reads back whole as Klartext and matches
-// the plan of its operations (plan-match and coverage pass).
+// the plan of its operations (plan-match and coverage pass), and the app's read-back with the setup
+// stock and the machine travel reads it "passed" (#7070).
 // Provenance: CamCraft's own catalog cases and read-back (camcraft_gcode::readback).
 use camcraft_app::commands::{
     ChangeTool, CreateSetup, DeleteEntity, GenerateOperation, History, SetSetupMachine, SetSetupPost,
 };
 use camcraft_app::tools::ToolKind;
 use camcraft_app::schema::PostRef;
-use camcraft_app::{model, project, setup, world};
+use camcraft_app::{model, posting_readback, project, setup, world};
 
 #[path = "../klartext_builtin/readback.rs"]
 mod readback;
@@ -103,8 +104,21 @@ fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<S
         let cmd = GenerateOperation::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
         history.execute(&w, cmd);
     }
-    let outcome = readback::post_and_read(&w).unwrap_or_else(|e| panic!("{label}: {e}"));
+    let mut outcome = readback::post_and_read(&w).unwrap_or_else(|e| panic!("{label}: {e}"));
+    if let Ok(problems) = &mut outcome {
+        problems.extend(app_readback_problems(&w));
+    }
     (label, outcome)
+}
+
+/// #7070: the app's own read-back gives its rules the setup stock and the machine travel in the
+/// posted work frame. A correct program reads "passed": every rule ran and none has a finding.
+fn app_readback_problems(w: &flecs_ecs::prelude::World) -> Vec<String> {
+    match posting_readback::readback_document(w) {
+        Ok(v) if v.verdict == posting_readback::Verdict::Passed => Vec::new(),
+        Ok(v) => vec![format!("app read-back is {}: {:?}", v.verdict.word(), v.rows)],
+        Err(why) => vec![format!("app read-back did not post: {why}")],
+    }
 }
 
 macro_rules! klartext_case {

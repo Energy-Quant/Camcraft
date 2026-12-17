@@ -13,3 +13,4 @@ pub mod fold;
 pub mod gallery;
 pub mod theme;
 pub mod theme_files;
+pub mod window_chrome;

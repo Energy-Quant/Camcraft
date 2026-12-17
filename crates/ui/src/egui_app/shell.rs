@@ -300,10 +300,7 @@ impl PaneBody for ShellTabs<'_> {
             // #3892: the tool library is a window now; a dock that still
             // holds the old tab (a saved setup) drops it on load.
             Tab::Tools => {}
-            Tab::Machines => {
-                let pal = theme::current();
-                machines_pane::draw(ui, self.state, &pal);
-            }
+            Tab::Machines => machines_pane::draw(ui, self.state),
             Tab::AiChat => super::ai_chat::draw(ui, self.state),
             Tab::DebugInfo => super::debug_info::draw(ui, self.state),
             Tab::Issues => {

@@ -9,7 +9,7 @@
 //!
 //! Parametric spline / revolved bounds live in [`crate::mesh_bound_spline`].
 
-use solidcore::Vec3;
+use solidcore_record::Vec3;
 use solidcore::eval::plan::{
     EvalSurface,
     uv::{Domain, Starts, project_with, unwrap},

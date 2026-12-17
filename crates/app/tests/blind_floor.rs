@@ -390,11 +390,11 @@ fn the_gouge_clause_speaks_the_document_s_units() {
     let clause = sim_clause(&world);
     let problem = clause.problem.expect("a located gouge is a problem");
     assert!(problem.starts_with("gouge: program cuts below the model in "), "{problem}");
-    assert!(problem.contains("worst") && problem.contains(" in at ("), "the inch clause: {problem}");
+    assert!(problem.contains("worst") && problem.contains(" in into the part at ("), "the inch clause: {problem}");
     assert!(!problem.contains("mm"), "no millimeters in an inch document: {problem}");
     units::set(&world, Unit::Millimeters);
     let mm = sim_clause(&world).problem.expect("the same gouge");
-    assert!(mm.contains(" mm at ("), "mm mode keeps its sentence: {mm}");
+    assert!(mm.contains(" mm into the part at ("), "mm mode keeps its sentence: {mm}");
 }
 
 #[test]

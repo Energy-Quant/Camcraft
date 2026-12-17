@@ -99,6 +99,25 @@ fn gate_problems(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The gouge depth (mm) that a finish-envelope finding states. The text has
+/// two forms (#7088): "...: <g> mm gouge, <r> mm rest", and the rest-only
+/// "...: <r> mm rest left at X.. Y.. (gouge <g> mm, inside tolerance)".
+/// An unknown form reads as infinite, so the caller's check fails.
+fn envelope_gouge_mm(msg: &str) -> f64 {
+    let rest_only = msg
+        .split("(gouge ")
+        .nth(1)
+        .and_then(|r| r.split(" mm").next())
+        .and_then(|n| n.trim().parse().ok());
+    let gouge_first = || {
+        msg.split(": ")
+            .nth(1)
+            .and_then(|r| r.split(" mm gouge").next())
+            .and_then(|n| n.trim().parse().ok())
+    };
+    rest_only.or_else(gouge_first).unwrap_or(f64::INFINITY)
+}
+
 #[test]
 #[ignore = "heavy lane (#1407 sample laid flat): 3D Pocket R1 and 3D Finish S1 on sample_ap214.step run past the 60 s debug budget (118-129 s on this host; 310-640 s in issue #6849 quick gates) - run with --release -- --ignored"]
 fn the_sample_laid_flat_generates_3d_finish_and_pocket_with_no_gouge() {
@@ -126,12 +145,7 @@ fn the_sample_laid_flat_generates_3d_finish_and_pocket_with_no_gouge() {
         assert_ne!(f["kind"], json!("gouge"), "{f}");
         if f["kind"] == json!("envelope") {
             let msg = f["message"].as_str().unwrap_or_default();
-            let mm: f64 = msg
-                .split(": ")
-                .nth(1)
-                .and_then(|r| r.split(" mm gouge").next())
-                .and_then(|n| n.trim().parse().ok())
-                .unwrap_or(f64::INFINITY);
+            let mm = envelope_gouge_mm(msg);
             assert!(mm < 0.01, "envelope gouge {mm} mm: {msg}");
         }
     }
@@ -206,12 +220,7 @@ fn the_stacked_shared_wall_solids_generate_3d_finish_and_pocket_with_no_gouge() 
         assert_ne!(f["kind"], json!("gouge"), "{f}");
         if f["kind"] == json!("envelope") {
             let msg = f["message"].as_str().unwrap_or_default();
-            let mm: f64 = msg
-                .split(": ")
-                .nth(1)
-                .and_then(|r| r.split(" mm gouge").next())
-                .and_then(|n| n.trim().parse().ok())
-                .unwrap_or(f64::INFINITY);
+            let mm = envelope_gouge_mm(msg);
             assert!(mm < 0.01, "envelope gouge {mm} mm: {msg}");
         }
     }

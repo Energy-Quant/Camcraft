@@ -66,6 +66,8 @@ mod backend_build;
 mod backend_edit;
 mod carried;
 mod carried_boundary_scan;
+// #7147: one shared work budget for the carried-stock boundary scans.
+mod carried_scan_work;
 mod carried_read;
 mod carry;
 mod carry_boundary;
@@ -89,6 +91,8 @@ mod dexel_bull;
 // #1152: the sinker body electrode's outline atom.
 mod dexel_outline;
 mod deviate;
+// #7192: how far a convicted gouge reaches into the part.
+mod overcut;
 mod edge_break;
 mod corner_relief;
 // #7091: a through bore is air on its true circle, not on its chords.
@@ -161,7 +165,10 @@ pub use backend_edit::SET_TOPS_FIELD_REFUSAL;
 pub use carried::{clip_columns_under, lattice_of_grid, CarriedStock, FieldBody};
 pub use carry::{Body, LatticeTurn, CARRY_TURN_REFUSAL};
 pub use carry_boundary::RegionStock;
-pub use carried_boundary_scan::{boundary_box_penetration, boundary_mesh_penetration};
+pub use carried_boundary_scan::{
+    boundary_box_penetration, boundary_box_penetration_within, boundary_mesh_penetration, boundary_mesh_penetration_within,
+};
+pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
 pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use columns::Columns;
@@ -171,6 +178,7 @@ pub(crate) use cut::{check_ops, subtract_moves};
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
+pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;

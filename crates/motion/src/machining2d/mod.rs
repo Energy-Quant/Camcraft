@@ -22,6 +22,7 @@
 
 mod arc_biarc;
 mod arc_cross;
+mod cross_prior;
 mod arc_proof;
 mod arc_side;
 mod arc_sweep;
@@ -131,6 +132,7 @@ mod pass_start;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
+mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;

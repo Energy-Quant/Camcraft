@@ -66,7 +66,8 @@ fn engrave_params(start: Pick, exit: Pick) -> OpParams {
         picks: PathPicks {
             start: start.map(pick).into_iter().collect(),
             exit: exit.map(pick).into_iter().collect(),
-        },
+        }
+        .into(),
     }
 }
 

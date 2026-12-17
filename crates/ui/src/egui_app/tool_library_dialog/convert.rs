@@ -11,10 +11,13 @@
 //! Provenance: our own page over our own command; no HSMWorks material
 //! involved.
 
-use egui::{RichText, Ui};
+use egui::Ui;
+use solidcraft_ui_kit::{Column, Text, table_custom};
 
 use camcraft_app::tool_convert::Verdict;
 
+use crate::egui_app::kit_table::{Face, cell_width};
+use crate::egui_app::layout::{kit_button, kit_primary};
 use crate::state::{ComponentAction, State};
 
 /// The list header's button that opens the preview, and the page heading.
@@ -34,6 +37,44 @@ pub(crate) fn tick_label(tool: &str) -> String {
     format!("Convert {tool}")
 }
 const HEADS: [&str; 4] = ["", "Tool", "Proposed stack", "Result"];
+const TABLE: &str = "tool_library_convert";
+
+/// The kit table of the preview: a tick, the tool, the proposed stack and
+/// the result word (its differences or reason are the word's hover text).
+fn rows(ui: &mut Ui, view: &mut crate::state::ConvertView) {
+    let words: Vec<&str> = view.rows.iter().map(|r| result_word(&r.verdict)).collect();
+    let columns = [
+        Column::new(HEADS[0], 0.0).icon_only().min_content_width(solidcraft_ui_kit::row_height()),
+        Column::new(HEADS[1], 1.0).flex().min_content_width(100.0),
+        Column::new(HEADS[2], 2.0).flex().min_content_width(160.0),
+        Column::new(HEADS[3], 0.0).min_content_width(cell_width(ui, words.iter().copied().chain([HEADS[3]]), Face::Cell)),
+    ];
+    table_custom(ui, TABLE, &columns, "", |ui, table| {
+        table.headers(ui, |_, _| false);
+        for (row, picked) in view.rows.iter().zip(view.picked.iter_mut()) {
+            let can = !matches!(row.verdict, Verdict::NoMatch(_));
+            table.row(ui, &row.tool, false, |cells| {
+                cells.cell(|ui| tick(ui, can, picked, &tick_label(&row.tool)));
+                cells.cell(|ui| solidcraft_ui_kit::text(ui, &row.tool, Text::Cell));
+                let stack = if row.names.is_empty() { "-".to_owned() } else { row.names.join(" > ") };
+                cells.cell(|ui| solidcraft_ui_kit::text(ui, &stack, Text::Cell));
+                cells.cell(|ui| {
+                    let cell = solidcraft_ui_kit::text(ui, result_word(&row.verdict), Text::Cell);
+                    if !matches!(row.verdict, Verdict::Same) {
+                        cell.on_hover_text(result_text(&row.verdict));
+                    }
+                });
+            });
+        }
+    });
+}
+
+/// The kit checkbox of a row, with no caption; `name` is its AccessKit
+/// name, and it is greyed out (and cannot be ticked) while `can` is false.
+fn tick(ui: &mut Ui, can: bool, picked: &mut bool, name: &str) {
+    let r = ui.add_enabled_ui(can, |ui| solidcraft_ui_kit::checkbox(ui, "", picked)).inner;
+    r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name.to_owned()));
+}
 
 /// What the page asks for after it is drawn.
 enum Ask {
@@ -64,48 +105,24 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     if view.rows.is_empty() && view.error.is_none() {
         ui.weak("The document has no standalone tool: each tool has a component stack.");
     } else {
-        egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).show(ui, |ui| {
-            egui::Grid::new("tool_library_convert").striped(true).show(ui, |ui| {
-                for h in HEADS {
-                    ui.label(RichText::new(h).strong());
-                }
-                ui.end_row();
-                for (row, picked) in view.rows.iter().zip(view.picked.iter_mut()) {
-                    let can = !matches!(row.verdict, Verdict::NoMatch(_));
-                    let tick = ui.add_enabled(can, egui::Checkbox::without_text(picked));
-                    let name = tick_label(&row.tool);
-                    tick.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, can, *picked, &name));
-                    ui.label(&row.tool);
-                    ui.label(if row.names.is_empty() { "-".to_owned() } else { row.names.join(" > ") });
-                    let cell = ui.label(result_word(&row.verdict));
-                    if !matches!(row.verdict, Verdict::Same) {
-                        cell.on_hover_text(result_text(&row.verdict));
-                    }
-                    ui.end_row();
-                }
-            });
-        });
+        egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).show(ui, |ui| rows(ui, view));
     }
     let selection = view.selection();
     ui.horizontal_wrapped(|ui| {
         let fresh = view.at == done;
-        if ui
-            .add_enabled(fresh && !selection.is_empty(), egui::Button::new(APPLY))
-            .on_hover_text("give each ticked tool its component stack: one undo step")
-            .clicked()
-        {
+        if kit_primary(ui, fresh && !selection.is_empty(), APPLY).on_hover_text("give each ticked tool its component stack: one undo step").clicked() {
             ask = Some(Ask::Convert(selection.clone()));
         }
-        if ui.button(SAME).on_hover_text("tick only the rows whose stack gives the same tool").clicked() {
+        if kit_button(ui, true, false, SAME).on_hover_text("tick only the rows whose stack gives the same tool").clicked() {
             ask = Some(Ask::Same);
         }
-        if ui.button(EVERY).on_hover_text("tick the different rows too: read their differences first").clicked() {
+        if kit_button(ui, true, false, EVERY).on_hover_text("tick the different rows too: read their differences first").clicked() {
             ask = Some(Ask::Every);
         }
-        if ui.button(REFRESH).on_hover_text("compute the preview again from the document").clicked() {
+        if kit_button(ui, true, false, REFRESH).on_hover_text("compute the preview again from the document").clicked() {
             ask = Some(Ask::Refresh);
         }
-        if ui.button(CLOSE).on_hover_text("back to the tool list; nothing changes").clicked() {
+        if kit_button(ui, true, false, CLOSE).on_hover_text("back to the tool list; nothing changes").clicked() {
             ask = Some(Ask::Close);
         }
     });

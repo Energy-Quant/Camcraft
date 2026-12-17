@@ -15,8 +15,9 @@ use crate::verify::Warning;
 
 use super::first_traverse::{
     Over, Turned, answers, judge, local_start_path, mill_order, newly_judged, rides_of,
-    rotaries_of, tilted_stock_top, turned_axis,
+    rotaries_of, turned_axis,
 };
+use super::tilted_top::{exact_stock, tilted_stock_top};
 use super::{OpFrame, OpParams, Operation, SrcRef};
 
 /// Live first-traverse clearance verdicts for one generated operation
@@ -76,7 +77,12 @@ fn live_warnings(
         stock_aabb = Some(aabb);
     }
     let stock_top = match frame.as_ref() {
-        Some(f) => tilted_stock_top(f, stock_aabb, &material.facets),
+        Some(f) => {
+            let is_stock = matches!(op.src, SrcRef::Stock);
+            let known = crate::model_fidelity::stock_fidelity_known(world, setup);
+            let own = exact_stock(known, stock_facets.as_deref(), is_stock, &material.facets);
+            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
+        }
         None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
     };
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =

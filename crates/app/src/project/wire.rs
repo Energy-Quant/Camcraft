@@ -361,6 +361,11 @@ pub fn open(world: &World, text: &str) -> Result<(), ProjectError> {
 /// Each note is logged as well.
 pub fn open_noted(world: &World, text: &str) -> Result<Vec<String>, ProjectError> {
     let file: ProjectFile = serde_json::from_str(text).map_err(|e| corrupt(e.to_string()))?;
+    apply_noted(world, file)
+}
+
+/// [`open_noted`] of a file already read (#7054: the document copy).
+pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, ProjectError> {
     // #321: the carried-body cache is freed with the document it served.
     crate::rest::clear_carried_cache();
     let notes = check_and_apply(world, file)?;

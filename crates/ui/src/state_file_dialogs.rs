@@ -17,8 +17,9 @@ pub(super) fn mesh_dialog() -> crate::file_dialog::FileDialog {
     crate::file_dialog::FileDialog::new().add_filter("Mesh", &crate::model_files::extensions())
 }
 
+/// #7166: both the `.cc` name and the old `.camproj` name open.
 pub(super) fn project_dialog() -> crate::file_dialog::FileDialog {
-    crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"])
+    crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &camcraft_app::project::extension::EXTENSIONS)
 }
 
 pub(super) fn pick_machine_file(user_dir: Option<&std::path::Path>) -> Option<PathBuf> {
@@ -53,16 +54,18 @@ pub(super) fn pick_theme_file() -> Option<PathBuf> {
     dialog.pick_file()
 }
 
+/// The Save As picker. #7166: it offers the `.cc` name (an opened
+/// `job.camproj` offers `job.cc`); a plain Save of an opened file does not
+/// come here and keeps its name. A name typed without an extension gets
+/// `.cc`.
 pub(crate) fn save_project_dialog(current: Option<&Path>) -> Option<PathBuf> {
-    let mut dialog = crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &["camproj"]);
+    use camcraft_app::project::extension;
+    let mut dialog = crate::file_dialog::FileDialog::new().add_filter("CamCraft Project", &extension::EXTENSIONS);
     if let Some(parent) = current.and_then(Path::parent) {
         dialog = dialog.set_directory(parent);
     }
-    let filename = current
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str())
-        .unwrap_or("untitled.camproj");
-    dialog.set_file_name(filename).save_file()
+    let filename = extension::save_as_name(current.and_then(Path::file_name).and_then(|name| name.to_str()));
+    dialog.set_file_name(&filename).save_file().map(extension::with_default_extension)
 }
 
 /// Open the save-file picker for a single-program NC export with dialect extension (#258).

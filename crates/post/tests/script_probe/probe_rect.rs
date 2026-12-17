@@ -203,12 +203,13 @@ fn the_preview_interpreter_neither_stops_nor_reports_a_size() {
 }
 
 #[test]
-fn a_measure_only_rectangle_reports_its_size_and_stops_for_the_operator() {
+fn a_measure_only_rectangle_reports_its_size_and_runs_on() {
     let prog = post(&mx770(), &recorded::input("probe_t99_rect_boss_none.cnc"), "inch");
     assert!(!prog.contains("G10"), "nothing is set:\n{prog}");
     assert!(prog.contains("(DEBUG, PROBE X DIA ERROR #192 IN)\n"), "{prog}");
     assert!(prog.contains("(DEBUG, PROBE Y DIA ERROR #193 IN)\n"), "{prog}");
-    assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
+    // #7106: in tolerance it runs on; the values are on the DEBUG lines.
+    assert!(!prog.lines().any(|l| l == "M0"), "{prog}");
 }
 
 #[test]

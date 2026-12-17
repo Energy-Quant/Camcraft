@@ -45,7 +45,7 @@ fn press(h: &mut Harness<'static, ShellUi>, key: egui::Key) {
 }
 
 fn recipe(name: &str, tool: &str) -> CutRecipe {
-    CutRecipe { name: name.into(), tool: tool.into(), material: None, params: seed_params(OpType::Contour.ordinal()) }
+    CutRecipe { name: name.into(), tool: tool.into(), material: None, params: seed_params(OpType::Contour.ordinal()), spindle_rpm: None }
 }
 
 fn names(library: &std::path::Path) -> Vec<String> {

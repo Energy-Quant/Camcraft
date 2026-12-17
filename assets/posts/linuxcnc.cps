@@ -103,6 +103,7 @@ declaredOptions = {
   writeMachine: { type: "boolean", title: "Write machine header", group: "Header & comments", description: "Emit a comment naming the machine in the header", default: false },
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   clearG92: {
     type: "boolean",
@@ -1432,8 +1433,10 @@ function rigidTap(p, traversed) {
 //   the current position #5420-#5422 minus the deviation.
 // - measure only (no offset to set, #6172): each axis's (DEBUG, ...)
 //   comes before its tolerance test, inside an `o<n> if [#<_task> EQ 1]`
-//   block, and the closing MSG names no `#` parameter (a MSG comment
-//   shows its text as written; only DEBUG puts in values).
+//   block. A result in tolerance runs on (#7106); only the option
+//   probeCheckStop writes a closing MSG and M0, and that MSG names no `#`
+//   parameter (a MSG comment shows its text as written; only DEBUG puts
+//   in values).
 var probeBase = 100;
 var probeIf = 900;
 function probeAxis(a) { return a === "X" ? 0 : (a === "Y" ? 1 : 2); }
@@ -1531,11 +1534,18 @@ function onProbeResult() {
     block(words);
     block([t, "endif"]);
   } else {
-    // #6172: a MSG comment puts in no parameter value (only DEBUG does),
-    // so the stop names the DEBUG lines instead of "#190..".
-    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
-    block(["M0"]);
-    loadedTool = null;
+    // #7106: a result in tolerance runs on - the DEBUG lines show the values
+    // without a stop, and a result out of tolerance has ended the program
+    // (M2) above. The probe stays loaded, so the next operation with the
+    // same probe writes no tool change. Option probeCheckStop gives the
+    // operator's stop back.
+    if (optBool("probeCheckStop", false)) {
+      // #6172: a MSG comment puts in no parameter value (only DEBUG does),
+      // so the stop names the DEBUG lines instead of "#190..".
+      block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
+      block(["M0"]);
+      loadedTool = null;
+    }
   }
 }
 

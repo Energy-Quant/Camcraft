@@ -18,6 +18,9 @@ use camcraft_app::mcp::Server;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+#[path = "pocket_top_below_island.rs"]
+mod top_below_island;
+
 struct Client {
     server: Server,
     next: i64,

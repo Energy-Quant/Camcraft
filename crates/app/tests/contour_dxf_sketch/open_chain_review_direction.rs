@@ -105,7 +105,7 @@ fn authored_line_endpoints_choose_opposite_sides_and_survive_reopen_and_reverse(
 }
 
 #[test]
-fn direction_only_replacement_keeps_chain_id_and_centerline_but_stales_sided_path() {
+fn direction_only_replacement_keeps_chain_id_and_stales_sided_and_centerline_paths() {
     let (dir, world, mut history, _) = edge_world("review-direction-replace", &[(0.0, 10.0), (50.0, 10.0)]);
     replace_drawing(&world, &entity_lines(&[((0.0, 10.0), (50.0, 10.0))]));
     let chain = sketch::find(&world, "edge").expect("profile").1.data.chains().all().next().expect("chain").id();
@@ -115,19 +115,19 @@ fn direction_only_replacement_keeps_chain_id_and_centerline_but_stales_sided_pat
         run(&world, &mut history, GenerateOperation::new(&world, name), "generate");
     }
     let plain = cached_path(&world, "Plain").moves;
-    let plain_before = model::operation_of(&world,
-        &model::find_by_name(&world, "Plain").expect("plain")).expect("plain operation").stamp;
     replace_drawing(&world, &entity_lines(&[((50.0, 10.0), (0.0, 10.0))]));
     assert_eq!(sketch::find(&world, "edge").expect("profile").1.data.chains().all().next().expect("chain").id(), chain);
     let cut = model::find_by_name(&world, "Cut").expect("cut");
     assert_eq!(operation::status_of(&world, &cut), OpStatus::Stale, "authored direction changes sided motion");
+    // #5606: an unset chain rides its drawn direction, so the redraw turns it.
     let plain_entity = model::find_by_name(&world, "Plain").expect("plain");
-    let plain_op = model::operation_of(&world, &plain_entity).expect("plain operation");
-    assert_eq!(operation::status_of(&world, &plain_entity), OpStatus::Ok,
-        "orientation-only replacement must not stale the unchanged centerline cache");
-    assert_eq!(plain_op.stamp, plain_before, "the saved centerline stamp stays unchanged");
-    assert_eq!(cached_path(&world, "Plain").moves, plain);
-    assert_eq!(operation::generate(&world, &plain_op, "plain").expect("legacy centerline").0.moves, plain);
+    assert_eq!(operation::status_of(&world, &plain_entity), OpStatus::Stale,
+        "orientation-only replacement turns the centerline cut");
+    run(&world, &mut history, GenerateOperation::new(&world, "Plain"), "regenerate");
+    let turned = cached_path(&world, "Plain").moves;
+    let east = |moves: &[camcraft_app::cl::Move]| moves.iter().filter(|m| m.kind == MoveKind::Feed)
+        .map(|m| m.to.x - m.from.x).sum::<f64>();
+    assert!(east(&plain) > 0.0 && east(&turned) < 0.0, "east then west: {} {}", east(&plain), east(&turned));
     std::fs::remove_dir_all(dir).expect("remove fixture");
 }
 

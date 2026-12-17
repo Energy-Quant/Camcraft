@@ -122,13 +122,28 @@ impl OpParams {
         links
     }
 
+    /// Whether this op's depth ladder walks equal steps (#2012): the
+    /// approach's flag on a kind with links; on Face, Trace, Engrave and
+    /// Trochoidal Slot (#2832), which have no links object to hold it,
+    /// the flag their `picks` value carries ([`super::LadderPicks`]). `false` on every other kind.
+    #[must_use]
+    pub fn equal_steps(&self) -> bool {
+        match self {
+            OpParams::Face { picks, .. }
+            | OpParams::Trace { picks, .. }
+            | OpParams::Engrave { picks, .. }
+            | OpParams::TrochoidalSlot { picks, .. } => picks.equal_steps,
+            _ => self.links().is_some_and(|l| l.approach.equal_steps),
+        }
+    }
+
     /// The stepdown this op's depth ladder walks between `top` and
     /// `bottom` (#2012): the generator's own reading of the ladder mode,
     /// so a region built at the ladder's planes meets the planes cut. A
-    /// kind without links keeps `stepdown`.
+    /// kind without the mode keeps `stepdown`.
     #[must_use]
     pub fn ladder_stepdown(&self, top: f64, bottom: f64, stepdown: f64) -> f64 {
-        self.links().map_or(stepdown, |l| crate::machining2d::ladder_stepdown(&l.approach, top, bottom, stepdown))
+        if self.equal_steps() { crate::machining2d::equal_stepdown(top, bottom, stepdown) } else { stepdown }
     }
 
     /// The links a kind posted before M11.2 - what a file without the

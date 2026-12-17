@@ -329,3 +329,6 @@ fn the_machine_editor_overview_renders_for_evidence() {
 
 #[path = "tests/edm_reasons_6300.rs"]
 mod edm_reasons_6300;
+
+#[path = "tests/apply_reasons_6300.rs"]
+mod apply_reasons_6300;

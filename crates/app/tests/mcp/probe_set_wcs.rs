@@ -72,6 +72,9 @@ fn the_probe_set_wcs_field_says_what_it_writes_and_how_to_measure_only() {
     c.ok("post", json!({ "output": nc.display().to_string(), "post": "Tormach PathPilot" }));
     let prog = std::fs::read_to_string(&nc).expect("the program was written");
     assert!(!prog.contains("G10 L20"), "measure only writes no offset:\n{prog}");
-    assert!(prog.contains("M0"), "measure only stops for the operator:\n{prog}");
+    // #7106: in tolerance a measure-only probe runs on (no M0); its values
+    // are on the DEBUG lines.
+    assert!(!prog.lines().any(|l| l == "M0"), "measure only runs on in tolerance:\n{prog}");
+    assert!(prog.contains("(DEBUG, PROBE "), "measure only shows its values:\n{prog}");
     let _ = std::fs::remove_dir_all(&dir);
 }

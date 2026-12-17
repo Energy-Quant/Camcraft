@@ -37,6 +37,7 @@ UI_STRINGS = {
     "Simulate": UI + "panes/table.rs",
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "browser_tree.rs",
+    "This setup states its WCS origin from the rotary pivot": UI + "setup_rotary_pivot.rs",
     "Library": UI + "machine_page.rs",
     "Units": UI + "stock_page.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
@@ -313,7 +314,7 @@ class FirstFourAxisPart(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertTrue(path.is_file())
                 self.assertIn(f"`{path.relative_to(ROOT).as_posix()}`", text)
-        self.assertIn("camcraft-cli process  <job.camproj> [-o <out.nc>]",
+        self.assertIn("camcraft-cli process  <job.cc> [-o <out.nc>]",
                       (ROOT / "crates/app/src/cli.rs").read_text())
 
     def test_page_is_linked_from_getting_started_first_run_and_multi_axis(self):

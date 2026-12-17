@@ -7,7 +7,7 @@
 //! camcraft_app::operation::material_holes (detect_holes),
 //! camcraft_app::mcp::edit (detect_holes), camcraft_app::setup_align,
 //! camcraft_app::operation::generate (Bore, contain_into) and
-//! camcraft_app::verify (Warning::Gouge).
+//! camcraft_sim::verify (Warning::Gouge).
 //!
 //! Provenance: the issue's MCP reproduction rebuilt on our own synthetic
 //! part (a plate with two D6 Z holes beside a bar with one blind D6

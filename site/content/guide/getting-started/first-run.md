@@ -211,8 +211,8 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 The interface uses SolidCraft's palette, the IBM Plex faces and its contrast
 rule: body text reads at least 4.5:1 and secondary labels at least 3:1 on the
-built-in themes. The open operation tab and the enabled **New blank**
-button use a darker accent fill so that their labels meet that rule. The
+built-in themes. The open operation tab and the enabled primary
+buttons use a darker accent fill so that their labels meet that rule. The
 **Donate** pill is a plain application bar control, in the bar's own shade,
 so that **Generate** stays the one primary action. Warnings, errors and success keep their own colours. Windows, dialogs
 and menus have a hairline border, rounder corners and a shadow, and the
@@ -245,7 +245,7 @@ The ribbon shows the version number when there is room.
 A release package ships example projects in an `examples` folder beside
 the program. Choose {{ <icon name="file-import" /> }} **Open** in the File
 group on the **Setup** tab, then **Open example**, and pick a project. The list shows the
-`.camproj` files in that folder in name order. If the folder holds none,
+project files (`.cc` and `.camproj`) in that folder in name order. If the folder holds none,
 the entry reads **No example projects**. The entry is absent when the
 folder is missing and in the browser build. Opening an example asks first
 if you have unsaved changes, as any project open does.
@@ -256,7 +256,7 @@ The desktop executable accepts one file on the command line:
 
 ```sh
 camcraft-ui part.step
-camcraft-ui job.camproj
+camcraft-ui job.cc
 ```
 
 A model file is imported; a project file is opened. Options can accompany
@@ -433,7 +433,7 @@ issues go when their causes are fixed.
    the path but keeps the operation.
 7. **Check it.** Use {{ <icon name="act-simulate" /> }} **Simulate** to play the program against the stock,
    and {{ <icon name="tree-stock" /> }} **Deviate** to compare the machined stock with the model.
-8. {{ <icon name="device-floppy" /> }} **Save** the project (`.camproj`) and {{ <icon name="act-post" /> }} [post](@/guide/check-and-post/posting.md) it.
+8. {{ <icon name="device-floppy" /> }} **Save** the project (`.cc`) and {{ <icon name="act-post" /> }} [post](@/guide/check-and-post/posting.md) it.
 
 More tasks: [Common workflows](@/guide/getting-started/workflows.md).
 

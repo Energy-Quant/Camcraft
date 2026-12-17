@@ -22,7 +22,9 @@
 //! `2 pi / N`: the greedy count `N` sets the division, and the uniform
 //! division by `N` (or `N + 1`) is kept when it meets the stepover at
 //! every station. Each row the family takes is guarded at once
-//! (`rotary_guided_pass::guard_row`). A spacing that cannot advance
+//! (`rotary_guided_pass::guard_row`). Every row is read stopped short
+//! of its steep end steps (#7176, `rotary_guided_stop::stop_at_steps`):
+//! the spacing and the guards read only the stations a pass keeps. A spacing that cannot advance
 //! past the chord tolerance is a wall across the passes, refused by
 //! name. An angular band (#6466) runs the same search from the band's
 //! start to its end instead of round the turn: both ends are passes,
@@ -43,7 +45,8 @@ use super::rotary_flow_frame::{cyl_of, station, turn_radius};
 use super::rotary_flow_pass::{PUSH_CAP, PushFail, ball_center, boxes_of};
 use super::rotary_flow_unwrap::Basis;
 use super::rotary_guided_band::Span;
-use super::rotary_guided_pass::{guard_row, touch_reach};
+use super::rotary_guided_pass::{guard_row, on_flank, touch_reach};
+use super::rotary_guided_stop::{Stop, stop_at_flanks, stop_at_shoulders, stop_at_steps};
 use super::rotary_guided_ridge::gap;
 use super::rotary_guided_scan::{advance, holds, reach_of};
 use super::rotary_guided_twist::{KIND, Twist};
@@ -122,25 +125,31 @@ impl<'a> Field<'a> {
     /// Refused by name where the push-out cannot clear the part, or
     /// where the ball would cross the rotation axis.
     pub(super) fn ball(&self, v: f64, th: f64) -> Result<Option<Point3>, GenError> {
+        self.reading(v, th)?
+    }
+
+    /// The station read of [`Field::ball`], with the axis crossing held
+    /// apart: `Ok(Err(refusal))` where the ball would cross the axis.
+    fn reading(&self, v: f64, th: f64) -> Result<Result<Option<Point3>, GenError>, GenError> {
         let Some(touch) = self.drop.centre_radius(v, th) else {
-            return Ok(None);
+            return Ok(Ok(None));
         };
         let (b, r) = (self.basis, self.r);
         let spot = station(self.ax, b, th, v, touch.max(0.0));
         if !(touch.is_finite() && turn_radius(b, touch) > r) {
-            return Err(GenError::invalid_at(
+            return Ok(Err(GenError::invalid_at(
                 format!(
                     "{KIND}: the ball would cross the rotation axis at axial station {v:.3} mm - \
                      the part is thinner than the ball there; use a smaller ball"
                 ),
                 spot,
-            ));
+            )));
         }
         let Some(bin) = self.bin(v) else {
-            return Ok(None);
+            return Ok(Ok(None));
         };
         ball_center(self.ax, b, &bin.facets, &bin.boxes, th, v, touch, r, self.margin, Some(touch))
-            .map(Some)
+            .map(|c| Ok(Some(c)))
             .map_err(|why| {
                 let msg = match why {
                     PushFail::Blocked | PushFail::Precision => format!(
@@ -164,9 +173,62 @@ impl<'a> Field<'a> {
         self.bin(v).map_or((&[], &[]), |b| (&b.facets[..], &b.boxes[..]))
     }
 
-    /// Pass `off`'s centres at every grid station.
+    /// Pass `off`'s centres at every grid station it keeps: `None` in
+    /// air and past a steep end step (#7176).
     pub(super) fn row(&self, off: f64) -> Result<Row, GenError> {
-        self.grid.iter().map(|&v| self.ball(v, self.twist.phi(v) + off)).collect()
+        Ok(self.row_stops(off, 0)?.0)
+    }
+
+    /// Pass `k`'s row at offset `off`, and where it stops (#7176). A
+    /// station where the ball would cross the axis is left uncut past a
+    /// steep step or at a bare end of the row; a kept one is refused by
+    /// name, as every station was before. An end station of the kept
+    /// range on the ball's flank is left uncut too (`stop_at_flanks`),
+    /// and so is a station beside the wall of a shoulder inside the
+    /// range (`stop_at_shoulders`, #7340).
+    pub(super) fn row_stops(&self, off: f64, k: usize) -> Result<(Row, Vec<Stop>), GenError> {
+        let mut row: Row = Vec::with_capacity(self.grid.len());
+        let mut rho = Vec::with_capacity(self.grid.len());
+        let mut crossed = Vec::new();
+        let mut over = Vec::with_capacity(self.grid.len());
+        let phi = self.phis();
+        for (j, &v) in self.grid.iter().enumerate() {
+            match self.reading(v, phi[j] + off)? {
+                Ok(c) => {
+                    rho.push(c.map(|c| self.rho(c)));
+                    row.push(c);
+                    over.push(false);
+                }
+                Err(e) => {
+                    rho.push(None);
+                    row.push(None);
+                    over.push(true);
+                    crossed.push((j, e));
+                }
+            }
+        }
+        let (keep, stops) = stop_at_steps(self.r, &self.grid, &phi, &rho, &over, k);
+        // An end station on the flank is an end face beside the ball:
+        // only the ends of the kept range are read (a few contact reads).
+        let (keep, stops) =
+            stop_at_flanks(&self.grid, &rho, keep, stops, k, |i| row[i].is_some_and(|c| on_flank(self, c)));
+        // A shoulder inside the kept range whose wall a station meets on
+        // the flank (#7340): the stations within the touch band only.
+        let reach = touch_reach(self.r, self.margin);
+        let (keep, stops) = stop_at_shoulders(&self.grid, &rho, keep, stops, k, self.r, reach, |i| {
+            row[i].is_some_and(|c| on_flank(self, c))
+        });
+        if let Some((_, e)) = crossed.into_iter().find(|(j, _)| keep.contains(j)) {
+            return Err(e);
+        }
+        let row = row.into_iter().enumerate().map(|(j, c)| if keep.contains(&j) { c } else { None }).collect();
+        Ok((row, stops))
+    }
+
+    /// The twist at each grid station: the pass's turn about the axis
+    /// there, less its offset.
+    pub(super) fn phis(&self) -> Vec<f64> {
+        self.grid.iter().map(|&v| self.twist.phi(v)).collect()
     }
 
     /// The radial component of a centre about the axis.

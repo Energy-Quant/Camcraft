@@ -19,6 +19,9 @@ use camcraft_app::posting;
 // #3244: the Mikron WF3 DCM (LinuxCNC) machine file (suite directory, #3187).
 #[path = "machine_library/mikron_wf3.rs"]
 mod mikron_wf3;
+// #6570: what a catalogue entry states about its file.
+#[path = "machine_library/entries.rs"]
+mod entries;
 
 /// A good 3-axis mill; `patch` edits its JSON before it is written out.
 fn mill(patch: impl FnOnce(&mut serde_json::Value)) -> String {
@@ -163,7 +166,7 @@ fn agiecut_classic_2s_exposes_the_sourced_axes_and_wire_sizes() {
     ]);
     let edm = machine.edm.expect("EDM capabilities");
     assert_eq!(edm.wire_diameters, [0.20, 0.25, 0.30, 0.33]);
-    assert_eq!((edm.lower_guide_z, edm.upper_guide_z, edm.max_taper_deg), (None, None, None));
+    assert_eq!((edm.lower_guide_z, edm.upper_guide_z, edm.max_taper_deg, edm.awt), (None, None, Some(30.0), Some(true)));
     assert!(edm.conditions.is_empty());
 }
 
@@ -417,18 +420,4 @@ fn a_user_file_lists_by_its_model_and_an_unreadable_one_by_name() {
     assert!(gone.refusals[0].rule.contains("cannot be read"));
     assert!(library::scan_dir(&dir.join("no-such-folder")).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn the_catalogue_adds_the_documents_machine_file() {
-    let world = camcraft_app::world::new_world();
-    assert_eq!(library::enumerate_with(&world, None).len(), camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), "a built-in mount adds nothing");
-    let p = std::env::temp_dir().join(format!("camcraft_machine_library_doc_{}.mch", std::process::id()));
-    std::fs::write(&p, mill(|_| {})).expect("write");
-    let m = camcraft_app::machine::parse_mch(&mill(|_| {})).expect("parse");
-    camcraft_app::machine::set(&world, &p.display().to_string(), Some(&m));
-    let list = library::enumerate_with(&world, None);
-    assert_eq!(list.len(), camcraft_app::posting::shipped_machines().expect("the shipped machines read").len() + 1);
-    assert_eq!(list.last().map(|e| e.source.clone()), Some(MachineSource::File(p.clone())));
-    let _ = std::fs::remove_file(&p);
 }

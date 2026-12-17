@@ -18,7 +18,7 @@ pub(super) fn seed_trace(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         tilt: c.tilt,
-        picks: crate::path_picks::PathPicks::default(),
+        picks: Default::default(),
         edge: None,
     }
 }

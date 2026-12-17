@@ -91,7 +91,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::HolderHit { at: 0, part: true, short_mm: 1.0 },
         Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder },
         Warning::NonFinite { at: 0 },
-        Warning::Envelope { at: 0, gouge_mm: 0.1, rest_mm: 0.0 },
+        Warning::Envelope { at: 0, gouge_mm: 0.1, rest_mm: 0.0, over: None },
         Warning::RestUnjudged { at: 0, cells: 1, claims: 1 },
         Warning::Scallop { at: 0, mm: 0.1, gate_mm: 0.05 },
         Warning::ProbeSearch { at: 0, mm: 5.0, limit_mm: 2.0 },

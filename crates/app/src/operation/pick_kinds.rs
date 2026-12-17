@@ -155,18 +155,14 @@ impl KindInfo {
 impl OpParams {
     fn picks_ref(&self) -> Option<&PathPicks> {
         match self {
-            OpParams::Face { picks, .. }
-            | OpParams::Contour { picks, .. }
+            OpParams::Contour { picks, .. }
             | OpParams::Pocket { picks, .. }
             | OpParams::Adaptive2D { picks, .. }
             | OpParams::Offset2D { picks, .. }
-            | OpParams::Engrave { picks, .. }
             | OpParams::VCarve { picks, .. }
             | OpParams::Chamfer2D { picks, .. }
             | OpParams::Circular { picks, .. }
             | OpParams::Slot { picks, .. }
-            | OpParams::TrochoidalSlot { picks, .. }
-            | OpParams::Trace { picks, .. }
             | OpParams::Drill { picks, .. }
             | OpParams::Pocket3D { picks, .. }
             | OpParams::Finish3D { picks, .. }
@@ -196,6 +192,11 @@ impl OpParams {
             | OpParams::BoringTurning { picks, .. }
             | OpParams::Bore { picks, .. }
             | OpParams::Thread { picks, .. } => Some(picks),
+            // #2832: these four carry their ladder mode beside the picks.
+            OpParams::Face { picks, .. }
+            | OpParams::Engrave { picks, .. }
+            | OpParams::TrochoidalSlot { picks, .. }
+            | OpParams::Trace { picks, .. } => Some(&picks.path),
             OpParams::PlasmaProfile(p) => Some(&p.picks),
             OpParams::WaterjetProfile(p) => Some(&p.picks),
             OpParams::LaserProfile(p) => Some(&p.picks),
@@ -214,18 +215,14 @@ impl OpParams {
     /// `None` only for `Probe`.
     pub fn path_picks_mut(&mut self) -> Option<&mut PathPicks> {
         match self {
-            OpParams::Face { picks, .. }
-            | OpParams::Contour { picks, .. }
+            OpParams::Contour { picks, .. }
             | OpParams::Pocket { picks, .. }
             | OpParams::Adaptive2D { picks, .. }
             | OpParams::Offset2D { picks, .. }
-            | OpParams::Engrave { picks, .. }
             | OpParams::VCarve { picks, .. }
             | OpParams::Chamfer2D { picks, .. }
             | OpParams::Circular { picks, .. }
             | OpParams::Slot { picks, .. }
-            | OpParams::TrochoidalSlot { picks, .. }
-            | OpParams::Trace { picks, .. }
             | OpParams::Drill { picks, .. }
             | OpParams::Pocket3D { picks, .. }
             | OpParams::Finish3D { picks, .. }
@@ -255,6 +252,10 @@ impl OpParams {
             | OpParams::BoringTurning { picks, .. }
             | OpParams::Bore { picks, .. }
             | OpParams::Thread { picks, .. } => Some(picks),
+            OpParams::Face { picks, .. }
+            | OpParams::Engrave { picks, .. }
+            | OpParams::TrochoidalSlot { picks, .. }
+            | OpParams::Trace { picks, .. } => Some(&mut picks.path),
             OpParams::PlasmaProfile(p) => Some(&mut p.picks),
             OpParams::WaterjetProfile(p) => Some(&mut p.picks),
             OpParams::LaserProfile(p) => Some(&mut p.picks),

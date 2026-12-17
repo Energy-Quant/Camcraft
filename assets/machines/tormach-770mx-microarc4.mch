@@ -3,19 +3,19 @@
     "model": "Tormach 770MX + microARC 4",
     "vendor": "Camcraft",
     "kind": "mill",
-    "description": "Tormach 770MX mill with the microARC 4 (100 mm) 4th axis on PathPilot. A-axis travel is unstated (no soft limit, continuous rotary): Tormach mill operator manuals (UM10587 / UM10864 / UM10349, Rotational Axis) specify that PathPilot treats A in degrees as a wrapped linear axis increasing/decreasing without limit toward +/- infinity, TD10749 (microARC 4 Owner's Guide) states no rotation stops or limits, and PathPilot Hub readings (v2.14.4, 770MX SIM) ran G1 A370, G93 A400 (#796), and continuous jog to A 1484.663 with no stop or alarm (PR #2386)."
+    "description": "Tormach 770MX mill with the microARC 4 (100 mm) 4th axis on PathPilot. A-axis travel is unstated (no soft limit, continuous rotary): Tormach mill operator manuals (UM10587 / UM10864 / UM10349, Rotational Axis) specify that PathPilot treats A in degrees as a wrapped linear axis increasing/decreasing without limit toward +/- infinity, TD10749 (microARC 4 Owner's Guide) states no rotation stops or limits, and PathPilot Hub readings (v2.14.4, 770MX SIM) ran G1 A370, G93 A400 (#796), and continuous jog to A 1484.663 with no stop or alarm (PR #2386). Travel and stroke: X 14, Y 7.5, Z 13.25 in, from Tormach UM10587 (770MX operator's manual, version 0626A, pages 32-33). Each slide is that long (stroke), so a program may span no more than it in one set-up."
   },
   "kinematics": { "default": {
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -7.5, "max": 7.5 }, "parts": [
-          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -14.0, "max": 14.0 }, "parts": [
+        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -7.5, "max": 7.5 }, "stroke": 7.5, "parts": [
+          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -14.0, "max": 14.0 }, "stroke": 14.0, "parts": [
             { "id": "arc4", "name": "A", "type": "rotary", "axis": [1.0, 0.0, 0.0],
               "nose_to_axis": 10.6, "axis_to_table": 3.15 }
           ] }
         ] },
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -13.25, "max": 13.25 }, "safe_retract": 0.0, "parts": [
+        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -13.25, "max": 13.25 }, "stroke": 13.25, "safe_retract": 0.0, "parts": [
           { "id": "head", "name": "head", "type": "head",
             "spindle": { "min_speed": 175.0, "max_speed": 10000.0, "power": 1.1,
               "ranges": [{ "min_speed": 175.0, "max_speed": 3250.0 }, { "min_speed": 525.0, "max_speed": 10000.0 }],

@@ -531,7 +531,7 @@ mod warning_fold_tests {
         // M13.1: the pane says "not judged" in words, apart from the
         // measured envelope line, and never as a 0.0000 mm rest.
         let w = [
-            Warning::Envelope { at: 4, gouge_mm: 0.0, rest_mm: 0.0 },
+            Warning::Envelope { at: 4, gouge_mm: 0.0, rest_mm: 0.0, over: None },
             Warning::RestUnjudged { at: 2, cells: 1_300_000, claims: 0 },
         ];
         let folded = fold_warnings(&w);

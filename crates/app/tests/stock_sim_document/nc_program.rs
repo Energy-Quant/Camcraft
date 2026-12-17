@@ -40,6 +40,10 @@ mod hole_kinds;
 #[path = "nc_comp_reading.rs"]
 mod comp_reading;
 
+// #7191: fixtures judged by their meshes.
+#[path = "nc_fixture_mesh.rs"]
+mod fixture_mesh;
+
 const TOOL: &str = "EM-0400-2FL";
 
 fn tool(name: &str) -> camcraft_app::tools::Tool {

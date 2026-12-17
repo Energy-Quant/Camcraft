@@ -164,7 +164,10 @@ fn regenerate_all_runs_on_the_worker_and_the_click_returns_at_once() {
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the world is untouched meanwhile");
     let progress = st.gen_progress().expect("the overlay shows the batch");
-    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 finished, round 1 - 0 s");
+    // #7422: the worker reports its own percentage and step count while
+    // this runs; pin the parts the test controls, not how far it is.
+    let fixed = GenProgress { secs: 0.0, percent: None, steps: 0, ..progress };
+    assert_eq!(overlay_text(&fixed), "Generating Contour1 - 0 finished, round 1 - 0 s");
     st.settle();
     assert!(!st.gen_jobs.busy(), "settle waits for the batch");
     assert_eq!(st.history.done_len(), before + 1, "the batch lands as one undo step");
@@ -190,6 +193,15 @@ fn cancel_drops_a_running_regenerate_all() {
     assert_eq!(st.history.done_len(), before, "a cancelled batch writes nothing");
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the old path stays");
+}
+
+#[test]
+fn the_overlay_text_shows_the_percentage_or_the_step() {
+    let base = GenProgress { label: "Adaptive1".into(), index: 1, total: 1, secs: 3.2, ..GenProgress::default() };
+    let pct = GenProgress { percent: Some(20), steps: 4, ..base.clone() };
+    assert_eq!(overlay_text(&pct), "Generating Adaptive1 - 20 % - 3 s");
+    let steps = GenProgress { steps: 7, ..base };
+    assert_eq!(overlay_text(&steps), "Generating Adaptive1 - step 7 - 3 s");
 }
 
 #[test]

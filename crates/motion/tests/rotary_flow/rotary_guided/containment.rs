@@ -244,15 +244,17 @@ fn a_band_that_leaves_no_pass_is_refused_by_name() {
     assert!(e.contains("the angular band from 110.000 to 160.000 degrees leaves no pass - every pass in it stands in air"), "{e}");
 }
 
-/// A bar of radius 10 with a pocket `depth` deep past station 20,
-/// flat between 160 and 200 degrees, its sides ramping out over 10
-/// degrees: a ball dropping off the pocket's end wall jumps in radius.
+/// A bar of radius 10 with a pocket `depth` deep from station 20 to
+/// 30, flat between 160 and 200 degrees, its sides ramping out over 10
+/// degrees: a ball dropping off the pocket's end wall jumps in radius,
+/// and climbs out again at its far wall (a pocket the pass comes back
+/// from: a step it never comes back from is an end, #7176).
 fn pocketed(depth: f64) -> Vec<Triangle> {
     body(
         move |v, th| {
             let a = (th - TAU / 2.0).abs().to_degrees();
             let u = ((30.0 - a) / 10.0).clamp(0.0, 1.0);
-            10.0 - depth * u * ((v - 20.0) / 0.25).clamp(0.0, 1.0)
+            10.0 - depth * u * ((v - 20.0) / 0.25).clamp(0.0, 1.0).min(((30.0 - v) / 0.25).clamp(0.0, 1.0))
         },
         0.0,
         40.0,
