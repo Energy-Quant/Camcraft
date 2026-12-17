@@ -54,7 +54,7 @@ fn form_seam_guard_covers_only_the_migrated_families() {
     assert_eq!(files(2), ["multiaxis_page.rs", "rotary_page.rs", "multiaxis_deburr_page.rs"]);
     assert_eq!(files(3).len(), 21, "the 2D family: {:?}", files(3));
     assert_eq!(files(4), ["mill3d_page.rs", "undercut_page.rs"]);
-    assert_eq!(files(6).len(), 8, "the machine family: {:?}", files(6));
+    assert_eq!(files(6).len(), 12, "the machine family: {:?}", files(6));
     assert_eq!(files(5), ["op_page.rs", "op_page/header.rs", "geo_page.rs", "boundary.rs", "heights_page.rs", "feeds_page.rs"]);
 }
 

@@ -304,7 +304,7 @@ constant rpm (G97) an operation over the limit is refused at the program
 gate, never silently capped. Slide strokes are judged on the posted path.
 
 The Tormach 8L, 15L Slant-PRO and 15LX Slant-PRO files state rigid
-tapping (from their operator manuals), so the Machines pane shows **yes**
+tapping (from their operator manuals), so the Machines window shows **yes**
 for them. In the viewport, a lathe's spindle axis lies from left to right
 and its work envelope is a cylinder about that axis.
 
