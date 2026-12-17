@@ -2,7 +2,7 @@
 //! on new geometry, as one undoable step. The recipe's tool must still
 //! be in the document and its material must still be in the table and
 //! agree with the material in force; else it is refused with the
-//! recipe's name. Every creation gate then applies through
+//! recipe's name. A saved spindle speed override is set again (#7206). Every creation gate then applies through
 //! `CreateOperation`, so a recipe can never make an operation the
 //! property panel could not.
 //!
@@ -51,7 +51,14 @@ impl ApplyCutRecipe {
                 "cut recipe '{r}' contains saved geometry - supply geometry for the new source in a new operation"
             )));
         }
-        CreateOperation::with_named_entry(world, name, &recipe.tool, src, recipe.params.clone(), true).map(Self)
+        // #7206: the saved speed meets the saved feed; a speed this tool or
+        // kind no longer accepts is refused by the recipe's name.
+        if let Some(rpm) = recipe.spindle_rpm {
+            super::edit::validate_spindle_rpm(world, &recipe.tool, &recipe.params, rpm)
+                .map_err(|e| CommandError::Needs(format!("cut recipe '{r}': its spindle speed override is refused: {e}")))?;
+        }
+        CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)
+            .map(Self)
     }
 }
 

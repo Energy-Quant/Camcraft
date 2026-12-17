@@ -20,6 +20,8 @@ mod relief;
 mod rename_delete;
 #[path = "cut_recipe/safety.rs"]
 mod safety;
+#[path = "cut_recipe/spindle_rpm.rs"]
+mod spindle_rpm;
 #[path = "cut_recipe/typed_hole.rs"]
 mod typed_hole;
 #[path = "cut_recipe/waterjet.rs"]

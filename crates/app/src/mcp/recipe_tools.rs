@@ -21,19 +21,19 @@ use crate::script::Env;
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "save_cut_recipe",
-        description: "Save an operation's settings (its kind, tool, every parameter such as depths, stepdown, feeds, tabs, leads and ramps, and the workpiece material in force) as a named cut recipe in the user's recipe library. Not a document change: no undo step. A name already in the library is refused unless replace is true.",
+        description: "Save an operation's settings (its kind, tool, every parameter such as depths, stepdown, feeds, tabs, leads and ramps, its spindle_rpm override when it has one, and the workpiece material in force) as a named cut recipe in the user's recipe library. Not a document change: no undo step. A name already in the library is refused unless replace is true.",
         schema: s_save,
         run: save_cut_recipe,
     },
     Tool {
         name: "list_cut_recipes",
-        description: "The cut recipes in the user's recipe library: name, operation kind, tool and material of each.",
+        description: "The cut recipes in the user's recipe library: name, operation kind, tool, material and spindle_rpm override (null = the tool's speed) of each.",
         schema: s_list,
         run: list_cut_recipes,
     },
     Tool {
         name: "apply_cut_recipe",
-        description: "Add an operation from a saved cut recipe, on the stock, a model or a placed DXF profile, in the active setup. One undo step removes it. Refused by the recipe's name: a recipe not in the library, a tool no longer in the document, a material the table no longer has or one other than the material in force. Every add_operation check applies. Not generated until generate runs.",
+        description: "Add an operation from a saved cut recipe, on the stock, a model or a placed DXF profile, in the active setup. One undo step removes it. Refused by the recipe's name: a recipe not in the library, a tool no longer in the document, a material the table no longer has or one other than the material in force, or a saved spindle_rpm override the tool no longer accepts. The saved override is set on the new operation. Every add_operation check applies. Not generated until generate runs.",
         schema: s_apply,
         run: apply_cut_recipe,
     },
@@ -61,7 +61,10 @@ fn library(a: &Map<String, Value>) -> Result<PathBuf, String> {
 }
 
 fn row(r: &CutRecipe) -> Value {
-    json!({ "name": r.name, "kind": r.params.kind().info().label, "tool": r.tool, "material": r.material })
+    json!({
+        "name": r.name, "kind": r.params.kind().info().label, "tool": r.tool,
+        "material": r.material, "spindle_rpm": r.spindle_rpm
+    })
 }
 
 fn save_cut_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
