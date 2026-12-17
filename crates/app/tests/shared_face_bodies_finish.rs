@@ -120,7 +120,10 @@ fn band_heights(k: u32) -> Value {
     json!({ "top_z": top, "bottom_z": bottom })
 }
 
-/// Asserts band `k` generates ok, runs the full verify gate (`gate.skipped` and
+/// Asserts band `k` generates, reads "unsafe" with a blocking count above
+/// zero (#7341: S1's true `shank_hit` blocks the post, and since #6165
+/// `post_hold::status_word` gives a current path the post refuses that word,
+/// not "ok"), runs the full verify gate (`gate.skipped` and
 /// `gate.not_judged` absent) with no gouge, and pins S1's true `shank_hit`
 /// finding (catalog BN-0600's 15 mm flute / 55 mm reach on 118 mm stock).
 fn the_3d_finish_band_generates_with_no_gouge(k: u32) {
@@ -130,7 +133,9 @@ fn the_3d_finish_band_generates_with_no_gouge(k: u32) {
     let st = statuses(&generated);
     assert_eq!(st.len(), 1, "band {k}: {generated}");
     for (name, status, row) in st {
-        assert_eq!(status, "ok", "band {k}: {name}: {row}");
+        assert_eq!(status, "unsafe", "band {k}: {name}: {row}");
+        let row: Value = serde_json::from_str(&row).expect("the row is JSON");
+        assert!(row["blocking"].as_u64().is_some_and(|n| n > 0), "band {k}: {name}: {row}");
     }
     let v = c.ok("verify", json!({}));
     assert!(v["gate"]["skipped"].is_null(), "band {k}: verify gate skipped: {v}");
