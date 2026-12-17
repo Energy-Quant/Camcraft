@@ -225,6 +225,8 @@ impl Tool {
             }
             // #3573: a reamer's lead chamfer and a counterbore's pilot.
             ToolKind::Reamer | ToolKind::Counterbore => crate::hole_kinds::refusal(self),
+            // #897: a spot drill's point and a center drill's pilot.
+            ToolKind::SpotDrill | ToolKind::CenterDrill => crate::spot_kinds::refusal(self),
             // No kind rule, or each guarded rule above held. Each kind is
             // named, with no catch-all: a new `ToolKind` does not compile
             // until this match names it (#2505).

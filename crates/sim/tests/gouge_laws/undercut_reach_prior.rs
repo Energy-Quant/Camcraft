@@ -29,8 +29,8 @@ fn reach_prior_never_acquits_an_undercut_neck_collision() {
     };
     let prior = Dexel::block(0.0, -20.0, 60.0, 20.0, TOP, 0.25).unwrap();
     let expected = vec![
-        Warning::ShankHit { at: 2, part: false },
-        Warning::ShankHit { at: 3, part: false },
+        Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 },
     ];
     let warnings = verify(&path, &cx);
     assert_eq!(

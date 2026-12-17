@@ -92,7 +92,7 @@ fn a_holder_clearing_a_wall_by_less_than_the_excess_is_convicted_on_a_coarse_mod
     let plunge = |gap: f64| path(vec![mv(MoveKind::Plunge, (tip_x(gap), 0.0, 30.0), (tip_x(gap), 0.0, 5.0), None)]);
     let near = plunge(0.004);
     assert!(block_verdict(&near, 0.0).is_empty(), "full fidelity keeps today's verdict: {:?}", block_verdict(&near, 0.0));
-    assert_eq!(block_verdict(&near, EXCESS), vec![Warning::ShankHit { at: 0, part: false }]);
+    assert_eq!(block_verdict(&near, EXCESS), vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }]);
     // Clear by more than the excess: clean on the coarse model too.
     let clear = plunge(0.008);
     assert!(block_verdict(&clear, EXCESS).is_empty(), "the growth is the excess, no more");

@@ -2,8 +2,9 @@
 //! shared by the Plasma, Laser and Waterjet Profile pages - on or off,
 //! the tab width, the automatic tabs of each outer contour by count or
 //! by spacing, one world XY position per manual tab, the contours that
-//! take their own automatic tabs, and the suppressed automatic tabs
-//! (#5169). Every value edits the page
+//! take their own automatic tabs, the start offset of the automatic
+//! tabs (#5318) and the suppressed automatic tabs (#5169). Every value
+//! edits the page
 //! draft; Apply rides the command history (EditOperationParams,
 //! undoable).
 //!
@@ -102,9 +103,23 @@ pub(super) fn tab_fields(ui: &mut Ui, u: Unit, tabs: &mut Option<JetTabsOp>) {
             t.overrides.push(TabOverrideOp { near: [0.0, 0.0], auto: None });
         }
     });
+    offset_row(ui, u, t);
     suppress_rows(ui, u, t);
     t.count = u32::try_from(t.at.len()).unwrap_or(u32::MAX);
-    hint(ui, "each tab is an uncut gap of this width; automatic tabs go evenly around each outer contour, clear of sharp corners; a contour override gives the contour nearest its point its own automatic tabs, or none; a suppressed tab leaves out the automatic tab nearest its point, and the others stay where they are");
+    hint(ui, "each tab is an uncut gap of this width; automatic tabs go evenly around each outer contour, clear of sharp corners, the first one the start offset along the cut from the middle of the longest edge; a contour override gives the contour nearest its point its own automatic tabs, or none; a suppressed tab leaves out the automatic tab nearest its point, and the others stay where they are");
+}
+
+/// #5318: the start offset of the automatic tabs, a length along each
+/// contour's cut. Only automatic tabs move: with none, the row goes and
+/// the offset returns to 0, so the draft never states an offset that the
+/// generator refuses.
+fn offset_row(ui: &mut Ui, u: Unit, t: &mut JetTabsOp) {
+    let automatic = t.auto.is_some() || t.overrides.iter().any(|o| o.auto.is_some());
+    if !automatic {
+        t.start_offset = 0.0;
+        return;
+    }
+    prop_row(ui, "Automatic tabs start offset", |ui| num(ui, u, &mut t.start_offset));
 }
 
 /// #5169: one world XY per suppressed automatic tab. Only automatic tabs

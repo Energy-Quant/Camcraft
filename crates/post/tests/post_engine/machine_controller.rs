@@ -280,3 +280,27 @@ fn path_tolerance_reads_scales_and_refuses_a_bad_value() {
     assert_eq!(parsed.path_tolerance, Some(0.01));
     assert!(!machine::mirror(&parsed).to_string().contains("path_tolerance"), "not mirrored to the script");
 }
+
+/// #7321: `controller.grbl_control` reads `carbide-motion`, reaches the script as
+/// `machine.grblControl` through the mirror and through a raw file, and refuses any
+/// other value by name at the reader and at the raw engine.
+#[test]
+fn grbl_control_reads_mirrors_and_refuses_a_bad_value() {
+    const SEE: &str = "function onOpen() { writeln(String(machine.grblControl)); }";
+    let file = json!({"controller":{"grbl_control":"carbide-motion"}});
+    let parsed = parse_mch(&file.to_string()).unwrap();
+    assert_eq!(parsed.grbl_control, Some(camcraft_post::machine::GrblControl::CarbideMotion));
+    let mirrored = engine::run(SEE, &machine::mirror(&parsed), "").unwrap().program;
+    assert_eq!(mirrored.trim(), "carbide-motion");
+    let raw = engine::run(SEE, &file, "").unwrap().program;
+    assert_eq!(raw.trim(), "carbide-motion");
+    let unstated = parse_mch(r#"{"controller":{}}"#).unwrap();
+    assert_eq!(unstated.grbl_control, None);
+    let none = engine::run(SEE, &machine::mirror(&unstated), "").unwrap().program;
+    assert_eq!(none.trim(), "undefined");
+    let bad = json!({"controller":{"grbl_control":"easel"}});
+    let reader_error = parse_mch(&bad.to_string()).unwrap_err();
+    assert!(reader_error.contains("controller.grbl_control") && reader_error.contains("easel"), "{reader_error}");
+    let engine_error = engine::run(SEE, &bad, "").unwrap_err().to_string();
+    assert!(engine_error.contains("controller.grbl_control") && engine_error.contains("easel"), "{engine_error}");
+}

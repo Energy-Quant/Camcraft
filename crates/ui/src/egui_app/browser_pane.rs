@@ -23,6 +23,7 @@ use crate::viewport::ProjectionMode;
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
+use super::layout::{Look, Seg, choice_line, kit_segments};
 use super::theme::{Tokens, clamp};
 
 #[path = "cut_recipe_dialog.rs"]
@@ -239,10 +240,10 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     // Projection is view state the same way (#434): orthographic keeps
     // a side view straight - parallel edges, no converging - which is
     // what CAM eyeballing wants most of the time.
-    ui.horizontal(|ui| {
+    choice_line(ui, false, |ui| {
         ui.label("Projection");
-        ui.radio_value(&mut state.cam.projection, ProjectionMode::Perspective, "Perspective");
-        ui.radio_value(&mut state.cam.projection, ProjectionMode::Orthographic, "Ortho");
+        let opts = [Seg::new(ProjectionMode::Perspective, "Perspective"), Seg::new(ProjectionMode::Orthographic, "Ortho")];
+        kit_segments(ui, "Projection", &mut state.cam.projection, &opts, Look::Inline);
     });
 }
 

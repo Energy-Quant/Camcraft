@@ -25,7 +25,7 @@
 //! is a crash.
 
 use super::corner_relief::CornerReliefZone;
-use super::hole_wall::HoleAxis;
+use super::hole_wall::{HoleAxis, WallGrant};
 use super::midpose;
 use super::probe::{Atom, Cutter, Frame, Prof};
 use super::solid_index::SolidIndex;
@@ -50,7 +50,8 @@ pub struct SolidLaw {
     /// ([`solid_hits_walled`]), entered only between vertices that stand
     /// outside the tool and by no more than its own sagitta about that
     /// hole's axis, is the rim, not a gouge ([`super::hole_wall`],
-    /// #1205). With no holes named nothing is excused.
+    /// #1205). The arc-sample widening on the declared wall is the
+    /// sampler, not a cut (#7027). With no holes named nothing is excused.
     pub hole_walls: bool,
 }
 
@@ -316,7 +317,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
         } else if !stack_only && hits(&edge, (allow, allow), m.arc.is_some()) {
             out.push(Warning::Gouge { at: i });
         } else if hits(&body, (allow, allow), false) {
-            out.push(Warning::ShankHit { at: i, part: true });
+            out.push(Warning::ShankHit { at: i, part: true, point: None, short_mm: 0.0 });
         }
     }
     out
@@ -379,6 +380,14 @@ fn rise(edge: &[Atom], h: f64) -> Vec<Atom> {
 }
 
 /// The holes' axes in `fr`'s XY: those running along its tool axis.
-fn axes_in(fr: &Frame, walls: &[HoleAxis]) -> Vec<[f64; 2]> {
-    walls.iter().filter_map(|w| fr.axis_xy(w.at, w.dir)).collect()
+/// The floor is in the same frame as the facets `wall_excuse` reads.
+fn axes_in(fr: &Frame, walls: &[HoleAxis]) -> Vec<WallGrant> {
+    walls
+        .iter()
+        .filter_map(|w| {
+            let xy = fr.axis_xy(w.at, w.dir)?;
+            let floor_z = fr.local(Point3::new(w.at.x, w.at.y, w.floor_z))[2];
+            Some(WallGrant { xy, radius: w.radius, floor_z })
+        })
+        .collect()
 }

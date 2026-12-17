@@ -131,9 +131,11 @@ mod pass_start;
 mod kernel_level;
 mod kernel_held;
 mod kernel_pocket;
+mod kernel_parts;
 mod kernel_region;
 mod kernel_rest;
 mod ring_fill;
+mod ring_feed;
 mod ring_links;
 mod ring_side;
 mod pocket;
@@ -279,6 +281,7 @@ pub use kernel_pocket::{
     resolved_strategy,
 };
 pub use kernel_rest::{KernelRestAreas, kernel_rest_areas, rest_pocket_kernel_plans, rest_pocket_on_kernel};
+pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,

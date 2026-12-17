@@ -117,7 +117,8 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
         back.insert("links".into(), full_links);
     }
     // #5169: an empty `tabs.suppress` / `tabs.overrides` is skipped on save,
-    // so a patch that clears the list with `[]` stays a known field.
+    // so a patch that clears the list with `[]` stays a known field; so is
+    // `tabs.start_offset` at 0 (#5318).
     let tabs = match next {
         OpParams::PlasmaProfile(op) => op.tabs.as_ref(),
         OpParams::WaterjetProfile(op) => op.tabs.as_ref(),
@@ -129,6 +130,9 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
             if empty && !bt.contains_key(k) {
                 bt.insert(k.into(), json!([]));
             }
+        }
+        if t.start_offset == 0.0 && !bt.contains_key("start_offset") {
+            bt.insert("start_offset".into(), json!(0.0));
         }
     }
     // #5642: `rest.source` is skipped on save at `entered_tool`, its default

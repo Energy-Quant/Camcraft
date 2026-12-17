@@ -89,6 +89,8 @@ mod dexel_bull;
 // #1152: the sinker body electrode's outline atom.
 mod dexel_outline;
 mod deviate;
+// #7192: how far a convicted gouge reaches into the part.
+mod overcut;
 mod edge_break;
 mod corner_relief;
 // #7091: a through bore is air on its true circle, not on its chords.
@@ -171,6 +173,7 @@ pub(crate) use cut::{check_ops, subtract_moves};
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
+pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;

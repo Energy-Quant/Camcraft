@@ -3020,30 +3020,30 @@ Rapid 51500 60335 32000
 ; note: entry: Pass starts at Inside: the Plunge entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: arc output: of 130 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 10 would cross another feed - those stay chords
 ; warning: FluteShort { at: 2012, flute_mm: 20.0, depth_mm: 20.5 }
-; warning: ShankHit { at: 2012, part: true }
-; warning: ShankHit { at: 2013, part: true }
-; warning: ShankHit { at: 2014, part: true }
-; warning: ShankHit { at: 2015, part: true }
-; warning: ShankHit { at: 2016, part: true }
-; warning: ShankHit { at: 2017, part: true }
-; warning: ShankHit { at: 2018, part: true }
-; warning: ShankHit { at: 2019, part: true }
-; warning: ShankHit { at: 2020, part: true }
-; warning: ShankHit { at: 2022, part: true }
-; warning: ShankHit { at: 2023, part: true }
-; warning: ShankHit { at: 2024, part: true }
-; warning: ShankHit { at: 2025, part: true }
-; warning: ShankHit { at: 2026, part: true }
-; warning: ShankHit { at: 2027, part: true }
-; warning: ShankHit { at: 2028, part: true }
-; warning: ShankHit { at: 2029, part: true }
-; warning: ShankHit { at: 2030, part: true }
-; warning: ShankHit { at: 2031, part: true }
-; warning: ShankHit { at: 2032, part: true }
-; warning: ShankHit { at: 2033, part: true }
-; warning: ShankHit { at: 2034, part: true }
-; warning: ShankHit { at: 2035, part: true }
-; warning: ShankHit { at: 2036, part: true }
-; warning: ShankHit { at: 2037, part: true }
-; warning: ShankHit { at: 2038, part: true }
+; warning: ShankHit { at: 2012, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2013, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2014, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2015, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2016, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2017, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2018, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2019, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2020, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2022, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2023, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2024, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2025, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2026, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2027, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2028, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2029, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2030, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2031, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2032, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2033, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2034, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2035, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2036, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2037, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2038, part: true, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Plunge, inside: true }

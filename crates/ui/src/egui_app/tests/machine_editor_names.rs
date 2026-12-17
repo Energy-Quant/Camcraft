@@ -4,7 +4,7 @@
 //! Provenance: our own tests; the sweep helper is `unnamed_inputs`.
 //! Structural only: no golden PNG.
 
-use super::machines_edit::{pick_kind, press, type_into};
+use super::machines_edit::{new_blank, press, type_into};
 use super::machines_pane::{harness_with_user_dir, open_machines};
 use super::*;
 
@@ -29,14 +29,13 @@ fn the_machine_editor_window_names_every_input_of_each_shipped_machine() {
 /// The file editor over a new blank of each kind, with an A axis added.
 #[test]
 fn the_machine_file_editor_names_every_input_of_each_blank_kind() {
-    for kind in ["mill", "lathe", "plasma", "waterjet", "laser"] {
+    for kind in ["Mill", "Lathe", "Plasma", "Waterjet", "Laser"] {
         let dir = super::machines_edit::user_dir(&format!("names-{kind}"));
         let mut h = harness_with_user_dir(Some(dir));
         h.run();
         open_machines(&mut h);
-        pick_kind(&mut h, "All", kind);
-        press(&mut h, "New blank");
-        if kind == "mill" {
+        new_blank(&mut h, kind);
+        if kind == "Mill" {
             type_into(&mut h, "New axis", "a");
             press(&mut h, "Add axis");
         }

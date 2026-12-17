@@ -47,3 +47,8 @@ fn the_deep_cycle_word_posts_full_retract_pecks_and_rides_the_project_file() {
     assert_eq!(op["params"]["drill"]["cycle"], json!("deep"), "{op}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// #897: the spot drill kinds and spot to a diameter, a sibling file of this
+// drill-cycle group (it keeps the full `mcp.rs` module list from growing).
+#[path = "spot_drill_897.rs"]
+mod spot_drill_897;

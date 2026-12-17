@@ -90,6 +90,9 @@ pub const ASSEMBLY_VERSION: u64 = 8;
 /// an older reader refuses the file by its version, not by a kind word it
 /// does not know. A library without one keeps its older number.
 pub const HOLE_KINDS_VERSION: u64 = 9;
+/// #897: a library with a spot drill or a center drill says this version,
+/// for the same reason. A library without one keeps its older number.
+pub const SPOT_KINDS_VERSION: u64 = 10;
 /// The extension the file dialogs offer.
 pub const EXTENSION: &str = "camtools";
 
@@ -164,6 +167,9 @@ pub fn export_tool_library(world: &World) -> Result<String, String> {
         if matches!(t.kind, crate::tools::ToolKind::Reamer | crate::tools::ToolKind::Counterbore) {
             version = version.max(HOLE_KINDS_VERSION);
         }
+        if matches!(t.kind, crate::tools::ToolKind::SpotDrill | crate::tools::ToolKind::CenterDrill) {
+            version = version.max(SPOT_KINDS_VERSION);
+        }
         let mut def = project::tool_to_json(&t);
         if let Some(b) = tool_body::body_of(world, &e) {
             // #2016: a library holder is written as its reference.
@@ -226,11 +232,11 @@ pub fn parse_tool_library(text: &str) -> Result<Vec<LibraryTool>, String> {
             match o.get("version").and_then(Value::as_u64) {
                 Some(
                     VERSION | LEFT_HAND_VERSION | CUTTING_STEPS_VERSION | HOLDER_REF_VERSION | CUTTER_VERSION
-                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION | HOLE_KINDS_VERSION,
+                        | TIP_FORM_VERSION | CUTTER_HAND_VERSION | ASSEMBLY_VERSION | HOLE_KINDS_VERSION | SPOT_KINDS_VERSION,
                 ) => version = o.get("version").and_then(Value::as_u64),
                 Some(v) => {
                     return Err(format!(
-                        "tool library version {v} is not supported (this build reads {VERSION} to {HOLE_KINDS_VERSION})"
+                        "tool library version {v} is not supported (this build reads {VERSION} to {SPOT_KINDS_VERSION})"
                     ));
                 }
                 None => return Err("not a tool library: no \"version\"".into()),

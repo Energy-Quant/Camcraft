@@ -198,6 +198,20 @@ pub fn overlap_issue(
     None
 }
 
+/// Transform every protected triangle and edge endpoint in place (for `WcsYaw` frame entry).
+pub(super) fn transform_spec(spec: &mut AvoidSpec, mut map: impl FnMut(Point3) -> Point3) {
+    for item in &mut spec.items {
+        for tri in &mut item.tris {
+            *tri = Triangle::new(map(tri.a), map(tri.b), map(tri.c));
+        }
+        for (a, b) in &mut item.edges {
+            let [pa, pb] = [*a, *b].map(|p| map(Point3::new(p[0], p[1], p[2])));
+            *a = [pa.x, pa.y, pa.z];
+            *b = [pb.x, pb.y, pb.z];
+        }
+    }
+}
+
 #[must_use]
 pub(super) fn spec_of(
     items: Vec<AvoidItem>,
@@ -252,7 +266,6 @@ pub(super) fn finish_centre_area(
     region: &Region,
     spec: Option<&AvoidSpec>,
     fp: &Finish3DParams,
-    yaw: Option<super::wcs_yaw::WcsYaw>,
 ) -> Result<Option<Region>, GenError> {
     let Some(spec) = spec.filter(|s| !s.is_empty()) else { return Ok(clip) };
     let keepout = spec.keepout_region(fp.bottom_z, fp.clearance_z, AVOID_PAD)
@@ -260,12 +273,7 @@ pub(super) fn finish_centre_area(
     if keepout.is_empty() {
         return Ok(clip);
     }
-    // Material and the centre area already use the WCS generation frame.
-    // The independent final check keeps the original setup-frame spec.
-    let keepout = match yaw {
-        Some(yaw) => super::wcs_yaw::WcsYaw { origin: yaw.origin, yaw_rad: -yaw.yaw_rad }.exit_region(&keepout)?,
-        None => keepout,
-    };
+    // Material, centre area, and `spec` share `W_gen`; `SavedS` restores `avoid_spec` before `protect_path`.
     let allowed = match &clip {
         Some(c) => c.clone(),
         None => region.offset(fp.tool_diameter * 0.5)?,

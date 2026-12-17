@@ -214,7 +214,7 @@ fn reach_after(path: &Toolpath, prior: &Dexel) -> Vec<Warning> {
         holder_len: 30.0,
     };
     let cx = VerifyContext { tool: &tool, stock_top_z: 25.0, gouge_tol: 0.01, z_tol: 1e-6, ..Default::default() };
-    let mut w = vec![Warning::ShankHit { at: 0, part: false }];
+    let mut w = vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }];
     acquit_reach_by_prior(path, &cx, &[], &Columns::of_grid(prior), 1e-3, &mut w);
     w
 }
@@ -231,7 +231,7 @@ fn a_holder_over_cleared_stock_is_acquitted_on_a_move_that_starts_past_the_block
 #[test]
 fn the_same_move_over_stock_still_standing_keeps_its_conviction() {
     // Faced only to Z 20: the holder's bottom (Z 18) is in it.
-    assert_eq!(reach_after(&pass_in_front(-60.0), &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false }]);
+    assert_eq!(reach_after(&pass_in_front(-60.0), &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }]);
 }
 
 #[test]
@@ -239,7 +239,7 @@ fn a_move_wholly_over_the_block_reads_as_before() {
     // No point of this pass is past the stock: cleared acquits,
     // standing convicts, as the law already read it.
     assert_eq!(reach_after(&pass_in_front(-10.0), &faced(15.0)), Vec::new());
-    assert_eq!(reach_after(&pass_in_front(-10.0), &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false }]);
+    assert_eq!(reach_after(&pass_in_front(-10.0), &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }]);
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn a_dipping_vertical_arc_is_not_acquitted_by_its_endpoints() {
     assert!(min_z < 5.2, "arc must dip below both endpoints: min_z={min_z}");
     let path = Toolpath::new(vec![m]);
     // Faced to Z=20: endpoints clear (21 >= 20), but the apex dips to 15 < 20.
-    assert_eq!(reach_after(&path, &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false }]);
+    assert_eq!(reach_after(&path, &faced(20.0)), vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }]);
     // Faced to Z=14: even the apex clears (15 >= 14.001).
     assert_eq!(reach_after(&path, &faced(14.0)), Vec::new());
 }
@@ -415,5 +415,5 @@ fn verify_prior_ceiling_keeps_hidden_in_annulus_backstop_when_band_dips() {
     let (clear_grid, dip_grid) = (faced(24.0), faced(24.8));
     assert!(!verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&clear_grid)), 1e-3).iter().any(|w| matches!(w, Warning::ShankHit { .. })));
     let hit = verify_bodies_with_prior(&path, &cx, &[], || Some(Columns::of_grid(&dip_grid)), 1e-3);
-    assert!(hit.contains(&Warning::ShankHit { at: 0, part: false }), "backstop must convict hidden stock below faced ceiling: {hit:?}");
+    assert!(hit.contains(&Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }), "backstop must convict hidden stock below faced ceiling: {hit:?}");
 }

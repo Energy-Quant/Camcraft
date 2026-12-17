@@ -145,6 +145,17 @@ point that is not finite and a suppression on an operation with no
 automatic tabs are refused by name. MCP `edit_operation` sets the list with
 `{"tabs": {"suppress": [[x, y]]}}` and clears it with an empty list.
 
+**Moving the automatic tabs.** **Automatic tabs start offset** (Passes
+tab, shown while a contour has automatic tabs) moves the first automatic
+tab of each contour this far along its cut, counter-clockwise, from the
+middle of the contour's longest edge. The other tabs follow at the same
+pitch, and the count does not change. The offset wraps around the
+contour, and each tab still moves off a sharp corner or a manual tab as
+before. 0 (the default) lays the tabs where they always were. A value
+that is not a number, a negative value, a value over 100000 mm, and an
+offset with no automatic tabs are refused by name. MCP `edit_operation`
+sets it with `{"tabs": {"start_offset": 10}}`.
+
 **Corner loops and overcut.** Each outside corner that turns the cut by a
 stated angle or more can get a loop in the scrap, as a triangle or as an
 arc: the cut runs straight on past the corner, turns in the scrap and comes

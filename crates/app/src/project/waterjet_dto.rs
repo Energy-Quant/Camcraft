@@ -77,6 +77,10 @@ pub struct JetTabsDto {
     /// Additive: absent is none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppress: Vec<[f64; 2]>,
+    /// The start offset of the automatic tabs (#5318), mm along the cut.
+    /// Additive: absent is 0, the laying of every older file.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_offset: f64,
 }
 
 impl JetTabsDto {
@@ -88,6 +92,7 @@ impl JetTabsDto {
             auto: t.auto.map(TabAutoDto::from_auto),
             overrides: t.overrides.iter().map(|o| TabOverrideDto { near: o.near, auto: o.auto.map(TabAutoDto::from_auto) }).collect(),
             suppress: t.suppress.clone(),
+            start_offset: t.start_offset,
         }
     }
 
@@ -99,6 +104,7 @@ impl JetTabsDto {
             auto: self.auto.map(TabAutoDto::to_auto),
             overrides: self.overrides.iter().map(|o| TabOverrideOp { near: o.near, auto: o.auto.map(TabAutoDto::to_auto) }).collect(),
             suppress: self.suppress.clone(),
+            start_offset: self.start_offset,
         }
     }
 }

@@ -23,7 +23,10 @@ use crate::locate_pick::{self, LocateDraft};
 use crate::state::{CommandKind, State};
 
 use super::fields::{num, num_plain};
-use super::layout::prop_row;
+use super::layout::{Look, Seg, choice_line, kit_segments, prop_row};
+
+const PLACE_BY_HINT: &str = "Stock faces: pick faces of the stock. The part moves and the stock follows it, so the part keeps its place in the stock. Part faces: pick faces of the part itself.";
+const MOVER_HINT: &str = "Move the part: the part (and the stock that follows it) goes into the fixture. Move the fixture: the fixture comes to the part; the part keeps its place.";
 
 /// The verb that arms (or stops) the mate picks for `fixture`; `part`
 /// when the page already knows the part.
@@ -63,11 +66,10 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     // #2173: which body the first pick of each mate is on. A vise holds
     // the stock, so the stock is the default when the setup has one.
     let mut body = d.body;
-    ui.horizontal(|ui| {
-        ui.label("Place by");
-        ui.radio_value(&mut body, LocateBody::Stock, "Stock faces")
-            .on_hover_text("Pick faces of the stock. The part moves and the stock follows it, so the part keeps its place in the stock.");
-        ui.radio_value(&mut body, LocateBody::Part, "Part faces").on_hover_text("Pick faces of the part itself.");
+    choice_line(ui, true, |ui| {
+        ui.label("Place by").on_hover_text(PLACE_BY_HINT);
+        let opts = [Seg::new(LocateBody::Stock, "Stock faces"), Seg::new(LocateBody::Part, "Part faces")];
+        kit_segments(ui, "Place by", &mut body, &opts, Look::Inline);
     });
     if body != d.body {
         locate_pick::set_body(state, body);
@@ -87,11 +89,10 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     // under Apply say why instead of offering Apply.
     let check = locate_pick::check(state, &d);
     ui.add(Label::new(RichText::new(format!("  Next: {}", locate_pick::next_hint(&d, &check))).weak()).wrap());
-    ui.horizontal(|ui| {
-        ui.radio_value(&mut mover, Mover::Part, "Move the part")
-            .on_hover_text("The part (and the stock that follows it) goes into the fixture.");
-        ui.radio_value(&mut mover, Mover::Fixture, "Move the fixture")
-            .on_hover_text("The fixture comes to the part; the part keeps its place.");
+    choice_line(ui, true, |ui| {
+        ui.label("Who moves").on_hover_text(MOVER_HINT);
+        let opts = [Seg::new(Mover::Part, "Move the part"), Seg::new(Mover::Fixture, "Move the fixture")];
+        kit_segments(ui, "Move", &mut mover, &opts, Look::Inline);
     });
     ui.add(Label::new(RichText::new("Offset (setup X / Y / Z), part relative to the fixture:").weak()).wrap());
     prop_row(ui, "Offset X", |ui| num(ui, u, &mut off.dx));

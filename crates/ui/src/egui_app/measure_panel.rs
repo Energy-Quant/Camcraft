@@ -11,6 +11,10 @@ use camcraft_app::pick::measure::Frame;
 
 use crate::state::State;
 
+use crate::egui_app::layout::{Look, Seg, kit_segments};
+
+const FRAME_HINT: &str = "WCS: numbers in the active setup's work coordinate system - the frame the program is written in. World: numbers in the frame the view is drawn in.";
+
 /// The panel's title and controls: the tests read the same words.
 pub(crate) const TITLE: &str = "Measure";
 pub(crate) const WCS: &str = "WCS";
@@ -36,12 +40,12 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, pane: egui::Rect) {
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_max_width((pane.width() * 0.5).max(240.0));
-                ui.strong(TITLE);
+                ui.strong(TITLE).on_hover_text(FRAME_HINT);
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut frame, Frame::Wcs, WCS)
-                        .on_hover_text("Numbers in the active setup's work coordinate system - the frame the program is written in.");
-                    ui.radio_value(&mut frame, Frame::World, WORLD)
-                        .on_hover_text("Numbers in the frame the view is drawn in.");
+                    // The segments' hover is their words; what each frame
+                    // means is on the title's tip.
+                    let opts = [Seg::new(Frame::Wcs, WCS), Seg::new(Frame::World, WORLD)];
+                    kit_segments(ui, "Frame", &mut frame, &opts, Look::Inline);
                 });
                 ui.separator();
                 for line in &lines {

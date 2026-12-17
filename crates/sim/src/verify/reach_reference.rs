@@ -224,7 +224,7 @@ pub(super) fn band_reach_reference(
                     // shank and holder both in the part are one event.
                     if reported != Some(part) {
                         reported = Some(part);
-                        warns.push(Warning::ShankHit { at: i, part });
+                        warns.push(Warning::ShankHit { at: i, part, point: None, short_mm: 0.0 });
                     }
                 }
             }

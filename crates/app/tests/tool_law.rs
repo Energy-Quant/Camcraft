@@ -51,6 +51,8 @@ fn every_tool_kind() -> Vec<ToolKind> {
         ToolKind::Laser,
         ToolKind::Reamer,
         ToolKind::Counterbore,
+        ToolKind::SpotDrill,
+        ToolKind::CenterDrill,
     ];
     for k in &all {
         match k {
@@ -79,7 +81,9 @@ fn every_tool_kind() -> Vec<ToolKind> {
             | ToolKind::FormMill
             | ToolKind::Laser
             | ToolKind::Reamer
-            | ToolKind::Counterbore => {}
+            | ToolKind::Counterbore
+            | ToolKind::SpotDrill
+            | ToolKind::CenterDrill => {}
         }
     }
     all
@@ -179,7 +183,7 @@ fn family_edges_spot_checks() {
     // cone chamfering, the tap-form thread mill.
     // #1531: 3D Finish takes a flat end mill or bull-nose in Waterline.
     assert_eq!(OpType::Finish3D.info().tool_kinds, tool_law::FINISH_3D);
-    assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CONE);
+    assert_eq!(OpType::Chamfer2D.info().tool_kinds, tool_law::CHAMFER_2D);
     assert_eq!(OpType::Deburr.info().tool_kinds, tool_law::CONE);
     assert_eq!(OpType::Thread.info().tool_kinds, tool_law::THREAD_MILL);
     assert_eq!(OpType::Threading.info().tool_kinds, &[ToolKind::Thread]);

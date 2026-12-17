@@ -21,6 +21,8 @@ use camcraft_app::pick::{self, InPlaneAxis};
 use crate::axis_pick::{self, AxisBy};
 use crate::state::{CommandKind, State};
 
+use super::layout::{Look, Seg, choice_line, kit_segments};
+
 /// The rows of one setup.
 pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
     state.axis_rows_shown = true;
@@ -47,13 +49,12 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
             crate::pick_words::plain(&e.to_string())
         }
     });
-    ui.horizontal(|ui| {
-        ui.label("      Primary");
+    choice_line(ui, false, |ui| {
+        ui.label("      Primary")
+            .on_hover_text("With both axes picked, this one is kept exactly; the other is made square to it.");
         let mut primary = d.axes.primary;
-        for axis in [InPlaneAxis::Y, InPlaneAxis::X] {
-            ui.radio_value(&mut primary, axis, axis.label())
-                .on_hover_text("With both axes picked, this one is kept exactly; the other is made square to it.");
-        }
+        let opts = [Seg::new(InPlaneAxis::Y, InPlaneAxis::Y.label()), Seg::new(InPlaneAxis::X, InPlaneAxis::X.label())];
+        kit_segments(ui, "Primary axis", &mut primary, &opts, Look::Inline);
         if primary != d.axes.primary {
             axis_pick::draft_for(state, setup).axes.primary = primary;
         }

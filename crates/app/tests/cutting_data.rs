@@ -22,6 +22,10 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, ToolMaterial, WorkMaterial, catalog};
 use camcraft_app::world::new_world;
 
+// #897: the drill table - feed per revolution by diameter, the machine's spindle range, apply.
+#[path = "cutting_data/drill_897.rs"]
+mod drill_897;
+
 fn catalog_tool(name: &str) -> Tool {
     catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
 }
@@ -303,6 +307,7 @@ fn copper_suggestion_power_turning_and_untabulated_limits_hold() {
         camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Drill").expect("drill kind"),
     );
     h.execute(&world, CreateOperation::new(&world, "Drill1", "DR", SrcRef::Stock, drill_p).expect("drill op"));
-    let err = cutting::suggest(&world, "Drill1").expect_err("drill has no table row");
-    assert!(err.contains("does not speak for a drill"), "{err}");
+    // #897: the drill table speaks, but the catalog drill states no tool material.
+    let err = cutting::suggest(&world, "Drill1").expect_err("the catalog drill states no tool material");
+    assert!(err.contains("states no tool material"), "{err}");
 }

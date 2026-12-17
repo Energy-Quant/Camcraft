@@ -172,18 +172,15 @@ fn a_stated_break_through_moves_the_deepest_feed() {
 
 #[test]
 fn a_spot_dimple_does_not_claim_to_break_through_the_stock() {
-    let (world, mut h) = world();
-    let mut p = drill(Some(0.3));
-    if let OpParams::Drill { cycle, .. } = &mut p {
-        *cycle = CycleChoice::Spot;
+    // #897: the Spot cycle (2 mm) and a spot to a 4 mm mouth with the drill's 118-degree point (2 / tan 59).
+    for (c, want) in [(CycleChoice::Spot, 8.0), (CycleChoice::spot_to(4.0).unwrap(), 10.0 - 2.0 / 59.0_f64.to_radians().tan())] {
+        let (world, mut h) = world();
+        let mut p = drill(Some(0.3));
+        if let OpParams::Drill { cycle, .. } = &mut p { *cycle = c; }
+        let (t, _) = run(&world, &mut h, "Spot", "DR-0600", p);
+        assert!((deepest(&t) - want).abs() < 1e-6, "{c:?}: the dimple stops at {want}: {}", deepest(&t));
+        assert!(t.notes.iter().all(|n| !n.contains("through holes run") && !n.starts_with(BELOW_STOCK_NOTE)), "{c:?}: a spot never reaches the through floor: {:?}", t.notes);
     }
-    let (t, _) = run(&world, &mut h, "Spot", "DR-0600", p);
-    assert!((deepest(&t) - 8.0).abs() < 1e-6, "the dimple stops two millimetres below entry Z10: {}", deepest(&t));
-    assert!(
-        t.notes.iter().all(|n| !n.contains("through holes run") && !n.starts_with(BELOW_STOCK_NOTE)),
-        "a spot never reaches the through floor: {:?}",
-        t.notes
-    );
 }
 
 #[test]

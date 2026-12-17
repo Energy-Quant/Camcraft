@@ -14,7 +14,7 @@ use camcraft_app::commands::MeshJudge;
 use camcraft_app::frame::Frame;
 use camcraft_app::schema::DocumentComponent;
 
-use super::super::super::layout::{drag_row, prop_row, radio_pair, readout, small_button, text_row};
+use super::super::super::layout::{Look, Seg, drag_row, kit_segments, prop_row, readout, small_button, text_row};
 use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
 use crate::state::{MeshFrameDraft, State};
 
@@ -79,7 +79,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) {
             prop_row(ui, SOURCE, |ui| readout(ui, "none"));
         }
     }
-    prop_row(ui, JUDGE, |ui| radio_pair(ui, &mut d.judge, (MeshJudge::Lathe, LATHE), (MeshJudge::Spindle, SPINDLE)));
+    prop_row(ui, JUDGE, |ui| {
+        let opts = [Seg::new(MeshJudge::Spindle, SPINDLE), Seg::new(MeshJudge::Lathe, LATHE)];
+        kit_segments(ui, JUDGE, &mut d.judge, &opts, Look::Fill)
+    });
     ui.weak("Frames of an STL or OBJ file (mm, in the file's coordinates): the mounting frame MCS, each port CSW…, and CIP if any. A STEP file uses its own frames.");
     let mut remove = None;
     for (i, f) in d.frames.iter_mut().enumerate() {

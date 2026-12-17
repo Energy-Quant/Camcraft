@@ -370,7 +370,7 @@ fn copper_round_trips_save_reopen_and_mcp_while_existing_materials_still_load() 
     let sug = call("suggest_cutting_data", json!({ "operation": "Pocket1" })).expect("copper suggestion");
     assert_eq!(sug["material"], json!("copper"));
     let drill_err = call("suggest_cutting_data", json!({ "operation": "Drill1" })).expect_err("drill limitation");
-    assert!(drill_err.contains("does not speak for a drill"), "{drill_err}");
+    assert!(drill_err.contains("states no tool material"), "{drill_err}");
 
     let save_path = tmp("copper-roundtrip.camproj");
     call("save_project", json!({ "path": save_path.display().to_string(), "overwrite": true })).expect("save_project");

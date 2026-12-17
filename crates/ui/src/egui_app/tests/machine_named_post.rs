@@ -43,7 +43,7 @@ fn the_grblhal_machine_selects_its_own_post_and_the_mount_rides_undo() {
 /// writes `controller.post`; nothing touches the document's history.
 #[test]
 fn a_users_own_machine_picks_its_post_from_the_editors_dropdown() {
-    use super::machines_edit::{pick_kind as pick, press, read_json, select_row, user_dir};
+    use super::machines_edit::{act, pick_kind as pick, press, read_json, select_row, user_dir};
     use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
     let dir = user_dir("named_post");
     let path = dir.join("shop.mch");
@@ -58,7 +58,7 @@ fn a_users_own_machine_picks_its_post_from_the_editors_dropdown() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "SHOP GRBL");
-    press(&mut h, "Edit machine");
+    act(&mut h, "Edit machine");
     let draft = |h: &Harness<'static, ShellUi>| {
         h.state().state.machines_pane.editor.as_ref().and_then(|e| e.draft.value().pointer("/controller/post").cloned())
     };

@@ -244,7 +244,7 @@ fn chain_view(h: &Harness<'static, ShellUi>) -> std::sync::Arc<camcraft_app::mac
 /// again, and the rebuilt view is the fresh build's.
 #[test]
 fn the_axis_chain_is_built_once_per_edit_of_the_machine_file() {
-    use super::machines_edit::{pick_kind, press, type_into, user_dir};
+    use super::machines_edit::{new_blank, press, type_into, user_dir};
     use super::machines_pane::{harness_with_user_dir, open_machines};
     use camcraft_app::machine::chain_view::{chain_view_builds, ChainView};
 
@@ -252,8 +252,7 @@ fn the_axis_chain_is_built_once_per_edit_of_the_machine_file() {
     let mut h = harness_with_user_dir(Some(dir.clone()));
     h.run();
     open_machines(&mut h);
-    pick_kind(&mut h, "All", "mill");
-    press(&mut h, "New blank");
+    new_blank(&mut h, "Mill");
     h.get_by_label("Z - linear");
 
     let before = chain_view_builds();

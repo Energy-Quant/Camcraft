@@ -220,3 +220,41 @@ fn retyping_to_a_slot_keeps_the_protected_items() {
     assert!(why.to_string().contains("clear it on"), "{why}");
     std::fs::remove_dir_all(dir).expect("remove test files");
 }
+
+#[test]
+fn slot_do_not_touch_with_turned_wcs_keeps_clear_and_refuses_hits() {
+    for (tag, deg, origin) in [
+        ("slot-yaw-pos", 30.0_f64, [25.0, -15.0, 0.0]),
+        ("slot-yaw-neg", -30.0_f64, [-18.0, 14.0, 0.0]),
+    ] {
+        let (dir, mut c, picks) = setup(tag);
+        let half = (deg * 0.5).to_radians();
+        c.ok("set_wcs", json!({
+            "origin": origin,
+            "rotation": [0.0, 0.0, half.sin(), half.cos()]
+        }));
+
+        let clear = add_slot(&mut c, -25.0, false);
+        c.ok("set_operation_do_not_touch", json!({ "operation": clear, "clearance": CLEARANCE, "picks": picks }));
+        let generated = c.ok("generate", json!({ "name": clear }));
+        // #6123: the row reads the word of verify (the Slot cuts into the finished plate).
+        let gen_ver = c.ok("verify", json!({ "name": clear }));
+        crate::common::status_word::assert_word(&generated["generated"][0], &gen_ver);
+        assert_whole_tool_clear(&saved_path(&mut c, &dir, &clear));
+        let ver = c.ok("verify", json!({ "name": clear }));
+        assert!(
+            !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
+            "{tag}: clear Slot under turned WCS must have zero avoid_hit: {ver}"
+        );
+
+        let hit = add_slot(&mut c, -13.0, false);
+        c.ok("set_operation_do_not_touch", json!({ "operation": hit, "clearance": CLEARANCE, "picks": picks }));
+        let problem = c.refused("generate", json!({ "name": hit }));
+        assert!(problem.contains("Do not touch") && problem.contains("tower face"), "{tag}: {problem}");
+        let bad_nc = dir.join("unsafe_yaw.nc");
+        c.refused("post", json!({ "output": bad_nc, "post": "Fanuc" }));
+        assert!(!bad_nc.exists(), "{tag}: refused Slot must never post");
+
+        std::fs::remove_dir_all(dir).expect("remove test files");
+    }
+}

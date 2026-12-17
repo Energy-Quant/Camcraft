@@ -53,7 +53,16 @@ fn both_on(
     moves: Vec<Move>,
     mode: Mode,
 ) -> ((Vec<Warning>, ReachStats), (Vec<Warning>, ReachStats)) {
-    let (region, tool) = (square(0.0, 0.0, 100.0, 100.0), tool());
+    both_with(tool(), model, moves, mode)
+}
+
+fn both_with(
+    tool: ToolGeom,
+    model: Vec<Triangle>,
+    moves: Vec<Move>,
+    mode: Mode,
+) -> ((Vec<Warning>, ReachStats), (Vec<Warning>, ReachStats)) {
+    let region = square(0.0, 0.0, 100.0, 100.0);
     let cx = VerifyContext {
         region: &region,
         stock: Some(&region),
@@ -224,4 +233,73 @@ fn each_sample_grid_holds_one_plane_of_a_many_plane_ramp() {
         stats.raw_sum / stats.max_raw >= 8,
         "one grid must stay under the sum of the planes: {stats:?}"
     );
+}
+
+/// #7104: a short holder much wider than its cutter. Its discs dip into
+/// the stock only where the ramp is deep, but its wide index cells put
+/// most of every plane's wall samples next to a bucket. Only a sample that
+/// some disc box holds may read the buckets (the bit map answers the
+/// rest), and the findings stay the pooled scan's. Before the bit map, the
+/// samples near a bucket but in no box read it too: a far larger count.
+#[test]
+fn a_short_wide_holder_reads_buckets_only_for_samples_in_a_disc_box() {
+    let short = ToolGeom { shank_len: 2.0, holder_radius: 16.0, holder_len: 25.0, ..tool() };
+    let ((new, s_new), (old, _)) = both_with(short, model(), ramp_at(500, 30.0), Mode::Area);
+    assert_eq!(new, old, "the findings and their order must not move");
+    eprintln!("short holder: {s_new:?}");
+    assert!(s_new.boxed_samples > 0 && s_new.sample_tests > 0, "the holder's discs meet samples: {s_new:?}");
+    assert!(s_new.raw_sum > 3 * s_new.boxed_samples, "most samples lie in no disc box: {s_new:?}");
+    assert_eq!(s_new.bucket_reads, s_new.boxed_samples, "a sample in no disc box read the buckets: {s_new:?}");
+    // On the boss wall the bands read the part: their discs leave the index
+    // between planes, and the findings still do not move.
+    let ((hit, h_new), (hit_old, _)) = both_with(short, model(), ramp_at(500, 36.0), Mode::Area);
+    eprintln!("short holder on the wall: {h_new:?}");
+    assert_eq!(hit, hit_old, "the findings and their order must not move");
+    assert!(hit.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{hit:?}");
+    assert!(h_new.discs_dropped > 0, "settled discs leave the index: {h_new:?}");
+    assert_eq!(h_new.bucket_reads, h_new.boxed_samples, "{h_new:?}");
+}
+
+/// #7104: a band that reads the stock first must still read the
+/// part later. A short holder runs past a corner boss 5 mm from the stock
+/// edge: each band reads the stock outline (the first grid) before the
+/// boss's planes put the part under it. A disc settled on stock would
+/// leave the index and turn "collides with the part" into "uncut stock".
+#[test]
+fn a_band_that_reads_stock_first_still_reads_the_part_on_a_later_plane() {
+    let short = ToolGeom { shank_len: 0.5, shank_radius: 8.0, holder_radius: 16.0, holder_len: 25.0, ..tool() };
+    let mut corner = cube(Point3::new(0.0, 0.0, -2.0), Point3::new(100.0, 100.0, 0.0)).facets.to_vec();
+    corner.extend(cube(Point3::new(10.0, 10.0, 0.0), Point3::new(30.0, 30.0, 10.0)).facets.iter().cloned());
+    let (dz, dx) = (8.0 / 300.0, 60.0 / 300.0);
+    let edge: Vec<Move> = (0..300)
+        .map(|k| {
+            let (a, b) = (k as f64, (k + 1) as f64);
+            feed((4.0 + a * dx, 5.0, 9.0 - a * dz), (4.0 + b * dx, 5.0, 9.0 - b * dz))
+        })
+        .collect();
+    let ((new, _), (old, _)) = both_with(short, corner, edge, Mode::Area);
+    assert_eq!(new, old, "the findings and their order must not move");
+    assert!(new.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{new:?}");
+}
+
+/// #7104: a disc is settled only when its own band, or a lower
+/// band of the same move and group, reads the part - never on stock, never
+/// on a band above it or on the other group.
+#[test]
+fn a_disc_is_settled_only_by_the_part_on_its_own_or_a_lower_band() {
+    use super::band_read::Slot;
+    use super::disc_index::Disc;
+    use super::sample_batch::{settled, MoveHits};
+    let disc = |group: usize, slot: usize| Disc {
+        pc: Point2::new(0.0, 0.0), rad: 1.0, r2: 1.0, tip: Point2::new(0.0, 0.0), kerf2: 0.0, h0: 0.0,
+        mov: 0, group, slot, upto: 0, partial: None,
+    };
+    let hits = |shank: [Slot; 2], holder: [Slot; 2]| vec![MoveHits { groups: [shank.to_vec(), holder.to_vec()] }];
+    let (o, s, p) = (Slot::Open, Slot::Stock, Slot::Part);
+    assert!(settled(&hits([p, o], [o, o]), &disc(0, 0)), "its own band reads the part");
+    assert!(settled(&hits([p, o], [o, o]), &disc(0, 1)), "a lower band reads the part");
+    assert!(!settled(&hits([s, s], [o, o]), &disc(0, 1)), "stock settles nothing");
+    assert!(!settled(&hits([o, p], [o, o]), &disc(0, 0)), "a band above settles nothing");
+    assert!(!settled(&hits([o, o], [p, p]), &disc(0, 0)), "the holder settles no shank disc");
+    assert!(!settled(&hits([p, p], [o, o]), &disc(1, 0)), "the shank settles no holder disc");
 }

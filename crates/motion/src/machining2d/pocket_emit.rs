@@ -108,7 +108,7 @@ pub(super) fn emit_pocket_passes(
         }
     };
     let helix_r = room.as_ref().map_or(p.helix_radius, |e| e.helix_r);
-    let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
+    let motion = Motion::new(p.clearance_z, p.retract_z, super::ring_feed::ring_feed(&mut b, p, strategy), p.plunge_feed)
         .with_entry(p.entry, helix_r)
         .with_arc_radius(p.tool_diameter)
         .with_pocket_links(p.links, helix_r)

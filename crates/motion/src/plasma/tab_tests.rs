@@ -137,7 +137,7 @@ fn a_tabbed_cut_round_trips_the_text_dump() {
 fn a_manual_tab_and_a_hole_override_hold_their_contours() {
     // One manual tab on the outline, two automatic tabs on the big hole.
     let hole = TabOverride { near: Point2::new(50.0, 30.0), auto: Some(AutoTabs::Count(2)) };
-    let t = SheetTabs { count: 1, width: 4.0, at: vec![Point2::new(50.0, 0.0)], auto: None, overrides: vec![hole], suppress: vec![] };
+    let t = SheetTabs { count: 1, width: 4.0, at: vec![Point2::new(50.0, 0.0)], auto: None, overrides: vec![hole], suppress: vec![], start_offset: 0.0 };
     let path = cut(&params(t)).unwrap();
     let rec = path.plasma.as_ref().unwrap();
     let spans = |id: u32| rec.torches.iter().filter(|t| t.contour == id).count();
@@ -229,4 +229,29 @@ fn a_suppressed_automatic_tab_is_cut_through_and_the_others_hold() {
     // A stale suppression is refused in the plasma voice, never skipped.
     let w = cut(&params(SheetTabs { suppress: vec![Point2::new(20.0, 30.0)], ..auto(4) })).unwrap_err();
     assert!(w.contains("plasma profile: suppressed tab 1 at X20.000 Y30.000 names no automatic tab"), "{w}");
+}
+
+/// #5318: a start offset of 10 mm moves each automatic tab of the
+/// outline 10 mm on along the cut: the torch now cuts where the tabs
+/// lay with no offset, and leaves the shifted places uncut. The count
+/// of stretches stays, and an offset of 0 posts the same moves as none.
+#[test]
+fn a_start_offset_moves_the_uncut_tabs_of_the_posted_cut() {
+    let p = params(SheetTabs { start_offset: 10.0, ..auto(4) });
+    let path = cut(&p).unwrap();
+    let rec = path.plasma.as_ref().unwrap();
+    assert!(rec.is_sane(&path.moves));
+    assert_eq!(rec.torches.iter().filter(|t| t.contour == 2).count(), 4, "four stretches of C2");
+    for (x, y) in [(50.0, 0.0), (100.0, 30.0), (50.0, 60.0), (0.0, 30.0)] {
+        let d = lit_gap(&path, Point2::new(x, y));
+        assert!(d < p.kerf * 0.5 + 0.01, "the unshifted place ({x}, {y}) is cut now: {d:.3} mm");
+    }
+    for (x, y) in [(60.0, 0.0), (100.0, 40.0), (40.0, 60.0), (0.0, 20.0)] {
+        let d = lit_gap(&path, Point2::new(x, y));
+        assert!(d > p.kerf * 0.5 + 1.9, "the torch cuts the shifted tab at ({x}, {y}): {d:.3} mm");
+    }
+    let none = text::to_text(&cut(&params(auto(4))).unwrap()).unwrap();
+    let zero = text::to_text(&cut(&params(SheetTabs { start_offset: 0.0, ..auto(4) })).unwrap()).unwrap();
+    assert_eq!(none, zero, "an offset of 0 is the cut of before");
+    assert_ne!(none, text::to_text(&path).unwrap(), "an offset of 10 moves the cut");
 }

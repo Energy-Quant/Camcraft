@@ -1,6 +1,7 @@
 //! Automatic holding tabs (#4585): a count of tabs, or a tab each
 //! spacing, spread evenly by arc length around one closed contour. The
-//! first tab's ideal place is the middle of the ring's longest segment;
+//! first tab's ideal place is the middle of the ring's longest segment,
+//! moved on by the start offset (#5318) along the ring and wrapped;
 //! each tab then slides inside its own share of the ring until its gap
 //! stands clear of every sharp corner of the part contour (half a gap
 //! and one kerf width, in a straight line) and of every manual tab. A
@@ -51,13 +52,14 @@ pub fn sharp_corners(pts: &[Point2]) -> Vec<Point2> {
 
 /// Lay the automatic tabs `ask` around `ring` (the kerf ring of the part
 /// contour `edge`, both counter-clockwise). `manual` is the gaps already
-/// laid on this ring, `h` half a gap and `r` the kerf radius.
+/// laid on this ring, `h` half a gap, `r` the kerf radius and `off` the
+/// start offset (mm along the ring, #5318).
 pub(super) fn place(
     ask: AutoTabs,
     ring: &[Point2],
     edge: &[Point2],
     manual: &[Gap],
-    (h, r): (f64, f64),
+    (h, r, off): (f64, f64, f64),
     label: &str,
     v: Voice,
 ) -> Result<Vec<Gap>, GenError> {
@@ -79,13 +81,13 @@ pub(super) fn place(
         }
     };
     let Some(s) = bound else {
-        return spread(n, &a, ring, edge, manual, (h, r), label, v);
+        return spread(n, &a, ring, edge, manual, (h, r, off), label, v);
     };
     // #4585 review: the slide off a corner can stretch the cut between
     // two gaps past the spacing. Lay one more tab until none is longer.
     let mut n = n;
     loop {
-        let out = spread(n, &a, ring, edge, manual, (h, r), label, v)?;
+        let out = spread(n, &a, ring, edge, manual, (h, r, off), label, v)?;
         let longest = longest_stretch(&out, manual, len);
         if longest <= s + 1e-9 {
             return Ok(out);
@@ -120,7 +122,8 @@ pub(super) fn longest_stretch(auto: &[Gap], manual: &[Gap], len: f64) -> f64 {
 }
 
 /// Spread `n` automatic tabs evenly around `ring`, each slid inside its
-/// own share clear of the corners and the manual tabs.
+/// own share clear of the corners and the manual tabs. The first tab's
+/// ideal place is the middle of the longest segment moved on `off` mm.
 #[allow(clippy::too_many_arguments)]
 fn spread(
     n: u32,
@@ -128,7 +131,7 @@ fn spread(
     ring: &[Point2],
     edge: &[Point2],
     manual: &[Gap],
-    (h, r): (f64, f64),
+    (h, r, off): (f64, f64, f64),
     label: &str,
     v: Voice,
 ) -> Result<Vec<Gap>, GenError> {
@@ -158,6 +161,9 @@ fn spread(
     };
     let (seg, mid) = longest_mid(ring);
     let c0 = a.cum.get(seg).copied().unwrap_or(0.0) + ring.get(seg).map_or(0.0, |q| dist(*q, mid));
+    // #5318: the start offset, wrapped around the ring. An offset of 0
+    // adds 0 and lays every tab where it always lay.
+    let c0 = c0 + off.rem_euclid(len);
     let step = (h * 0.25).max(0.01).max(slack / MAX_TRIES);
     let mut out = Vec::with_capacity(n as usize);
     for i in 0..n {
@@ -182,3 +188,7 @@ fn spread(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "tabs_offset_tests.rs"]
+mod offset_tests;

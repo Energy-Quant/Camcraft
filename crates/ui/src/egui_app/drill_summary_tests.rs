@@ -217,6 +217,13 @@ fn the_summary_is_refused_where_no_through_depth_is_known() {
     assert!((stated.tip_z + 1.0).abs() < 1e-9, "a lathe ignores a stated run (the generator refuses it): {stated:?}");
     assert!(go(&through, true, false, Some(&tool), None, from, auto).is_none(), "a stated Bottom sets the depth");
     assert!(go(&through, false, false, Some(&tool), None, from, CycleChoice::Spot).is_none(), "Spot stops at the entry dimple");
+    // #897, #5776: so do Spot to a diameter and Auto with a chamfer mill.
+    let to = CycleChoice::SpotTo { mouth_um: 4000 };
+    for t in [Some(&tool), None] {
+        assert!(go(&[hole(false, -5.0)], false, false, t, None, from, to).is_none(), "the point sets the depth");
+    }
+    let head = camcraft_app::tools::Tool { kind: camcraft_app::tools::ToolKind::Taper, tip_angle: 90.0, ..tool.clone() };
+    assert!(go(&through, false, false, Some(&head), None, from, auto).is_none(), "a chamfer mill spots on Auto");
     let radial = tip_summary(&TipInput { holes: &through, cross_empty: false, bottom_set: false, lathe: false, cycle: auto, tool: Some(&tool), break_through: None, from });
     assert!(radial.is_none(), "a mixed list is refused at generate");
     assert!(go(&[], false, false, Some(&tool), None, from, auto).is_none(), "an empty list");

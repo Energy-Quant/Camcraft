@@ -362,4 +362,9 @@ fn sheet_tabs(h: &mut std::hash::DefaultHasher, t: &crate::operation::JetTabsOp)
             w(h, q[1]);
         }
     }
+    // #5318: the start offset of the automatic tabs, only when not 0.
+    if t.start_offset != 0.0 {
+        h.write(b"start_offset");
+        w(h, t.start_offset);
+    }
 }

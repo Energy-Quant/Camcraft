@@ -39,9 +39,13 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
     }
     let tp = model::toolpath_of(&env.world, entity);
     if warnings {
-        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
+        // #6716: the report's warnings row is the operation pane's fold -
+        // one named line per group of the same kind (the spot and the
+        // cause where the law read them), the group's size spelled after
+        // it - not one bare line per convicted move.
+        let warns: Vec<String> = crate::warned_moves::fold_warnings_located(&crate::operation::first_traverse_entity_warnings(&env.world, entity))
             .into_iter()
-            .map(|w| w.to_string())
+            .map(|(line, _)| line)
             .collect();
         row["warnings"] = json!(warns);
         let review = model::operation_meta_of(&env.world, entity).needs_review;
