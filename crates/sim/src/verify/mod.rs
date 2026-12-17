@@ -318,7 +318,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{StockRapidSection, simulate_and_check_rapids};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::EnvelopeUnjudgedWhy;
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 pub use crossing_joint::VERTEX_SNAP_SHARE;

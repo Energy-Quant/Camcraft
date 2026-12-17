@@ -174,6 +174,13 @@ fn law_f_still_blocks_a_real_rest_and_a_real_gouge_by_name() {
         rest.iter().any(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 3.0)),
         "the bridged floor blocks: {rest:?}"
     );
+    // #7088: only the rest is over its gate here. The scan's X/Y lie across
+    // the spindle and drop the Z station, so a turned rest names its move,
+    // never a point in X and Y.
+    for w in rest.iter().filter(|w| matches!(w, Warning::Envelope { .. })) {
+        assert!(matches!(w, Warning::Envelope { gouge_mm, over: None, .. } if *gouge_mm <= TOL), "{w:?}");
+        assert!(w.to_string().starts_with("finish envelope near move "), "{w}");
+    }
     // The last station 0.8 too deep: the nose centre on the end face.
     let gouge = verdict(&f, vec![feed(p(10.8, 0.0, 48.0), p(0.0, 0.0, 48.0))]);
     assert!(

@@ -1,7 +1,7 @@
 //! Wording of a [`super::warning::Warning`]. Provenance: our own names for the verify laws.
 
 use super::types::{FallbackCause, FixturePart};
-use super::warning::{EnvelopeUnjudgedWhy, Warning};
+use super::warning::{EnvelopeOver, EnvelopeUnjudgedWhy, Warning};
 
 impl core::fmt::Display for Warning {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -107,10 +107,22 @@ impl core::fmt::Display for Warning {
                 }
             ),
             Warning::NonFinite { at } => write!(f, "move {at} has a non-finite coordinate or tool axis"),
+            // #7088: only the rest over its gate - lead with the rest and
+            // its point; the XY-nearest move can stand far above it.
+            Warning::Envelope {
+                gouge_mm,
+                rest_mm,
+                over: Some(EnvelopeOver::Rest { x, y }),
+                ..
+            } => write!(
+                f,
+                "finish envelope: {rest_mm:.4} mm rest left at X{x:.3} Y{y:.3} (gouge {gouge_mm:.4} mm, inside tolerance)"
+            ),
             Warning::Envelope {
                 at,
                 gouge_mm,
                 rest_mm,
+                ..
             } => write!(
                 f,
                 "finish envelope near move {at}: {gouge_mm:.4} mm gouge, {rest_mm:.4} mm rest"
