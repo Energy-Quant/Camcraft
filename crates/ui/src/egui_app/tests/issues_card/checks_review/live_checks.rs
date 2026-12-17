@@ -14,9 +14,17 @@ fn first_traverse_job(clear: f64, clamp: Option<f64>) -> State {
     hist.execute(w, SetStock::new(w, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     hist.execute(w, AddTool::new(w, TOOL, tool).expect("add tool"));
-    // A mill, so the Fixture check runs (without a machine it does not).
+    // A mill, so the Fixture check runs (without a machine it does not), with
+    // a stated spindle body, so the housing is judged too (#7058: without it
+    // neither row may pass).
     let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
-    let mill = Machine { kind: Some("mill".into()), axes: vec![axis("X"), axis("Y"), axis("Z")], ..Default::default() };
+    let mill = Machine {
+        kind: Some("mill".into()),
+        axes: vec![axis("X"), axis("Y"), axis("Z")],
+        spindle_d: Some(60.0),
+        spindle_len: Some(120.0),
+        ..Default::default()
+    };
     hist.execute(w, LoadMachine::new(w, "mill.mch".to_owned(), Some(mill)).expect("document machine"));
     if let Some(top) = clamp {
         let e = model::spawn(w, "Clamp1");
