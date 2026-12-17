@@ -105,7 +105,7 @@ pub(crate) fn library_label(e: &MachineEntry) -> String {
 /// library. A refused file is listed but cannot be picked.
 fn library_row(ui: &mut Ui, state: &mut State, path: &str) {
     super::machines_pane::refresh(state);
-    let list: &[MachineEntry] = state.machines_pane.list.as_deref().unwrap_or(&[]);
+    let list: &[MachineEntry] = state.machines_pane.list.as_deref().map_or(&[], Vec::as_slice);
     let (mine, shipped): (Vec<&MachineEntry>, Vec<&MachineEntry>) =
         list.iter().partition(|e| matches!(e.source, MachineSource::File(_)));
     let current = list.iter().find(|e| !path.is_empty() && e.source.mount_path() == path);

@@ -52,7 +52,7 @@ pub(crate) fn category_of(kind: ToolKind) -> ToolCategory {
         | ToolKind::Lollipop
         // #3369: the form mill joins the form cutters of this family.
         | ToolKind::FormMill => ToolCategory::ThreadSlotForm,
-        ToolKind::Drill => ToolCategory::Drills,
+        ToolKind::Drill | ToolKind::SpotDrill | ToolKind::CenterDrill => ToolCategory::Drills,
         ToolKind::Tap => ToolCategory::Taps,
         ToolKind::Bore => ToolCategory::BoringBars,
         // #3573: the hole finishing cutters.

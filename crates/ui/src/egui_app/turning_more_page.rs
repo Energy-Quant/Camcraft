@@ -76,10 +76,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 super::thread_infeed_page::rows(ui, u, infeed_plan);
                 // #629: the hand, by name. The draft takes the pick;
                 // Apply rides EditOperationParams, so it undoes.
-                // `radio_pair` puts its first choice on the right: Left
-                // first reads "Right hand  Left hand" on screen.
                 prop_row(ui, "Hand", |ui| {
-                    radio_pair(ui, hand, (camcraft_app::cl::ThreadHand::Left, "Left hand"), (camcraft_app::cl::ThreadHand::Right, "Right hand"));
+                    use camcraft_app::cl::ThreadHand;
+                    kit_segments(ui, "Hand", hand, &[Seg::new(ThreadHand::Right, "Right hand"), Seg::new(ThreadHand::Left, "Left hand")], Look::Fill);
                 });
                 hint(ui, "the way the thread winds - every pass runs toward the chuck; right hand posts under M03, left hand under M04 with the insert mounted for reverse rotation");
             }

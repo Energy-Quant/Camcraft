@@ -73,7 +73,7 @@ pub(crate) use plan::{bull_corner, pilot_pass, plan_program, plan_program_until_
 pub fn simulate_document(
     world: &flecs_ecs::prelude::World,
 ) -> Result<ProgramSim, String> {
-    let (dev, display, _, off) = simulate_program(world, false)?;
+    let (dev, display, _, off, _) = simulate_program(world, false)?;
     let surface = display.surface(&color_classes(&dev));
     let off_part = off.ok_or("the off-part measure was not taken")?;
     Ok(ProgramSim { dev, surface, off_part })
@@ -81,17 +81,23 @@ pub fn simulate_document(
 
 /// Check the program against the part, reporting explicitly acknowledged
 /// incoming stock deficits separately when their columns are unchanged.
+/// #7192: with the worst convicted column's reach into the part, so the
+/// refusal states the overcut, not only the height of the column cut.
 pub(crate) fn simulate_for_post(
     world: &flecs_ecs::prelude::World,
-) -> Result<(Deviation, Option<String>), String> {
-    let (dev, _, inherited, _) = simulate_program(world, true)?;
-    Ok((dev, inherited))
+) -> Result<(Deviation, Option<String>, Overcut), String> {
+    let (dev, _, inherited, _, reach) = simulate_program(world, true)?;
+    Ok((dev, inherited, reach))
 }
+
+/// The verdict, the grid it was read on, the incoming-stock note, the
+/// off-part measure (document only) and the overcut (post only, #7192).
+type ProgramVerdict = (Deviation, Dexel, Option<String>, Option<OffPart>, Overcut);
 
 fn simulate_program(
     world: &flecs_ecs::prelude::World,
     for_post: bool,
-) -> Result<(Deviation, Dexel, Option<String>, Option<OffPart>), String> {
+) -> Result<ProgramVerdict, String> {
     let planned = plan_program(world)?;
     wire::refuse_wire_cuts(world)?;
     waterjet::refuse_waterjet_cuts(world)?;
@@ -142,7 +148,9 @@ fn simulate_program(
     // #7052: what stands where the model has no surface, judged against
     // the model's lowest point - the document verdict only.
     let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
-    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off))
+    // #7192: the gate's refusal states how far its worst column reaches.
+    let reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
+    Ok((dev, display, bores::join(inherited, bores::credit_note(world, &credited)), off, reach))
 }
 
 /// The kinds the column verdict cannot judge, refused by name before

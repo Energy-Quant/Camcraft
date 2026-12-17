@@ -223,7 +223,7 @@ mod tests {
     fn the_arrows_are_a_list_of_their_own_in_the_arrow_colour() {
         let pal = &Semantic::OFF;
         let mut d = PathDraw::default();
-        let w = vec![Warning::ShankHit { at: 3, part: false }];
+        let w = vec![Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 }];
         assert!(cache_lines(&mut d, &Toolpath::new(path(), w), pal, 1.0, 0.6));
         // 60 mm of feed at the 60 mm floor spacing: one arrow at 30 mm,
         // the end of the first feed; the warned second feed is next.
@@ -258,7 +258,7 @@ mod tests {
     fn warned_moves_wear_the_gouge_colour_and_the_first_gets_a_cross() {
         let pal = &Semantic::OFF;
         // Move 3 is shank-hit; 99 (past the end) must be ignored, not indexed.
-        let w = vec![Warning::ShankHit { at: 3, part: false }, Warning::Gouge { at: 99 }];
+        let w = vec![Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 }, Warning::Gouge { at: 99 }];
         let mut d = PathDraw::default();
         assert!(cache_lines(&mut d, &Toolpath::new(path(), w), pal, 1.0, 0.6));
         let out = d.lines;
@@ -274,8 +274,8 @@ mod tests {
     #[test]
     fn each_folded_line_frames_its_first_moves_midpoint() {
         let w = vec![
-            Warning::ShankHit { at: 3, part: false },
-            Warning::ShankHit { at: 4, part: false },
+            Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 },
+            Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 },
             Warning::RapidInStock { at: 0 },
             Warning::Gouge { at: 99 },
             Warning::RestUnjudged { at: 2, cells: 1, claims: 1 },

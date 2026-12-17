@@ -2,7 +2,7 @@
 
 use egui_kittest::kittest::Queryable;
 
-use super::super::machines_edit::{press, prompt, read_json, select_row, type_into, user_dir};
+use super::super::machines_edit::{act, press, prompt, read_json, select_row, type_into, user_dir};
 use super::{assert_no_commands, harness_with_user_dir, open_machines};
 use crate::egui_app::machine_file_editor::Prompt;
 
@@ -13,7 +13,7 @@ fn a_sheet_machine_takes_a_marking_head_refuses_bad_codes_and_saves() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "Tormach 1300PL");
-    press(&mut h, "New from template");
+    act(&mut h, "Duplicate");
 
     type_into(&mut h, "Marking head X offset", "0");
     type_into(&mut h, "Marking head Y offset", "0");

@@ -88,6 +88,14 @@ pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     }
 }
 
+/// The line for a setup that is not the active one: the machine and post
+/// that are mounted are the active setup's. Drawn by the Machines window's
+/// "This setup" page and, when the window names another setup, by its
+/// Library page.
+pub(super) fn not_active_warning(ui: &mut Ui, name: &str) {
+    solidcraft_ui_kit::status_line(ui, &format!("{name} is not the active setup - activate it to edit its machine, post and fixtures."), solidcraft_ui_kit::StatusTone::Warning);
+}
+
 fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
     let Some(name) = ctx else {
         return true;
@@ -95,7 +103,7 @@ fn editable(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> bool {
     if setup::active(&state.world).as_deref() == Some(name) {
         return true;
     }
-    ui.label(format!("{name} is not the active setup - activate it to edit its machine, post and fixtures."));
+    not_active_warning(ui, name);
     if ui.button(format!("Activate {name}")).clicked() {
         state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
     }

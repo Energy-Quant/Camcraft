@@ -163,6 +163,43 @@ impl<'a, S> Harness<'a, S> {
         self.inner.snapshot(name);
     }
 
+    /// #6302: pick `option` of the choice named `name`. The choice is the
+    /// kit's segments, or, in a narrow pane or for long words, the kit's
+    /// dropdown: a combo box named `name` that opens a list of rows.
+    #[track_caller]
+    pub(crate) fn pick_choice(&mut self, name: &str, option: &str) {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable as _;
+        if let Some(combo) = self.query_by_role_and_label(Role::ComboBox, name) {
+            combo.scroll_to_me();
+            self.run();
+            self.get_by_role_and_label(Role::ComboBox, name).click();
+            self.run_steps(3);
+        } else {
+            self.get_by_role_and_label(Role::Button, option).scroll_to_me();
+            self.run();
+        }
+        self.get_by_role_and_label(Role::Button, option).click();
+        self.run_steps(3);
+    }
+
+    /// #6302: whether the choice named `name` offers `option`, as a
+    /// segment or as a row of its dropdown (opened and closed again).
+    #[track_caller]
+    pub(crate) fn choice_offers(&mut self, name: &str, option: &str) -> bool {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable as _;
+        if self.query_by_role_and_label(Role::ComboBox, name).is_none() {
+            return self.query_by_role_and_label(Role::Button, option).is_some();
+        }
+        self.get_by_role_and_label(Role::ComboBox, name).click();
+        self.run_steps(3);
+        let found = self.query_by_role_and_label(Role::Button, option).is_some();
+        self.key_press(egui::Key::Escape);
+        self.run_steps(3);
+        found
+    }
+
     #[track_caller]
     pub(crate) fn snapshot_options(&mut self, name: impl Into<String>, options: &egui_kittest::SnapshotOptions) {
         self.check_names();

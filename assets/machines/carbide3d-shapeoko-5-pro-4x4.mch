@@ -13,7 +13,7 @@
         ] }
       ] }
     ] } },
-  "controller": { "post": "Grbl 1.1", "synced_configuration": { "parts": {
+  "controller": { "post": "Grbl 1.1", "grbl_control": "carbide-motion", "synced_configuration": { "parts": {
     "X": { "coordinate": 0 },
     "Y": { "coordinate": 1 },
     "Z": { "coordinate": 2 }

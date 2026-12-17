@@ -270,7 +270,7 @@ fn layout_window_machines() {
         panic!("Machines pane: the Machines leaf is not laid out");
     };
     assert!(screen.contains_rect(leaf), "Machines pane: {leaf:?} leaves the screen {screen:?}");
-    assert_stack_in(&h, leaf, "Machines pane", &["Refresh", "New blank", "Select a machine to see its properties."]);
+    assert_stack_in(&h, leaf, "Machines pane", &["Search machines", "Refresh", "Mill", "Select a machine to see its properties.", "Duplicate", "Use for this setup"]);
 }
 
 #[test]

@@ -162,6 +162,10 @@ fn kind_slot(kind: ToolKind) -> usize {
         // `hole_kinds_tests` pins them.
         ToolKind::Reamer => 24,
         ToolKind::Counterbore => 25,
+        // #897: the spot drill's and center drill's laws are new too;
+        // `spot_kinds_tests` pins them.
+        ToolKind::SpotDrill => 26,
+        ToolKind::CenterDrill => 27,
     }
 }
 

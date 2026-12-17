@@ -54,7 +54,7 @@ fn form_seam_guard_covers_only_the_migrated_families() {
     assert_eq!(files(2), ["multiaxis_page.rs", "rotary_page.rs", "multiaxis_deburr_page.rs"]);
     assert_eq!(files(3).len(), 21, "the 2D family: {:?}", files(3));
     assert_eq!(files(4), ["mill3d_page.rs", "undercut_page.rs"]);
-    assert_eq!(files(6).len(), 8, "the machine family: {:?}", files(6));
+    assert_eq!(files(6).len(), 12, "the machine family: {:?}", files(6));
     assert_eq!(files(5), ["op_page.rs", "op_page/header.rs", "geo_page.rs", "boundary.rs", "heights_page.rs", "feeds_page.rs"]);
 }
 
@@ -118,7 +118,8 @@ fn form_seam_controls_preserve_labels_clicks_and_accessible_names() {
                 p.hits += 1;
             }
             super::prop_row(ui, "Hand", |ui| {
-                super::radio_pair(ui, &mut p.choice, (Choice::First, "Left hand"), (Choice::Second, "Right hand"));
+                let opts = [super::Seg::new(Choice::Second, "Right hand"), super::Seg::new(Choice::First, "Left hand")];
+                super::kit_segments(ui, "Hand", &mut p.choice, &opts, super::Look::Fill);
             });
             super::prop_row(ui, "Spring passes", |ui| {
                 super::super::fields::int_range_row(ui, &mut p.count, 0..=4);

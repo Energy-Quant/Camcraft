@@ -216,7 +216,7 @@ fn slab(x: (f64, f64), y: (f64, f64), zb: f64, top: impl Fn(f64) -> f64) -> Vec<
 }
 
 fn stock_hit_at(w: &[Warning], mov: usize) -> bool {
-    w.iter().any(|w| matches!(w, Warning::ShankHit { at, part: false } if *at == mov))
+    w.iter().any(|w| matches!(w, Warning::ShankHit { at, part: false, .. } if *at == mov))
 }
 
 /// #5645 review, probe A. The stock is a closed slab whose top climbs

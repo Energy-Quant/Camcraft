@@ -3650,31 +3650,31 @@ Rapid 51500 61524 32000
 ; note: entry: Pass starts at Inside: the Helix entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: arc output: of 195 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 24 would cross another feed - those stay chords
 ; warning: FluteShort { at: 2437, flute_mm: 20.0, depth_mm: 20.5 }
-; warning: ShankHit { at: 2437, part: true }
-; warning: ShankHit { at: 2438, part: true }
-; warning: ShankHit { at: 2439, part: true }
-; warning: ShankHit { at: 2440, part: true }
-; warning: ShankHit { at: 2441, part: true }
-; warning: ShankHit { at: 2442, part: true }
-; warning: ShankHit { at: 2443, part: true }
-; warning: ShankHit { at: 2444, part: true }
-; warning: ShankHit { at: 2445, part: true }
-; warning: ShankHit { at: 2446, part: true }
-; warning: ShankHit { at: 2447, part: true }
-; warning: ShankHit { at: 2448, part: true }
-; warning: ShankHit { at: 2449, part: true }
-; warning: ShankHit { at: 2450, part: true }
-; warning: ShankHit { at: 2451, part: true }
-; warning: ShankHit { at: 2452, part: true }
-; warning: ShankHit { at: 2453, part: true }
-; warning: ShankHit { at: 2454, part: true }
-; warning: ShankHit { at: 2455, part: true }
-; warning: ShankHit { at: 2456, part: true }
-; warning: ShankHit { at: 2457, part: true }
-; warning: ShankHit { at: 2458, part: true }
-; warning: ShankHit { at: 2459, part: true }
-; warning: ShankHit { at: 2460, part: true }
-; warning: ShankHit { at: 2461, part: true }
-; warning: ShankHit { at: 2462, part: true }
-; warning: ShankHit { at: 2463, part: true }
+; warning: ShankHit { at: 2437, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2438, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2439, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2440, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2441, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2442, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2443, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2444, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2445, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2446, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2447, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2448, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2449, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2450, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2451, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2452, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2453, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2454, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2455, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2456, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2457, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2458, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2459, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2460, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2461, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2462, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2463, part: true, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Helix, inside: true }

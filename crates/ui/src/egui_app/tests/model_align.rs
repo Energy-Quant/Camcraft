@@ -10,6 +10,7 @@
 
 use camcraft_app::geometry::{Point3, feature, quat_rotate_point, transform_point};
 use camcraft_app::operation::GeoSel;
+use camcraft_app::pick::FaceDir;
 use camcraft_app::schema::Location;
 use egui_kittest::kittest::NodeT;
 
@@ -365,4 +366,24 @@ fn a_still_frame_solves_nothing_again_and_a_changed_input_solves_again() {
     assert_eq!(count(&h), first + 2, "the moved model solves one time");
     let moved = model_align_pick::preview_pose(&h.state().state, "Block").expect("a preview");
     assert!((moved.pos.x - unplaced.pos.x - 7.0).abs() < 1e-9, "the preview follows the model: {moved:?}");
+}
+
+/// #6302: each Face direction option writes its own direction.
+#[test]
+fn each_face_direction_option_writes_its_own_direction() {
+    let mut h = tilted_block();
+    let (c, n) = facing_face(&h);
+    let pick = face_pick(h.state(), n, c);
+    let st = &mut h.state_mut().state;
+    model_align_pick::arm(st, "Block");
+    model_align_pick::take(st, pick);
+    h.run_steps(3);
+    let dir = |h: &H| h.state().state.model_align.as_ref().map(|d| d.dir).expect("the draft");
+    let start = dir(&h);
+    let (other, label, back) = if start == FaceDir::Down { (FaceDir::Up, "Up", "Down") } else { (FaceDir::Down, "Down", "Up") };
+    h.pick_choice("Face direction", label);
+    assert_eq!(dir(&h), other, "{label}");
+    h.pick_choice("Face direction", back);
+    assert_eq!(dir(&h), start, "{back}");
+    assert_eq!(start, FaceDir::Down, "the draft starts facing down");
 }

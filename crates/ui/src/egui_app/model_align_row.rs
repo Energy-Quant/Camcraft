@@ -15,6 +15,8 @@ use egui::Ui;
 
 use super::layout;
 
+const FACE_DIR_HINT: &str = "Down: the picked face looks along -Z, so the part stands above the plane. Up: the picked face looks along +Z.";
+
 use camcraft_app::geometry::quat_to_euler;
 use camcraft_app::pick::FaceDir;
 use camcraft_app::units;
@@ -70,11 +72,9 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
     if refusal.is_some() {
         layout::note(ui, NOT_TAKEN);
     }
-    layout::prop_row(ui, "Face direction", |ui| {
-        layout::radio_value(ui, &mut dir, FaceDir::Down, "Down")
-            .on_hover_text("The picked face looks along -Z: the part stands above the plane.");
-        layout::radio_value(ui, &mut dir, FaceDir::Up, "Up")
-            .on_hover_text("The picked face looks along +Z.");
+    layout::prop_row_hint(ui, "Face direction", FACE_DIR_HINT, |ui| {
+        let opts = [layout::Seg::new(FaceDir::Down, "Down"), layout::Seg::new(FaceDir::Up, "Up")];
+        layout::kit_segments(ui, "Face direction", &mut dir, &opts, layout::Look::Fill);
     });
     layout::check_row(ui, "Place face at Z = 0", &mut place).on_hover_text(
         "On: the picked face is set on the setup Z = 0 plane. Off: only the orientation changes.",

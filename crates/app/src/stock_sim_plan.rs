@@ -166,7 +166,7 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     ));
                 }
             }
-            crate::tools::ToolKind::Drill => {
+            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => {
                 if tool.is_flat_drill() {
                     (None, false)
                 } else {
@@ -304,3 +304,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         corner_reliefs: Vec::new(),
     }
 }
+
+#[cfg(test)]
+#[path = "stock_sim_plan_tests.rs"]
+mod tests;

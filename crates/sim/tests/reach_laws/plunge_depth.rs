@@ -277,7 +277,7 @@ const DRILL: ToolGeom = ToolGeom {
     holder_radius: 15.0,
     holder_len: 40.0,
 };
-const CYCLE_HIT: Warning = Warning::ShankHit { at: 1, part: true };
+const CYCLE_HIT: Warning = Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 };
 
 /// #4697: the plate edges are 100 mm from the cycle, outside both band radii.
 fn judge_cycle(tool: &ToolGeom, cutter: Option<Cutter>, entry_z: f64, r_z: f64, bottom_z: f64) -> Vec<Warning> {

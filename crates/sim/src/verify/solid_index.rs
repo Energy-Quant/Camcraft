@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use super::probe::{Atom, Frame};
 use super::corner_relief::{CornerReliefZone, mid_in_zone, tri_in_zone};
-use super::hole_wall::wall_excuse;
+use super::hole_wall::{WallGrant, wall_excuse};
 use super::swept::{Body, pen};
 use super::thread_bore::{excused, ThreadBore};
 use crate::geometry::{Point3, Triangle};
@@ -150,7 +150,7 @@ impl<'a> SolidIndex<'a> {
     #[allow(clippy::too_many_arguments)] // the sweep, its atoms and the grants
     pub(super) fn hits(
         &mut self, fr: &Frame, d: [f64; 3], atoms: &[Atom], allow: f64, grow: f64,
-        walls: &[[f64; 2]], bores: &[ThreadBore], cut_opening: bool, reliefs: &[CornerReliefZone],
+        walls: &[WallGrant], bores: &[ThreadBore], cut_opening: bool, reliefs: &[CornerReliefZone],
     ) -> bool {
         self.hits_lo(fr, d, atoms, allow, allow, grow, walls, bores, cut_opening, reliefs)
     }
@@ -167,7 +167,7 @@ impl<'a> SolidIndex<'a> {
         tip: f64,
         allow: f64,
         grow: f64,
-        walls: &[[f64; 2]],
+        walls: &[WallGrant],
         bores: &[ThreadBore],
         cut_opening: bool,
         reliefs: &[CornerReliefZone],

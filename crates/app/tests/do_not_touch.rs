@@ -13,6 +13,8 @@ mod trace;
 mod approach;
 #[path = "do_not_touch/approach_tilted.rs"]
 mod approach_tilted;
+#[path = "do_not_touch/yaw.rs"]
+mod yaw;
 
 use camcraft_app::commands::SetOperationDoNotTouch;
 use camcraft_app::verify::{FixturePart, Warning};

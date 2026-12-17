@@ -126,8 +126,8 @@ More: [Setups](@/guide/set-up/setups.md).
 On a router: follow the full walkthrough in
 [Your first router part](@/guide/getting-started/first-router-part.md)
 (Sienci AltMill 4x4, grblHAL, corner `G54`, `Drill`, `2D Pocket`, and `2D Contour`
-with holding tabs — **Tab count**, **Tab width** and **Tab height** under **Lead
-in / Lead out** — plus RichAuto DSP A11 shop-router notes).
+with holding tabs — **Tab count**, **Tab width** and **Tab height** under
+**Passes** — plus RichAuto DSP A11 shop-router notes).
 
 On a plasma table: click the machine-mode button and pick **Plasma cutting**,
 add a **Plasma Profile**, and set **Compensation** and **Direction** on its

@@ -56,7 +56,7 @@ pub fn side_names() -> &'static [&'static str] {
 pub fn cycle_names() -> &'static [&'static str] {
     &[
         "Auto", "Spot", "Drill", "Peck", "Tap (rigid)", "Bore", "Back bore", "Tap (floating holder)",
-        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)",
+        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)", "Spot to diameter",
     ]
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
         C::BackBore => 6,
         C::Ream => 8,
         C::FineBore { .. } => 9,
-        C::Deep => 10,
+        C::Deep => 10, C::SpotTo { .. } => 11,
     }
 }
 
@@ -95,8 +95,8 @@ pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice 
         // (zero); the page's two shift fields state it, and Apply refuses
         // the cycle by name while it is zero.
         9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
-        // #2443: full-retract pecking, appended so older indices stay.
-        10 => C::Deep,
+        10 => C::Deep, // #2443: appended so older indices stay
+        11 => C::SpotTo { mouth_um: 0 }, // #897: no default mouth; the page's field states it, zero is refused
         _ => C::Auto,
     }
 }
@@ -513,7 +513,7 @@ mod warning_fold_tests {
 
     fn shank_run(from: usize, to: usize, part: bool) -> Vec<Warning> {
         (from..=to)
-            .map(|at| Warning::ShankHit { at, part })
+            .map(|at| Warning::ShankHit { at, part, point: None, short_mm: 0.0 })
             .collect()
     }
 
@@ -633,10 +633,10 @@ mod warning_fold_tests {
     #[test]
     fn flavors_group_apart_and_order_is_first_appearance() {
         let mut w = shank_run(10, 12, false);
-        w.push(Warning::ShankHit { at: 500, part: true });
+        w.push(Warning::ShankHit { at: 500, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInStock { at: 3 });
         w.push(Warning::RapidInPart { at: 4 });
-        w.push(Warning::ShankHit { at: 540, part: true });
+        w.push(Warning::ShankHit { at: 540, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInPart { at: 6 });
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 4);

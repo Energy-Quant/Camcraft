@@ -4643,30 +4643,30 @@ Rapid -45020 108690 32000
 ; note: link: the tool lifted to the retract plane 3 time(s) instead of the keep-down level/pass link - the in-plane link would cut uncut stock with the full tool width; it went back down at the next entry (first lift at (-48.999, 108.288), Z 12.000)
 ; note: arc output: of 195 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 29 would cross another feed - those stay chords
 ; warning: FluteShort { at: 3103, flute_mm: 20.0, depth_mm: 20.5 }
-; warning: ShankHit { at: 4611, part: true }
-; warning: ShankHit { at: 4612, part: true }
-; warning: ShankHit { at: 4613, part: true }
-; warning: ShankHit { at: 4614, part: true }
-; warning: ShankHit { at: 4615, part: true }
-; warning: ShankHit { at: 4616, part: true }
-; warning: ShankHit { at: 4617, part: true }
-; warning: ShankHit { at: 4618, part: true }
-; warning: ShankHit { at: 4619, part: true }
-; warning: ShankHit { at: 4620, part: true }
-; warning: ShankHit { at: 4621, part: true }
-; warning: ShankHit { at: 4622, part: true }
-; warning: ShankHit { at: 4623, part: true }
-; warning: ShankHit { at: 4624, part: true }
-; warning: ShankHit { at: 4625, part: true }
-; warning: ShankHit { at: 4626, part: true }
-; warning: ShankHit { at: 4627, part: true }
-; warning: ShankHit { at: 4628, part: true }
-; warning: ShankHit { at: 4629, part: true }
-; warning: ShankHit { at: 4630, part: true }
-; warning: ShankHit { at: 4631, part: true }
-; warning: ShankHit { at: 4632, part: true }
-; warning: ShankHit { at: 4633, part: true }
-; warning: ShankHit { at: 4634, part: true }
-; warning: ShankHit { at: 4635, part: true }
-; warning: ShankHit { at: 4636, part: true }
+; warning: ShankHit { at: 4611, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4612, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4613, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4614, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4615, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4616, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4617, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4618, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4619, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4620, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4621, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4622, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4623, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4624, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4625, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4626, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4627, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4628, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4629, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4630, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4631, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4632, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4633, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4634, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4635, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 4636, part: true, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Helix, inside: false }

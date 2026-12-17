@@ -36,10 +36,7 @@ fn harness() -> Harness<'static, ShellUi> {
 }
 
 fn open(h: &mut Harness<'static, ShellUi>) {
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panels").click();
-    h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Machines").click();
-    h.run_steps(2);
+    open_machines(h);
 }
 
 #[test]
@@ -51,7 +48,7 @@ fn a_viewed_refused_machine_raises_no_issue_and_the_machine_in_use_does() {
     {
         let p = &mut h.state_mut().state.machines_pane;
         let list = p.list.as_mut().expect("the catalogue was read");
-        list.push(bad.clone());
+        std::sync::Arc::make_mut(list).push(bad.clone());
         p.selected = Some(list.len() - 1);
     }
     h.run_steps(3);
@@ -68,7 +65,7 @@ fn a_viewed_refused_machine_raises_no_issue_and_the_machine_in_use_does() {
         let list = p.list.as_mut().expect("list");
         let mut e = bad;
         e.source = source;
-        list.push(e);
+        std::sync::Arc::make_mut(list).push(e);
         p.selected = Some(list.len() - 1);
     }
     h.run_steps(3);

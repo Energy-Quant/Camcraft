@@ -132,10 +132,10 @@ fn a_raised_foot_over_a_slim_shank_is_judged_looser_than_the_cylinder() {
     let (g, stack) = raised_foot(5.0, 20.0);
     let body = Cutter::flat(&g).with_body(&g, &stack);
     assert_eq!(body.holder_bands(), vec![(14.0, 5.0, 10.0), (24.0, 20.0, 26.0)]);
-    assert_eq!(plunge_beside_island(10.0, -20.0, &g, None), vec![Warning::ShankHit { at: 1, part: true }]);
+    assert_eq!(plunge_beside_island(10.0, -20.0, &g, None), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
     assert_eq!(plunge_beside_island(10.0, -20.0, &g, Some(body)), Vec::new());
     // The body itself in the wall is still judged.
-    assert_eq!(plunge_beside_island(10.0, -30.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true }]);
+    assert_eq!(plunge_beside_island(10.0, -30.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
 }
 
 #[test]
@@ -147,8 +147,8 @@ fn a_raised_foot_over_a_fat_shank_is_judged_stricter_than_the_cylinder() {
     let (g, stack) = raised_foot(8.0, 6.0);
     let body = Cutter::flat(&g).with_body(&g, &stack);
     assert_eq!(body.holder_bands(), vec![(14.0, 8.0, 10.0), (24.0, 6.0, 26.0)]);
-    assert_eq!(plunge_beside_island(7.0, -20.0, &g, None), vec![Warning::ShankHit { at: 1, part: true }]);
-    assert_eq!(plunge_beside_island(7.0, -20.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true }]);
+    assert_eq!(plunge_beside_island(7.0, -20.0, &g, None), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
+    assert_eq!(plunge_beside_island(7.0, -20.0, &g, Some(body)), vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }]);
 }
 
 // ---- (c3) is not hidden behind a stock-only (c) --------------------
@@ -171,7 +171,7 @@ fn a_swing_through_the_part_is_not_hidden_behind_a_stock_shank_hit() {
         Move::new(MoveKind::Plunge, Point3::new(12.0, 15.0, 5.0), Point3::new(12.0, 15.0, -20.0), Some(80.0)).with_axis(tilt(-30.0)),
     ]);
     let w = reach_warnings(verify(&t, &cx(&region, &stock, &g, None)));
-    assert!(w.contains(&Warning::ShankHit { at: 1, part: false }), "law (c) sees the stock wall: {w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }), "law (c) sees the stock wall: {w:?}");
     assert!(w.contains(&Warning::SweepHit { at: 1, part: true }), "the swing through the island is reported: {w:?}");
     assert!(!w.contains(&Warning::SweepHit { at: 1, part: false }), "a stock sweep on the same move is the same event: {w:?}");
 }
@@ -225,17 +225,17 @@ fn leaning_plunge() -> Vec<Move> {
 fn a_leaning_stepped_body_in_the_wall_is_convicted_by_law_c() {
     let (g, body) = stepped_body();
     let w = beside_wall(leaning_plunge(), &g, Some(body));
-    assert!(w.contains(&Warning::ShankHit { at: 2, part: true }), "the leaning nose/shank in the part: {w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 }), "the leaning nose/shank in the part: {w:?}");
     // The enclosing cylinder convicts it too - the body is never looser here.
     let w = beside_wall(leaning_plunge(), &g, None);
-    assert!(w.contains(&Warning::ShankHit { at: 2, part: true }), "{w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 }), "{w:?}");
 }
 
 #[test]
 fn a_leaning_slim_holder_in_the_wall_is_convicted_by_law_c() {
     let g = slim_holder();
     let w = beside_wall(leaning_plunge(), &g, None);
-    assert!(w.contains(&Warning::ShankHit { at: 2, part: true }), "the leaning slim holder in the part: {w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 }), "the leaning slim holder in the part: {w:?}");
 }
 
 /// Law (c3): the plunge to z -12 turns from 30 degrees toward the wall
@@ -260,7 +260,7 @@ fn a_leaning_stepped_body_swinging_through_the_wall_is_convicted_by_law_c3() {
     let w = beside_wall(turning_plunge(), &g, Some(body));
     // Leaning away, the r 20 flange's column reaches the plate's own
     // stock edge at x 0 (stock, not part) - the part is (c3)'s finding.
-    assert!(!w.contains(&Warning::ShankHit { at: 2, part: true }), "the end pose leans away from the part: {w:?}");
+    assert!(!w.contains(&Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 }), "the end pose leans away from the part: {w:?}");
     assert!(w.contains(&Warning::SweepHit { at: 2, part: true }), "the swing through the part: {w:?}");
 }
 
@@ -276,7 +276,7 @@ fn a_leaning_slim_holder_swinging_through_the_wall_is_convicted_by_law_c3() {
 fn upright_verdicts_are_unchanged_by_the_tip_centred_kerf() {
     // Upright the band's disc and the kerf share the tip: the annulus
     // law is the one it always was. (gap, tip z) -> verdict.
-    let hit = vec![Warning::ShankHit { at: 1, part: true }];
+    let hit = vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }];
     let (g, body) = stepped_body();
     let slim = slim_holder();
     for (gap, tip_z, want_body, want_slim) in [
@@ -305,7 +305,7 @@ fn a_leaning_shank_no_wider_than_the_cutter_is_convicted_by_law_c() {
     // holder's bottom stays above the top: only the shank can tell.
     for shank_r in [4.0, 3.5] {
         let w = beside_wall(leaning_plunge(), &long_reach(shank_r), None);
-        assert!(w.contains(&Warning::ShankHit { at: 2, part: true }), "shank r {shank_r}: {w:?}");
+        assert!(w.contains(&Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 }), "shank r {shank_r}: {w:?}");
     }
 }
 
@@ -313,7 +313,7 @@ fn a_leaning_shank_no_wider_than_the_cutter_is_convicted_by_law_c() {
 fn a_leaning_shank_no_wider_than_the_cutter_swinging_through_the_wall_is_convicted_by_law_c3() {
     for shank_r in [4.0, 3.5] {
         let w = beside_wall(turning_plunge(), &long_reach(shank_r), None);
-        assert!(!w.contains(&Warning::ShankHit { at: 2, part: true }), "the end pose leans away: shank r {shank_r}: {w:?}");
+        assert!(!w.contains(&Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 }), "the end pose leans away: shank r {shank_r}: {w:?}");
         assert!(w.contains(&Warning::SweepHit { at: 2, part: true }), "the swing through the part: shank r {shank_r}: {w:?}");
     }
 }
@@ -322,7 +322,7 @@ fn a_leaning_shank_no_wider_than_the_cutter_swinging_through_the_wall_is_convict
 fn an_upright_shank_no_wider_than_the_cutter_reads_unchanged() {
     // Upright, a shank within the cutter's radius stands in the flutes'
     // kerf and is not judged; only the r 20 holder can convict.
-    let hit = vec![Warning::ShankHit { at: 1, part: true }];
+    let hit = vec![Warning::ShankHit { at: 1, part: true, point: None, short_mm: 0.0 }];
     for shank_r in [4.0, 3.5] {
         let g = long_reach(shank_r);
         for (gap, tip_z, want) in [

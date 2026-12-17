@@ -352,10 +352,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 if has_waterlines || !*waterlines {
                     prop_row(ui, "Steep flanks", |ui| {
-                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            super::layout::radio_value(ui, waterlines, true, "Waterlines");
-                            super::layout::radio_value(ui, waterlines, false, "Leave uncut");
-                        });
+                        let opts = [Seg::new(true, "Waterlines"), Seg::new(false, "Leave uncut")];
+                        kit_segments(ui, "Steep flanks", waterlines, &opts, Look::Fill);
                     });
                     hint(ui, "Waterlines: Z-level rings cut flanks steeper than 45 degrees after the shallow pass. Leave uncut: shallow pass only; steep flanks stay for another operation");
                     if !*waterlines {

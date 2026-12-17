@@ -29,7 +29,7 @@ fn apply_from_model(names: &[&str]) -> Harness<'static, ShellUi> {
         assert!(model::find_by_name(&st.world, &stock_name).is_none(), "no prior stock");
     }
     h.run_steps(2);
-    h.get_by_label("From model").click();
+    h.pick_choice("Stock shape", "From model");
     h.run_steps(2);
     let shown = names.last().expect("the fixture has a part");
     assert!(
@@ -38,6 +38,9 @@ fn apply_from_model(names: &[&str]) -> Harness<'static, ShellUi> {
             .is_some(),
         "the Source picker renders the part name before Apply"
     );
+    // The Units line and the segments are taller than the radio lines were.
+    h.get_by_label("Apply").scroll_to_me();
+    h.run();
     h.get_by_label("Apply").click();
     h.run_steps(2);
     h

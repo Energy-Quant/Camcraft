@@ -20,12 +20,15 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 
-/// Does the cycle cut the spot's dimple (its bottom defaults to
-/// [`super::SPOT_DEPTH`] below the mouth)? The user's Spot, or Auto with
-/// a chamfer mill (#5776).
+/// The one spotting rule: does the cycle cut a dimple at the mouth, and
+/// not the hole to its floor? The user's Spot (its bottom defaults to
+/// [`super::SPOT_DEPTH`] below the mouth), Spot to a diameter (#897, its
+/// bottom is `spot_to_bottom`), or Auto with a chamfer mill (#5776). Auto
+/// with a spot drill does not spot: it is refused by name (`cycle.rs`).
 #[must_use]
 pub fn spots(choice: CycleChoice, tool: ToolKind) -> bool {
-    matches!(choice, CycleChoice::Spot) || (matches!(choice, CycleChoice::Auto) && tool == ToolKind::Taper)
+    matches!(choice, CycleChoice::Spot | CycleChoice::SpotTo { .. })
+        || (matches!(choice, CycleChoice::Auto) && tool == ToolKind::Taper)
 }
 
 /// The chamfer mill's hole law (#5776) on one hole: `kind` is the cycle

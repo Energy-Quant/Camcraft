@@ -39,7 +39,8 @@ pub(super) fn params_block(ui: &mut Ui, state: &mut State, u: Unit) {
                 let radius = ui.label("corner R");
                 len_cell(ui, u, &mut t.corner_r).labelled_by(radius.id);
             }
-            ToolKind::Drill => angle(ui, "point angle °", &mut t.tip_angle),
+            ToolKind::Drill | ToolKind::SpotDrill => angle(ui, "point angle °", &mut t.tip_angle),
+            ToolKind::CenterDrill => angle(ui, "cone angle °", &mut t.tip_angle),
             ToolKind::Taper => angle(ui, "cone angle °", &mut t.tip_angle),
             ToolKind::Dovetail => angle(ui, "flank angle °", &mut t.tip_angle),
             // #3369: a form mill's tip is its form, edited on the Tool tab.

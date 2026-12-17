@@ -2,6 +2,7 @@
 //! Gate map (M4.4): covers ui::egui_app::machines_pane.
 
 use super::*;
+use super::super::super::machines_window::rows::STATE;
 
 fn lathe(h: &Harness<'static, ShellUi>) -> camcraft_app::machine::library::MachineEntry {
     h.state().state.machines_pane.list.as_ref()
@@ -43,11 +44,18 @@ fn selected_machine_names_the_unapplied_selection() {
     let entry = lathe(&h);
     super::click_row(&mut h, &row_label(&entry));
     h.run_steps(2);
-    h.get_by_label("Selected: Lathe - not yet this setup's machine");
+    assert!(!button_disabled(&h), "the picked machine waits for the button");
+    h.get_by_label("Valid machine");
+    let state = |h: &Harness<'static, ShellUi>| {
+        let p = &h.state().state.machines_pane;
+        p.rows.view().row(p.selected.expect("a pick")).map(|(_, r)| r.cells[STATE].clone())
+    };
+    assert_eq!(state(&h).as_deref(), Some(""), "not yet the setup's machine");
     assert_no_commands(&h);
     h.get_by_label(USE_FOR_SETUP).click();
     h.run_steps(3);
-    assert!(h.query_by_label("Selected: Lathe - not yet this setup's machine").is_none());
+    assert_eq!(state(&h).as_deref(), Some("in use"));
+    assert!(button_disabled(&h));
 }
 
 #[test]
@@ -59,7 +67,7 @@ fn assign_button_works_after_details_scroll_to_bottom_and_undo_restores() {
     let entry = lathe(&h);
     super::click_row(&mut h, &row_label(&entry));
     h.run_steps(2);
-    let detail = h.get_by_label("Validation: passes").rect().center();
+    let detail = h.get_by_label("Valid machine").rect().center();
     h.hover_at(detail);
     h.run_steps(2);
     h.event(Event::MouseWheel {
@@ -133,7 +141,7 @@ fn double_click_refused_machine_does_not_queue_an_assignment() {
     h.run_steps(2);
     let bad = camcraft_app::machine::library::MachineEntry::from_file(&path);
     assert!(bad.assign_block(&h.state().state.world).is_some(), "refused machine");
-    h.state_mut().state.machines_pane.list.as_mut().expect("catalogue").push(bad.clone());
+    h.state_mut().state.machines_pane.list.as_mut().map(std::sync::Arc::make_mut).expect("catalogue").push(bad.clone());
     h.run_steps(2);
     h.get_by_label(&row_label(&bad)).scroll_to_me();
     h.run_steps(10);

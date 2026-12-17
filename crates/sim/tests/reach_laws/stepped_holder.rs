@@ -158,7 +158,7 @@ fn a_word_law_c_does_not_give_keeps_it() {
     let tool = em12();
     for (mode, at) in [(Mode::Engrave, 7), (Mode::Revolve, 7), (Mode::Undercut, 7), (Mode::Area, 0)] {
         let cx = VerifyContext { region: &region, stock: Some(&block), tool: &tool, mode, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
-        let given = vec![Warning::ShankHit { at, part: false }];
+        let given = vec![Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }];
         let mut w = given.clone();
         acquit_kerf_by_stock_top(&pocket(55.0), &cx, &[], &[&solid], 0.05, &mut w);
         assert_eq!(w, given, "{mode:?} at {at}");
@@ -167,7 +167,7 @@ fn a_word_law_c_does_not_give_keeps_it() {
     // judges no band of it and (c4) does not name the move, so the word is another law's.
     let slim = ToolGeom { flute_len: 75.0, holder_radius: 6.0, ..em12() };
     let cx = VerifyContext { region: &region, stock: Some(&block), tool: &slim, mode: Mode::Area, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
-    let given = vec![Warning::ShankHit { at: 7, part: false }];
+    let given = vec![Warning::ShankHit { at: 7, part: false, point: None, short_mm: 0.0 }];
     let mut w = given.clone();
     acquit_kerf_by_stock_top(&pocket(55.0), &cx, &[], &[&solid], 0.05, &mut w);
     assert_eq!(w, given, "no band of law (c)'s");
@@ -201,14 +201,14 @@ fn word_on_move_7(edit: impl FnOnce(&mut Toolpath)) -> Vec<Warning> {
     let cx = VerifyContext { region: &region, stock: Some(&block), tool: &tool, mode: Mode::Area, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
     let mut p = pocket(55.0);
     edit(&mut p);
-    let mut w = vec![Warning::ShankHit { at: 7, part: false }];
+    let mut w = vec![Warning::ShankHit { at: 7, part: false, point: None, short_mm: 0.0 }];
     acquit_kerf_by_stock_top(&p, &cx, &[], &[&stepped(POST, false)], 0.05, &mut w);
     w
 }
 
 #[test]
 fn a_rotary_turn_a_pose_change_or_a_cycles_first_move_keeps_law_cs_word() {
-    let kept = vec![Warning::ShankHit { at: 7, part: false }];
+    let kept = vec![Warning::ShankHit { at: 7, part: false, point: None, short_mm: 0.0 }];
     // The control: on the plain feed the holder clears the solid, and the word goes.
     assert_eq!(word_on_move_7(|_| {}), Vec::<Warning>::new());
     // A rotary turn on the move: law (c) does not judge it in plan.

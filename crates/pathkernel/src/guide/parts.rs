@@ -8,6 +8,8 @@
 //! (`docs/decisions/4444-kernel-parts.md`); the full-width law itself is
 //! #3788 in `rings.rs`. The kernel gets no thread, pool or global state.
 
+use std::marker::PhantomData;
+
 use camcraft_geometry::geo2d::RingClip;
 
 use super::cover::{Raw, geo, loop_walks};
@@ -25,14 +27,48 @@ pub const PARTS_OUT_OF_ORDER: &str = "the independent guide work came back incom
 /// The finished result of one work item: the full-width marks of one ring
 /// index, with the positions of their rings. Opaque to the caller, which
 /// only gives the results back in input order.
+///
+/// `'call` ties the result to the one guide call that made it (#4444 S6):
+/// the lifetime is invariant, and [`PartRunner::run`] is generic over it,
+/// so a runner cannot keep a result of one call and give it back in a
+/// different call. This does not compile:
+///
+/// ```compile_fail
+/// use std::sync::Mutex;
+/// use camcraft_pathkernel::Refusal;
+/// use camcraft_pathkernel::guide::{PartRunner, SerialParts, WidthPart, WidthWork};
+/// struct Keep<'x>(Mutex<Vec<WidthPart<'x>>>);
+/// impl<'x> PartRunner for Keep<'x> {
+///     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
+///         let done = SerialParts.run(n, part)?;
+///         let old = std::mem::replace(&mut *self.0.lock().unwrap(), done);
+///         Ok(old)
+///     }
+/// }
+/// ```
+///
+/// The same runner without the store compiles:
+///
+/// ```
+/// use camcraft_pathkernel::Refusal;
+/// use camcraft_pathkernel::guide::{PartRunner, SerialParts, WidthPart, WidthWork};
+/// struct Pass;
+/// impl PartRunner for Pass {
+///     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
+///         SerialParts.run(n, part)
+///     }
+/// }
+/// ```
 #[derive(Debug)]
-pub struct WidthPart {
+pub struct WidthPart<'call> {
     item: usize,
     marks: Vec<(usize, Mark)>,
+    call: PhantomData<fn(&'call ()) -> &'call ()>,
 }
 
 /// One independent work item: `item` is in `0..n` of [`PartRunner::run`].
-pub type WidthWork<'a> = dyn Fn(usize) -> Result<WidthPart, Refusal> + Sync + 'a;
+/// `'w` is the life of the work, `'call` the brand of its guide call.
+pub type WidthWork<'w, 'call> = dyn Fn(usize) -> Result<WidthPart<'call>, Refusal> + Sync + 'w;
 
 /// A caller-supplied way to run the independent work items of a guide
 /// (#4444). The scheduling (threads, limits, memory) stays with the
@@ -43,7 +79,7 @@ pub trait PartRunner: Sync {
     /// gives back the refusal of the lowest failing `i`, as the serial loop
     /// does. The kernel refuses a list that is not one result per item in
     /// input order ([`PARTS_OUT_OF_ORDER`]).
-    fn run(&self, n: usize, part: &WidthWork<'_>) -> Result<Vec<WidthPart>, Refusal>;
+    fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal>;
 
     /// The caller's check inside a long work item (for example a cancel
     /// flag), called before each ring of the item. A refusal stops the
@@ -59,7 +95,7 @@ pub trait PartRunner: Sync {
 pub struct SerialParts;
 
 impl PartRunner for SerialParts {
-    fn run(&self, n: usize, part: &WidthWork<'_>) -> Result<Vec<WidthPart>, Refusal> {
+    fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         (0..n).map(part).collect()
     }
 }
@@ -79,9 +115,9 @@ pub(super) fn full_width(p: &PlanarRegion, raws: &[Raw], marks: &mut Vec<(usize,
     };
     let lost = || Refusal::new(Stage::Guide, PARTS_OUT_OF_ORDER);
     let n = usize::try_from(top).ok().and_then(|t| t.checked_add(1)).ok_or_else(lost)?;
-    let work = |item: usize| -> Result<WidthPart, Refusal> {
-        let k = u32::try_from(item).map_err(|_| lost())?;
-        ring_marks(raws, &air, k, rad, (margin, tol), parts).map(|marks| WidthPart { item, marks })
+    let work = |item: usize| {
+        let k = u32::try_from(item).map_err(|_| lost());
+        k.and_then(|k| ring_marks(raws, &air, k, rad, (margin, tol), parts)).map(|marks| WidthPart { item, marks, call: PhantomData })
     };
     let done = parts.run(n, &work)?;
     if done.len() != n || done.iter().enumerate().any(|(i, d)| d.item != i) {

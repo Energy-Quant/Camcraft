@@ -293,3 +293,18 @@ fn the_spring_passes_field_is_named_by_its_row() {
 // #6383: the pitch's state word and its Issues-card row, in a file of their own.
 #[path = "thread_fit_tests.rs"]
 mod thread_fit_tests;
+
+/// #6302: each Hand option of the turning threading page writes its own
+/// hand: the hand that Apply stores is the hand that was picked.
+#[test]
+fn each_hand_option_of_the_turning_page_writes_its_own_hand() {
+    let mut h = page(opened());
+    h.run();
+    for (label, want) in [("Left hand", ThreadHand::Left), ("Right hand", ThreadHand::Right)] {
+        h.pick_choice("Hand", label);
+        h.get_by_label("Apply").click();
+        h.run();
+        h.state_mut().drain_actions();
+        assert_eq!(hand(h.state()), want, "{label}");
+    }
+}

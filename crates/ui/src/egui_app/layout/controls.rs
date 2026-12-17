@@ -1,8 +1,8 @@
 //! Basic form controls routed through the layout seam (#1122): buttons,
-//! check boxes, read-only list rows and notes, radio choices and number
-//! fields, so pages do not call raw `ui.button` / `ui.small_button` /
-//! `ui.checkbox` / `ui.label` / `ui.add` / `ui.radio_value` directly and a
-//! future look or kit can restyle them in one place.
+//! check boxes, read-only list rows and notes and number fields, so
+//! pages do not call raw `ui.button` / `ui.small_button` /
+//! `ui.checkbox` / `ui.label` / `ui.add` directly and a future look or
+//! kit can restyle them in one place. Choices are in `segments`.
 //!
 //! Provenance: our own thin wrappers over egui's `Ui` controls (vendored
 //! egui 0.36 docs) and SolidCraft's public kit number field; no vendor
@@ -78,24 +78,6 @@ pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(ui: &mut Ui, v: &mut T, ra
 fn seam_field(ui: &Ui, r: Response) -> Response {
     super::field_ring::register(ui, r.id);
     super::name_by_row(ui, r)
-}
-
-/// One radio choice inside a `prop_row` or stacked group.
-pub fn radio_value<V: PartialEq>(
-    ui: &mut Ui,
-    current: &mut V,
-    value: V,
-    label: impl Into<WidgetText>,
-) -> Response {
-    ui.radio_value(current, value, label)
-}
-
-/// Two mutually exclusive radio choices: `first` sits to the right of
-/// `second`, as the callers chose in the right-to-left rows before #5962
-/// (the rows run left to right now, so `second` draws first).
-pub fn radio_pair<V: PartialEq>(ui: &mut Ui, current: &mut V, first: (V, &str), second: (V, &str)) {
-    radio_value(ui, current, second.0, second.1);
-    radio_value(ui, current, first.0, first.1);
 }
 
 /// [`list_row`] that wraps at the width it has (a long reason line).

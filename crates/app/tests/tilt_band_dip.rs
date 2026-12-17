@@ -77,7 +77,7 @@ fn plunge(tilt: Option<f64>, tip_z: f64) -> Vec<Move> {
     ]
 }
 
-const PART_HIT: Warning = Warning::ShankHit { at: 2, part: true };
+const PART_HIT: Warning = Warning::ShankHit { at: 2, part: true, point: None, short_mm: 0.0 };
 
 /// (b) The reproduction: tip at z -9, the holder's bottom 5 mm over the
 /// island's top. Clean upright and at the upright tolerance (1e-9 rad) -
@@ -158,7 +158,7 @@ fn the_mid_turn_sweep_dips_by_the_rim_too() {
     // feed's 2 mm step does put the r 4 shank, no wider than the cutter,
     // in stock 5.9 mm above the 8 mm flutes: law (c4)'s word (#5448),
     // stock only, and no sweep hit.
-    assert_eq!(beside_wall(turning_feed(0.01f64.to_radians()), &g), vec![Warning::ShankHit { at: 3, part: false }]);
+    assert_eq!(beside_wall(turning_feed(0.01f64.to_radians()), &g), vec![Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 }]);
     // 1 degree: the turn starts with the rim 0.11 mm into the part.
     let w = beside_wall(turning_feed(1f64.to_radians()), &g);
     assert!(w.contains(&Warning::SweepHit { at: 3, part: true }), "the swing's rim in the part: {w:?}");

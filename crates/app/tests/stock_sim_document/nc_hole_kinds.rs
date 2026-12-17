@@ -66,3 +66,30 @@ fn assert_lead_refusal(err: NcSimError) {
         other => panic!("wrong refusal: {other}"),
     }
 }
+
+fn spot(kind: camcraft_app::tools::ToolKind) -> camcraft_app::tools::Tool {
+    let mut t = tool("DR-0600");
+    t.kind = kind;
+    t.tip_angle = 90.0;
+    t.flute_len = 12.0;
+    if kind == camcraft_app::tools::ToolKind::CenterDrill {
+        t.tip_angle = 60.0;
+        t.tip_diameter = 2.0;
+        t.width = 3.0;
+    }
+    t
+}
+
+#[test]
+fn nc_a_spot_drill_is_swept_and_a_center_drill_is_refused_by_name() {
+    // #897: a spot drill sweeps its point cone; a center drill's pilot has no atom yet.
+    let world = world();
+    let (text, _) = face(7, 18.0, [0.0; 3], false);
+    let opts = mapped("SD", spot(camcraft_app::tools::ToolKind::SpotDrill));
+    let report = run(&world, &text, &opts).expect("a spot drill is swept");
+    assert_eq!(report.sections[0].tool, "SD");
+    let err = run(&world, &text, &mapped("CD", spot(camcraft_app::tools::ToolKind::CenterDrill))).expect_err("refused");
+    // The center drill is not a swept kind: the program's T7 stays unmapped, by name.
+    let why = err.to_string();
+    assert!(why.contains("T7") && why.contains("'CD'") && why.contains("center drill"), "{why}");
+}

@@ -14,6 +14,7 @@ use camcraft_app::{fixture, model, units};
 use crate::state::{CommandKind, State};
 
 use super::fields::{named, num_plain_by};
+use super::layout::{Look, Seg, kit_segments};
 
 /// The plate lines of fixture `name`'s row.
 pub(super) fn plate_rows(ui: &mut Ui, state: &mut State, name: &str) {
@@ -85,11 +86,13 @@ fn place_picker(ui: &mut Ui, state: &mut State, name: &str) {
             }
         });
         named(pick.response, "Plate to place on");
+        // The dowel pair is offered only where the plate has dowel holes.
+        let hole = Seg::new(false, "Hole");
+        let dowel = Seg::new(true, "Dowel pair");
+        let opts = [hole, dowel];
+        let n = if def.dowels.is_some() { 2 } else { 1 };
         ui.horizontal(|ui| {
-            ui.radio_value(&mut draft.dowels, false, "Hole");
-            if def.dowels.is_some() {
-                ui.radio_value(&mut draft.dowels, true, "Dowel pair");
-            }
+            kit_segments(ui, "Hole or dowel pair", &mut draft.dowels, &opts[..n], Look::Inline);
         });
         if draft.dowels {
             ui.horizontal(|ui| {

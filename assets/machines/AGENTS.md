@@ -386,6 +386,14 @@ unstated capability into existence.
   selected, the Haas post uses the stated generation or falls back to
   NGC when the field is absent. The Haas VF-7 Classic template states
   `classic`.
+- `controller.grbl_control` (#7321, optional string) states the sender
+  that runs a Grbl 1.1 program. The one value is `carbide-motion`: the
+  Grbl 1.1 post then refuses by name each `M0` stop that it would write
+  (a tool change after the first tool, a Program stop after an
+  operation), because Carbide 3D's guide "Supported G-codes" lists `M6`
+  as the tool change of Carbide Motion and `M0` as program pause and
+  end. A one-tool program without a stop posts as before. Any other
+  value is refused by name. The three Shapeoko 5 Pro files state it.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post

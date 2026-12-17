@@ -15,7 +15,7 @@ use camcraft_app::schema::{EndUnits, PostOptions, PostRef, ThreadingOutput};
 use camcraft_app::units::Unit;
 use egui::Ui;
 
-use super::layout::kit_choice;
+use super::layout::{Look, Seg, choice_line, kit_choice, kit_segments};
 
 use crate::state::{CommandKind, State};
 
@@ -187,16 +187,14 @@ pub(super) fn wcs_rotation_picker(ui: &mut Ui, state: &mut State) {
 /// writes (G21 / G20, Heidenhain G71 / G70, 840D G710 / G700). A click
 /// queues the undoable `SetUnits`; there is no mirror to keep in step.
 pub(super) fn units_row(ui: &mut Ui, state: &mut State, label: &str) {
-    let u = state.units();
-    ui.horizontal(|ui| {
-        ui.label(label);
-        for cand in [Unit::Millimeters, Unit::Inches] {
-            let r = ui.radio(u == cand, cand.label()).on_hover_text(
-                "the document's unit: every number shown, and the unit every post writes the program in (G21 mm / G20 inch, or the control's own word) - the machine file does not choose it",
-            );
-            if r.clicked() && u != cand {
-                state.pending.push_back(CommandKind::SetUnits(cand));
-            }
+    let mut u = state.units();
+    choice_line(ui, true, |ui| {
+        ui.label(label).on_hover_text(UNITS_HINT);
+        let opts = [Seg::new(Unit::Millimeters, Unit::Millimeters.label()), Seg::new(Unit::Inches, Unit::Inches.label())];
+        if kit_segments(ui, label, &mut u, &opts, Look::Inline) {
+            state.pending.push_back(CommandKind::SetUnits(u));
         }
     });
 }
+
+const UNITS_HINT: &str = "the document's unit: every number shown, and the unit every post writes the program in (G21 mm / G20 inch, or the control's own word) - the machine file does not choose it";

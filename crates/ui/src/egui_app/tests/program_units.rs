@@ -14,8 +14,7 @@ fn the_post_page_sets_the_program_unit_through_set_units() {
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     harness.run_steps(2);
     assert!(harness.query_by_label("Program units").is_some(), "the Post page names the program's unit");
-    harness.get_by_label("Inches").click();
-    harness.run_steps(2);
+    harness.pick_choice("Program units", "Inches");
     assert_eq!(units::of(&harness.state().state.world), Unit::Inches, "the click reaches the world through SetUnits");
     assert_eq!(camcraft_app::posting::program_options(&harness.state().state.world)["Units"], "inch", "and every post hears it");
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
