@@ -1086,3 +1086,6 @@ fn rows_state_each_fact_and_never_a_bare_question_mark() {
 }
 #[path = "machine/shipped_tool_limits.rs"]
 mod shipped_tool_limits;
+// #7251: the Tormach PCNC 770 / 1100 spindle nose and the head line.
+#[path = "machine/tormach_spindle_nose.rs"]
+mod tormach_spindle_nose;

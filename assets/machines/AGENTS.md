@@ -266,7 +266,15 @@ unstated capability into existence.
   - `type: "head"` parts carry the spindle and station, first match
     wins: `spindle { min_speed, max_speed }` rpm, `power` kW (stated,
     not judged — the sheet renders it, no model consumes it),
-    `body_diameter`/`body_length` for the envelope checks,
+    `body_diameter`/`body_length` for the envelope checks (a cylinder
+    from the holder top, which is the gauge line), `body_nose_only`
+    (#7251: `true` | `false`, anything else refuses the file by name;
+    `true` says the stated body is the spindle nose only and a wider
+    head above it is not stated - the nose is judged, and each op
+    beside workholding gets the "spindle head above the nose not
+    checked" line; the PCNC 770 and PCNC 1100 files state it),
+    `body_source` (free text the reader never reads: the public
+    documents the body was taken from),
     `rigid_tapping` (#786: `true` | `false`, anything else refuses the
     file by name; absent is "not limited" - a stated `false` makes the
     program gate refuse every tap cycle by name, whatever the post; the
