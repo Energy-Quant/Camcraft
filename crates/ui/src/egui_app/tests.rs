@@ -98,6 +98,7 @@ mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
+mod op_pane_width;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
