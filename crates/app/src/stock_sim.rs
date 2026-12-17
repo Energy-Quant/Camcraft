@@ -113,6 +113,8 @@ fn simulate_program(
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
     let walked = carry::walk(world, &planned, None)?;
+    // #7130: only what cut the standing block is credited in it.
+    let cut = &planned[walked.block_start.min(planned.len())..];
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
@@ -121,13 +123,13 @@ fn simulate_program(
     let (mut dev, display) = walked.held.verdict(&model_facets, tol)?;
     // #303: the op owns its break - a chamfer's or deburr's declared
     // bevel is part of the finished part, judged by its own depth.
-    let breaks = breaks::program_breaks(world, &planned, walked.spanned, &walked.frame, &model_facets, tol);
+    let breaks = breaks::program_breaks(world, cut, walked.spanned, &walked.frame, &model_facets, tol);
     credit_breaks(&mut dev, &display, &model_facets, &breaks);
     // #1595: and its mark - an Engrave's or Trace's own sweep, within
     // the budget the operation's own law holds it to.
-    credit_marks(&mut dev, &display, &model_facets, &marks::program_marks(world, &planned, walked.spanned, &walked.frame));
+    credit_marks(&mut dev, &display, &model_facets, &marks::program_marks(world, cut, walked.spanned, &walked.frame));
     // #2400: declared pocket/slot corner reliefs, bounded by cutter radius and cut floor.
-    let reliefs = program_corner_reliefs(world, &planned, walked.spanned, &walked.frame);
+    let reliefs = program_corner_reliefs(world, cut, walked.spanned, &walked.frame);
     credit_corner_reliefs(&mut dev, &display, &model_facets, &reliefs);
     // #7091: a column in a through bore's chord band is air, though the
     // mesh's chord of the bore's wall stands in it - named, not judged.
@@ -192,7 +194,7 @@ pub(super) fn program_corner_reliefs(
 ) -> Vec<crate::verify::CornerReliefZone> {
     planned
         .iter()
-        .filter(|p| !spanned || crate::setup::effective(world, p.setup.as_deref()) == *frame)
+        .filter(|p| marks::in_frame(world, p, spanned, frame))
         .flat_map(|p| p.corner_reliefs.iter().copied())
         .collect()
 }

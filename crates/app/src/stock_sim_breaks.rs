@@ -130,9 +130,10 @@ pub fn bounded(name: &str, params: &OpParams, breaks: Vec<EdgeBreak>) -> Vec<Edg
 }
 
 /// The edge breaks the program declares, in the frame the verdict is
-/// read in: every op's when one frame holds the whole program, only
-/// the final frame's ops' when the program spans setups that hold the
-/// part differently (an earlier frame's bevel is not this frame's).
+/// read in: every op's when one frame holds the whole program; when the
+/// program spans setups, those of `planned` whose setup holds the part as
+/// the frame does (`marks::in_frame`, #7130). `planned` is the operations
+/// that cut the judged block.
 /// #2435: a 2D Chamfer's records are credited only where the tip
 /// stands on a wall of `facets` ([`camcraft_sim::stock_sim::on_walls`]);
 /// a dropped one is logged and its columns are judged against the model
@@ -146,7 +147,7 @@ pub(crate) fn program_breaks(
     tol: f64,
 ) -> Vec<EdgeBreak> {
     let mut out = Vec::new();
-    for p in planned.iter().filter(|p| !spanned || crate::setup::effective(world, p.setup.as_deref()) == *frame) {
+    for p in planned.iter().filter(|p| super::marks::in_frame(world, p, spanned, frame)) {
         if !p.walled {
             out.extend(p.breaks.iter().cloned());
             continue;

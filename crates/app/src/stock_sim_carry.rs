@@ -44,6 +44,7 @@
 //!   machine, never the active setup's.
 
 pub(crate) use super::held::{Held, first_carried, first_held};
+use super::marks::judge;
 use crate::stock_sim::{Body, CarryTurn, Deviation, Planned, SimOp, stock_grid};
 
 /// The refusal for a program that moves the stock between setups on
@@ -241,6 +242,10 @@ pub(crate) struct Walked {
     pub origin: Option<String>,
     /// The gouges of blocks left behind for a new block (#320), folded.
     pub left: Option<Deviation>,
+    /// The first operation that cut the standing block (#7130). One
+    /// before it cut a block left behind: its declared marks, breaks and
+    /// reliefs are not in this stock and credit nothing here.
+    pub block_start: usize,
 }
 
 /// Walk the program through the stock, carrying or clipping at every
@@ -263,6 +268,7 @@ pub(crate) fn walk(
     let mut origin = first_eff;
     let mut left: Option<Deviation> = None;
     let mut spanned = false;
+    let mut block_start = 0;
     for (index, eff) in steps.into_iter().enumerate() {
         // The ops already cut when this step is reached (none, for a
         // program that cuts nothing).
@@ -284,20 +290,21 @@ pub(crate) fn walk(
                 Entry::Carry(turn) => {
                     // #874: the side-on read can hide a gouge cut so far.
                     if turn.side_on() {
-                        keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
+                        keep_gouges(&mut left, judge(world, &held, &frame, &cut[block_start..])?);
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_through(&turn)?);
                 }
                 Entry::NewBlock => {
-                    keep_gouges(&mut left, judge(world, &held, &frame, cut)?);
+                    keep_gouges(&mut left, judge(world, &held, &frame, &cut[block_start..])?);
                     held = first_held(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
+                    block_start = cut.len();
                 }
             }
             frame = eff;
         }
         if until.is_some() && frame.as_deref() == until {
-            return Ok(Walked { held, frame, spanned, origin, left });
+            return Ok(Walked { held, frame, spanned, origin, left, block_start });
         }
         let Some(p) = planned.get(index) else { continue };
         // #541: a sinker electrode burns its box atom; #1152: a body
@@ -321,7 +328,7 @@ pub(crate) fn walk(
     if let Some(u) = until {
         return Err(format!("the program never enters setup '{u}'"));
     }
-    Ok(Walked { held, frame, spanned, origin, left })
+    Ok(Walked { held, frame, spanned, origin, left, block_start })
 }
 
 /// The setup of each step the walk takes, in program order: each cutting
@@ -353,27 +360,6 @@ pub(crate) fn cuts_nothing_across_setups(world: &flecs_ecs::prelude::World) -> b
     let setups: std::collections::BTreeSet<_> =
         ops.iter().map(|(_, e)| crate::program_entry::effective_setup(world, e)).collect();
     setups.len() > 1
-}
-
-/// The verdict before leaving `frame`, credited only by operations already
-/// cut in that setup. A later setup's declarations cannot excuse this cut.
-fn judge(
-    world: &flecs_ecs::prelude::World,
-    held: &Held,
-    frame: &Option<String>,
-    cut: &[Planned],
-) -> Result<Deviation, String> {
-    let facets = crate::setup_align::parts_facets_in(world, frame.as_deref());
-    // #864: the same tightened tolerance the final verdict is read at.
-    let tol = crate::model_fidelity::program_tol(world)?;
-    let breaks = super::breaks::program_breaks(world, cut, true, frame, &facets, tol);
-    let marks = super::marks::program_marks(world, cut, true, frame);
-    let reliefs = super::program_corner_reliefs(world, cut, true, frame);
-    held.verdict_snapshot(&facets, tol, |dev, tops| {
-        super::credit_breaks(dev, tops, &facets, &breaks);
-        super::credit_marks(dev, tops, &facets, &marks);
-        super::credit_corner_reliefs(dev, tops, &facets, &reliefs);
-    })
 }
 
 /// The stock setup `setup` starts from when the program reaches it: the
