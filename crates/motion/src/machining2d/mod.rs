@@ -22,6 +22,7 @@
 
 mod arc_biarc;
 mod arc_cross;
+mod cross_prior;
 mod arc_proof;
 mod arc_side;
 mod arc_sweep;

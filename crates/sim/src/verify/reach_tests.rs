@@ -179,6 +179,41 @@ fn degenerate_paths_match_the_pooled_scan_and_do_not_panic() {
     assert_same("non-finite", bad, Mode::Area);
 }
 
+/// #7121: a small pocket cuts the same place again and again, so many
+/// discs hold one sample. The sample's cut column is walked once, not once
+/// for each disc, and each disc still reads it at its own place in the cut
+/// order: the findings are the pooled scan's.
+#[test]
+fn discs_stacked_over_one_sample_walk_its_column_once() {
+    let laps = |n: usize| (0..n).flat_map(|_| levels(1.0)).collect::<Vec<_>>();
+    let (one, s_one, _) = assert_same("one lap", laps(1), Mode::Area);
+    let (many, s_many, _) = assert_same("eight laps", laps(8), Mode::Area);
+    assert!(!one.is_empty() && many.len() > one.len(), "each lap meets the boss: {} {}", one.len(), many.len());
+    assert!(s_one.columns > 0 && s_many.sample_tests >= 4 * s_one.sample_tests, "{s_one:?} {s_many:?}");
+    assert_eq!(s_many.columns, s_one.columns, "a stacked disc walked the column again: {s_one:?} {s_many:?}");
+}
+
+/// #7121: the column walked once for a sample still answers each disc at the
+/// disc's own place in the cut order, and no other sample reads it. One pass
+/// clears the stock at the corner (0, 0). A pass 4.5 mm inside the edge, 5 mm
+/// of flute at Z 2, holds its shank over the corner at Z 7: clear after that
+/// cut, in uncut stock (top Z 10) before it. The same pass at the corner
+/// (100, 0), which no cut clears, is in stock whatever the order. The
+/// clearing cut itself is 8 mm deep in full stock, so it is always named.
+#[test]
+fn a_column_walked_once_keeps_the_cut_order_and_its_own_sample() {
+    let clear = feed((1.0, 9.0, 2.0), (1.0, 1.0, 2.0));
+    let here = feed((4.5, 9.0, 2.0), (4.5, 1.0, 2.0));
+    let there = feed((95.5, 9.0, 2.0), (95.5, 1.0, 2.0));
+    let at = |hits: &[Warning]| -> Vec<usize> {
+        hits.iter().filter_map(|w| if let Warning::ShankHit { at, .. } = w { Some(*at) } else { None }).collect()
+    };
+    let (after, _, _) = assert_same("after the clearing cut", vec![clear, here, there], Mode::Area);
+    assert_eq!(at(&after), vec![0, 2], "the pass over the cleared corner (1) is clear: {after:?}");
+    let (before, _, _) = assert_same("before the clearing cut", vec![here, clear, there], Mode::Area);
+    assert_eq!(at(&before), vec![0, 1, 2], "stock that a later cut clears still stands: {before:?}");
+}
+
 #[test]
 fn a_many_plane_ramp_reads_only_the_samples_near_its_discs() {
     let (_, short_new, short_old) = assert_same("ramp 500", ramp(500), Mode::Area);

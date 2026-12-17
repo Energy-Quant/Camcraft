@@ -188,7 +188,7 @@ pub(super) fn band_reach_reference(
                                 if !in_stock(*q) {
                                     continue;
                                 }
-                                if h0 < rest.surface_before_partial(*q, upto, partial.as_ref().map(|c| &c[..])) {
+                                if h0 < rest.less_partial(*q, rest.surface_before(*q, upto), partial.as_ref().map(|c| &c[..])) {
                                     hit = Some(part_at(*q));
                                     if hit == Some(true) {
                                         break 'worst; // report the worst offender
