@@ -1563,6 +1563,15 @@ each ring. A link that cannot be proved lifts instead, and a note on the
 path names the reason. The ring radii and the arcs of each ring do not
 change.
 
+A flat Circular takes a start point and an exit point (the Geometry tab, or
+a click in the viewport). Each point is read as a ray from the middle of the
+circle; only its X and Y count. The first ring of the **Pass starts at**
+order starts on the start ray, and each next ring starts on the opposite
+ray. On the last level, the last ring cuts a full turn and then runs on, in
+the cut direction, to the exit ray. A point at the middle, outside the
+circle, or on a vault Circular, or on a tilted Circular, is refused by name.
+With no point set, the path does not change.
+
 With a **Perpendicular** lead-out, the last ring of each level leaves the
 wall at the cutting feed, straight toward the middle of the circle, before
 the tool lifts. A ring too small for the lead has no room to leave
