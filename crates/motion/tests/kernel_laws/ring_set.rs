@@ -111,6 +111,9 @@ fn the_kernel_pocket_with_an_island_cuts_the_rings_of_the_old_planner() {
             bad.extend(breaches(&old, &new).into_iter().take(4).map(|b| format!("{} (climb {climb}): {b}", c.name)));
         }
     }
-    assert_eq!(seen, 8, "Waterline and OffsetRings, Inside and Outside, climb and conventional");
+    // Sync 4 (#4881): the Outside start of the closed pocket is refused by
+    // the helix rule of a1, by name (`move_compare::built` checks each of
+    // the 4 refusals); #7494 puts it back (8 cases).
+    assert_eq!(seen, 4, "Waterline and OffsetRings, Inside, climb and conventional; Outside is refused by the helix");
     assert!(bad.is_empty(), "the kernel's ring set differs from the old planner's:\n{}", bad.join("\n"));
 }

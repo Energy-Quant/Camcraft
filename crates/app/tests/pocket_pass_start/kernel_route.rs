@@ -66,6 +66,26 @@ fn only_the_experimental_hold(warns: &[Warning]) {
     );
 }
 
+/// Sync 4 of `side/path-kernel` (#4881): main's exact helix (a1, #7437)
+/// cuts a flat circle of the helix radius on the floor after each helix,
+/// and a later cut runs through it. The verifier finds `n` feed crossings,
+/// each with one move of a flat circle, and each blocks the post next to
+/// the experimental mark; nothing else blocks it. #7494 (the a2 seed pick
+/// of the 2D Pocket kind) reads them again. The crossings, for the post.
+pub(super) fn held_by_the_mark_and_the_flat_circles(path: &Toolpath, warns: &[Warning], n: usize) -> Vec<[usize; 2]> {
+    let flat: Vec<usize> = crate::motion_common::law_measure::flat_circle::flat_circles(path).into_iter().flatten().collect();
+    let crossings: Vec<[usize; 2]> = warns.iter().filter_map(|w| if let Warning::Crossing { moves } = w { Some(*moves) } else { None }).collect();
+    assert_eq!(crossings.len(), n, "the verifier's crossings of the kernel pocket (a1 flat circle): {warns:?}");
+    assert!(crossings.iter().all(|p| p.iter().any(|i| flat.contains(i))), "each crossing is a move of a1's flat circle {flat:?}: {crossings:?}");
+    let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
+    let marks = blocking.iter().filter(|w| matches!(w, Warning::KernelExperimental { .. })).count();
+    assert!(
+        marks == 1 && blocking.len() == n + 1 && blocking.iter().all(|w| matches!(w, Warning::KernelExperimental { .. } | Warning::Crossing { .. })),
+        "the experimental mark and the flat circle crossings hold the kernel pocket, nothing else: {blocking:?}"
+    );
+    crossings
+}
+
 /// A refusal of the hold names the operation and the setting.
 fn names_the_hold(err: &str, route: &str) {
     assert!(err.contains("K1: experimental: the path kernel planned this path"), "{route}: the op by name: {err}");
@@ -87,8 +107,10 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 }
 
 /// #3752, reversed by #4879 (decision 4882 D3): the kernel plans the
-/// pocket and the verifier passes it, but the path is experimental and
-/// the app post refuses it by name.
+/// pocket, but the path is experimental and the app post refuses it by
+/// name. Sync 4 (#4881): the verifier also finds one crossing of a1's flat
+/// circle on each of the two levels, and it blocks the post too
+/// (`held_by_the_mark_and_the_flat_circles`; #7494).
 #[test]
 fn kernel_route_pocket_generates_verifies_and_is_held_at_the_post() {
     let (world, mut h) = block_world();
@@ -96,7 +118,7 @@ fn kernel_route_pocket_generates_verifies_and_is_held_at_the_post() {
     let (path, warns) = generate_on(&world, &op_of(&world, "K1"), "K1", PlannerEngine::New).expect("the kernel plans the pocket");
     eprintln!("kernel: {} moves, notes {:?}, warnings {warns:?}", path.moves.len(), path.notes);
     assert!(path.notes.iter().any(|n| n == KERNEL_POCKET_NOTE), "the status line names the kernel");
-    only_the_experimental_hold(&warns);
+    let crossings = held_by_the_mark_and_the_flat_circles(&path, &warns, 2);
     h.execute(&world, GenerateOperation::new_on(&world, "K1", PlannerEngine::New).expect("generate on the kernel"));
     assert_eq!(operation::experimental_ops(&world), vec!["K1".to_owned()], "the status line marks K1");
     let dir = temp_dir("app");
@@ -106,6 +128,9 @@ fn kernel_route_pocket_generates_verifies_and_is_held_at_the_post() {
     let _ = std::fs::remove_dir_all(&dir);
     let err = posted.expect_err("a kernel path is never posted");
     names_the_hold(&err, "app");
+    for [a, b] in crossings {
+        assert!(err.contains(&format!("feed moves {a} and {b} cross in XY at shared depth")), "the post names the crossing {a}, {b}: {err}");
+    }
     assert!(!wrote, "nothing is written");
 }
 

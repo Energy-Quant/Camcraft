@@ -12,7 +12,7 @@
 //! docs/decisions/4176-kernel-guides-medial-trace-helix.md decision 4.
 
 use camcraft_pathkernel::entry::{
-    ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights, Hole, MaterialChoice, NO_SAFE_ENTRY, TRACE_ENTRY_MOVE, TRACE_STRAIGHT_UP,
+    ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, HELIX_NO_ROOM, Heights, Hole, MaterialChoice, NO_SAFE_ENTRY, TRACE_ENTRY_MOVE, TRACE_STRAIGHT_UP,
 };
 use camcraft_pathkernel::guide::{Curve, Family, GuideChoice, GuidePlanner, TraceOffset, TracePlanner};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkStage, NOT_PLANAR_LINK};
@@ -24,7 +24,7 @@ use camcraft_pathkernel::{
 };
 
 use super::guide_kit::{p, rect};
-use super::kit::{Case, Planners, plan_cuts, run};
+use super::kit::{Case, Law, Outcome, Planners, plan_cuts, run};
 use super::registry::{KindRecipe, check_all, law_failures};
 use super::standins::ShapeReader;
 
@@ -107,7 +107,7 @@ fn trace_kind() -> Result<KindRecipe, Refusal> {
         case("trace, two chains, ramp", two_traces, EntryKind::Ramp, both()?)?,
         case("trace, two chains, plunge", two_traces, EntryKind::Plunge, both()?)?,
     ];
-    Ok(KindRecipe { planners: planners()?, cases, refusals: vec![] })
+    Ok(KindRecipe { planners: planners()?, cases, refusals: vec![], refused_sides: vec![] })
 }
 
 #[test]
@@ -197,15 +197,36 @@ fn the_exit_of_a_trace_is_a_straight_retract_even_where_an_arc_fits_the_band() {
     }
 }
 
+/// Before sync 4 of `side/path-kernel` (#4881) an asked helix on a trace
+/// fell back to a named ramp (`an_asked_helix_on_a_trace_falls_back_to_a_named_ramp`).
+/// Main's exact helix (a1, #7437) never flies a ramp or a plunge in place
+/// of a typed helix: a trace has no area beside its curve, so the helix
+/// does not fit, and the entry stage refuses it by name at the start of
+/// the trace, on each start side. The laws read that refusal: L1 reads the
+/// guide only and holds; L7 is broken (the record has the cut of the
+/// trace, the kernel refused it, by name); each other law is refused (not
+/// measured) with the reason of the helix.
 #[test]
-fn an_asked_helix_on_a_trace_falls_back_to_a_named_ramp() {
+fn an_asked_helix_on_a_trace_is_refused_by_name() {
     let kr = trace_kind().unwrap();
     let mut c = case("trace, open chain, helix", open_trace, EntryKind::Helix, record(vec![(ell(), false)]).unwrap()).unwrap();
     c.recipe = recipe(EntryKind::Helix).unwrap();
-    let r = run(&kr.planners, &c, StartSide::Auto).unwrap();
-    let v = &r.entries[0];
-    assert_eq!(v.out().map(|e| e.kind()), Some(EntryKind::Ramp), "{v:?}");
-    let camcraft_pathkernel::Verdict::Done { fallbacks, .. } = v else { panic!("a done verdict: {v:?}") };
-    assert_eq!(fallbacks.len(), 1, "the fallback from the helix is named: {v:?}");
-    assert!(check_all(&kr.planners, &c).iter().all(|x| x.held()));
+    for side in [StartSide::Auto, StartSide::Inside, StartSide::Outside] {
+        let Err(e) = run(&kr.planners, &c, side) else { panic!("{side:?}: the helix on a trace is refused") };
+        assert_eq!((e.stage(), e.reason(), e.place()), (camcraft_pathkernel::Stage::Entry, HELIX_NO_ROOM, Some(p(0.0, 0.0))), "{side:?}: {e:?}");
+    }
+    let verdicts = check_all(&kr.planners, &c);
+    let laws: Vec<(Law, Outcome)> = verdicts.iter().map(|x| (x.law, x.outcome.clone())).collect();
+    let refused = Outcome::Refused(HELIX_NO_ROOM.to_string());
+    let want: Vec<(Law, Outcome)> = [Law::L1, Law::L2, Law::L3, Law::L4, Law::L5, Law::L6, Law::L7, Law::Link]
+        .into_iter()
+        .map(|l| match l {
+            Law::L1 => (l, Outcome::Held),
+            Law::L7 => (l, Outcome::Broken),
+            _ => (l, refused.clone()),
+        })
+        .collect();
+    assert_eq!(laws, want, "the laws on the refused helix of a trace");
+    let l7 = &verdicts[6].worst.place;
+    assert!(l7.contains("the kernel refused") && l7.contains(HELIX_NO_ROOM), "L7 names the refusal: {l7}");
 }

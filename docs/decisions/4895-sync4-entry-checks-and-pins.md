@@ -79,3 +79,49 @@ the cause in each doc comment, and take main's `FULL_WIDTH` pin.
 Dropped: the side's 0 crossings on Inside (a1 adds the flat circle, which
 the side never had), main's 3/3/3/1 and main's lift count 0 on Inside (not
 what the merged logic reads).
+
+**5. The 14 side pins that main's a1 changes are re-pinned to the new
+readings (maintainer GO on #4881, 2026-12-17).** Main's exact helix (a1,
+#7437) never makes a typed helix smaller and never flies a ramp or a
+plunge in its place (`HELIX_NO_ROOM`), and it cuts a flat circle of the
+helix radius on the floor after each helix. The side's 2D Pocket kind has
+no seed pick yet (main's a2, #7464), so where its helix does not fit at
+the start of the cut it is refused by name, and where it fits its flat
+circle is a cut that later moves meet. Each pin below now asserts the new
+reading with its cause; none is deleted, ignored or weakened into "ok or
+refused". #7494 gives the 2D Pocket kind the a2 seed pick and puts the
+readings marked #7494 back. The kernel route stays off by default,
+experimental and held at the post; no default flips.
+
+Readings were taken on the merge and on the side at
+d06faa0f07bfe4cf617574d256b8583d679f2354 (a probe that ran the same cases on
+both trees; not committed).
+
+| Test | File:line | Before (side) | After (merge, pinned) | Cause | Follow-up |
+|---|---|---|---|---|---|
+| `kind_trace::an_asked_helix_on_a_trace_falls_back_to_a_named_ramp`, renamed `an_asked_helix_on_a_trace_is_refused_by_name` | `crates/pathkernel/tests/laws/kind_trace.rs:210` | the helix falls back to a named ramp; every law held | each start side refused at the Entry stage with `HELIX_NO_ROOM` at (0, 0); L1 held, L7 broken (the record has the cut, the kernel refused it, named), each other law refused with `HELIX_NO_ROOM` | a1: a trace has no area beside its curve, so a typed helix never fits, and no ramp is flown in its place | none: the refusal is the a1 rule on a trace |
+| `registry::each_moved_kind_obeys_every_law` | `crates/pathkernel/tests/laws/registry.rs:200` | 2D Pocket held every law on both cases | still every law on every case; L3 lists the refused start sides by name (`RefusedSide`: square Outside; round island Inside and Outside, each `HELIX_NO_ROOM`); a listed side that plans breaks L3 (new pin `l3_order::l3_breaks_for_a_side_listed_as_refused_that_plans`) | a1: the 2 mm helix does not fit at the start of those sides | #7494 |
+| `k6_pocket::pocket_inside_and_outside_cut_the_same_rings` | `crates/motion/tests/kernel_laws/k6_pocket.rs:151` | all sides plan | Outside on the island pocket and on the square pocket is refused with `HELIX_NO_ROOM` (`refused_by_the_helix`); the sides that plan are compared as before | a1: no room for the helix at the outer ring | #7494 |
+| `k6_pocket::pocket_rings_do_not_lift` | `crates/motion/tests/kernel_laws/k6_pocket.rs:186` | island Outside lifts named | island Outside refused with `HELIX_NO_ROOM`; square Auto 0 lifts, island Auto each lift named, as before | a1 | #7494 |
+| `k6_pocket::the_verifier_passes_each_kernel_pocket` | `crates/motion/tests/kernel_laws/k6_pocket.rs:314` | 0 crossings on each case (old 0) | Outside refused with `HELIX_NO_ROOM`; crossings pinned (`KERNEL_CROSSINGS`): square Waterline Auto 1, Inside 1, OffsetRings Auto 1, Inside 1; island Waterline Auto 0, Inside 2, OffsetRings Auto 29, Inside 4; round the parts Inside 2, Auto and Outside 0; each crossing has one move of a1's flat circle | a1's flat circle: the rings cut later run through it | #7494 |
+| `k6_pocket::pocket_2d_readings_of_the_kernel` | `crates/motion/tests/kernel_laws/k6_pocket.rs:422` | disc / dog bone Inside: lifts 0, cross 0, col 0, over 1510 / 190, worst 173 / 170, full 0, breaks L6 | lifts 1 named, cross 2, col 1, over 1993 / 904, worst 180, full 2, breaks link L6; Outside unchanged | a1's flat circle at full width (28 chords, 16 over); the ring that runs through it keeps its chords, because the arc crossing law (`arc_cross`) refuses an arc that crosses another feed (disc 513 chords, 378 over, where the side cut 2 arcs and 5 lines; dog bone 837 chords, 568 over); the link to the next ring would cross the flat circle, a named lift, and the next ring enters down its cleared column | #7494 |
+| `move_compare::the_kernel_pocket_cuts_the_arcs_of_the_old_planner` | `crates/motion/tests/kernel_laws/move_compare.rs:383` | 8 rings, old 8 | 9 rings read, 8 after the flat circle is read off (asserted: each helix ends in its flat circle, and it reads as one ring); the arcs as before | a1's flat circle is a closed run of arcs on the floor: an entry move, not a ring | #7494 |
+| `move_compare::the_kernel_square_pocket_cuts_the_moves_of_the_old_planner` | `crates/motion/tests/kernel_laws/move_compare.rs:369` | 6 cases | 4 cases compared (Inside, Auto), flat circle read off; Outside (2) refused with `HELIX_NO_ROOM`, checked in `built` | a1 | #7494 |
+| `ring_set::the_kernel_pocket_with_an_island_cuts_the_rings_of_the_old_planner` | `crates/motion/tests/kernel_laws/ring_set.rs:82` | 8 cases | 4 cases (Inside, climb and conventional); the 4 Outside cases refused with `HELIX_NO_ROOM`, checked in `built` | a1 | #7494 |
+| `place_gap::the_kernel_island_pocket_with_auto_cuts_the_moves_of_the_old_planner` | `crates/motion/tests/kernel_laws/place_gap.rs:157` | 8 rings each | holds with the flat circle read off (`read`) | a1's flat circle read as a ring | #7494 |
+| `k3_spiral_shapes::k3_the_wall_ring_does_not_cross_the_last_revolution_at_its_seam` | `crates/motion/tests/kernel_laws/k3_spiral_shapes.rs:116` | no feed crossing | T 4 and E 2 crossings at both chord tolerances, each with one move of a1's flat circle; no other crossing (the seam pin holds) | a1's flat circle: the spiral cut after it runs through it | #7494 |
+| `k3_load::kernel_load_control_round_the_disc_and_the_dog_bone` | `crates/motion/tests/kernel_laws/k3_load.rs:94` | over: disc Inside 3507 / 833, dog bone Inside 2587 / 581, dog bone Outside CE 681 | 3506 / 832, 2586 / 580, 683 (main's); worst and unnamed unchanged | Inside: the link from the first ring to the second would cross the flat circle, so it is a named lift; on the side it was one feed at depth over the limit (the test puts that feed back and reads the side's count, `SIDE_INSIDE_OVER`). Dog bone Outside CE: the straight link of the side along the stock edge from the end of the first cut would cross the flat circle of the first helix at (2.397, -24.999), so the link runs back along the first cut (18 more feeds), and two of them read over | #7494 |
+| `kernel_held::kernel_held_a_spiral_without_a_break_stays_complete_and_is_held_as_experimental` | `crates/app/tests/pocket_pass_start/kernel_held.rs:139` | blocked by the experimental mark only | complete; the post is blocked by the experimental mark and by 1 verifier `Crossing` (a move of a1's flat circle against the spiral); the refusal of the post names both | a1's flat circle | #7494 |
+| `kernel_route::kernel_route_pocket_generates_verifies_and_is_held_at_the_post` | `crates/app/tests/pocket_pass_start/kernel_route.rs:115` | blocked by the experimental mark only | the post is blocked by the experimental mark and by 2 verifier `Crossing`s (one flat circle on each of the two levels); the refusal of the post names both | a1's flat circle | #7494 |
+
+Shared test helpers: `refused_by_the_helix` and `closed_helix_refused`
+(`k6_pocket.rs`) assert the named refusal and panic when a listed case
+plans, so #7494 has to take each case off the list; `flat_circle::flat_circles`
+(`crates/motion/tests/common/law_measure/flat_circle.rs`) finds the flat
+circle after each helix of a toolpath.
+
+Decided: keep main's a1 refusal and re-pin each reading with its cause.
+Why: the maintainer's GO; a1 is the stricter rule (Prime Directive), and the
+kernel route is held at the post, so no output gets less safe.
+Dropped: the side's ramp fallback (it loosens a1); `#[ignore]` or a
+known-fail on these pins (each reading is precise and pinned instead).

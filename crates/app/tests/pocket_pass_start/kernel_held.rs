@@ -131,7 +131,10 @@ fn kernel_held_a_spiral_break_is_shown_and_held_at_the_post() {
 }
 
 /// #4879: the complete spiral is not incomplete; it is experimental (a
-/// kernel path), and that mark alone holds its post.
+/// kernel path), and that mark holds its post. Sync 4 (#4881): the
+/// verifier also finds one crossing of a1's flat circle with the spiral,
+/// and it blocks the post too (`kernel_route::held_by_the_mark_and_the_flat_circles`;
+/// #7494).
 #[test]
 fn kernel_held_a_spiral_without_a_break_stays_complete_and_is_held_as_experimental() {
     let (world, mut h) = world_with(block_with_pocket(40.0, 45.0, &square_ring(), FLOOR, TOP), 0.25);
@@ -140,8 +143,10 @@ fn kernel_held_a_spiral_without_a_break_stays_complete_and_is_held_as_experiment
     let cache = model::toolpath_of(&world, &e).expect("cached");
     assert!(!cache.warnings.iter().any(|w| matches!(w, Warning::PlanIncomplete { .. })), "{:?}", cache.warnings);
     assert!(!cache.path.notes.iter().any(|n| n.starts_with(KERNEL_POCKET_NOT_AS_ASKED)), "{:?}", cache.path.notes);
-    let blocking: Vec<_> = cache.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(blocking.len() == 1 && matches!(blocking[0], Warning::KernelExperimental { .. }), "{blocking:?}");
+    let crossings = super::kernel_route::held_by_the_mark_and_the_flat_circles(&cache.path, &cache.warnings, 1);
     let err = post(&world, "done").expect_err("a kernel path is not posted");
     assert!(err.contains("P: experimental:") && err.contains("CAMCRAFT_PLANNER"), "{err}");
+    for [a, b] in crossings {
+        assert!(err.contains(&format!("feed moves {a} and {b} cross in XY at shared depth")), "the post names the crossing {a}, {b}: {err}");
+    }
 }

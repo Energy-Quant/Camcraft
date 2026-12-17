@@ -101,16 +101,31 @@ fn k3_common_pockets_plan_a_spiral_at_each_load() {
 /// #5003: the last spiral revolution and the wall ring meet at the wall
 /// seam. A fitted arc of the wall ring over that stretch crossed the
 /// chords of the revolution (T at 0.25, E at 0.30), and the Crossing
-/// warning held the post. No feed crosses another at these loads.
+/// warning held the post. No feed of the spiral or the wall ring crosses
+/// another at these loads.
+///
+/// Sync 4 of `side/path-kernel` (#4881): main's exact helix (a1, #7437)
+/// cuts a flat circle of the helix radius on the floor after the helix,
+/// and the spiral cut after it runs through that circle. The crossings are
+/// pinned by count, and each has one move of the flat circle
+/// (`k6_pocket::flat_circle_moves`); the seam pin holds on the moves that
+/// are not the flat circle. #7494 (the a2 seed pick) reads them again.
+const FLAT_CIRCLE_CROSSINGS: [(&str, f64, usize); 4] = [("T", 0.01, 4), ("T", 0.001, 4), ("E", 0.01, 2), ("E", 0.001, 2)];
+
 #[test]
 fn k3_the_wall_ring_does_not_cross_the_last_revolution_at_its_seam() {
     for (name, part, load) in [("T", t_pocket(), 0.25), ("E", super::k3_spiral_break::e_pocket(), 0.30)] {
         let mut prm = pocket_params(PocketStrategy::OffsetRings);
         prm.optimal_load = load;
         let path = pocket_on_kernel(&part, &prm, &[], &closed(PassStart::Inside)).unwrap_or_else(|e| panic!("{name} at {load}: {e}"));
+        let flat = super::k6_pocket::flat_circle_moves(&path);
         for tol in [0.01, 0.001] {
             let pairs = camcraft_motion::verify::crossed_pairs_all(&path, tol);
-            assert!(pairs.is_empty(), "{name} at {load}, chord tol {tol}: no feed crossing: {pairs:?}");
+            eprintln!("{name} at {load}, chord tol {tol}: {pairs:?}, flat circle moves {flat:?}");
+            let off: Vec<&[usize; 2]> = pairs.iter().filter(|p| !p.iter().any(|i| flat.contains(i))).collect();
+            assert!(off.is_empty(), "{name} at {load}, chord tol {tol}: no feed crossing but on a1's flat circle: {off:?}");
+            let pinned = FLAT_CIRCLE_CROSSINGS.iter().find(|(n, t, _)| *n == name && *t == tol).map(|(_, _, c)| *c);
+            assert_eq!(Some(pairs.len()), pinned, "{name} at {load}, chord tol {tol}: the crossings with a1's flat circle");
         }
     }
 }
