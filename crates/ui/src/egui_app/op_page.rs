@@ -185,6 +185,7 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
             // #3325: the closed-loop kinds type the loop cut first and last.
             super::start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
             super::offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
+            super::offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
             super::start_exit_rows::not_taken_groups(ui, kind);
             // #3331: a turning kind's picks, typed in the lathe (Z, X) plane.
             super::turning_start_exit_rows::meridian_groups(ui, state.units(), &mut state.op_ui.params);

@@ -3556,6 +3556,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             climb,
             entry,
             helix_radius,
+            picks,
             ..
         } => {
             let region = region_for_job(
@@ -3593,11 +3594,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     entry: *entry,
                     helix_radius: *helix_radius,
             };
-            let mut path = machining2d::circular(&region, &cp)?;
+            // #3325: a start and an exit pick seat the rings; none is the old path.
+            let seam = machining3d::LevelSeam::of(picks);
+            let seat = machining2d::CircularPicks { start: seam.start, exit: seam.exit, z_unread: seam.z_unread };
+            let mut path = machining2d::circular_picked(&region, &cp, &seat)?;
             if let Some(m) = carry_need!(&region, &path) {
                 cp.links.approach.material_top = Some(m);
                 lk = cp.links;
-                path = machining2d::circular(&region, &cp)?;
+                path = machining2d::circular_picked(&region, &cp, &seat)?;
             }
             (region, path)
         }

@@ -58,6 +58,10 @@ pub(super) mod circular_flat;
 #[path = "circular_exit.rs"]
 mod circular_exit;
 
+#[path = "circular_picks.rs"]
+mod circular_picks;
+pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
+
 /// One circular ride's numbers. The circle is authored (center and
 /// radius), not picked - this is the interpolation kernel, and a
 /// region thinner than the tool it was drawn around is the failure it
@@ -247,8 +251,18 @@ fn ring_walk(center: Point2, ring: &[Point2], climb: bool) -> Vec<Seg> {
 /// `R - r - leave`, each next ring steps inward by `stepover`, and
 /// the last stands a step at most from the axis - within the cutter
 /// radius by the reach door, so its disc closes the core.
-pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenError> {
+pub fn circular(region: &Region, p: &CircularParams) -> Result<Toolpath, GenError> {
+    circular_picked(region, p, &CircularPicks::default())
+}
+
+/// [`circular`] with the user's start and exit picks (#3325): see
+/// [`circular_picks`]. No pick is the plain path, byte for byte.
+///
+/// # Errors
+/// The planner's refusals, and a pick it cannot keep, by name.
+pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPicks) -> Result<Toolpath, GenError> {
     p.validate()?;
+    let seat = circular_picks::plan(p, picks)?;
     let r = p.tool_diameter * 0.5;
     let rc = p.radius - (r + p.stock_to_leave);
     if rc <= 0.0 {
@@ -303,7 +317,10 @@ pub fn circular(_region: &Region, p: &CircularParams) -> Result<Toolpath, GenErr
     let last = (rc / p.stepover).floor() as usize;
     if !p.vault {
         // #3755: a flat level is one walk over all its rings, at depth.
-        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion)?;
+        if picks.z_unread {
+            b.note_once(CIRCULAR_PICK_Z_UNREAD);
+        }
+        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion, &seat)?;
         return finish(b, p.clearance_z);
     }
     for index in 0..=last {

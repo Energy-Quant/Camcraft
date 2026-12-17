@@ -123,11 +123,11 @@ impl KindInfo {
             OpType::Trace | OpType::Engrave | OpType::Chamfer2D => PickCapability::Chain,
             // #3329 slice 3: the descent place of each level's first
             // pass, and the end of the last pass.
-            // #3325: the 2D Offset seats its first and last rings.
-            OpType::Pocket3D | OpType::Offset2D => PickCapability::Region,
+            // #3325: the 2D Offset seats its first and last rings; the
+            // flat Circular reads a pick as a ray from its centre.
+            OpType::Pocket3D | OpType::Offset2D | OpType::Circular => PickCapability::Region,
             OpType::Pocket
             | OpType::Adaptive2D
-            | OpType::Circular
             | OpType::MultiAxisDeburr
             | OpType::Swarf
             | OpType::AdvancedSwarf
@@ -304,6 +304,7 @@ impl OpParams {
                 OpParams::Engrave { tilt: Some(_), .. } => Some("engrave"),
                 OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
                 OpParams::Offset2D { tilt: Some(_), .. } => Some("2D Offset"),
+                OpParams::Circular { tilt: Some(_), .. } => Some("circular"),
                 _ => None,
             };
             if let Some(kind_word) = tilted_what {
