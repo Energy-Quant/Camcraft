@@ -460,3 +460,22 @@ stock box. When stage 1 faces the far end, the real piece is shorter than the bo
 the model is deeper than the grip on the machine. `pickoff_z` does not place the piece, so nothing
 ties the model to the machine yet.
 
+## 12. The review-fix completion: the retype door names the kept override first
+
+**Chosen:** in `ChangeOperationKind`, the `kept_override_gate` call stands just before
+`transfer::door`, not after the area and do-not-touch checks. The retype pin
+(`an_edit_to_a_transfer_refuses_a_kept_spindle_speed`) drives `ChangeOperationKind` with
+`OpType::Transfer.ordinal()`.
+
+**Why:** the review-fix commit added the Transfer arm to `kept_override_gate`, but on the retype
+door the arm was unreachable: `transfer::door` runs first, and the retype seed states no
+`to_setup`, so every retype to a Transfer was refused by the transfer door's message before the
+override law could speak. With the call moved, the message that names the number the user must
+clear fires first, and the transfer's own doors follow. The edit command's retype guard refuses
+any kind change, so `EditOperationParams` never reaches the law: the retype menu's command is the
+one door.
+
+**Dropped:** weakening the pin to the transfer door's `to_setup` message - it would not pin the
+override law at all; and moving the call before `family_gate` - a larger reorder than the law
+needs.
+

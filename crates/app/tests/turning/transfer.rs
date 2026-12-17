@@ -17,13 +17,14 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, ChangeTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
+    ActivateSetup, AddTool, ChangeOperationKind, ChangeTool, CreateOperation, CreateSetup, EditOperationParams,
+    GenerateOperation, History,
     ImportModel, LoadMachine, SetSetupSpindle, SetSetupWorkOffset, SetSetupWorkholdingRpm, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::model;
-use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, TransferOp};
+use camcraft_app::operation::{Height, OpParams, OpStatus, OpType, SrcRef, TransferOp};
 use camcraft_app::post::cnc::Record;
 use camcraft_app::schema::Location;
 use camcraft_app::tools::{catalog, Tool, TurningData};
@@ -425,7 +426,8 @@ fn a_sync_speed_over_the_blades_turning_max_is_refused_by_name() {
     // is 1500 refuses a transfer that syncs at 3500.
     let (world, mut h) = two_stage_world();
     let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "GT-0300").expect("catalog entry");
-    let blade = Tool { turning: Some(TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(1500.0) }), ..tool };
+    let blade =
+        Tool { rpm: 1500.0, turning: Some(TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: Some(1500.0) }), ..tool };
     h.execute(&world, ChangeTool::new(&world, "GT-0300", blade).expect("blade"));
     create(&world, &mut h, "T1", OpParams::Transfer(TransferOp { sync_rpm: 3500.0, ..transfer() }));
     let problems = camcraft_app::machine::check_document(&world, &sub_lathe()).expect("checks").problems;
@@ -459,8 +461,8 @@ fn a_transfer_refuses_a_per_operation_spindle_speed() {
 
 #[test]
 fn an_edit_to_a_transfer_refuses_a_kept_spindle_speed() {
-    // The same door on the edit that keeps an override and gives it new parameters: a Part
-    // with an override cannot become a Transfer (#4600 quick pass item 2).
+    // The same door on the retype that keeps an override: a Part with an
+    // override cannot become a Transfer (#4600 quick pass item 2).
     let (world, mut h) = two_stage_world();
     h.execute(
         &world,
@@ -475,7 +477,7 @@ fn an_edit_to_a_transfer_refuses_a_kept_spindle_speed() {
         )
         .expect("part with an override"),
     );
-    let err = EditOperationParams::new(&world, "P1", OpParams::Transfer(transfer()))
+    let err = ChangeOperationKind::new(&world, "P1", OpType::Transfer.ordinal())
         .err()
         .expect("refused")
         .to_string();

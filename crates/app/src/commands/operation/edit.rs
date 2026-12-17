@@ -340,6 +340,9 @@ impl ChangeOperationKind {
         tool_gate(world, &params, &prev.tool)?;
         slot_gate(world, prev.setup.as_deref(), &prev.src, &params, &prev.tool)?;
         wire_gate(world, prev.setup.as_deref(), &prev.tool, &params)?;
+        // #4600: the kept-override law names the number the user must clear,
+        // so on a retype it fires before the transfer's own doors.
+        super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         crate::operation::transfer::door(world, name, prev.setup.as_deref(), &params).map_err(CommandError::Invalid)?;
         area_gate(world, prev.setup.as_deref(), &prev.src, &params)?;
         // The area controls ride the retype when the new kind has an
@@ -359,7 +362,6 @@ impl ChangeOperationKind {
         } else {
             operation::AreaControls::default()
         };
-        super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         let next = Operation { params, stamp: None, area, ..prev.clone() };
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }
