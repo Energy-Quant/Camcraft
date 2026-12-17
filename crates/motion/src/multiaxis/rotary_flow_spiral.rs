@@ -254,6 +254,7 @@ fn seam_crossing(
     // does (#7272): the cap guards one walk, not the whole wind.
     let mut part = own_budget();
     let mut last = p0;
+    let walk = walk.framed(ax, basis);
     for s in 0..SEEDS {
         let fa = s as f64 / SEEDS as f64;
         let fb = (s + 1) as f64 / SEEDS as f64;
@@ -335,6 +336,7 @@ pub(super) fn spiral_band(
         // cap is station for station the same.
         let mut rev = own_budget();
         for span in 0..knots.len() - 1 {
+            let walk = walk.framed(ax, basis);
             let (u0, u1) = (knots[span], knots[span + 1]);
             let p0 = if span == 0 { last } else { at(u0)? };
             let p1 = at(u1)?;

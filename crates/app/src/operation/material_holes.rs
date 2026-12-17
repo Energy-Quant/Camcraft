@@ -158,7 +158,7 @@ pub fn detect_holes_filtered(
         _ => return Err(format!("'{name}' is not a drilling operation")),
     };
     let mat = material_of(world, setup, src).map_err(|e| e.to_string())?;
-    let (mut axial, mut found_cross, mut rings) = crate::drilling::analyze(&mat.facets);
+    let ((mut axial, mut found_cross, mut rings), misfits) = crate::drilling::analyze_noted(&mat.facets);
     // #6594 S2: before the filter, so it reads the B-rep diameter. The
     // counterbore rings follow their holes, so a Bore still finds each ring.
     let before = axial.clone();
@@ -176,7 +176,8 @@ pub fn detect_holes_filtered(
     // as a top hole. A side hole turned mouth-down has no such face
     // and stays in the radial list. #3448: a mill has no turret, so
     // each other one is named in `skipped`. Only a Drill stores it.
-    let mut bottom_notes = Vec::new();
+    // #7012: a wall that missed its fit is named, never stored.
+    let mut bottom_notes: Vec<String> = misfits.iter().map(crate::drilling::Unfitted::note).collect();
     found_cross.retain(|h| match crate::drilling::bottom_opening_note(&mat.facets, h) {
         Some(note) => {
             bottom_notes.push(note);

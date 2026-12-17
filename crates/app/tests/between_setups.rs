@@ -12,12 +12,17 @@
 //! (BetweenSetups), app::project (post_options between_setups),
 //! app::setup_post_options (program_problems), app::mcp (the post tool's
 //! between_setups), post::engine (SetupChange
-//! refusal), assets/posts fanuc.cps and tormach.cps.
+//! refusal), assets/posts fanuc.cps and tormach.cps. Submodules: early.rs
+//! (#7054 option refusals first), changer.rs (#7128 app::posting_mounts
+//! machine_checks, the changer capacity per output file).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 // #7054: the option refusals come before the long checks.
 #[path = "between_setups/early.rs"]
 mod early;
+// #7128: the machine limits are judged per output file.
+#[path = "between_setups/changer.rs"]
+mod changer;
 // #7055: the multi-file post names its real split.
 #[path = "between_setups/split_note.rs"]
 mod split_note;

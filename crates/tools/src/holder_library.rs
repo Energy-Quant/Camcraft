@@ -89,6 +89,8 @@ pub struct ErSize {
     /// The smallest and largest shank its collets clamp.
     pub min_bore: f64,
     pub max_bore: f64,
+    /// How far (mm) below its nominal one collet still clamps (#4274, #6939).
+    pub collapse: f64,
     /// The nut's outside diameter and length along the axis.
     pub nut_d: f64,
     pub nut_len: f64,
@@ -96,17 +98,17 @@ pub struct ErSize {
 
 /// ER11: Ø0.5-7 collets, M14×0.75 nut; the round nut is drawn at the
 /// top of its makers' Ø19-22 range.
-pub const ER11: ErSize = ErSize { name: "ER11", min_bore: 0.5, max_bore: 7.0, nut_d: 22.0, nut_len: 11.5 };
-pub const ER16: ErSize = ErSize { name: "ER16", min_bore: 0.5, max_bore: 10.0, nut_d: 32.0, nut_len: 17.5 };
-pub const ER20: ErSize = ErSize { name: "ER20", min_bore: 1.0, max_bore: 13.0, nut_d: 35.0, nut_len: 19.5 };
-pub const ER25: ErSize = ErSize { name: "ER25", min_bore: 1.0, max_bore: 16.0, nut_d: 42.0, nut_len: 20.0 };
-pub const ER32: ErSize = ErSize { name: "ER32", min_bore: 2.0, max_bore: 20.0, nut_d: 50.0, nut_len: 22.5 };
+pub const ER11: ErSize = ErSize { name: "ER11", min_bore: 0.5, max_bore: 7.0, collapse: 0.5, nut_d: 22.0, nut_len: 11.5 };
+pub const ER16: ErSize = ErSize { name: "ER16", min_bore: 0.5, max_bore: 10.0, collapse: 1.0, nut_d: 32.0, nut_len: 17.5 };
+pub const ER20: ErSize = ErSize { name: "ER20", min_bore: 1.0, max_bore: 13.0, collapse: 1.0, nut_d: 35.0, nut_len: 19.5 };
+pub const ER25: ErSize = ErSize { name: "ER25", min_bore: 1.0, max_bore: 16.0, collapse: 1.0, nut_d: 42.0, nut_len: 20.0 };
+pub const ER32: ErSize = ErSize { name: "ER32", min_bore: 2.0, max_bore: 20.0, collapse: 1.0, nut_d: 50.0, nut_len: 22.5 };
 /// ER40: Ø3-26 collets, M50×1.5 nut; Ø63 round nut at its longest
 /// common length.
-pub const ER40: ErSize = ErSize { name: "ER40", min_bore: 3.0, max_bore: 26.0, nut_d: 63.0, nut_len: 29.0 };
+pub const ER40: ErSize = ErSize { name: "ER40", min_bore: 3.0, max_bore: 26.0, collapse: 1.0, nut_d: 63.0, nut_len: 29.0 };
 /// ER50 (#3919): Ø5-34 collets, M64×2 nut; the Ø78 round nut drawn 40
 /// long (its makers list 35-39).
-pub const ER50: ErSize = ErSize { name: "ER50", min_bore: 5.0, max_bore: 34.0, nut_d: 78.0, nut_len: 40.0 };
+pub const ER50: ErSize = ErSize { name: "ER50", min_bore: 5.0, max_bore: 34.0, collapse: 1.0, nut_d: 78.0, nut_len: 40.0 };
 
 /// The one ER table every chuck in the library draws from - the
 /// taper-mounted ones and the standalone ones alike.

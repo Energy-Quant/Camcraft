@@ -6,6 +6,7 @@ mod carried_boundary;
 mod carried_stock;
 mod carry_engine_agreement;
 mod prior_columns;
+mod scan_work;
 mod stock_carry;
 mod stock_carry_side;
 mod stock_carry_side_exact;

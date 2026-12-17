@@ -13,7 +13,7 @@ use egui::{RichText, Ui};
 
 use camcraft_app::tool_cutting;
 use camcraft_app::tool_cutting_rows::{CuttingRow, material_label};
-use camcraft_app::units::Unit;
+use camcraft_app::units::{self, Unit};
 
 use super::super::fields::named;
 use super::recipes_fill::{feed_per_tooth, surface_speed};
@@ -122,17 +122,11 @@ fn weak(ui: &mut Ui, text: &str) {
 
 /// m/min, or surface feet per minute in an inch document.
 fn vc_display(vc: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => vc,
-        Unit::Inches => vc * 1000.0 / 304.8,
-    }
+    units::cutting_speed_to_display(vc, u)
 }
 
 fn vc_metric(v: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => v,
-        Unit::Inches => v * 304.8 / 1000.0,
-    }
+    units::cutting_speed_from_display(v, u)
 }
 
 fn vc_suffix(u: Unit) -> &'static str {
@@ -144,17 +138,12 @@ fn vc_suffix(u: Unit) -> &'static str {
 
 /// mm, or inch in an inch document.
 pub(crate) fn fz_display(fz: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => fz,
-        Unit::Inches => fz / 25.4,
-    }
+    units::to_display(fz, u)
 }
 
+/// Not snapped to the micron lattice: a chip load is finer than it.
 pub(crate) fn fz_metric(v: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => v,
-        Unit::Inches => v * 25.4,
-    }
+    units::from_display_unsnapped(v, u)
 }
 
 pub(crate) fn fz_suffix(u: Unit) -> &'static str {

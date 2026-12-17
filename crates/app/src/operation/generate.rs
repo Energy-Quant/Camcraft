@@ -575,13 +575,18 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             if let Some(forbidden) = &band {
                 boundary_turn::face_band_sane(&laid, forbidden, turn, d, *stepover)?;
             }
+            let cut_z = req_z(hl.bottom, "Cut Z")?;
             let fparams = FaceParams {
                 tool_diameter: d,
                 stepover: *stepover,
                 clearance_z: hl.clearance,
-                cut_z: req_z(hl.bottom, "Cut Z")?,
+                cut_z,
                 top_z: hl.face_top,
-                stepdown: *stepdown,
+                // #2832: the staged ladder's mode, read off Top Z and Cut Z.
+                stepdown: match (hl.face_top, *stepdown) {
+                    (Some(t), Some(s)) => Some(params.ladder_stepdown(t, cut_z, s)),
+                    _ => *stepdown,
+                },
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -770,8 +775,23 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // (#5653 review: not from the loops picked), and the note below is
             // the path's, not the parameters'.
             let tabs_cut;
+            // #7276: a Contour that rides chains reads the stock the program
+            // ahead left over their swept reach, as #7205's picked rings do -
+            // asked only where the raw stock stands over Top Z. Unknown
+            // removal keeps the declared top (the old ladder).
+            let chain_reach = d + stock_to_leave.max(0.0);
+            let over_top = cp.links.approach.stock_top.is_some_and(|s| s > cp.top_z + Z_TOL);
+            macro_rules! chains_top {
+                ($chains:expr) => {
+                    super::top_stock::chains_reach($chains, chain_reach).and_then(|reach| remaining_top!(&reach))
+                };
+            }
             let (region, mut path) = if let Some(plan_res) = sketch_contour.take() {
                 let plan = plan_res?;
+                if over_top && let Some(m) = chains_top!(plan.items.iter().map(|i| (&i.pts[..], i.closed))) {
+                    cp.links.approach.stock_top = Some(m);
+                    lk.approach.stock_top = Some(m);
+                }
                 let mut carry = |reach: &Region, candidate: &Toolpath| -> Option<f64> {
                     carry_need!(reach, candidate)
                 };
@@ -804,6 +824,14 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     _ => region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?,
                 };
                 let ctx = area.take().ok_or_else(|| unreached("contour open boundary"))?;
+                // A run that cannot be built is refused by `open_pass` itself.
+                if over_top
+                    && let Ok((ride, _)) = super::contour_open::open_run(&base, &ctx, cp.stock_to_leave)
+                    && let Some(m) = chains_top!([(&ride[..], false)])
+                {
+                    cp.links.approach.stock_top = Some(m);
+                    lk.approach.stock_top = Some(m);
+                }
                 let path = super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref())?;
                 (base, path)
             } else { match &src {
@@ -855,6 +883,14 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     if runs.is_empty() && !region.is_empty() && let Some(m) = remaining_top!(&reach) {
                         cp.links.approach.stock_top = Some(m);
                         lk = cp.links;
+                    } else if over_top && let Some(along) = chains_top!(runs.iter().map(|r| (&r[..], false))) {
+                        // #7276: open runs read their swept reach; with rings the
+                        // higher of the two stands, and an unknown one keeps the top.
+                        let rings = if region.is_empty() { Some(along) } else { remaining_top!(&reach) };
+                        if let Some(rings) = rings {
+                            cp.links.approach.stock_top = Some(along.max(rings));
+                            lk = cp.links;
+                        }
                     }
                     let avoid_active = avoid_spec.as_ref().filter(|s| !s.is_empty());
                     let is_blocked = |err: &GenError| {
@@ -3317,17 +3353,20 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 return Err(GenError::Invalid(why.into()));
             }
             let chains = drive_chains.take().ok_or_else(|| unreached("edge-follow chains"))??;
-            let n = edge_trace_op::TraceNumbers { stepdown: *stepdown, feed: *feed, plunge_feed: *plunge_feed, climb: *climb };
+            // #2832: the edge follow's ladder is its depth under the edge.
+            let n = edge_trace_op::TraceNumbers { stepdown: params.ladder_stepdown(e.depth, 0.0, *stepdown), feed: *feed, plunge_feed: *plunge_feed, climb: *climb };
             (Region::empty(), edge_trace_op::plan(&chains, e, &hl, &lk, &n)?)
         }
         OpParams::Trace { stepdown, feed, plunge_feed, climb, picks, .. }
         | OpParams::Engrave { stepdown, feed, plunge_feed, climb, picks, .. } => {
+            let (top_z, bottom_z) = (req_z(hl.top, "Top of Part Z")?, req_z(hl.bottom, "Bottom of Part Z")?);
             let trace = TraceParams {
                 clearance_z: hl.clearance,
                 retract_z: hl.retract,
-                top_z: req_z(hl.top, "Top of Part Z")?,
-                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                stepdown: *stepdown,
+                top_z,
+                bottom_z,
+                // #2832: the ladder's mode; the level law is unchanged.
+                stepdown: params.ladder_stepdown(top_z, bottom_z, *stepdown),
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
@@ -3841,6 +3880,10 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                         r_tops
                     };
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
+                        t.notes.push(note);
+                    }
+                    // #7189: the spot law shortened a hole - say so.
+                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, unit)).flatten() {
                         t.notes.push(note);
                     }
                     // #5180, #4990: a tap cuts only the thread form, a

@@ -1,5 +1,5 @@
 //! A file named on the command line (#2462): `camcraft-ui part.sc` imports
-//! the model and `camcraft-ui job.camproj` opens the project, through the
+//! the model and `camcraft-ui job.cc` (or an old `job.camproj`) opens the project, through the
 //! same commands as the Model and Project dialogs and a drop
 //! (`CommandKind::ImportFile`, `CommandKind::OpenProjectFile`). So the
 //! worker, the update-or-spawn decision and the refusals stay shared. A
@@ -13,8 +13,7 @@ use std::path::{Path, PathBuf};
 use crate::model_files;
 use crate::state::{CommandKind, State};
 
-/// The extension of a project file, lower case.
-const PROJECT_EXTENSION: &str = "camproj";
+use camcraft_app::project::extension;
 
 fn label(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
@@ -34,12 +33,13 @@ pub fn command(files: &[String]) -> Result<Option<CommandKind>, String> {
         }
     };
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let project = ext == PROJECT_EXTENSION;
+    let project = extension::is_project_extension(&ext);
     if !project && !model_files::accepts(&ext) {
         return Err(format!(
-            "open refused: {} is not a model or project file (read: .{}, .{PROJECT_EXTENSION})",
+            "open refused: {} is not a model or project file (read: .{}, .{})",
             label(&path),
-            model_files::extensions().join(", .")
+            model_files::extensions().join(", ."),
+            extension::EXTENSIONS.join(", .")
         ));
     }
     if !path.is_file() {

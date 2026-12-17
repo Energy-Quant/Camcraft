@@ -370,7 +370,7 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, cutter: Cutter, tol: f6
     }
     let mut out = Vec::new();
     out.extend(unformed.map(|(mm, at)| Warning::RestUnformed { at, mm }));
-    out.extend(missed.map(|(r, at)| Warning::Envelope { at, gouge_mm: 0.0, rest_mm: r }));
+    out.extend(missed.map(|(r, at)| Warning::Envelope { at, gouge_mm: 0.0, rest_mm: r, over: None }));
     out.extend(marks.map(|(mm, at)| Warning::Scallop { at, mm, gate_mm: tol }));
     out
 }

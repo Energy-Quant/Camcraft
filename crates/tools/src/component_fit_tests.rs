@@ -6,6 +6,7 @@ use crate::component_fit::{
     check_coupling_fit, check_insert_fit, compatible_children, compatible_parents, FitError, FitProperty,
 };
 use crate::connection_code::ConnectionCode;
+use crate::holder_library;
 use crate::insert_iso1832::{InsertSpec, Thickness};
 use crate::insert_seat::HolderDesignation;
 use crate::tools::{catalog, Tool};
@@ -126,6 +127,65 @@ fn couplings_match_by_connection_code() {
     let seat = refusal(check_coupling_fit(&holder("PCLNR2525M12", None), "CSW1", &collet));
     assert_eq!(seat.property, FitProperty::Kind);
     assert_eq!(refusal(check_coupling_fit(&chuck, "CSW2", &collet)).property, FitProperty::Port);
+}
+
+#[test]
+fn a_builtin_er_collet_clamps_down_to_one_millimetre_below_its_nominal() {
+    let seven = adaptive("builtin:collet:ER20 7", "ER20", "CYL 7");
+    let six = adaptive("builtin:collet:ER20 6", "ER20", "CYL 6");
+    let quarter = adaptive("shank 6.35", "CYL 6.35", "ER16");
+    assert_eq!(check_coupling_fit(&seven, "CSW", &quarter), Ok(()));
+    assert!(check_coupling_fit(&six, "CSW", &quarter).is_err(), "6.35 is above the 6 mm collet");
+    let flat = adaptive("shank 6.35 W", "WELDON 6.35", "ER16");
+    assert_eq!(check_coupling_fit(&seven, "CSW", &flat), Ok(()), "a plain collet bore takes a Weldon shank in its band");
+    // The same bore on a user collet stays an exact size.
+    let user = adaptive("ER20 collet 7", "ER20", "CYL 7");
+    assert!(check_coupling_fit(&user, "CSW", &quarter).is_err(), "only a built-in collet uses the band");
+    // A shrink bore is a plain cylinder, not an ER collet.
+    let shrink = adaptive("builtin:holder:BT40 Shrink 6 mm", "BT40", "CYL 6");
+    let under = adaptive("shank 5.5", "CYL 5.5", "ER16");
+    assert!(check_coupling_fit(&shrink, "CSW", &under).is_err());
+    let one = adaptive("builtin:collet:ER20 1", "ER20", "CYL 1");
+    let half = adaptive("shank 0.5", "CYL 0.5", "ER11");
+    assert!(check_coupling_fit(&one, "CSW", &half).is_err(), "ER20 starts at 1 mm");
+    let thirteen = adaptive("builtin:collet:ER20 13", "ER20", "CYL 13");
+    let over = adaptive("shank 14", "CYL 14", "ER16");
+    assert!(check_coupling_fit(&thirteen, "CSW", &over).is_err(), "14 mm is outside the 13 mm collet");
+}
+
+#[test]
+fn each_er_series_clamps_its_own_band_below_the_nominal() {
+    // #4274: ER11 collapses 0.5 mm, ER16 and larger 1 mm.
+    let bands: Vec<(&str, f64)> = holder_library::ER_SIZES.iter().map(|e| (e.name, e.collapse)).collect();
+    assert_eq!(
+        bands,
+        [("ER11", 0.5), ("ER16", 1.0), ("ER20", 1.0), ("ER25", 1.0), ("ER32", 1.0), ("ER40", 1.0), ("ER50", 1.0)]
+    );
+    for er in holder_library::ER_SIZES {
+        let d = er.max_bore;
+        let collet = adaptive(&format!("builtin:collet:{} {d}", er.name), er.name, &format!("CYL {d}"));
+        let shank = |x: f64| adaptive(&format!("shank {x}"), &format!("CYL {x}"), "ER16");
+        let low = d - er.collapse;
+        assert_eq!(check_coupling_fit(&collet, "CSW", &shank(low)), Ok(()), "{} {d}: lower limit {low}", er.name);
+        assert!(check_coupling_fit(&collet, "CSW", &shank(low - 0.1)).is_err(), "{} {d}: below {low}", er.name);
+        assert_eq!(check_coupling_fit(&collet, "CSW", &shank(d)), Ok(()), "{} {d}: nominal", er.name);
+        assert!(check_coupling_fit(&collet, "CSW", &shank(d + 0.1)).is_err(), "{} {d}: above the nominal", er.name);
+    }
+}
+
+#[test]
+fn an_er11_collet_refuses_an_inch_shank_below_its_half_millimetre_band() {
+    let seven = adaptive("builtin:collet:ER11 7", "ER11", "CYL 7");
+    let four = adaptive("builtin:collet:ER11 4", "ER11", "CYL 4");
+    let quarter = adaptive("shank 6.35", "CYL 6.35", "ER16");
+    let eighth = adaptive("shank 3.175", "CYL 3.175", "ER16");
+    assert!(check_coupling_fit(&seven, "CSW", &quarter).is_err(), "ER11 7 clamps 6.5-7, not 6.35");
+    assert!(check_coupling_fit(&four, "CSW", &eighth).is_err(), "ER11 4 clamps 3.5-4, not 3.175");
+    let six_six = adaptive("shank 6.6", "CYL 6.6", "ER16");
+    assert_eq!(check_coupling_fit(&seven, "CSW", &six_six), Ok(()));
+    // The refusal names the band, not only the nominal bore.
+    let no = refusal(check_coupling_fit(&seven, "CSW", &quarter));
+    assert_eq!((no.property, no.expected.as_str(), no.actual.as_str()), (FitProperty::Coupling, "CYL 6.5-7", "CYL 6.35"));
 }
 
 #[test]

@@ -262,8 +262,10 @@ pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
 
 /// #3325: the start and exit groups that seat a closed loop in model X/Y.
 pub(super) fn closed_loop_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
-    let (OpParams::Trace { picks, .. } | OpParams::Engrave { picks, .. } | OpParams::Chamfer2D { picks, .. }) = params else {
-        return;
+    let picks = match params {
+        OpParams::Trace { picks, .. } | OpParams::Engrave { picks, .. } => &mut picks.path,
+        OpParams::Chamfer2D { picks, .. } => picks,
+        _ => return,
     };
     let start = ["Start point stated", "Start X", "Start Y", "Clear start"];
     let exit = ["Exit point stated", "Exit X", "Exit Y", "Clear exit"];

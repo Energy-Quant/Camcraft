@@ -223,6 +223,8 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
+    // #7382: the Settings choice of v2, read at each generate (no restart).
+    super::planner_choice::check_world(world, op.params.kind())?;
     // #532 / #2011: resolve the mounted library tool (Wire tool for Wire Contour)
     // and, for Wire Contour, the machine condition pair validated against it.
     let (tool, body, lathe_body, neck) = super::tool_gate::job_tool(world, op)?;

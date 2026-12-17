@@ -145,9 +145,12 @@ const SPECS: [Spec; 14] = [
         ranges: &[(175.0, 3250.0), (525.0, 10200.0)],
         rigid: false,
     },
+    // The PCNC 1100 manuals print Z 16.5 in; the current PCNC 1100
+    // technical specifications page prints 16.25 in. The files keep the
+    // smaller (#7250), for all three series.
     Spec {
         name: "Tormach PCNC 1100 (Series I)",
-        travel_in: [18.0, 9.5, 16.5],
+        travel_in: [18.0, 9.5, 16.25],
         rpm: (300.0, 4500.0),
         kw: 1.12,
         ipm: (65.0, 65.0),
@@ -156,7 +159,7 @@ const SPECS: [Spec; 14] = [
     },
     Spec {
         name: "Tormach PCNC 1100 (Series II)",
-        travel_in: [18.0, 9.5, 16.5],
+        travel_in: [18.0, 9.5, 16.25],
         rpm: (100.0, 5140.0),
         kw: 1.12,
         ipm: (90.0, 65.0),
@@ -165,7 +168,7 @@ const SPECS: [Spec; 14] = [
     },
     Spec {
         name: "Tormach PCNC 1100 (Series 3)",
-        travel_in: [18.0, 9.5, 16.5],
+        travel_in: [18.0, 9.5, 16.25],
         rpm: (100.0, 5140.0),
         kw: 1.12,
         ipm: (110.0, 90.0),

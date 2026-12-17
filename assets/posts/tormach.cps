@@ -52,6 +52,7 @@ declaredOptions = {
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
 };
 afterModes = true; // #1532: reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
@@ -847,7 +848,7 @@ function endPreamble() {
   aSection = null;           // #785: the next section indexes afresh
   aNow = null;               // ... and restates A: a section boundary is
                              // where an operator may stop and jog (M0/M1,
-                             // a probe check), so no section inherits A
+                             // a probe check with probeCheckStop), so no section inherits A
   smoothOff();
   if (inCycle) block(["G80"]);
   inCycle = false;
@@ -1835,11 +1836,18 @@ function onProbeResult() {
       sizeReport(r);
       block([m, "endif"]);
     }
-    // #6141: MSG shows its text as written (only DEBUG puts in a value), so
-    // a `#190..` here would read as a value. The values are on the DEBUG lines.
-    block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
-    block(["M0"]);
-    loadedTool = null;       // a probe check gives the operator access to the tool
+    // #7106: a result in tolerance runs on - the DEBUG lines show the values
+    // without a stop, and a result out of tolerance has ended the program
+    // (M2) above. The probe stays loaded, so the next operation with the
+    // same probe writes no tool change. Option probeCheckStop gives the
+    // operator's stop back.
+    if (optBool("probeCheckStop", false)) {
+      // #6141: MSG shows its text as written (only DEBUG puts in a value), so
+      // a `#190..` here would read as a value. The values are on the DEBUG lines.
+      block(["(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)"]);
+      block(["M0"]);
+      loadedTool = null;     // a probe check gives the operator access to the tool
+    }
   }
 }
 

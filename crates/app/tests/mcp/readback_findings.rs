@@ -86,7 +86,8 @@ fn explicit_post_overrides_select_the_reader_in_both_directions() {
     let klartext = dir.path().join("override.h");
     let posted = mounted_fanuc.ok("post", json!({ "output": klartext, "post": KLARTEXT }));
     assert!(std::fs::read_to_string(klartext).expect("Klartext file").contains("BEGIN PGM"));
-    assert_eq!(posted["readback"]["verdict"], json!("partial"), "{posted}");
+    // #7070: the Picomax states travel and the job has stock, so every rule runs.
+    assert_eq!(posted["readback"]["verdict"], json!("passed"), "{posted}");
 }
 
 #[test]
@@ -95,7 +96,7 @@ fn suppressed_operations_with_and_without_cache_do_not_enter_the_readback_plan()
         let dir = tempfile::tempdir().expect("temp dir");
         let mut c = client_with_face(dir.path(), KLARTEXT, Some(PICOMAX));
         let baseline = c.ok("get_readback", json!({}));
-        assert_eq!(baseline["verdict"], json!("partial"), "{baseline}");
+        assert_eq!(baseline["verdict"], json!("passed"), "{baseline}");
         let name = "SuppressedFace";
         c.ok("add_operation", json!({
             "kind": "Face", "name": name, "tool": "EM-0400-2FL", "params": { "stepover": 1.0 }
@@ -126,26 +127,20 @@ fn message_of(rb: &Value, rule: &str) -> Option<String> {
     rb["findings"].as_array()?.iter().find(|f| f["rule"] == json!(rule)).and_then(|f| f["message"].as_str()).map(str::to_owned)
 }
 
-// #7029: a skipped rule says why. The job below has stock, so the stock row must not say "no stock".
+// #7070 (was #7029's skip text): the job has stock and the Picomax file states a travel on X, Y
+// and Z, so the stock rule and the travel rule run, and the clean program reads "passed".
 #[test]
-fn a_skipped_stock_check_says_the_stock_is_defined_but_not_given() {
+fn a_job_with_stock_and_travel_runs_both_rules_and_reads_passed() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut c = client_with_face(dir.path(), KLARTEXT, Some(PICOMAX));
     let out = dir.path().join("job.h");
     let posted = c.ok("post", json!({ "output": out.display().to_string() }));
     let rb = &posted["readback"];
-    assert_eq!(rb["verdict"], json!("partial"), "{rb}");
-    assert_eq!(
-        message_of(rb, "rapid-in-stock").as_deref(),
-        Some("stock check skipped: the setup defines stock, but the read-back is not given it; the stock is not the cause"),
-        "{rb}"
-    );
-    // The Picomax file states a travel on X, Y and Z.
-    assert_eq!(
-        message_of(rb, "travel-limits").as_deref(),
-        Some("travel check skipped: the machine states travel, but the read-back is not given it; the machine is not the cause"),
-        "{rb}"
-    );
+    assert_eq!(message_of(rb, "rapid-in-stock"), None, "{rb}");
+    assert_eq!(message_of(rb, "travel-limits"), None, "{rb}");
+    assert_eq!(rb["verdict"], json!("passed"), "{rb}");
+    assert_eq!(rb["blocks_post"], json!(false), "{rb}");
+    assert_eq!(rb["findings"], json!([]), "{rb}");
     assert_eq!(c.ok("get_readback", json!({})), *rb);
 }
 

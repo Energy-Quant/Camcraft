@@ -23,6 +23,9 @@ pub(super) struct ReachStats {
     pub(super) max_raw: usize,
     /// Sum of those raw lists, before each grid's own dedup.
     pub(super) raw_sum: usize,
+    /// Samples whose cut column was walked (#7121): once for each sample a
+    /// disc holds, however many discs hold it.
+    pub(super) columns: usize,
 }
 
 /// See [`band_reach_counted`]. When `acquit_ceiling` is `Some(ceil)`, every

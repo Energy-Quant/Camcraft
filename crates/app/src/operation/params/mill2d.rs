@@ -6,6 +6,15 @@
 use super::*;
 use super::digest::{self, w, wp2, wt};
 
+/// The equal-steps ladder of a kind without links (#2832): it moves every
+/// level, so it is a byte - the approach's own #2012 byte - written only
+/// when on, and every earlier operation keeps the digest it had.
+pub(super) fn write_equal_steps(h: &mut std::hash::DefaultHasher, on: bool) {
+    if on {
+        h.write_u8(0xC9);
+    }
+}
+
 impl OpParams {
     /// The digest bytes of the 2D milling rides past the pocket family
     /// (offset, slots, trace, engrave, chamfer, circular); `stamp_with`
@@ -154,7 +163,7 @@ impl OpParams {
                 feed,
                 return_feed,
                 plunge_feed,
-                climb, picks: _
+                climb, picks,
             } => {
                 wp2(h, *a);
                 wp2(h, *b);
@@ -176,6 +185,7 @@ impl OpParams {
                     w(h, v);
                 }
                 h.write_u8(u8::from(*climb));
+                write_equal_steps(h, picks.equal_steps);
             }
             OpParams::Trace {
                 clearance_z,
@@ -186,7 +196,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt, picks: _,
+                tilt, picks,
                 edge,
             } => {
                 wh(h, *clearance_z);
@@ -215,6 +225,7 @@ impl OpParams {
                         None => h.write_u8(0),
                     }
                 }
+                write_equal_steps(h, picks.equal_steps);
             }
             // The engrave twin (M2.4 B): the trace's bytes, the tag
             // at the head saying which name authored them.
@@ -227,7 +238,7 @@ impl OpParams {
                 feed,
                 plunge_feed,
                 climb,
-                tilt, picks: _
+                tilt, picks,
             } => {
                 wh(h, *clearance_z);
                 wh(h, *top_z);
@@ -238,6 +249,7 @@ impl OpParams {
                 h.write_u8(u8::from(*climb));
                 wh_opt(h, *retract_z);
                 wt(h, *tilt);
+                write_equal_steps(h, picks.equal_steps);
             }
             // The chamfer ride digests its whole promise: the land,
             // the angle, the side the cone rides, the chord budget,

@@ -1,4 +1,4 @@
-//! Project save/load for the `.camproj` JSON format. See [`PROJECT_VERSION`].
+//! Project save/load for the project JSON format (`.cc`, before #7166 `.camproj`). See [`PROJECT_VERSION`].
 //!
 //! Serialization goes through plain DTO structs (deliberately not flecs
 //! reflection): the file format is our public persistence contract and must
@@ -107,6 +107,8 @@ use crate::verify::Warning;
 
 mod area;
 pub use area::*;
+// #7166: `.cc` for a new project, `.camproj` still opens.
+pub mod extension;
 mod file;
 pub use file::*;
 mod floor_stock_version;

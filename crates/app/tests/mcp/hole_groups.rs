@@ -106,6 +106,10 @@ fn detect_holes_groups_plate_by_diameter_and_type_and_creates_one_op_per_group()
     assert!((groups[1]["diameter"].as_f64().unwrap() - 6.0).abs() < 0.05, "{scan}");
     assert_eq!(groups[1]["count"], json!(2), "{scan}");
     assert_eq!(groups[1]["suggested_operation"], json!("Drill"), "{scan}");
+    // #7032: each hole reports its floor reading.
+    for h in groups[1]["holes"].as_array().expect("holes") {
+        assert_eq!(h["floor"], json!("through"), "{scan}");
+    }
 
     assert_eq!(groups[2]["hole_type"], json!("counterbored"), "{scan}");
     assert!((groups[2]["diameter"].as_f64().unwrap() - 6.6).abs() < 0.05, "{scan}");

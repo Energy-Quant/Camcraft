@@ -141,10 +141,12 @@ fn bore_posts_in_mm_on_a_metric_machine() {
 }
 
 #[test]
-fn without_an_offset_to_set_it_stops_for_the_operator() {
+fn without_an_offset_to_set_it_reports_and_runs_on() {
     let prog = post_ok(&mx770(), &stream("bore", None));
     assert!(!prog.contains("G10"), "nothing is set");
-    assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{prog}");
+    // #7106: in tolerance no stop; out of tolerance the M2 stop stays.
+    assert!(!prog.lines().any(|l| l == "M0"), "{prog}");
+    assert!(prog.contains(" OUT OF TOLERANCE - CHECK DEBUG)\nM2\n"), "{prog}");
 }
 
 /// LinuxCNC evaluates arithmetic only inside brackets: a parameter

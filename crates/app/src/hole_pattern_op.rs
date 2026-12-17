@@ -196,7 +196,10 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
             if s.name == name {
                 return Err(format!("the spot drill and the operation cannot both be named '{name}'"));
             }
-            let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot"))]);
+            // #7189: the stated spot depth is the op's bottom_z, so the
+            // spot law (2 mm under the mouth) never replaces it.
+            let bottom = json!({ "reference": "fixed", "offset": top - s.depth });
+            let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot")), ("bottom_z".to_owned(), bottom)]);
             let cmd = build(world, OpType::Drill.ordinal(), &s.tool, &s.name, spot_patch, holes(&points, radius, top, s.depth, false), apply)?;
             Some((s.name, cmd))
         }

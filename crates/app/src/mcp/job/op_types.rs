@@ -130,6 +130,14 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
                     "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
                 );
             }
+            // #7189: the spot cycle's own depth law, said where the word is chosen.
+            if key == "drill"
+                && let Some(cycle) = fields.iter_mut().find(|f| f["name"] == "cycle")
+            {
+                cycle["description"] = json!(
+                    "The canned cycle. \"spot\" (and \"auto\" with a chamfer mill) cuts a dimple: with no bottom_z it stops 2 mm below each hole mouth (or at a shallower hole floor), not at the hole floor, and generate says so in a \"Spot depth:\" note; a stated bottom_z is the spot depth. The other cycles cut to the hole floor, or to bottom_z when it is set."
+                );
+            }
             let mut kind = json!({
                 "label": k.label,
                 "key": key,

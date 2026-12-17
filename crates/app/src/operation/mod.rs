@@ -182,6 +182,8 @@ mod experimental;
 pub use experimental::{experimental_ops, is_kernel_experimental};
 mod pocket_kernel;
 pub use planner_switch::{KERNEL_KINDS, PHASE1_KINDS, PlannerSelection, check_engine, planner_engine_for, planner_selection};
+// #7382: the Settings choice of the planner, read at each collect.
+pub mod planner_choice;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;

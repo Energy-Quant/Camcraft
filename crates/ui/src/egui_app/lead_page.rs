@@ -181,9 +181,7 @@ fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links:
     {
         arm_fields(ui, u, arm, &mut links.approach);
     }
-    // #2012: the depth ladder's mode - off keeps the remainder last step.
-    check_row(ui, "Equal depth steps", &mut links.approach.equal_steps);
-    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
+    equal_steps_row(ui, &mut links.approach.equal_steps);
     let mut l_idx = link_idx(links.level);
     // #6548: only the 2D Contour offers Auto (stay down on closed rings where proved).
     let level_names = if tag == "c" { &link_names[..] } else { &link_names[..3] };
@@ -198,4 +196,11 @@ fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links:
         });
         hint(ui, keep_down_hint);
     }
+}
+
+/// The depth ladder's mode (#2012; #2832 for the kinds without links):
+/// off keeps the remainder last step.
+pub(super) fn equal_steps_row(ui: &mut Ui, equal_steps: &mut bool) {
+    check_row(ui, "Equal depth steps", equal_steps);
+    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
 }

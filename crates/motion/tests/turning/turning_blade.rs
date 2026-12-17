@@ -245,6 +245,7 @@ fn the_program_scan_judges_the_part_not_the_passes() {
             at,
             gouge_mm,
             rest_mm,
+            ..
         }] => {
             assert!(*gouge_mm <= 0.0, "nothing here cuts below the model: {at}");
             assert!(*rest_mm > 0.24 && *rest_mm < 0.26, "rest size: {rest_mm}");

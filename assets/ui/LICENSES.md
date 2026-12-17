@@ -477,8 +477,9 @@ LICENSE (verbatim):
 `solidcraft-ui-kit`, `solidcraft-theme` and `solidcraft-look` come from
 SolidCraft (https://github.com/tangency-labs/solidcraft), rev
 feb7a6ceaafe7c436fd439ac3932cfeb60b3b636, unchanged, as a git dependency
-(the same rev as the egui family above, #658). No source is copied into this
-repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
+(the same rev as the egui family above, #658). Those dependency crates are not
+copied into this repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the
+SolidCraft UI kit from a pinned git revision".
 
 Licence. At this rev the SolidCraft workspace `Cargo.toml` states
 `license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
@@ -495,6 +496,23 @@ Recorded fact: the SolidCraft maintainers also gave CamCraft written
 permission to use the kit (request: tangency-labs/solidcraft#15340; grant
 reported by the NeoTech/Camcraft maintainer on 2026-11-29). The licence above
 does not depend on it.
+
+Starting with #7030, CamCraft also contains a selective adaptation of the
+platform-independent title-bar data in SolidCraft's
+`crates/ui-kit/src/window_chrome.rs` and
+`crates/ui-kit/src/window_chrome/caption.rs`, from commit
+`f6c96216790db2919f160f531981975550bf5c6c`. Copyright (c) 2026 the
+SolidCraft maintainers. CamCraft takes the Apache-2.0 option for these copied
+primitives; the Apache-2.0 text is reproduced in the solidcore section.
+SolidCraft records the original implementation as VectorCraft's
+`crates/ui-egui/src/titlebar.rs` (MIT OR Apache-2.0). The adapted files are
+`crates/ui-kit/src/window_chrome.rs` and
+`crates/ui-kit/src/window_chrome/caption.rs`. CamCraft kept the pure metrics,
+layout, actions, hit geometry, and DPI calculation. It removed the window
+registry, hooks, painting, native frame, and application UI, and added checked
+egui-point and physical-pixel conversion. The recorded permission for this
+UI reuse applies as stated above. No SolidCraft branding, artwork, theme,
+icons, or native implementation enters CamCraft through this adaptation.
 
 Packages that this kit adds to `Cargo.lock`, with the `license` value that
 each `Cargo.toml` states at the locked version:

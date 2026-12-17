@@ -66,18 +66,29 @@ pub(crate) fn clause(state: &State) -> Option<Arc<SimClause>> {
 
 /// The rows of one clause: the gate's refusal fails, a line the sim did
 /// not judge is a note (said once, where the refusal does not already say it).
-fn rows_of(sim: &SimClause) -> Vec<IssueRow> {
+/// `taken` are the carry reasons that the stock row of a setup (#6300,
+/// `stock_reasons`) already says: they are not said twice, and what only
+/// this row says stays.
+fn rows_of(sim: &SimClause, taken: &[String]) -> Vec<IssueRow> {
     let mut out = Vec::new();
     if let Some(p) = &sim.problem {
-        let cause = format!("The post gate refuses: {p}. Nothing can be posted until it is fixed.");
+        let rest = taken.iter().find_map(|w| p.split_once(&format!("{w} - and ")).map(|(_, rest)| rest));
+        let cause = match rest {
+            Some(rest) => format!("The post gate refuses: {rest}. Nothing can be posted until it is fixed."),
+            None => format!("The post gate refuses: {p}. Nothing can be posted until it is fixed."),
+        };
         out.push(IssueRow { level: Level::Failed, cause, fix: Fix::ShowChecks, op: None });
     }
     if let Some(line) = &sim.not_judged
         && !sim.problem.as_deref().is_some_and(|p| p.contains(line.as_str()))
     {
         let line = line.strip_prefix(NOT_JUDGED).map_or(line.as_str(), |rest| rest.trim_start_matches(':').trim());
-        let cause = format!("The stock simulation did not judge every line: {line}.");
-        out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None });
+        let only_said_by_the_stock_row =
+            taken.iter().any(|w| line.contains(w.as_str()) && !line.replace(w.as_str(), "").chars().any(char::is_alphanumeric));
+        if !only_said_by_the_stock_row {
+            let cause = format!("The stock simulation did not judge every line: {line}.");
+            out.push(IssueRow { level: Level::Note, cause, fix: Fix::ShowChecks, op: None });
+        }
     }
     out
 }
@@ -85,7 +96,7 @@ fn rows_of(sim: &SimClause) -> Vec<IssueRow> {
 /// Add the sim rows of the program.
 pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     if let Some(sim) = clause(state) {
-        out.extend(rows_of(&sim));
+        out.extend(rows_of(&sim, &super::stock_reasons::taken_reasons(state)));
     }
 }
 
@@ -96,18 +107,41 @@ mod tests {
     #[test]
     fn a_refusal_fails_and_a_line_not_judged_is_a_note() {
         let sim = SimClause { problem: Some("gouge: worst 1 mm".into()), not_judged: Some("note: carry engine".into()) };
-        let rows = rows_of(&sim);
+        let rows = rows_of(&sim, &[]);
         assert_eq!(rows.iter().map(|r| r.level).collect::<Vec<_>>(), [Level::Failed, Level::Note], "{rows:?}");
         assert!(rows[0].cause.contains("gouge: worst 1 mm"), "{rows:?}");
         assert!(rows[1].cause.contains("note: carry engine"), "{rows:?}");
         let line = format!("{NOT_JUDGED}: no stock");
         let refused = SimClause { problem: Some(format!("{line} - and Pocket1 is stale; refusing")), not_judged: Some(line) };
-        let rows = rows_of(&refused);
+        let rows = rows_of(&refused, &[]);
         assert_eq!(rows.len(), 1, "the refusal already says the line: {rows:?}");
-        let note = rows_of(&SimClause { problem: None, not_judged: Some(format!("{NOT_JUDGED}: no stock")) });
+        let note = rows_of(&SimClause { problem: None, not_judged: Some(format!("{NOT_JUDGED}: no stock")) }, &[]);
         assert_eq!(note.len(), 1, "{note:?}");
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, "The stock simulation did not judge every line: no stock.");
-        assert!(rows_of(&SimClause::default()).is_empty());
+        assert!(rows_of(&SimClause::default(), &[]).is_empty());
+    }
+
+    /// #6300: a refusal that the stock row of a setup says is not said twice;
+    /// what only the sim row says stays, and nothing is dropped without it.
+    #[test]
+    fn a_reason_of_the_stock_row_is_not_said_twice() {
+        let why = "carrying 'A' into 'B': a turn".to_owned();
+        let taken = [why.clone()];
+        let line = format!("{NOT_JUDGED}: {why}");
+        // The note says only the carry reason: the stock row has it.
+        let only = SimClause { problem: None, not_judged: Some(line.clone()) };
+        assert!(rows_of(&only, &taken).is_empty());
+        assert_eq!(rows_of(&only, &[]).len(), 1, "no stock row: the note stays");
+        // The note says more: it stays.
+        let more = SimClause { problem: None, not_judged: Some(format!("{line} and the Pocket1 path is stale")) };
+        assert_eq!(rows_of(&more, &taken).len(), 1);
+        // The refusal keeps what only it says.
+        let refused = SimClause { problem: Some(format!("{line} - and Pocket1 is stale, so nothing judged it; refusing")), not_judged: Some(line) };
+        let rows = rows_of(&refused, &taken);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].level, Level::Failed);
+        assert!(rows[0].cause.contains("Pocket1 is stale") && !rows[0].cause.contains("a turn"), "{}", rows[0].cause);
+        assert!(rows_of(&refused, &[])[0].cause.contains("a turn"), "no stock row: the whole refusal stays");
     }
 }

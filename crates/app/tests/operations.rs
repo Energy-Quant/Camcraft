@@ -72,6 +72,9 @@ mod contour_dive_carried;
 mod carried_stock_depths;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+// #7276: sketch chains, open runs and an open boundary read the stock left too.
+#[path = "operations/contour_chain_air_level.rs"]
+mod contour_chain_air_level;
 #[path = "operations/contour_dive_carry_precision.rs"]
 mod contour_dive_carry_precision;
 #[path = "operations/contour_arc_lead_ramp.rs"]

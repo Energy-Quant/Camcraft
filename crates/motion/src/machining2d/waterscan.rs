@@ -117,6 +117,15 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     // same chord either way; only the walking order differs. FINISH
     // waterline lives in `machining3d::rings` and is not touched here.
     loops.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
+    // #7121: a shattered letter center is hundreds of separate pieces.
+    // A chord from one piece to another leaves the material, and
+    // `chord_clears` refuses it after walking every edge. Doing that
+    // for every pair is cubic in the piece count (40 pieces 130 ms, 80
+    // pieces 771 ms, 160 pieces 5.8 s, 400 pieces no answer in 10 s,
+    // one level, debug). Pieces that are not the same one are skipped
+    // before that walk. The chains stay the same: a skipped candidate
+    // would have failed `chord_clears`.
+    let homes = loop_homes(center, &loops)?;
     // Phase 2: chain. A chord to a loop's entry point must clear the
     // region and properly cross neither any ring of the level nor any
     // chord of its own chain (earlier join chords are real cut paths
@@ -154,6 +163,11 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
             let mut next = None;
             for j in 0..loops.len() {
                 if used[j] || loops[j].0.abs_diff(last_k) > 1 {
+                    continue;
+                }
+                if let (Some(a), Some(b)) = (homes[last], homes[j])
+                    && a != b
+                {
                     continue;
                 }
                 let entry = loops[j].1[0];
@@ -212,6 +226,38 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
         }
     }
     Ok(passes)
+}
+
+/// The connected piece of `center` that holds each planned loop, or
+/// `None` when the loop's entry is not in exactly one piece. A chord
+/// between two pieces leaves the material, so the chain search skips
+/// that pair (#7121). One piece - a plain pocket, or a pocket and its
+/// holes - keeps every candidate, and the chains are unchanged.
+fn loop_homes(center: &Region, loops: &[(u32, Vec<Point2>)]) -> Result<Vec<Option<u32>>, GenError> {
+    let pieces = center.loops().iter().filter(|l| l.area() > 0.0).count();
+    if pieces <= 1 {
+        return Ok(vec![Some(0); loops.len()]);
+    }
+    let parts = super::pocket_hsm::components(center)?;
+    if parts.len() <= 1 {
+        return Ok(vec![Some(0); loops.len()]);
+    }
+    let mut homes = Vec::with_capacity(loops.len());
+    for (_, pts) in loops {
+        let p = pts[0];
+        let mut home = None;
+        for (i, part) in parts.iter().enumerate() {
+            if part.contains(p) || super::ring::on_boundary(part, p) {
+                if home.is_some() {
+                    home = None;
+                    break;
+                }
+                home = Some(i as u32);
+            }
+        }
+        homes.push(home);
+    }
+    Ok(homes)
 }
 
 /// Refuses a `stepover` that would tile `center` (bounds `lo`..`hi`) in

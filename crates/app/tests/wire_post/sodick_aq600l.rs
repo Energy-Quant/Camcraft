@@ -181,11 +181,13 @@ fn the_aq600l_file_states_its_figures_and_names_the_ln2w_post() {
     let m = parse_mch(text()).expect("the file parses");
     assert_eq!(m.post.as_deref(), Some(LN2W), "the default post is the LN2W dialect");
     let raw: serde_json::Value = serde_json::from_str(text()).expect("json");
-    // Review of PR #4065: U/V 80 x 80 mm, Sodick's AQ400L / AQ600L brochure.
-    for (axis, span) in [("X", 600.0), ("Y", 400.0), ("U", 80.0), ("V", 80.0)] {
+    // Review of PR #4065: U/V 80 x 80 mm, Sodick's AQ400L / AQ600L brochure,
+    // centred on the vertical wire. X 600 and Y 400 mm are the full stroke
+    // each way from the work origin (-L..L, #7293).
+    for (axis, lo_want, hi_want) in [("X", -600.0, 600.0), ("Y", -400.0, 400.0), ("U", -40.0, 40.0), ("V", -40.0, 40.0)] {
         let hit = find_axis(&raw["kinematics"]["default"]["parts"], axis).unwrap_or_else(|| panic!("{axis}"));
         let (lo, hi) = (hit["min"].as_f64().expect("min"), hit["max"].as_f64().expect("max"));
-        assert!((hi - lo - span).abs() < 1e-9, "{axis}: {lo}..{hi}");
+        assert!((lo - lo_want).abs() < 1e-9 && (hi - hi_want).abs() < 1e-9, "{axis}: {lo}..{hi}, want {lo_want}..{hi_want}");
     }
     let edm = m.edm.as_ref().expect("edm");
     // #7248: 15 degrees with the standard guides, Sodick training manual

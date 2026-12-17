@@ -45,6 +45,7 @@ impl State {
         self.check_for_updates = stored.check_for_updates;
         self.show_start_tip = stored.show_start_tip;
         self.regenerate_linked = stored.regenerate_linked;
+        self.debug_v2_paths = stored.debug_v2_paths;
         self.viewport_toolbar = stored.viewport_toolbar;
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
@@ -60,6 +61,16 @@ impl State {
         }
         if !notes.is_empty() {
             *self.status = notes.join("; ");
+        }
+    }
+
+    /// #7382: put the "DEBUGGING V2 PATHS" choice on the document's world,
+    /// where each generate reads it (a new or opened document starts
+    /// without it, so this runs each frame). Writes only on a change.
+    pub(crate) fn sync_planner_choice(&self) {
+        use camcraft_app::operation::planner_choice;
+        if planner_choice::planner_choice(&self.world) != self.debug_v2_paths {
+            planner_choice::set_planner_choice(&self.world, self.debug_v2_paths);
         }
     }
 
@@ -110,6 +121,7 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             regenerate_linked: self.regenerate_linked,
+            debug_v2_paths: self.debug_v2_paths,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };

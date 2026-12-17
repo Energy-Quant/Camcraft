@@ -64,6 +64,7 @@ mod source_size;
 mod viewport_placeholder;
 mod faint_ink;
 mod face_origin;
+mod equal_steps_rows;
 mod harness_check;
 mod geo_row_hover;
 mod selection_frame_cost;

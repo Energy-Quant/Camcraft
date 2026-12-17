@@ -313,7 +313,7 @@ class FirstFourAxisPart(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertTrue(path.is_file())
                 self.assertIn(f"`{path.relative_to(ROOT).as_posix()}`", text)
-        self.assertIn("camcraft-cli process  <job.camproj> [-o <out.nc>]",
+        self.assertIn("camcraft-cli process  <job.cc> [-o <out.nc>]",
                       (ROOT / "crates/app/src/cli.rs").read_text())
 
     def test_page_is_linked_from_getting_started_first_run_and_multi_axis(self):

@@ -28,7 +28,8 @@ fn linuxcnc_measure_only_probe_has_no_offset_write_or_offset_guard() {
     for (input, _, axes) in measure_only() {
         let prog = post(LINUXCNC, &recorded::input(input), &opts);
         assert!(!prog.contains("G10"), "{input} writes no offset:\n{prog}");
-        assert!(prog.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{input}:\n{prog}");
+        // #7106: in tolerance it runs on; no closing M0 by default.
+        assert!(!prog.lines().any(|l| l == "M0"), "{input}:\n{prog}");
         // #6172: one #<_task> test for each axis's report and one in each
         // tolerance test; no guard of an offset write.
         let task_ifs = prog.matches("#<_task> EQ 1").count();
@@ -71,7 +72,7 @@ fn linuxcnc_measure_only_reports_each_axis_before_its_m2_inside_a_task_test() {
 
 /// #6172 (run): the measure-only programs run in the LinuxCNC model. Out of
 /// tolerance, the program ends on `M2` with the deviation already shown; in
-/// tolerance, it shows each axis and stops on `M0`; in the UI preview
+/// tolerance, it shows each axis and runs on (#7106, no `M0`); in the UI preview
 /// (`#<_task>` = 0) it shows nothing. The old order (DEBUG after the `M2`)
 /// shows nothing out of tolerance, and an unguarded DEBUG shows in preview.
 #[test]
@@ -87,7 +88,7 @@ fn linuxcnc_measure_only_shows_the_deviation_before_an_out_of_tolerance_stop() {
         assert_eq!(bad.debug_lines.len(), 1, "{input}: the first axis is shown before its M2: {:?}", bad.debug_lines);
 
         let good = eval(&prog, &shape, base_config(true, [0.0; 3]), SHIFT);
-        assert!(matches!(good.stop, Stop::Halt(_)), "{input}: in tolerance stops on M0: {:?}", good.stop);
+        assert!(!matches!(good.stop, Stop::Halt(_)), "{input}: #7106, in tolerance runs on: {:?}", good.stop);
         assert_eq!(good.debug_lines.len(), axes, "{input}: each axis is shown: {:?}", good.debug_lines);
 
         let preview = eval(&prog, &shape, base_config(false, [0.0; 3]), out);

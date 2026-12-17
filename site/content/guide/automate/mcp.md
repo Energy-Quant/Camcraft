@@ -407,9 +407,9 @@ option fields. The options include `skip_stops`, `per_op`, `threading`
 (`g32` or `g76`), `end_units` (`leave`, `inch`, `mm`), `smoothing`,
 `between_setups` and `explain`. Read `tools/list` for the accepted values.
 
-`detect_holes` reports holes it does not create in its `skipped` field.
-Read that field before assuming that every detected hole became an
-operation. A refused Bore is not silently replaced by Drill.
+`detect_holes` reports holes it does not create in its `skipped` field: read it before you assume
+that each hole became an operation. A refused Bore is not silently replaced by Drill. With `model`,
+each hole has a `floor`: `through`, `confirmed`, or `unresolved` (an exit in the air, not a floor).
 
 ### External NC simulation
 
@@ -429,8 +429,10 @@ G-code dialects. PICOMAX Klartext is outside this tool's scope.
 The response includes section and move counts, sampled stock, and
 deviation when the setup has a target. Findings carry source line numbers
 when available. Program-wide problems and notes describe checks that have
-no source line or could not be made. The report leaves the document and
-its generated operations untouched.
+no source line or could not be made. Fixtures are judged by their closed
+meshes, as in `verify`, so a tool can pass through the gap in a vise. A
+fixture without a closed mesh is judged by its bounding box. The report
+leaves the document and its generated operations untouched.
 
 ### Post scripts
 
@@ -460,7 +462,7 @@ program it wrote, including when a post override is used.
 
 Mount the Classic 2S template on the active setup. Place a DXF on the top of a 10 mm reference box and set the work Z origin at its top. Use `list_features` to identify the closed chain. Pass its ID, drawing name, operation name, 0.25 mm wire tool and the centre of the 3 mm hole to `create_agie_inspection`. The start coordinates are world XY in millimetres. The operation has no machining condition and can be saved and reopened.
 
-Call `export_agie_inspection` with the saved operation name and a new directory. The last part of the directory name supplies the uppercase DOS file stem. The CLI equivalent is `camcraft-cli export-agie-inspection <project.camproj> <operation> <new-directory>`. The desktop creation form is under **Setup → Post → Agie nominal inspection**. Select the saved operation to use **Export Agie inspection setup**.
+Call `export_agie_inspection` with the saved operation name and a new directory. The last part of the directory name supplies the uppercase DOS file stem. The CLI equivalent is `camcraft-cli export-agie-inspection <project.cc> <operation> <new-directory>`. The desktop creation form is under **Setup → Post → Agie nominal inspection**. Select the saved operation to use **Export Agie inspection setup**.
 
 Import the ISO geometry and keep its SBR beside the SBL during script import. Create a new piece and confirm zero working steps. The native piece has zero length and width because physical stock XY is unknown. The contour uses the project work datum. Physical stock Z and travel without stated machine limits remain unverified. The work selects the controller’s perpendicular lead default. Holding, actual entry and exit paths, and effective erosion settings remain unverified.
 

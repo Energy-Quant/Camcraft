@@ -3,7 +3,7 @@
 //! no vendor material consulted.
 
 use super::{box_facets, top_face_id};
-use crate::do_not_touch_support::{Client, tmp_dir, write_box_stl};
+use super::do_not_touch_support::{Client, tmp_dir, write_box_stl};
 use camcraft_app::verify::{AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, operation, project};

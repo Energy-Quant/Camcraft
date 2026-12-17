@@ -33,28 +33,21 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
             refusal.is_none(),
             egui::RadioButton::new(now == StockSource::FromPrevious, format!("What {prev} leaves behind")),
         )
-        .on_disabled_hover_text(refusal.clone().unwrap_or_default());
+        .on_disabled_hover_text(if refusal.is_some() { "Refused - see Issues" } else { "" });
     if carried.clicked() && now != StockSource::FromPrevious {
         pick = Some(StockSource::FromPrevious);
     }
     if let Some(source) = pick {
         state.pending.push_back(CommandKind::SetSetupStockSource { setup: name.to_owned(), source });
     }
+    // #6300: a state word only; the reason and the way out are an Issues row (stock_reasons).
     match (&refusal, now) {
-        (Some(why), StockSource::FromPrevious) => {
+        (Some(_), StockSource::FromPrevious) => {
             let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
-            // #866: what happened, then what to do - in the page's words.
-            super::error_text::error_text(
-                ui,
-                ink,
-                &format!(
-                    "The stock simulation cannot use what {prev} leaves behind - {why}. To go on, choose \"Its own stock\" \
-                     for this setup, or hold the part here the way {prev} holds it (flipped over X or Y, or turned about Z, also works)."
-                ),
-            );
+            super::error_text::error_text(ui, ink, &format!("Cannot carry what {prev} leaves behind - see Issues"));
         }
-        (Some(why), StockSource::Own) => {
-            ui.label(RichText::new(format!("Cannot take what {prev} leaves behind: {why}")).weak());
+        (Some(_), StockSource::Own) => {
+            ui.label(RichText::new(format!("Cannot take what {prev} leaves behind - see Issues")).weak());
         }
         (None, StockSource::FromPrevious) => incoming(ui, state, name, &prev),
         (None, StockSource::Own) => {}

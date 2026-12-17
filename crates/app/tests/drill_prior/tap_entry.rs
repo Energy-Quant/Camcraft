@@ -305,3 +305,65 @@ fn a_tap_running_out_into_a_carried_clevis_gap_is_accepted_and_solid_stock_is_re
     let hits_far = clevis_tap_result(true, -5.5, -35.0);
     assert!(hits_far.contains("not drilled yet"), "tap entering far lug must be refused: {hits_far}");
 }
+
+/// #7218: a box stock Z 0..20, a 5.1054 mm drill through the hole at the
+/// origin (`drill`: its hole, break-through and where it is measured
+/// from), then a 1/4-20 rigid tap (minor 4.975 mm) whose lead runs
+/// 6.35 mm out below the stock's bottom face. The tap's refusal, or empty.
+fn box_through_tap(drill: (camcraft_app::drilling::Hole, Option<f64>, camcraft_app::drilling::BreakThroughFrom)) -> String {
+    use camcraft_app::commands::{AddTool, SetStock};
+    use camcraft_app::drilling::Hole;
+    use camcraft_app::geo2d::Point2;
+    use camcraft_app::operation::Height;
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    let stock = SetStock::new(&world, StockShape::Box { dx: 50.0, dy: 50.0, dz: 20.0 }, Location::default());
+    h.execute(&world, stock.expect("stock"));
+    let d = Tool { diameter: 5.1054, shank_d: 5.1054, tip_angle: 118.0, flute_len: 40.0, shank_len: 20.0, ..catalog_tool("DR-0600") };
+    h.execute(&world, AddTool::new(&world, "D5.1", d).expect("drill"));
+    let t = Tool { diameter: 6.35, shank_d: 6.35, pitch: 1.27, flute_len: 25.0, shank_len: 20.0, ..catalog_tool("TAP-M6") };
+    h.execute(&world, AddTool::new(&world, TAP, t).expect("tap"));
+    let op = |hole: Hole, cycle, break_through, break_through_from| OpParams::Drill {
+        break_through,
+        break_through_from,
+        clearance_z: Height::fixed(30.0),
+        retract_z: None,
+        top_z: Height::fixed(22.0),
+        bottom_z: None,
+        cycle,
+        peck: 2.54,
+        dwell: 0.0,
+        feed: 340.0,
+        plunge_feed: 200.0,
+        holes: vec![hole],
+        cross: vec![],
+        picks: Default::default(),
+    };
+    let (hole, bt, from) = drill;
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "D5.1", SrcRef::Stock, op(hole, CycleChoice::Deep, bt, from)).expect("drill op"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+    let tap_hole = Hole { xy: Point2::new(0.0, 0.0), radius: 3.175, entry_z: 20.0, floor_z: 0.0, through: true, stepped: false };
+    let tap = op(tap_hole, CycleChoice::Tap, Some(6.35), Default::default());
+    h.execute(&world, CreateOperation::new(&world, "Tap1", TAP, SrcRef::Stock, tap).expect("tap op"));
+    generate(&world, &mut h)
+}
+
+#[test]
+fn a_through_tap_running_out_below_the_stock_bottom_is_accepted() {
+    use camcraft_app::drilling::{BreakThroughFrom, Hole};
+    use camcraft_app::geo2d::Point2;
+    let hole = |floor_z, through| Hole { xy: Point2::new(0.0, 0.0), radius: 2.5527, entry_z: 20.0, floor_z, through, stepped: false };
+    // #7218: the drill opens the minor diameter through the bottom face,
+    // shallower than the tap's run-out: below the stock is air.
+    let through = box_through_tap((hole(0.0, true), Some(2.54), BreakThroughFrom::FullDiameter));
+    assert_eq!(through, "", "the drill opened the hole through the stock bottom: {through}");
+    // Safety: a blind drill that stops 1 mm above the bottom face is refused.
+    let blind = box_through_tap((hole(1.0, false), None, BreakThroughFrom::FullDiameter));
+    assert!(blind.contains("not drilled yet") && blind.contains("above the tap's lowest point"), "{blind}");
+    // Safety: a drill whose tip only touches the bottom face leaves its
+    // point's cone of stock inside the minor diameter - refused.
+    let tip = box_through_tap((hole(0.0, true), Some(0.0), BreakThroughFrom::Tip));
+    assert!(tip.contains("not drilled yet") && tip.contains("above the tap's lowest point"), "{tip}");
+}

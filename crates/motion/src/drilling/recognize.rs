@@ -24,6 +24,7 @@
 use super::cylinder::{coord, fit_circle_uv, hypot, same_surface, vkey, AXES};
 use super::mouth::ray_open;
 use super::hole::{CrossHole, Hole};
+use super::unfitted::{Unfitted, NEAR_ROUND};
 
 use std::collections::HashMap;
 
@@ -108,6 +109,14 @@ pub fn recognize_cross(tris: &[Triangle]) -> Vec<CrossHole> {
 /// boss still votes away; a chamfer ring still folds into its hole.
 #[must_use]
 pub fn analyze(tris: &[Triangle]) -> (Vec<Hole>, Vec<CrossHole>, Vec<super::counterbore::Counterbore>) {
+    scan(tris, &mut Vec::new())
+}
+
+/// `analyze`'s body; `misfits` gets each wall dropped for its fit (#7012).
+pub(super) fn scan(
+    tris: &[Triangle],
+    misfits: &mut Vec<Unfitted>,
+) -> (Vec<Hole>, Vec<CrossHole>, Vec<super::counterbore::Counterbore>) {
     // Mesh extents: what makes a Z hole "through".
     let mut mins = [f64::INFINITY; 3];
     for t in tris {
@@ -127,7 +136,7 @@ pub fn analyze(tris: &[Triangle]) -> (Vec<Hole>, Vec<CrossHole>, Vec<super::coun
 
     let mut found: [Vec<Found>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for (ci, &(along, u, v)) in AXES.iter().enumerate() {
-        found[ci] = analyze_axis(tris, along, u, v, mins[along], false);
+        found[ci] = analyze_axis(tris, along, u, v, mins[along], false, misfits);
     }
 
     super::merge::collect(tris, found, mins[2])
@@ -154,6 +163,7 @@ pub(super) fn analyze_axis(
     v: usize,
     mesh_min: f64,
     convex: bool,
+    misfits: &mut Vec<Unfitted>,
 ) -> Vec<Found> {
     // Vertex table on exact bits: `world_facets` transforms shared
     // vertices identically, so seams match exactly. But the union-
@@ -223,15 +233,15 @@ pub(super) fn analyze_axis(
 
     let mut out = Vec::new();
     for fis in by_root.values() {
-        if let Some(f) = classify(fis, &facets, &verts, tris, along, u, v, mesh_min, convex) {
+        if let Some(f) = classify(fis, &facets, &verts, tris, along, u, v, mesh_min, convex, misfits) {
             out.push(f);
         }
     }
     out
-    // (A component the fit refuses drops silently, exactly as the
-    // Z-only pipeline dropped slots and bosses; a lathe's whole
-    // set of cross holes is user-visible in the Detect holes list,
-    // and the turned solid's OD band is such a drop by law.)
+    // (A component the fit refuses drops, as the Z-only pipeline
+    // dropped slots and bosses, and the turned solid's OD band by
+    // law. #7012: a closed inward wall that only missed FIT_TOL is
+    // named in `misfits`, never dropped silently.)
 }
 
 /// The component's verdict: wall vertices, span, circle, quality,
@@ -251,6 +261,7 @@ fn classify(
     v: usize,
     mesh_min: f64,
     convex: bool,
+    misfits: &mut Vec<Unfitted>,
 ) -> Option<Found> {
     let mut vids: Vec<usize> = Vec::new();
     let mut cens: Vec<(Point3, Point3)> = Vec::new();
@@ -288,7 +299,10 @@ fn classify(
         .iter()
         .map(|&vi| (hypot(coord(verts[vi], u) - cu, coord(verts[vi], v) - cv) - rad).abs())
         .fold(0.0f64, f64::max);
-    if worst > FIT_TOL {
+    // #7012: a near-round miss reads on through span and vote, to be
+    // named below; a fit within FIT_TOL takes the unchanged path.
+    let misfit = worst > FIT_TOL;
+    if misfit && worst > NEAR_ROUND * rad {
         return None; // a slot's racetrack fits no circle
     }
     let mut angs: Vec<f64> = vids
@@ -319,6 +333,10 @@ fn classify(
     let (ours, theirs) = if convex { (away, toward) } else { (toward, away) };
     if ours <= theirs {
         return None;
+    }
+    if misfit {
+        misfits.push(Unfitted::of(along, u, v, cu, cv, smax, rad, worst));
+        return None; // named, never stored: no centre is guessed
     }
     // Through, by the axis' own physics:
     // - Z (the mill law, unchanged): the floor reaches the mesh's

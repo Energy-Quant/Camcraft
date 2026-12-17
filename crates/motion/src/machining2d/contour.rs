@@ -41,6 +41,7 @@ pub(super) struct PreparedBand {
     pub room: Option<Region>,
     /// #2562: the tab cores of the bands below, which this band's cuts keep off (`tab_band`).
     pub below: Vec<Vec<Point2>>,
+    pub prior: Vec<crate::cl::Move>, // #7158: the moves of the bands cut before this one (`helix_onto` reads them)
 }
 
 pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<PreparedBand, GenError> {
@@ -81,7 +82,7 @@ pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<Prepare
             v
         })
         .collect();
-    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new() })
+    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new(), prior: Vec::new() })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -112,7 +113,7 @@ pub(super) fn emit_band(
     // the per-loop flip below), so the air - the only side a fillet may
     // stand on - is left for climb, right for conventional.
     let legal = Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) };
-    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal };
+    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
     let mut first_entry = true;

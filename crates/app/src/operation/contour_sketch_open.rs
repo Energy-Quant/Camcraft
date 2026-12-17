@@ -156,13 +156,23 @@ fn ride(
     Ok((run, wall))
 }
 
+/// #5606: does the drawn direction, after the per-chain Reverse, run the
+/// canonical samples in their stored order?
+pub(super) fn drawn_forward(item: &ResolvedSketchChain) -> bool {
+    !(item.authored_reversed ^ item.reverse)
+}
+
 pub(super) fn generate(
     item: &ResolvedSketchChain, params: &ContourParams, climb: bool,
     avoid: Option<&crate::verify::AvoidSpec>, walls: &SidedWalls,
 ) -> Result<Toolpath, GenError> {
     let mut cp = params.clone();
     cp.side = Side::Auto;
-    cp.climb = if item.open_side.is_some() { climb } else { item.eff_climb };
+    // #5606: a sided ride is in climb order already. An unset (centerline)
+    // chain has no material side for climb to name: it rides its drawn
+    // direction, which the per-chain Reverse flips. The walk takes the
+    // canonical samples in order when this flag is set, reversed otherwise.
+    cp.climb = if item.open_side.is_some() { climb } else { drawn_forward(item) };
     if item.open_side.is_some() {
         if cp.tab_count > 0 {
             return Err(GenError::Invalid(format!("{}: tabs are not supported on a sided open sketch chain; clear the tabs", item.label)));
@@ -184,6 +194,10 @@ pub(super) fn generate(
         (false, Some(spec)) => machining2d::contour_along_chain_avoid(&run, &cp, spec),
         (false, None) => machining2d::contour_along_chain(&run, &cp),
     };
+    let path = path.map_err(|error| if item.open_side.is_none() {
+        error.map_msg(|message| message.replace("the endpoint chosen by climb",
+            "its drawn start (its drawn end when reversed)"))
+    } else { error });
     let mut path = path.map_err(|error| {
         // Keep the existing empty-room reason recognizable until the caller
         // decides whether this chain is skipped or the whole job is refused.
@@ -191,6 +205,10 @@ pub(super) fn generate(
             error.map_msg(|message| format!("{}: {message}", item.label))
         } else { error }
     })?;
+    if item.open_side.is_none() {
+        path.notes.push(format!("{}: open centerline cut {}", item.label,
+            if item.reverse { "against its drawn direction (reversed)" } else { "in its drawn direction" }));
+    }
     if let Some(side) = item.open_side {
         machining2d::sided_chain_path_clear(&path, &walls.all, distance, cp.links.approach.entry_top(cp.top_z))
             .map_err(|error| error.map_msg(|message| format!("{}: {message}", item.label)))?;

@@ -174,7 +174,7 @@ where help lands, even without writing code:
 - **File good issues.** Use the templates (bug, toolpath, UI/UX, feature).
   A good bug report has: what you did, what happened, what you expected,
   the CamCraft version, your machine and controller, and the project file
-  (`.camproj`) or the model if you can share it. One problem per issue.
+  (`.cc`) or the model if you can share it. One problem per issue.
 - **Check fixes.** When an issue says "fixed in PR #N", trying it on your
   machine and commenting the result is real help.
 
@@ -184,7 +184,7 @@ Test parts are valuable: real shapes find real bugs. If you design parts
 (in SolidCraft or any CAD):
 
 - Share **your own** models, or ones whose license allows it, with the issue
-  they show a problem in (attach a STEP, or the `.camproj` with it).
+  they show a problem in (attach a STEP, or the `.cc` project with it).
 - A part that "should be easy but CamCraft refuses or cuts it wrongly" is the
   best kind. Say what you expected to happen.
 - Do not upload vendor CAD or downloaded models whose license forbids

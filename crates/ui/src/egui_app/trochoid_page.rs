@@ -56,6 +56,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         group(ui, LEVELS, None, |ui| {
             retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "trochoid.retract");
             prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
+            super::lead_page::equal_steps_row(ui, &mut picks.equal_steps);
         });
     }
     if tab == SEC_LEADS {

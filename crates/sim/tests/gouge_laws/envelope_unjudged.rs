@@ -13,7 +13,7 @@
 use camcraft_sim::cl::{ArcMove, Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{verify, Cutter, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning};
+use camcraft_sim::verify::{verify, Cutter, EnvelopeOver, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
@@ -167,6 +167,33 @@ fn a_measured_gouge_still_reads_as_a_gouge() {
     });
     assert!(gouge.is_some_and(|g| (g - 0.3).abs() < 1e-6), "the 0.3 mm gouge is measured: {warns:?}");
     assert!(!warns.iter().any(|w| matches!(w, Warning::EnvelopeUnjudged { .. })), "{warns:?}");
+    // #7088: a gouge over its gate keeps the text that leads with the
+    // gouge at the move nearest it.
+    let env = warns.iter().find(|w| matches!(w, Warning::Envelope { .. }));
+    assert!(matches!(env, Some(Warning::Envelope { over: Some(EnvelopeOver::Gouge), .. })), "{warns:?}");
+    let text = env.map(ToString::to_string).unwrap_or_default();
+    assert!(text.starts_with("finish envelope near move ") && text.contains("0.3000 mm gouge"), "{text}");
+}
+
+#[test]
+fn an_envelope_with_only_rest_over_its_gate_leads_with_the_rest() {
+    // #7088: the gouge is inside tolerance and the rest is over it. The
+    // text leads with the rest and names its point, not the move that is
+    // nearest in XY (that move can stand far above the rest).
+    let rest = Warning::Envelope {
+        at: 9,
+        gouge_mm: 0.0157,
+        rest_mm: 6.5521,
+        over: Some(EnvelopeOver::Rest { x: 12.5, y: -3.25 }),
+    };
+    let text = rest.to_string();
+    assert_eq!(text, "finish envelope: 6.5521 mm rest left at X12.500 Y-3.250 (gouge 0.0157 mm, inside tolerance)");
+    assert!(!text.contains("move"), "{text}");
+    // Both over, and a cache saved before #7088: the gouge text stands.
+    for over in [Some(EnvelopeOver::Gouge), None] {
+        let w = Warning::Envelope { at: 9, gouge_mm: 0.8, rest_mm: 0.0092, over };
+        assert_eq!(w.to_string(), "finish envelope near move 9: 0.8000 mm gouge, 0.0092 mm rest");
+    }
 }
 
 /// The trial's cause, reduced: a model so dense, under so many short

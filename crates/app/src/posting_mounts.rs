@@ -145,9 +145,10 @@ pub(super) fn member(world: &World, e: &Entity, setups: &[String]) -> bool {
 /// the gate and the status line's machine vote read. A machine-less
 /// mount checks nothing (the unstated-limit law); with nothing to post
 /// the active setup's machine is read, and the program's refusal is its
-/// answer.
+/// answer. Under "One file per setup" each output file is judged as
+/// its own program: the mounts are split per setup first (#7128).
 pub fn machine_checks(world: &World) -> Vec<(Machine, Result<MachineCheck, String>)> {
-    let mut mounts = program_mounts(world, false);
+    let mut mounts = super::setup_change::split(world, program_mounts(world, false));
     if mounts.is_empty() {
         mounts.push(active(world));
     }

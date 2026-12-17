@@ -21,6 +21,19 @@ pub enum EnvelopeUnjudgedWhy {
     Unjudgeable,
 }
 
+/// The half of an envelope verdict that is over its gate (#7088).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvelopeOver {
+    /// The gouge is over its gate, with or without rest: the text
+    /// leads with the gouge at the move `at`.
+    Gouge,
+    /// Only the rest is over its gate; the gouge is inside tolerance.
+    /// `x`, `y` is the worst rest point: the text names it, not the
+    /// move `at`, which is only the cutting move nearest in XY.
+    Rest { x: f64, y: f64 },
+}
+
 /// Serde derives: the operation layer persists warnings with the cached
 /// path (project v3 `OperationDto.cache`), so the enum is also a file
 /// format - variant names are that contract, keep them stable.
@@ -118,10 +131,15 @@ pub enum Warning {
     /// A 3-D finish's measured ball envelope misses the model:
     /// `gouge_mm` below it (worst), `rest_mm` above it (worst),
     /// reported at the cutting move nearest the deviation's XY.
+    /// `over` (#7088) is the half that is over its gate; `None` for a
+    /// law that does not say it, for a turned path with only rest over
+    /// its gate, and for a cache saved before #7088.
     Envelope {
         at: usize,
         gouge_mm: f64,
         rest_mm: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        over: Option<EnvelopeOver>,
     },
     /// The envelope could not judge rest. For ball scans the hidden-rest
     /// scan stopped at its budget (`cells` in the lattice, `claims` plane

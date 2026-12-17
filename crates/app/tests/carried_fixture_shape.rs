@@ -15,8 +15,12 @@
 //! coarse-fidelity fixture keep the box verdict. The second review: a
 //! setup turned about Z (not flipped) is judged in its turned frame.
 //!
-//! Gate map (#1530): covers app::fixture_carried (carried_fixture_problems,
-//! mesh_penetration, CARRIED_CONTACT_TOL), sim::fixture_mesh::column
+//! #7147: the hold check of one gate run spends one shared work budget; a
+//! check that spent it is "could not judge" by name, never a pass.
+//!
+//! Gate map (#1530, #7147): covers app::fixture_carried (carried_fixture_problems,
+//! carried_fixture_problems_with, mesh_penetration, CARRIED_CONTACT_TOL),
+//! sim::stock_sim (carried_scan_work, carried_boundary_scan), sim::fixture_mesh::column
 //! (steel_on_line), app::commands (InsertVise, AlignPartToSetup).
 //! Lane shape (M4.4): all tests here run in seconds.
 
@@ -26,7 +30,9 @@ use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, InsertVise,
     SetStock, TagFixture, VisePlacement,
 };
-use camcraft_app::fixture_carried::{CARRIED_CONTACT_TOL, FIXTURE_IN_CARRIED, carried_fixture_problems};
+use camcraft_app::fixture_carried::{
+    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems, carried_fixture_problems_with,
+};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -34,7 +40,7 @@ use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::incoming_body;
+use camcraft_app::stock_sim::{SCAN_WORK_BUDGET, ScanWork, incoming_body};
 use camcraft_app::tools::catalog;
 use camcraft_app::vise;
 use camcraft_app::world::new_world;
@@ -200,6 +206,19 @@ fn soft_jaws_whose_nest_clears_the_part_are_held() {
     soft_jaws(&world, &mut h, 25.05, 0.0);
     let r = refusals(&world);
     assert!(r.is_empty(), "the part sits in the nest: {r:?}");
+}
+
+#[test]
+fn a_hold_check_that_spends_its_work_is_not_judged_and_holds_the_post() {
+    // #7147: the nest that clears the part is held on the full budget; with
+    // no work left the same hold is "could not judge" with its numbers.
+    let (world, mut h) = flipped_hat();
+    soft_jaws(&world, &mut h, 25.05, 0.0);
+    let full = carried_fixture_problems_with(&world, ScanWork::new(SCAN_WORK_BUDGET));
+    assert!(full.is_empty(), "the part sits in the nest: {full:?}");
+    let r = carried_fixture_problems_with(&world, ScanWork::new(0));
+    let named = |l: &String| l.contains(FIXTURE_HOLD_NOT_JUDGED) && l.contains("fixture 'Soft jaws'") && l.contains("of 0 history reads");
+    assert!(r.len() == 1 && named(&r[0]), "a spent check holds the post by name: {r:?}");
 }
 
 #[test]

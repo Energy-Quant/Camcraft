@@ -245,7 +245,7 @@ The ribbon shows the version number when there is room.
 A release package ships example projects in an `examples` folder beside
 the program. Choose {{ <icon name="file-import" /> }} **Open** in the File
 group on the **Setup** tab, then **Open example**, and pick a project. The list shows the
-`.camproj` files in that folder in name order. If the folder holds none,
+project files (`.cc` and `.camproj`) in that folder in name order. If the folder holds none,
 the entry reads **No example projects**. The entry is absent when the
 folder is missing and in the browser build. Opening an example asks first
 if you have unsaved changes, as any project open does.
@@ -256,7 +256,7 @@ The desktop executable accepts one file on the command line:
 
 ```sh
 camcraft-ui part.step
-camcraft-ui job.camproj
+camcraft-ui job.cc
 ```
 
 A model file is imported; a project file is opened. Options can accompany
@@ -433,7 +433,7 @@ issues go when their causes are fixed.
    the path but keeps the operation.
 7. **Check it.** Use {{ <icon name="act-simulate" /> }} **Simulate** to play the program against the stock,
    and {{ <icon name="tree-stock" /> }} **Deviate** to compare the machined stock with the model.
-8. {{ <icon name="device-floppy" /> }} **Save** the project (`.camproj`) and {{ <icon name="act-post" /> }} [post](@/guide/check-and-post/posting.md) it.
+8. {{ <icon name="device-floppy" /> }} **Save** the project (`.cc`) and {{ <icon name="act-post" /> }} [post](@/guide/check-and-post/posting.md) it.
 
 More tasks: [Common workflows](@/guide/getting-started/workflows.md).
 

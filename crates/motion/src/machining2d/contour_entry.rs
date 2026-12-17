@@ -34,6 +34,9 @@ pub(super) struct Engage<'a> {
     pub plan: &'a [Vec<Point2>],
     pub m: &'a Motion,
     pub legal: &'a Legal<'a>,
+    /// #7158: the moves of the radial bands cut before this one; a later
+    /// band's helix keeps off their feeds (`contour_bore::helix_onto`).
+    pub prior: &'a [crate::cl::Move],
 }
 
 /// The plane the wall-side arc descends from on level `zi`: the level
