@@ -20,7 +20,7 @@ use super::super::dialog_tests::page;
 
 /// The dialog's `opened` shape with the ball the flow band cuts with
 /// (BN-0600): stock, part, tool, one Rotary Flow "Op".
-fn opened_flow() -> State {
+pub(super) fn opened_flow() -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
         shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
