@@ -23,15 +23,6 @@ use crate::cl::MoveKind;
 use crate::post::cnc::Record;
 use crate::post::cnc_transfer::{HandOff, ReleaseRec};
 
-/// The speed the transfer section turns at: the sync speed (`None` for every other kind).
-#[must_use]
-pub(super) fn rpm(params: &OpParams) -> Option<f64> {
-    match params {
-        OpParams::Transfer(t) => Some(t.sync_rpm),
-        _ => None,
-    }
-}
-
 /// Put the part-transfer record into a Transfer operation's section; other kinds pass.
 ///
 /// # Errors

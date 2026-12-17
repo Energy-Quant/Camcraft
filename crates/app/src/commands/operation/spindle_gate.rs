@@ -16,10 +16,17 @@ fn synced(tool_name: &str) -> CommandError {
 /// An edit that keeps the override of `prev` and gives it `params` (a new
 /// cycle, a new kind): refused when the feed of `params` is tied to the
 /// tool's spindle speed, so no command leaves a tapping operation with an
-/// override.
+/// override, and refused for a Transfer, which turns at its sync speed
+/// (#4599) and cannot keep an override.
 pub(super) fn kept_override_gate(world: &World, prev: &Operation, params: &OpParams) -> Result<(), CommandError> {
     if prev.spindle_rpm.is_none() {
         return Ok(());
+    }
+    if matches!(params, OpParams::Transfer(_)) {
+        return Err(CommandError::Invalid(
+            "a Transfer operation turns at its sync speed and cannot keep an operation spindle speed - clear it first"
+                .to_string(),
+        ));
     }
     let kind = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e)).map(|t| t.kind);
     if crate::posting::feed_depends_on_spindle(params, kind) {
@@ -33,9 +40,10 @@ pub(super) fn kept_override_gate(world: &World, prev: &Operation, params: &OpPar
 }
 
 /// Validate a per-operation spindle speed override (#5172): finite, > 0,
-/// on a spindle-turning operation/tool, not on an operation whose feed is
-/// tied to the tool's spindle speed (a tapping cycle), and within the
-/// tool's stated turning max_rpm when present.
+/// on a spindle-turning operation/tool, not on a Transfer (it turns at
+/// its sync speed, #4599), not on an operation whose feed is tied to the
+/// tool's spindle speed (a tapping cycle), and within the tool's stated
+/// turning max_rpm when present.
 pub(super) fn validate_spindle_rpm(
     world: &World,
     tool_name: &str,
@@ -46,6 +54,12 @@ pub(super) fn validate_spindle_rpm(
         return Err(CommandError::Invalid(format!(
             "spindle speed {rpm} rpm must be finite and over 0"
         )));
+    }
+    if matches!(params, OpParams::Transfer(_)) {
+        return Err(CommandError::Invalid(
+            "a Transfer operation turns at its sync speed, so it cannot carry its own spindle speed - set the transfer's sync speed"
+                .to_string(),
+        ));
     }
     if !params.kind().info().mounts_tool() {
         return Err(CommandError::Invalid(format!(

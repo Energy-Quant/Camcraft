@@ -17,6 +17,11 @@
 //!   setup's limit is refused by name at the program gate
 //!   ([`program_problems`]), never silently capped: the cut was planned
 //!   at that rpm, so the fix is the user's to choose.
+//! - **Part transfer (G97, #4599).** A Transfer runs both chucks at its
+//!   sync speed, and `posted_rpm_for` answers that speed for it. The sync
+//!   speed is judged against the giving setup's limit like any G97
+//!   section, and against the limit of the receiving setup (`to_setup`)
+//!   as well: the part turns in both chucks at one speed.
 //! - **C-axis live tooling.** The section's S is the live tool's; the
 //!   work turns only on C, judged by the machine's C rate (#1174).
 //!
@@ -200,6 +205,21 @@ pub fn program_problems_by(world: &World, voice: &dyn Fn(Option<&str>) -> WorkVo
         if op.suppressed {
             continue;
         }
+        // A transfer holds its part in two chucks at one sync speed
+        // (#4599): the receiving setup's limit judges the sync speed too.
+        // This clause stands before the section below, which reads only
+        // the giving setup and skips a setup that states no limit.
+        if let crate::operation::OpParams::Transfer(t) = &op.params
+            && let Some(hold) = of(world, Some(t.to_setup.as_str()))
+            && t.sync_rpm > hold
+        {
+            let label = model::operation_label(world, &name, &e);
+            let (r, h) = shown(t.sync_rpm, hold);
+            out.push(format!(
+                "{label}: hands the part over at {r} rpm (G97), over setup '{}''s workholding maximum of {h} rpm - lower the transfer's sync speed or state the receiving chuck's real rating",
+                t.to_setup
+            ));
+        }
         let declared = op.setup.as_deref();
         let Some(hold) = of(world, declared) else {
             continue;
@@ -235,7 +255,9 @@ pub fn program_problems_by(world: &World, voice: &dyn Fn(Option<&str>) -> WorkVo
                 if rpm > hold {
                     let label = model::operation_label(world, &name, &e);
                     let (r, h) = shown(rpm, hold);
-                    let fix = if op.spindle_rpm.is_some() {
+                    let fix = if let crate::operation::OpParams::Transfer(_) = &op.params {
+                        "lower the transfer's sync speed or state the chuck's real rating".to_string()
+                    } else if op.spindle_rpm.is_some() {
                         format!("lower the operation's spindle speed, lower tool {}'s rpm, or state the chuck's real rating", op.tool)
                     } else {
                         format!("lower tool {}'s rpm or state the chuck's real rating", op.tool)

@@ -346,10 +346,11 @@ pub struct SetupDto {
     /// must refuse the file rather than drop the key and post in name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
-    /// #4599: the work spindle the setup runs on, v104 (conditional: only a
-    /// file that states one says 95). Absent - every older file - runs on
-    /// the first work spindle. An old reader must refuse the file rather
-    /// than drop the key and post a sub-spindle setup on the main spindle.
+    /// #4599: the work spindle the setup runs on, v104 (conditional: a
+    /// file that states one, or that holds a Transfer operation, says
+    /// 104). Absent - every older file - runs on the first work spindle.
+    /// An old reader must refuse the file rather than drop the key and
+    /// post a sub-spindle setup on the main spindle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle: Option<String>,
 }

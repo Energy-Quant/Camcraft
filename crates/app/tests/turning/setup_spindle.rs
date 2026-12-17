@@ -208,6 +208,37 @@ fn a_spindle_file_that_also_asks_pre_drilled_only_says_the_sub_spindle_step() {
     steps_above(pocket_pre_drilled_only(), project::PREDRILLED_ONLY_PROJECT_VERSION);
 }
 
+#[test]
+fn a_spindle_file_that_also_holds_a_manual_load_says_the_sub_spindle_step() {
+    // The same for main's v102 step (#7127, the manual-load tool): a reader whose newest step
+    // is v102 must refuse a spindle file that also holds a manual-load tool, rather than read
+    // it and drop the tool's mark or the setup's spindle.
+    use camcraft_app::commands::AddTool;
+    let (world, mut h) = doc(&["main", "sub"]);
+    let (tool_name, tool) = camcraft_app::tools::catalog()
+        .into_iter()
+        .find(|(n, _)| *n == "EM-0600-4FL")
+        .expect("catalog tool");
+    let manual = camcraft_app::tools::Tool { manual_load: true, ..tool };
+    h.execute(&world, AddTool::new(&world, tool_name, manual).expect("tool"));
+    let alone: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("save")).expect("json");
+    assert_eq!(alone["version"], serde_json::json!(project::MANUAL_LOAD_PROJECT_VERSION), "the manual-load tool's own step");
+    h.execute(&world, SetSetupSpindle::new(&world, "Sub", Some("sub".into())).expect("set"));
+    let text = project::save_text(&world).expect("save");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let written = v["version"].as_u64().expect("version");
+    assert_eq!(written, u64::from(project::SUB_SPINDLE_PROJECT_VERSION), "a stated spindle says the sub-spindle step");
+    assert!(
+        written > u64::from(project::MANUAL_LOAD_PROJECT_VERSION),
+        "v{written} must stand above v102, or a v102 reader drops the spindle"
+    );
+    let back = camcraft_app::world::new_world();
+    project::open(&back, &text).expect("this build reads both");
+    assert_eq!(spindle(&back, "Sub").as_deref(), Some("sub"));
+    let tool_back = camcraft_app::model::find_by_name(&back, tool_name).and_then(|e| camcraft_app::model::tool_of(&back, &e));
+    assert!(tool_back.is_some_and(|t| t.manual_load), "the manual-load mark survives the file");
+}
+
 /// A file holding `pocket` says `step`; stating a spindle steps it to the sub-spindle
 /// step, above `step`, and this build reads it back with the spindle.
 fn steps_above(pocket: camcraft_app::operation::OpParams, step: u32) {

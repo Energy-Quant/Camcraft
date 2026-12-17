@@ -1259,7 +1259,9 @@ pub(crate) fn op_streams_through(
             }),
             _ => None,
         };
-        let rpm = transfer::rpm(&op.params).unwrap_or_else(|| posted_rpm_for(&op, &tool));
+        // The one answer for every kind: a Transfer returns its sync
+        // speed inside `posted_rpm_for` (#4599), so no special case here.
+        let rpm = posted_rpm_for(&op, &tool);
         // Commentary for the program (#257): kinds by their panel
         // labels, the setup by the resolution law (implicit members
         // name the first setup, as the setup sheet does).

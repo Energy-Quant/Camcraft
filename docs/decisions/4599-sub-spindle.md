@@ -109,9 +109,9 @@ existing rotary chain. It adds no parallel turning system.
   `a_spindle_file_that_also_holds_a_retract_feed_says_the_sub_spindle_step`). Main's v94 (#1449, "pre-drilled only")
   then took that number, so the step moved to v95 (test
   `a_spindle_file_that_also_asks_pre_drilled_only_says_the_sub_spindle_step`). Main's v95 (#4670), v96 (#5985), v97 (#5455), v98 (#4718),
-  v99 (#6132), v100 (#6509) and v101 (#5172) then took or passed those numbers, and the recorded steps of #5626
-  (v102) and #6792 (v103) stand above them, so the step moved to v104, above all of them in any merge order
-  (test `a_spindle_file_that_also_states_a_wcs_from_pivot_says_the_sub_spindle_step`).
+  v99 (#6132), v100 (#6509) and v101 (#5172) then took or passed those numbers. Main gave v102 to #7127 (the
+  manual-load tool), and the #5626 branch records v103 (the ramp limit), so the step moved to v104, above all of
+  them in any merge order (test `a_spindle_file_that_also_holds_a_manual_load_says_the_sub_spindle_step`).
   Compile-time assertions keep it above
   `PROJECT_VERSION` and every other conditional step.
 
