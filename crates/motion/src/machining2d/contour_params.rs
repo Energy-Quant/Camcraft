@@ -10,6 +10,20 @@ use crate::path_picks::PathPicks;
 
 use super::face::GenError;
 
+/// The largest stock to leave a 2D Contour accepts, in mm (#5979). No
+/// machine travels a metre past the part, so a larger value is a typo or a
+/// hostile file. Provenance: a command-door bound for a fuzz finding; no
+/// vendor text.
+pub const MAX_STOCK_TO_LEAVE_MM: f64 = 1000.0;
+
+/// The by-name refusal of a stock to leave past [`MAX_STOCK_TO_LEAVE_MM`].
+#[must_use]
+pub fn stock_to_leave_refusal(stock_to_leave: f64) -> Option<String> {
+    (stock_to_leave.is_finite() && stock_to_leave > MAX_STOCK_TO_LEAVE_MM).then(|| {
+        format!("stock_to_leave must be at most {MAX_STOCK_TO_LEAVE_MM} mm (got {stock_to_leave})")
+    })
+}
+
 /// Entry/exit motion appended to each contour subpath. Every lead that
 /// is not [`Lead::None`] keeps the tool from dwelling (and gouging) at a
 /// plunge point directly on the finished wall: it starts the cut already
@@ -196,6 +210,9 @@ impl ContourParams {
         if self.stock_to_leave < 0.0 {
             return Err(GenError::Invalid("stock to leave must not be negative".into()));
         }
+        if let Some(why) = stock_to_leave_refusal(self.stock_to_leave) {
+            return Err(GenError::Invalid(why));
+        }
         if self.top_z < self.bottom_z {
             return Err(GenError::Invalid("cut top below cut bottom".into()));
         }
@@ -308,3 +325,7 @@ impl ContourParams {
         Ok(zs)
     }
 }
+
+#[cfg(test)]
+#[path = "contour_stock_extreme_tests.rs"]
+mod contour_stock_extreme_tests;

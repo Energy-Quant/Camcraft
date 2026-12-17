@@ -166,8 +166,8 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
                     ));
                 }
             }
-            crate::tools::ToolKind::Drill => {
-                if (tool.tip_angle - 180.0).abs() <= 1e-9 {
+            crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => {
+                if tool.is_flat_drill() {
                     (None, false)
                 } else {
                     let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
@@ -214,7 +214,12 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
         let radius = match (lathe, &electrode) {
             (Some(plan), _) => plan.feature(),
             (None, Some(e)) => e.half[0].min(e.half[1]),
-            (None, None) => crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?,
+            (None, None) => {
+                let r = crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?;
+                // #6125: a tap drill paired with its thread sweeps inside the
+                // thread's minor band, as its verify reads it.
+                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
+            }
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
         let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)
@@ -254,6 +259,52 @@ fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelud
             undercut,
             corner_reliefs,
         });
+        // #4990: a piloted counterbore is two flat atoms - its cutting
+        // face one pilot length above the tip, its pilot at the tip.
+        if let Some((pr, len)) = camcraft_tools::hole_kinds::pilot(&tool)
+            && let Some(face) = planned.last_mut()
+        {
+            let pilot = pilot_pass(face, pr, len);
+            planned.push(pilot);
+        }
     }
     Ok(planned)
 }
+
+/// Split a piloted counterbore's pass (#4990): `face` keeps its cutting
+/// radius and rides one pilot length `len` above the tip along each
+/// move's tool axis; the returned pass is the pilot, radius `pr`, at the
+/// tip. A flat atom removes the column above its bottom, so the two
+/// passes together remove exactly the stepped solid. The op's marks,
+/// breaks and reliefs stay on the face pass alone.
+pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
+    let tip = face.moves.clone();
+    for m in &mut face.moves {
+        let [ax, ay, az] = m.axis.unwrap_or([0.0, 0.0, 1.0]);
+        let up = |p: crate::geometry::Point3| crate::geometry::Point3::new(p.x + len * ax, p.y + len * ay, p.z + len * az);
+        (m.from, m.to) = (up(m.from), up(m.to));
+    }
+    Planned {
+        name: face.name.clone(),
+        moves: tip,
+        radius: pr,
+        ball: false,
+        cone: None,
+        corner: None,
+        setup: face.setup.clone(),
+        rotary: face.rotary,
+        lathe: None,
+        breaks: Vec::new(),
+        walled: false,
+        auto_edges: false,
+        mark: None,
+        electrode: None,
+        drill: false,
+        undercut: None,
+        corner_reliefs: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[path = "stock_sim_plan_tests.rs"]
+mod tests;

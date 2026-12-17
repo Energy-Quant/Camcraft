@@ -315,7 +315,7 @@ fn a_rotary_contour_on_a_reduced_model_is_judged_and_past_the_bound_refused_by_n
 // ---- the registry ----------------------------------------------------------
 
 fn face() -> OpParams {
-    OpParams::Face {
+    OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         stepover: 3.0,

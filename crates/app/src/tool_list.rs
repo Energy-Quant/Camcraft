@@ -44,6 +44,9 @@
 //!   `sim::move_secs`. Rapids travel at [`RAPID_MM_S`]. Cycle dwells
 //!   are the one non-motion time the representation carries (seconds
 //!   at a hole bottom the move chain cannot express) and are added.
+//!   One exception (#7235): in a deep (G83) cycle the chain feeds each
+//!   peck from R, but the control returns to the depth already cut at
+//!   rapid, so that re-approach counts as rapid, not feed.
 //!   Each change adds [`TOOL_CHANGE_S`] seconds to its tool's row, so
 //!   summing the rows' minutes is the setup's estimate.
 //! - **Raw numbers only.** No rounding here - floats are for the
@@ -58,7 +61,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::cl::{Cycle, Move, MoveKind};
+use crate::cl::{Cycle, CycleKind, Move, MoveKind};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::model;
@@ -96,6 +99,11 @@ pub struct ToolRow {
     pub cut_mm: f64,
     /// Rapid travel, mm, from the cached paths.
     pub rapid_mm: f64,
+    /// Cutting minutes (feed and plunge moves, cycle dwells) - the
+    /// air-free part of `minutes` (#6108).
+    pub cut_min: f64,
+    /// Rapid minutes - the air time of `minutes` (#6108).
+    pub rapid_min: f64,
     /// Estimated run minutes: move times by the time law above,
     /// cycle dwells, plus [`TOOL_CHANGE_S`] per load of this tool.
     pub minutes: f64,
@@ -171,12 +179,14 @@ where
         }
         prev_tool = Some(op.tool.clone());
         out[idx].ops.push(name);
-        if let Some(cache) = model::toolpath_of(world, &e) {
-            let (cut, rap, secs) = tally(&cache.path.moves, &cache.path.cycles);
+        // #6108: the one per-operation law, [`crate::op_time::cached`].
+        if let Some(t) = crate::op_time::cached(world, &e) {
             let row = &mut out[idx];
-            row.cut_mm += cut;
-            row.rapid_mm += rap;
-            row.minutes += secs / 60.0;
+            row.cut_mm += t.cut_mm;
+            row.rapid_mm += t.rapid_mm;
+            row.cut_min += t.cut_s / 60.0;
+            row.rapid_min += t.rapid_s / 60.0;
+            row.minutes += t.secs() / 60.0;
         }
     }
     // The change allowance last, so the travel sums above never pay
@@ -185,19 +195,23 @@ where
         row.minutes += row.changes as f64 * TOOL_CHANGE_S / 60.0;
         clamp_finite(&mut row.cut_mm);
         clamp_finite(&mut row.rapid_mm);
+        clamp_finite(&mut row.cut_min);
+        clamp_finite(&mut row.rapid_min);
         clamp_finite(&mut row.minutes);
     }
     out
 }
 
 /// The per-move law of the module header: cutting and rapid travel in
-/// mm, and the move/cycle time in seconds. Non-finite move lengths
+/// mm, and the cutting (move and dwell) and rapid times in seconds, as
+/// `(cut_mm, rapid_mm, cut_s, rapid_s)`. Non-finite move lengths
 /// contribute nothing (a corrupt cache reads as a shorter estimate
 /// plus a listed op, never as NaN).
-fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64) {
+pub(crate) fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64, f64) {
     let mut cut = 0.0f64;
     let mut rap = 0.0f64;
     let mut secs = 0.0f64;
+    let mut rap_secs = 0.0f64;
     for m in moves {
         let l = move_len(m);
         if !l.is_finite() || l <= 0.0 {
@@ -206,16 +220,11 @@ fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64) {
         match m.kind {
             MoveKind::Rapid => {
                 rap += l;
-                secs += l / RAPID_MM_S;
+                rap_secs += l / RAPID_MM_S;
             }
             MoveKind::Feed | MoveKind::Plunge => {
                 cut += l;
-                match m.feed {
-                    Some(f) if f.is_finite() && f > 0.0 => secs += 60.0 * l / f,
-                    // No usable feed where a feed belongs: the rapid
-                    // law, `sim::move_secs`' fallback, never zero.
-                    _ => secs += l / RAPID_MM_S,
-                }
+                secs += feed_secs(l, m.feed);
             }
         }
     }
@@ -224,7 +233,63 @@ fn tally(moves: &[Move], cycles: &[Cycle]) -> (f64, f64, f64) {
             secs += c.dwell;
         }
     }
-    (cut, rap, secs)
+    // #7235: a G83 peck returns to the depth already cut at rapid.
+    let re = deep_reapproach(moves, cycles);
+    cut -= re.0;
+    secs -= re.1;
+    rap += re.0;
+    rap_secs += re.0 / RAPID_MM_S;
+    (cut.max(0.0), rap, secs.max(0.0), rap_secs)
+}
+
+/// Seconds for `l` mm at the move's feed (mm/min). No usable feed where
+/// a feed belongs: the rapid law, `sim::move_secs`' fallback, never zero.
+fn feed_secs(l: f64, feed: Option<f64>) -> f64 {
+    match feed {
+        Some(f) if f.is_finite() && f > 0.0 => 60.0 * l / f,
+        _ => l / RAPID_MM_S,
+    }
+}
+
+/// #7235: the re-approach of each deep (G83) cycle, as `(mm, feed
+/// seconds)` that [`tally`] counted as feed. The chain feeds every peck
+/// from R; the control returns to the depth already cut at rapid and
+/// feeds only the new depth (RS-274 G83, LinuxCNC's G-code reference).
+/// A peck's plunge in a deep cycle's moves (`first_move` up to the next
+/// cycle's) is re-approach above the deepest Z the cycle has reached.
+fn deep_reapproach(moves: &[Move], cycles: &[Cycle]) -> (f64, f64) {
+    let mut starts: Vec<usize> = cycles.iter().map(|c| c.first_move).collect();
+    starts.sort_unstable();
+    let (mut mm, mut s) = (0.0f64, 0.0f64);
+    for c in cycles.iter().filter(|c| c.kind == CycleKind::Deep) {
+        let end = starts
+            .iter()
+            .copied()
+            .find(|&f| f > c.first_move)
+            .unwrap_or(moves.len())
+            .min(moves.len());
+        let Some(span) = moves.get(c.first_move.min(end)..end) else {
+            continue;
+        };
+        let mut deepest = c.r_z;
+        for m in span {
+            let vertical = m.arc.is_none()
+                && (m.from.x - c.xy.x).abs() < 1e-6
+                && (m.from.y - c.xy.y).abs() < 1e-6
+                && (m.to.x - c.xy.x).abs() < 1e-6
+                && (m.to.y - c.xy.y).abs() < 1e-6;
+            if m.kind != MoveKind::Plunge || !vertical || m.to.z >= m.from.z {
+                continue;
+            }
+            let re = (m.from.z - deepest.max(m.to.z)).clamp(0.0, m.from.z - m.to.z);
+            if re.is_finite() && re > 0.0 {
+                mm += re;
+                s += feed_secs(re, m.feed);
+            }
+            deepest = deepest.min(m.to.z);
+        }
+    }
+    (mm, s)
 }
 
 /// A move's distance: exact arc length over Z, or the straight 3-D

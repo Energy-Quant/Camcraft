@@ -216,7 +216,10 @@ unstated capability into existence.
     negates its A words for the second. `tormach-770mx-microarc4.mch` is
     the shipped 4th-axis mill (an A about X, A travel unstated — PathPilot
     has no A soft limit per Tormach UM10587 / UM10864 / TD10749 and Hub
-    readings, feed 360 deg/min from #796). `resolution` is the
+    readings, feed 360 deg/min from #796).
+    `tormach-770mx-microarc4-right.mch` is the same unit on the right
+    side of the table (#5666): the left-side file with `[-1, 0, 0]`.
+    `resolution` is the
     positioning step (same scaling law as travel).
   - rotary that turns the WORK only (#804): `nose_to_axis` - how far
     the spindle nose sits above the rotary's centerline with Z at
@@ -383,6 +386,14 @@ unstated capability into existence.
   selected, the Haas post uses the stated generation or falls back to
   NGC when the field is absent. The Haas VF-7 Classic template states
   `classic`.
+- `controller.grbl_control` (#7321, optional string) states the sender
+  that runs a Grbl 1.1 program. The one value is `carbide-motion`: the
+  Grbl 1.1 post then refuses by name each `M0` stop that it would write
+  (a tool change after the first tool, a Program stop after an
+  operation), because Carbide 3D's guide "Supported G-codes" lists `M6`
+  as the tool change of Carbide Motion and `M0` as program pause and
+  end. A one-tool program without a stop posts as before. Any other
+  value is refused by name. The three Shapeoko 5 Pro files state it.
 - `tooling.tool_change` (#3181, optional string) is `manual`,
   `manual-retract-top`, or `changer`. The middle value requires the
   physical upper change position before manual tool release. A post
@@ -410,6 +421,13 @@ unstated capability into existence.
   with rows 0..5 states 5. The post engine refuses a higher offset by
   setup name, for each post. Unstated keeps the post's own limit. A
   value above the post's limit does not raise that limit.
+- `controller.path_tolerance` (#5763, optional length above 0, in the
+  file's length unit like `arc_tolerance`): the largest corner blending
+  that the work on this machine allows. The post read-back holds each
+  cutting move of a program to it (exact stop, or a `G64 P` at or below
+  it) on a control whose tolerance word it reads. Unstated or null: no
+  such check. Any other value refuses the file by name. It is not given
+  to a post script, so it cannot change posted output.
 - `controller.post` (#2374, optional string): the name of the built-in
   post (`posting::BUILTINS`) that writes this machine's programs. The
   Setup page offers it when the machine is mounted and the setup posts

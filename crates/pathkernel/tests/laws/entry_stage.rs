@@ -4,8 +4,8 @@
 
 use super::common::{curve, square_region, tool};
 use camcraft_pathkernel::entry::{
-    ArcChoice, Entry, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights, Hole, MaterialChoice, NO_MATERIAL_ENTRY,
-    NO_SAFE_ENTRY, Proof,
+    ArcChoice, Entry, EntryChoice, EntryKind, EntryPlanner, EntryStage, HELIX_NO_ROOM, Heights, Hole, MaterialChoice, NO_SAFE_ENTRY,
+    Proof,
 };
 use camcraft_pathkernel::guide::Family;
 use camcraft_pathkernel::plan::Cut;
@@ -99,7 +99,12 @@ fn an_asked_helix_enters_the_closed_pocket_in_the_centre_area() {
     let (e, fallbacks, notes) = done(plan(&pocket_ring(), &r, &Region::empty(), &choice(EntryKind::Helix)).unwrap());
     assert_eq!((e.kind(), fallbacks.len(), notes.len()), (EntryKind::Helix, 0, 0));
     assert!(matches!(e.proof(), Proof::IntoMaterial { .. }));
-    assert_eq!(e.approach()[0].depth(), 7.0);
+    // #4895 a1: the helix starts by whole half-turns at the exact angle, at
+    // or above the descent start (7) by less than a half pitch.
+    let half = 0.5 * std::f64::consts::PI * 3.0 * 3.0_f64.to_radians().tan();
+    let top = e.approach()[0].depth();
+    assert!(top >= 7.0 && top < 7.0 + half, "{top}");
+    assert_eq!(top, e.arcs()[0].start_depth());
     let end = e.descent().last().unwrap();
     assert_eq!((end.at(), end.depth()), (p(10.0, 10.0), 0.0));
     let center = r.planar().unwrap().center().offset(0.01).unwrap();
@@ -109,18 +114,19 @@ fn an_asked_helix_enters_the_closed_pocket_in_the_centre_area() {
 }
 
 #[test]
-fn an_asked_helix_that_does_not_fit_falls_back_to_a_named_ramp() {
+fn an_asked_helix_that_does_not_fit_is_refused_by_name() {
+    // #4895 a1: no smaller helix and no ramp in its place (it was a named
+    // ramp fallback before).
     let r = pocket(40.0, 6.4, false);
     let line = Cut::new(curve(&[(5.0, 3.2), (35.0, 3.2)], false, 0, Family::Row), None).unwrap();
-    let (e, fallbacks, _) = done(plan(&line, &r, &Region::empty(), &choice(EntryKind::Helix)).unwrap());
-    assert_eq!(e.kind(), EntryKind::Ramp);
-    assert_eq!(fallbacks, vec![("helix", "ramp")]);
-    assert_eq!(last_descent(&e), p(5.0, 3.2));
-    assert!(e.descent().windows(2).all(|w| w[0].at() != w[1].at()), "no move straight down");
-    // At 0.01 degrees the ramp needs too many passes: refused, never a plunge.
+    assert_eq!(plan(&line, &r, &Region::empty(), &choice(EntryKind::Helix)).unwrap_err(), HELIX_NO_ROOM);
+    // At 0.01 degrees with a plunging tool: refused, never a plunge.
     let flat = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(0.01, None).unwrap());
     let r = pocket(40.0, 6.4, true);
-    assert_eq!(plan(&line, &r, &Region::empty(), &flat).unwrap_err(), NO_MATERIAL_ENTRY);
+    assert_eq!(plan(&line, &r, &Region::empty(), &flat).unwrap_err(), HELIX_NO_ROOM);
+    // An asked ramp still flies along the line.
+    let (e, fallbacks, _) = done(plan(&line, &r, &Region::empty(), &choice(EntryKind::Ramp)).unwrap());
+    assert_eq!((e.kind(), fallbacks.len(), last_descent(&e)), (EntryKind::Ramp, 0, p(5.0, 3.2)));
 }
 
 #[test]

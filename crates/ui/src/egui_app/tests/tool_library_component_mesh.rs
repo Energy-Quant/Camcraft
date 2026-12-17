@@ -147,7 +147,8 @@ fn a_refused_mesh_body_shows_its_text_by_name_and_changes_nothing() {
     picked(&mut h, &file);
     let e = refusal(&h);
     assert!(e.starts_with("mesh body not set: ") && e.contains(HOLDER) && e.contains("is refused"), "{e}");
-    assert!(shows(&h, &e), "the refusal shows in the window: {e}");
+    assert!(super::tool_library_assembly::reasons::row_has(&h, &e), "the refusal is an Issues row: {e}");
+    assert!(!shows(&h, &e), "the window prints no reason");
 
     // A frame that is not one is refused before any command.
     let mut bad = holder_frames(&h);
@@ -180,7 +181,7 @@ fn every_mesh_input_has_its_own_name_and_the_draft_edits_land_nothing() {
     for label in [mesh::PICK, mesh::ADD_FRAME, &mesh::remove_label(1)] {
         assert!(win.query_by_role_and_label(Role::Button, label).is_some(), "button {label}");
     }
-    assert!(win.query_by_role_and_label(Role::RadioButton, mesh::LATHE).is_some(), "the lathe judge");
+    assert!(win.query_by_role_and_label(Role::Button, mesh::LATHE).is_some(), "the lathe judge");
 
     click_window_button(&mut h, mesh::ADD_FRAME);
     let draft = h.state().state.mesh_draft(&row(&h));
@@ -190,7 +191,7 @@ fn every_mesh_input_has_its_own_name_and_the_draft_edits_land_nothing() {
     let draft = h.state().state.mesh_draft(&row(&h));
     assert_eq!(draft.frames.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["CSW1"]);
 
-    library_window(&h).get_by_role_and_label(Role::RadioButton, mesh::LATHE).click();
+    library_window(&h).get_by_role_and_label(Role::Button, mesh::LATHE).click();
     h.run_steps(3);
     assert_eq!(h.state().state.mesh_draft(&row(&h)).judge, MeshJudge::Lathe);
     assert_eq!(done(&h), steps, "a draft edit is no command");

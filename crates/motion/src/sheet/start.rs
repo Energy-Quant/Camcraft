@@ -11,10 +11,12 @@
 
 use crate::cl::ContourRole;
 use crate::geo2d::{Point2, Region};
+use crate::machining2d::GenError;
 
 use super::lead::clear;
 use super::nest::Contour;
 use super::ring::{dist, nearest, unit};
+use super::Voice;
 
 /// The smallest turn (degrees) that counts as a corner: under it the
 /// vertex is a facet of a curve, and a pierce there hides nothing.
@@ -111,4 +113,28 @@ pub fn edge_seat(ring: &[Point2], plate: &Region, forbidden: Option<&Region>, r:
         }
     }
     best.map(|(_, i, s, pierce)| (i, s, pierce))
+}
+
+/// The door of an open run under an edge start (#4586, shared by the
+/// jet and the beam in #5107): an edge start pierces no cut on the
+/// plate, and an open run has no lead to bring the cut in from the edge,
+/// so the run must start off the plate already - verified against the
+/// plate outline, never assumed. `s` is where the run starts, `name`
+/// names the run in the refusal.
+pub fn open_edge_door(s: Option<Point2>, plate: Option<&Region>, r: f64, name: &str, v: Voice) -> Result<(), GenError> {
+    let Some(plate) = plate else {
+        return Err(v.invalid(format!(
+            "{name}: an edge start needs the outline of the plate, and the setup gives no stock to read it from - define the stock, or clear the edge start"
+        )));
+    };
+    let Some(s) = s else {
+        return Err(v.invalid(format!("{name} has no points")));
+    };
+    if edge_lead(s, plate, None, r).is_some_and(|q| dist(q, s) <= 1e-9) {
+        return Ok(());
+    }
+    Err(v.invalid(format!(
+        "{name} starts on the plate at X{:.3} Y{:.3} - an edge start pierces no cut on the plate, and an open run has no lead in from the edge; start the run off the plate edge, cut it in an operation that pierces, or clear the edge start",
+        s.x, s.y
+    )))
 }

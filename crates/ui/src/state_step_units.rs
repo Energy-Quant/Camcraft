@@ -32,7 +32,7 @@ impl State {
         if known {
             return;
         }
-        self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
+        *self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
         let ask = StepUnitsAsk { path, as_fixture };
         if self.step_units_ask.is_none() {
             self.step_units_ask = Some(ask);
@@ -56,7 +56,7 @@ impl State {
     pub(crate) fn resolve_step_units(&mut self, unit: Option<Unit>) {
         let Some(ask) = self.step_units_ask.take() else { return };
         let Some(unit) = unit else {
-            self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
+            *self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
             self.promote_step_units_question();
             return;
         };
@@ -86,9 +86,10 @@ mod worker_lost_tests {
         state.step_units_waiting.push_back(StepUnitsAsk { path: PathBuf::from("waiting.step"), as_fixture: None });
         let (tx, rx) = std::sync::mpsc::channel();
         drop(tx);
-        state.import_rx = Some(rx);
+        state.import.rx = Some(rx);
         state.poll_import();
-        assert!(state.status.contains("worker lost"), "{}", state.status);
+        assert_eq!(*state.status, "import failed - see Issues");
+        assert!(state.import_failure.as_ref().is_some_and(|f| f.cause().contains("worker")), "the reason is the Issues row");
         assert_eq!(state.step_units_ask.as_ref().map(|a| a.path.clone()), Some(PathBuf::from("waiting.step")));
     }
 }

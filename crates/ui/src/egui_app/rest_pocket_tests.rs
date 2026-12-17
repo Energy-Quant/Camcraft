@@ -18,7 +18,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{Height, KindInfo, OpParams, OpType, REST_PREDRILLED, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
-use camcraft_app::units::Unit;
+use camcraft_app::units::{self, Unit};
 
 use super::op_tabs::SECTIONS;
 use crate::state::{CommandKind, ErrorScope, State, UiTarget};
@@ -39,7 +39,7 @@ fn sec_index(name: &str) -> usize {
 }
 
 fn pocket(strategy: PocketStrategy, rest: Option<RestParams>) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(),
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
         links: camcraft_app::links::Links::PLANAR,
         stepover: 1.5,
         stock_to_leave: 0.0,
@@ -305,14 +305,15 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     h.run();
     let adaptive_refusal = h.state().op_ui.params.named_refusal().expect("Adaptive draft refusal");
     assert!(adaptive_refusal.contains("Adaptive"), "{adaptive_refusal}");
-    assert!(h.query_by_label_contains("not available with the Adaptive strategy").is_some(), "main's rest-specific refusal stays visible");
+    assert!(h.query_by_label(super::issues_card::tool_library_reasons::DRAFT_REFUSED).is_some(), "rest-pocket page shows the state word only");
+    assert!(h.query_by_label_contains("not available with the Adaptive strategy").is_none(), "rest-pocket page shows no reason text");
+    assert!(h.query_by_label(&adaptive_refusal).is_none(), "rest-pocket page shows no adaptive reason text");
+    let rows: Vec<_> = super::issues_card::rows::collect(h.state()).into_iter().map(|r| r.cause).collect();
+    assert!(rows.iter().any(|c| c.contains("not available with the Adaptive strategy")), "Issues card shows rest refusal: {rows:?}");
+    assert!(rows.iter().any(|c| c == &adaptive_refusal), "Issues card shows adaptive refusal: {rows:?}");
     assert!(
-        h.query_by_label(&adaptive_refusal).is_some(),
-        "consequence warns when Adaptive is active with rest machining"
-    );
-    assert!(
-        h.query_by_label(&format!("Apply will be refused: {adaptive_refusal}.")).is_some(),
-        "Apply hint also names the Adaptive refusal"
+        h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(),
+        "Apply hint shows the state word for the Adaptive refusal"
     );
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "Adaptive + rest refuses on Apply");
@@ -325,13 +326,12 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
         links.approach.predrilled = true;
     }
     h.run();
+    assert!(h.query_by_label(super::issues_card::tool_library_reasons::DRAFT_REFUSED).is_some(), "rest-pocket page shows Refused for predrilled + rest");
+    assert!(h.query_by_label(REST_PREDRILLED).is_none(), "rest-pocket page shows no predrilled reason text");
+    assert!(super::issues_card::rows::collect(h.state()).iter().any(|r| r.cause == REST_PREDRILLED), "Issues card shows REST_PREDRILLED");
     assert!(
-        h.query_by_label(REST_PREDRILLED).is_some(),
-        "consequence warns when pre-drilled entry is on with rest machining"
-    );
-    assert!(
-        h.query_by_label(&format!("Apply will be refused: {REST_PREDRILLED}.")).is_some(),
-        "Apply hint also names the pre-drilled refusal"
+        h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(),
+        "Apply hint shows the state word for the pre-drilled refusal"
     );
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "predrilled + rest refuses on Apply");

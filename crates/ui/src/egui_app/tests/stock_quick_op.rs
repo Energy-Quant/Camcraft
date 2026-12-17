@@ -11,6 +11,8 @@ use egui_kittest::kittest::NodeT;
 use super::dxf_profile::apply_box_stock;
 use super::*;
 
+mod hole_pattern;
+
 const ADD: &str = "Add quick op";
 const APPLY: &str = "Apply recipe";
 const TOOL: &str = "EM-0400-2FL";
@@ -19,7 +21,7 @@ type H = Harness<'static, ShellUi>;
 fn stock_page(mut shell: ShellUi) -> H {
     shell.state.ui_target = UiTarget::Stock;
     let mut h = Harness::builder()
-        .with_size(Vec2::new(1280.0, 1100.0))
+        .with_size(Vec2::new(1280.0, 1600.0))
         .build_ui_state(frame_undrained, shell);
     h.run_steps(2);
     h

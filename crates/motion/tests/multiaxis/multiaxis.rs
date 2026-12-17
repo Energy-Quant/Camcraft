@@ -14,6 +14,7 @@
 //! #3330: the start / exit picks of the ring ladder (finishing3d::ring_seam)
 //! and of the zigzag raster (finishing3d::raster_seam, multiaxis::parallel5d).
 //! #3329: the 3D Finish's picks on its Parallel raster (finishing3d::finish_seam).
+//! #5643: the inside walls that the ring ladder leaves (finishing3d::ring_holes).
 //! Lane shape (M4.4): all tests here run in seconds; envelope
 //! verdicts over these paths ride the app's ignored lane.
 
@@ -302,3 +303,7 @@ mod raster_seam;
 // #3329: the user's start and exit points on the 3D Finish's raster.
 #[path = "multiaxis/finish_seam.rs"]
 mod finish_seam;
+
+// #5643: the 5-axis contour refuses a band that meets an inside wall open from above.
+#[path = "multiaxis/inside_wall.rs"]
+mod inside_wall;

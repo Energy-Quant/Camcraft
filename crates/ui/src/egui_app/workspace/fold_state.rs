@@ -2,12 +2,11 @@
 //! pane still says, as text with a glyph, what the user must act on. The
 //! Browser chip counts the operations that need work; the Properties chip
 //! names the state of the open operation in the words decided on #4245
-//! ("Up to date", "Needs regenerate"). Both read the same live sources as
+//! ("Up to date", "Stale"); the reasons are rows of the Issues card (#6185). Both read the same live sources as
 //! the tree and the operation page (`status_of`, `tool_problem_of`).
 //! Provenance: our own code; no HSMWorks material involved.
 
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_ui_kit::fold::{ChipState, ChipTone};
 
 use crate::egui_app::shell::Tab;
@@ -26,7 +25,7 @@ fn chip(tone: ChipTone, text: impl Into<String>, detail: impl Into<String>) -> C
 pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
     let w = &state.world;
     let (mut blocked, mut refused, mut stale, mut never, mut review) = (0_usize, 0_usize, 0_usize, 0_usize, 0_usize);
-    let mut failed = 0_usize;
+    let (mut failed, mut incomplete) = (0_usize, 0_usize);
     let (mut warned, mut total) = (0_usize, 0_usize);
     for (_, e) in model::named_entities(w) {
         if !model::is_operation(w, &e) {
@@ -35,7 +34,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
         total += 1;
         // The one operation state (#5488): the tree row and the band count
         // the same warnings.
-        let st = OperationState::of(w, &e);
+        let st = OperationState::read(state, &e);
         warned += st.warnings;
         match st.word {
             Word::Blocked => blocked += 1,
@@ -43,6 +42,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
             Word::PostRefused => refused += 1,
             Word::Stale => stale += 1,
             Word::Never => never += 1,
+            Word::Incomplete => incomplete += 1,
             // A "Review" word with no warning is an entry note only: the
             // row says Review, so the folded chip does too (same word).
             Word::Review if st.warnings == 0 => review += 1,
@@ -53,7 +53,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
         return None;
     }
     let warn_word = if warned == 1 { "warning" } else { "warnings" };
-    let parts: Vec<String> = [(blocked, "blocked"), (failed, "failed"), (refused, "post refused"), (stale, "stale"), (never, "not generated"), (review, "to review"), (warned, warn_word)]
+    let parts: Vec<String> = [(blocked, "blocked"), (failed, "failed"), (refused, "post refused"), (incomplete, "incomplete"), (stale, "stale"), (never, "not generated"), (review, "to review"), (warned, warn_word)]
         .iter()
         .filter(|(n, _)| *n > 0)
         .map(|(n, word)| format!("{n} {word}"))
@@ -71,24 +71,22 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
     let UiTarget::Operation(name) = &state.ui_target else { return None };
     let w = &state.world;
     let e = model::find_by_name(w, name)?;
-    let st = OperationState::of(w, &e);
+    let st = OperationState::read(state, &e);
     let count = st.warning_count_text();
     Some(match st.word {
-        Word::Blocked => chip(ChipTone::Attention, "Blocked", st.blocked.clone().unwrap_or_default()),
-        // #4480: the reason rides the tooltip, as the blocked reason does.
-        Word::Failed => chip(ChipTone::Attention, "Failed", st.failure.clone().unwrap_or_default()),
+        // #6185: the chip is the word; every reason is a row of the Issues card.
+        Word::Blocked => chip(ChipTone::Attention, "Blocked", ""),
+        Word::Failed => chip(ChipTone::Attention, "Failed", ""),
         Word::UpToDate => chip(ChipTone::Ok, "Up to date", ""),
-        Word::PostRefused => chip(ChipTone::Attention, format!("Post refused \u{b7} {count}"), st.refusal_line().unwrap_or_default()),
+        // #6123: the reason is the Issues card's; no trailing separator.
+        Word::PostRefused => chip(ChipTone::Attention, if count.is_empty() { "Post refused".to_owned() } else { format!("Post refused \u{b7} {count}") }, ""),
+        Word::Incomplete => chip(ChipTone::Attention, "Incomplete", ""),
         Word::Review => chip(
             ChipTone::Attention,
             if count.is_empty() { "Review".to_owned() } else { format!("Review \u{b7} {count}") },
             "",
         ),
-        Word::Stale => chip(
-            ChipTone::Attention,
-            "Needs regenerate",
-            operation::stale_reason(w, &e).unwrap_or_default(),
-        ),
+        Word::Stale => chip(ChipTone::Attention, "Stale", ""),
         Word::Never => chip(ChipTone::Attention, "Not generated", ""),
     })
 }

@@ -31,7 +31,7 @@ fn mounted_reason(lines: &[String]) -> String {
 #[test]
 fn post_refusal_groups_92_consecutive_findings_of_one_kind() {
     let warnings: Vec<_> = (48..=139)
-        .map(|at| Warning::ShankHit { at, part: false })
+        .map(|at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 })
         .collect();
     let state = with_warnings(&[("Contour1", &warnings)]);
     let lines: Vec<_> = warnings
@@ -46,13 +46,36 @@ fn post_refusal_groups_92_consecutive_findings_of_one_kind() {
 }
 
 #[test]
+fn shank_hits_of_one_cause_group_together_through_their_spots() {
+    // #6716: each move's finding names its own spot and shortfall -
+    // measurements of where the band struck, not what it is. The post
+    // refusal groups them as the one cause they are, not one line per
+    // spot.
+    let warnings: Vec<_> = (4..=9)
+        .map(|at| Warning::ShankHit {
+            at,
+            part: false,
+            point: Some([at as f64, 2.0, 3.0]),
+            short_mm: 0.1 + at as f64 * 0.01,
+        })
+        .collect();
+    let state = with_warnings(&[("Contour1", &warnings)]);
+    let lines: Vec<_> = warnings.iter().map(|warning| format!("Contour1: {warning}")).collect();
+    let summary = from_reason(&state.world, &mounted_reason(&lines)).expect("matched findings");
+    assert_eq!(
+        summary.findings,
+        ["Contour1: shank/holder collides with uncut stock on moves 4-9 (6 moves)"],
+    );
+}
+
+#[test]
 fn post_refusal_groups_only_equivalent_findings_on_the_same_operation() {
     let contour = [
-        Warning::ShankHit { at: 8, part: false },
-        Warning::ShankHit { at: 4, part: false },
-        Warning::ShankHit { at: 5, part: false },
-        Warning::ShankHit { at: 4, part: false },
-        Warning::ShankHit { at: 4, part: true },
+        Warning::ShankHit { at: 8, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit { at: 5, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit { at: 4, part: true, point: None, short_mm: 0.0 },
         Warning::HolderHit {
             at: 4,
             part: false,
@@ -66,8 +89,8 @@ fn post_refusal_groups_only_equivalent_findings_on_the_same_operation() {
         Warning::Crossing { moves: [4, 8] },
     ];
     let finishing = [
-        Warning::ShankHit { at: 4, part: false },
-        Warning::ShankHit { at: 5, part: false },
+        Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 },
+        Warning::ShankHit { at: 5, part: false, point: None, short_mm: 0.0 },
     ];
     let name = "Contour2: finishing";
     let state = with_warnings(&[("Contour1", &contour), (name, &finishing)]);
@@ -99,8 +122,8 @@ fn post_refusal_requires_a_reported_body_hit_to_use_the_flute_cause() {
         flute_mm: 15.0,
         depth_mm: 32.0,
     };
-    let shank = Warning::ShankHit { at: 4, part: false };
-    let earlier_hit = Warning::ShankHit { at: 3, part: false };
+    let shank = Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 };
+    let earlier_hit = Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 };
     let rapid = Warning::RapidInStock { at: 4 };
     let state = with_warnings(&[
         ("Contour1", &[flute, shank, earlier_hit, rapid]),
@@ -115,6 +138,37 @@ fn post_refusal_requires_a_reported_body_hit_to_use_the_flute_cause() {
     assert!(summary.cause.is_none());
 }
 
+/// #5645: an enclosure reading of the shank is a body finding. It takes
+/// the flute cause and groups by move, as a shank hit does.
+#[test]
+fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
+    let flute = Warning::FluteShort {
+        at: 4,
+        flute_mm: 15.0,
+        depth_mm: 32.0,
+    };
+    let enclosure = |at| Warning::ShankEnclosure {
+        at,
+        part: false,
+        over_mm: 1.5,
+    };
+    let first = enclosure(4);
+    let state = with_warnings(&[("Contour1", &[flute, first, enclosure(5)])]);
+    let report = mounted_reason(&[
+        format!("Contour1: {first}"),
+        format!("Contour1: {}", enclosure(5)),
+    ]);
+    let summary = from_reason(&state.world, &report).expect("matched findings");
+    assert!(
+        summary.cause.is_some_and(|cause| cause.contains("15 mm flute")),
+        "the flute cause explains the enclosure"
+    );
+    assert_eq!(
+        summary.findings,
+        [format!("Contour1: {first} — moves 4-5 (2 moves)")]
+    );
+}
+
 #[test]
 fn post_refusal_keeps_compound_diagnostics_and_rejects_ambiguous_boundaries() {
     let chamfer = Warning::StockChamferGouge { at: 4 };
@@ -124,7 +178,7 @@ fn post_refusal_keeps_compound_diagnostics_and_rejects_ambiguous_boundaries() {
         cells: 400,
         claims: 10,
     };
-    let shank = Warning::ShankHit { at: 4, part: false };
+    let shank = Warning::ShankHit { at: 4, part: false, point: None, short_mm: 0.0 };
     let warnings = [
         chamfer,
         Warning::StockChamferGouge { at: 5 },
@@ -132,7 +186,7 @@ fn post_refusal_keeps_compound_diagnostics_and_rejects_ambiguous_boundaries() {
         Warning::StockDeburrGouge { at: 5 },
         rest,
         shank,
-        Warning::ShankHit { at: 5, part: false },
+        Warning::ShankHit { at: 5, part: false, point: None, short_mm: 0.0 },
     ];
     let state = with_warnings(&[("Contour1", &warnings)]);
     let lines = warnings

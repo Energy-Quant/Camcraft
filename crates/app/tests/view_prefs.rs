@@ -11,8 +11,11 @@
 //! #1873: so does the optional path of the cadmpeg program.
 //! #3812: so do the external MCP servers - and never a secret.
 //! #5892: so does the floating viewport toolbar's button list (command-table ids).
+//! #6721: so does the linked-model regenerate choice (`view_prefs/regenerate_linked.rs`).
+//! #7382: so does the planner choice (`view_prefs/debug_v2_paths.rs`).
 //!
-//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision).
+//! Gate map (M4.4): covers app::prefs, app::prefs_mcp, app::commands (theme, color_vision),
+//! app::operation (planner_choice).
 
 use std::path::PathBuf;
 
@@ -20,6 +23,11 @@ use camcraft_app::commands::{check_theme, color_vision_of, color_vision_set, the
 use camcraft_app::prefs::{self, FILE_NAME, FORMAT, ViewPrefs};
 use camcraft_app::schema::{ColorVision, ThemeRef};
 use camcraft_app::world::new_world as world;
+
+#[path = "view_prefs/regenerate_linked.rs"]
+mod regenerate_linked;
+#[path = "view_prefs/debug_v2_paths.rs"]
+mod debug_v2_paths;
 
 /// A fresh, empty folder for one test.
 fn dir(tag: &str) -> PathBuf {
@@ -104,18 +112,17 @@ fn a_pick_is_checked_by_name() {
 
 #[test]
 fn the_project_file_never_carries_the_colour_vision_mode() {
-    let w = world();
-    color_vision_set(&w, ColorVision::Tritan);
-    let path = dir("cvd").join("doc.camproj");
+    // #6893: the mode is the session's (`SessionPrefs`); no world holds it.
+    let mut session = camcraft_app::prefs::SessionPrefs::default();
+    color_vision_set(&mut session, ColorVision::Tritan);
+    let (w, path) = (world(), dir("cvd").join("doc.camproj"));
     camcraft_app::project::save(&w, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read back");
     assert!(!text.to_lowercase().contains("vision"), "the project file never carries it");
-    let elsewhere = world();
-    camcraft_app::project::load(&elsewhere, &path).expect("open elsewhere");
-    assert_eq!(color_vision_of(&elsewhere), ColorVision::Off, "a colleague's screen is not remapped");
+    camcraft_app::project::load(&world(), &path).expect("open elsewhere");
     camcraft_app::project::load(&w, &path).expect("re-open here");
-    assert_eq!(color_vision_of(&w), ColorVision::Tritan, "the viewer's mode outlives the document");
-    assert_eq!(theme_of(&w), ThemeRef::Dark);
+    assert_eq!(color_vision_of(&session), ColorVision::Tritan, "the viewer's mode outlives the document");
+    assert_eq!(theme_of(&session), ThemeRef::Dark);
 }
 
 /// #889: the "Import tool holders" choice is the person's, kept here -

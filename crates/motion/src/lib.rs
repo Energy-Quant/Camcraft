@@ -24,6 +24,8 @@ extern crate self as camcraft_motion;
 
 pub mod stock_top_frame;
 pub mod approach;
+/// Host-independent trigonometry (#4604, #6919).
+pub(crate) mod det_trig;
 // #4719: fed vertical retract out of a cut level for 2D Pocket.
 pub mod fed_retract;
 pub mod path_picks;
@@ -33,6 +35,8 @@ pub mod break_through;
 pub mod cancel;
 // #4444: the per-thread progress of a generation.
 pub mod progress;
+// #4444 part 2: the independent parts of one generation on the shared pool.
+pub mod parallel;
 pub mod entry;
 pub mod entry_arc;
 // #4720: where a vertical descent changes from rapid to feed.

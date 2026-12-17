@@ -43,7 +43,7 @@ var rolloverMode = "auto";
 var clampCode = "", unclampCode = "";
 var progNumber = 1001;
 
-var tNo = 1, toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var tNo = 1, toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 var sRpm = 0, spinRev = false;
 var orgX = 0, orgY = 0, orgZ = 0;
 var wcsWord = "G54", wcsIndex = 1;
@@ -479,6 +479,9 @@ function onParameter(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter") toolDia = Number(value) || 0;
   else if (name === "ToolCornerRadius") toolCr = Number(value) || 0;
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter") toolTipDia = Number(value) || 0;
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
   else if (name === "MillSpindle") spinRev = String(value || "") === "reverse";
   else if (name === "Coolant") coolantAsk = String(value || "flood");
   else if (name === "AfterOperation") afterAsk = String(value || "");
@@ -560,9 +563,11 @@ function startPreamble() {
     var desc = [];
     if (toolKind) desc.push(toolKind);
     if (toolDia > 0) desc.push("D" + fn(toolDia));
+    if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
     if (toolCr > 0) desc.push("R" + fn(toolCr));
+    if (toolForm) desc.push("FORM " + toolForm);
     note("T" + ni(tNo) + (toolName ? " " + toolName : "") + (desc.length ? " - " + desc.join(" ") : ""));
-    toolKind = ""; toolDia = 0; toolCr = 0;
+    toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
     block(["T" + ni(tNo), "M6"]);
     block(["G43", "H" + ni(tNo)]);
     xyUnknown = true;

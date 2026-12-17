@@ -186,7 +186,7 @@ fn a_click_on_a_missing_recent_is_refused_by_name_and_opens_nothing() {
     h.get_by_label("gone.camproj").click();
     h.run_steps(3);
     let st = &h.state().state;
-    assert!(st.status.contains("gone.camproj") && st.status.contains("missing"), "refused by name: {}", st.status);
+    assert!(st.reason_only_in_card("gone.camproj") && st.reason_only_in_card("missing"), "refused by name: {}", st.issues_view.reasons.text());
     assert!(st.unsaved_prompt.is_none(), "no prompt: nothing was opened");
     assert_eq!(st.project_path, None, "no project opened");
     assert_eq!(st.doc_version, before, "the document did not change");
@@ -231,6 +231,42 @@ fn escape_with_the_tips_window_up_leaves_the_page() {
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(page_up(&h), "Escape did not close the page behind the Tips window");
+}
+
+/// #5958: Keyboard shortcuts and Panel setups also close on Escape: with
+/// one of them up over the page, Escape closes that window and is not Back.
+#[test]
+fn escape_with_a_kit_window_up_closes_the_window_and_leaves_the_page() {
+    type Open = fn(&mut crate::state::State) -> &mut bool;
+    let windows: [(&str, Open); 2] = [("shortcuts", |st| &mut st.shortcuts_open), ("panel setups", |st| &mut st.panel_setups_open)];
+    for (name, open) in windows {
+        let (mut h, _) = with_recent(&format!("esc-{}", name.replace(' ', "-")));
+        press_home(&mut h);
+        *open(&mut h.state_mut().state) = true;
+        h.run_steps(3);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(!*open(&mut h.state_mut().state), "{name}: Escape closes the window");
+        assert!(page_up(&h), "{name}: Escape did not close the page behind the window");
+    }
+}
+
+/// #5958: Escape is not Back while the API key entry is open; the page
+/// draws no AI pane, so the entry closes and drops the typed key.
+#[test]
+fn escape_with_the_key_entry_open_is_not_back_and_the_key_is_dropped() {
+    let (mut h, _) = with_recent("esc-key");
+    press_home(&mut h);
+    {
+        let settings = &mut h.state_mut().state.ai_chat.settings;
+        settings.editing = true;
+        settings.draft = "placeholder-home-not-a-key".into();
+    }
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert!(page_up(&h), "Escape was not Back while the key entry was open");
+    let settings = &h.state().state.ai_chat.settings;
+    assert!(!settings.editing && settings.draft.is_empty(), "no pane drew the entry: it closed and dropped the key");
 }
 
 /// #5961: the rail's one row is the page that is shown; a click on it is not

@@ -74,7 +74,7 @@ Feed -10183 175020 12000 F1200000
 Arc -51500 133703 12000 F1200000 I-11 J123531 S1
 Feed -51500 113134 12000 F1200000
 Feed -50989 108086 12000 F1200000
-Arc -50589 104322 12000 F1200000 I48025 J116721 S1
+Arc -50589 104322 12000 F1200000 I48033 J116722 S1
 Arc -30433 79969 12000 F1200000 I-20868 J108402 S1
 Arc -22577 75114 12000 F1200000 I-36305 J61682 S-1
 Arc -26913 45080 12000 F1200000 I-36257 J61759 S-1
@@ -112,7 +112,7 @@ Feed 46935 8433 12000 F1200000
 Feed 47287 11914 12000 F1200000
 Feed 47652 15521 12000 F1200000
 Arc 29986 50233 12000 F1200000 I11838 J19145 S1
-Arc 26946 52522 12000 F1200000 I36595 J62177 S-1
+Arc 26910 52558 12000 F1200000 I36591 J62170 S-1
 Arc 32208 74233 12000 F1200000 I36253 J61759 S-1
 Arc 51500 89494 12000 F1200000 I20853 J108411 S1
 Feed 51500 151263 12000 F1200000
@@ -194,13 +194,13 @@ Feed -48412 -7561 12000 F1200000
 Feed -48385 -7735 12000 F1200000
 Feed -48371 -7828 12000 F1200000
 Feed -48342 -8001 12000 F1200000
-Feed -48240 -8586 12000 F1200000
+Feed -48302 -8230 12000 F1200000
 Feed -48221 -8696 12000 F1200000
-Feed -48190 -8870 12000 F1200000
+Feed -48190 -8871 12000 F1200000
 Feed -48173 -8963 12000 F1200000
 Feed -48140 -9137 12000 F1200000
-Feed -48024 -9725 12000 F1200000
-Feed -48024 -9725 12000 F1200000
+Feed -48103 -9321 12000 F1200000
+Feed -48013 -9780 12000 F1200000
 Feed -48002 -9835 12000 F1200000
 Feed -47967 -10009 12000 F1200000
 Feed -47947 -10103 12000 F1200000
@@ -1079,7 +1079,7 @@ Feed -10183 175020 2000 F1200000
 Arc -51500 133703 2000 F1200000 I-11 J123531 S1
 Feed -51500 113134 2000 F1200000
 Feed -50989 108086 2000 F1200000
-Arc -50589 104322 2000 F1200000 I48025 J116721 S1
+Arc -50589 104322 2000 F1200000 I48033 J116722 S1
 Arc -30433 79969 2000 F1200000 I-20868 J108402 S1
 Arc -22577 75114 2000 F1200000 I-36305 J61682 S-1
 Arc -26913 45080 2000 F1200000 I-36257 J61759 S-1
@@ -1117,7 +1117,7 @@ Feed 46935 8433 2000 F1200000
 Feed 47287 11914 2000 F1200000
 Feed 47652 15521 2000 F1200000
 Arc 29986 50233 2000 F1200000 I11838 J19145 S1
-Arc 26946 52522 2000 F1200000 I36595 J62177 S-1
+Arc 26910 52558 2000 F1200000 I36591 J62170 S-1
 Arc 32208 74233 2000 F1200000 I36253 J61759 S-1
 Arc 51500 89494 2000 F1200000 I20853 J108411 S1
 Feed 51500 151263 2000 F1200000
@@ -1199,13 +1199,13 @@ Feed -48412 -7561 2000 F1200000
 Feed -48385 -7735 2000 F1200000
 Feed -48371 -7828 2000 F1200000
 Feed -48342 -8001 2000 F1200000
-Feed -48240 -8586 2000 F1200000
+Feed -48302 -8230 2000 F1200000
 Feed -48221 -8696 2000 F1200000
-Feed -48190 -8870 2000 F1200000
+Feed -48190 -8871 2000 F1200000
 Feed -48173 -8963 2000 F1200000
 Feed -48140 -9137 2000 F1200000
-Feed -48024 -9725 2000 F1200000
-Feed -48024 -9725 2000 F1200000
+Feed -48103 -9321 2000 F1200000
+Feed -48013 -9780 2000 F1200000
 Feed -48002 -9835 2000 F1200000
 Feed -47967 -10009 2000 F1200000
 Feed -47947 -10103 2000 F1200000
@@ -2084,7 +2084,7 @@ Feed -10183 175020 1500 F1200000
 Arc -51500 133703 1500 F1200000 I-11 J123531 S1
 Feed -51500 113134 1500 F1200000
 Feed -50989 108086 1500 F1200000
-Arc -50589 104322 1500 F1200000 I48025 J116721 S1
+Arc -50589 104322 1500 F1200000 I48033 J116722 S1
 Arc -30433 79969 1500 F1200000 I-20868 J108402 S1
 Arc -22577 75114 1500 F1200000 I-36305 J61682 S-1
 Arc -26913 45080 1500 F1200000 I-36257 J61759 S-1
@@ -2122,7 +2122,7 @@ Feed 46935 8433 1500 F1200000
 Feed 47287 11914 1500 F1200000
 Feed 47652 15521 1500 F1200000
 Arc 29986 50233 1500 F1200000 I11838 J19145 S1
-Arc 26946 52522 1500 F1200000 I36595 J62177 S-1
+Arc 26910 52558 1500 F1200000 I36591 J62170 S-1
 Arc 32208 74233 1500 F1200000 I36253 J61759 S-1
 Arc 51500 89494 1500 F1200000 I20853 J108411 S1
 Feed 51500 151263 1500 F1200000
@@ -2204,13 +2204,13 @@ Feed -48412 -7561 1500 F1200000
 Feed -48385 -7735 1500 F1200000
 Feed -48371 -7828 1500 F1200000
 Feed -48342 -8001 1500 F1200000
-Feed -48240 -8586 1500 F1200000
+Feed -48302 -8230 1500 F1200000
 Feed -48221 -8696 1500 F1200000
-Feed -48190 -8870 1500 F1200000
+Feed -48190 -8871 1500 F1200000
 Feed -48173 -8963 1500 F1200000
 Feed -48140 -9137 1500 F1200000
-Feed -48024 -9725 1500 F1200000
-Feed -48024 -9725 1500 F1200000
+Feed -48103 -9321 1500 F1200000
+Feed -48013 -9780 1500 F1200000
 Feed -48002 -9835 1500 F1200000
 Feed -47967 -10009 1500 F1200000
 Feed -47947 -10103 1500 F1200000
@@ -3020,30 +3020,30 @@ Rapid 51500 60335 32000
 ; note: entry: Pass starts at Inside: the Plunge entry is used as selected, but Arc is recommended, because an Arc entry starts in the air outside the stock where it fits and never plunges into the material
 ; note: arc output: of 130 fitted arcs, 0 could not be proved inside the cutter-centre area, 0 would add a kink and 10 would cross another feed - those stay chords
 ; warning: FluteShort { at: 2012, flute_mm: 20.0, depth_mm: 20.5 }
-; warning: ShankHit { at: 2012, part: true }
-; warning: ShankHit { at: 2013, part: true }
-; warning: ShankHit { at: 2014, part: true }
-; warning: ShankHit { at: 2015, part: true }
-; warning: ShankHit { at: 2016, part: true }
-; warning: ShankHit { at: 2017, part: true }
-; warning: ShankHit { at: 2018, part: true }
-; warning: ShankHit { at: 2019, part: true }
-; warning: ShankHit { at: 2020, part: true }
-; warning: ShankHit { at: 2022, part: true }
-; warning: ShankHit { at: 2023, part: true }
-; warning: ShankHit { at: 2024, part: true }
-; warning: ShankHit { at: 2025, part: true }
-; warning: ShankHit { at: 2026, part: true }
-; warning: ShankHit { at: 2027, part: true }
-; warning: ShankHit { at: 2028, part: true }
-; warning: ShankHit { at: 2029, part: true }
-; warning: ShankHit { at: 2030, part: true }
-; warning: ShankHit { at: 2031, part: true }
-; warning: ShankHit { at: 2032, part: true }
-; warning: ShankHit { at: 2033, part: true }
-; warning: ShankHit { at: 2034, part: true }
-; warning: ShankHit { at: 2035, part: true }
-; warning: ShankHit { at: 2036, part: true }
-; warning: ShankHit { at: 2037, part: true }
-; warning: ShankHit { at: 2038, part: true }
+; warning: ShankHit { at: 2012, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2013, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2014, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2015, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2016, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2017, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2018, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2019, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2020, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2022, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2023, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2024, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2025, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2026, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2027, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2028, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2029, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2030, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2031, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2032, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2033, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2034, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2035, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2036, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2037, part: true, point: None, short_mm: 0.0 }
+; warning: ShankHit { at: 2038, part: true, point: None, short_mm: 0.0 }
 ; warning: EntryNotRecommended { at: 2, entry: Plunge, inside: true }

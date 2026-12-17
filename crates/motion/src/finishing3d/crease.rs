@@ -97,7 +97,7 @@ pub(super) fn rests(c: Point3, na: Point3, nb: Point3, p: &Finish3DParams, r: f6
     }
     let eps = 1e-6 * r.max(1.0);
     let mut touch = f64::INFINITY;
-    for s in sups {
+    for s in sups.near(c.x, c.y) {
         if c.x < s.xmin || c.x > s.xmax || c.y < s.ymin || c.y > s.ymax {
             continue;
         }
@@ -117,7 +117,7 @@ pub(super) fn rests(c: Point3, na: Point3, nb: Point3, p: &Finish3DParams, r: f6
 }
 
 fn on_solid(q: Point3, skin: f64, sups: &SupSet) -> bool {
-    for s in sups {
+    for s in sups.near(q.x, q.y) {
         if q.x < s.xmin || q.x > s.xmax || q.y < s.ymin || q.y > s.ymax {
             continue;
         }

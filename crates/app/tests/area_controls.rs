@@ -314,7 +314,10 @@ fn finish_parallel() -> OpParams {
         pencil_reference: None,
         fill_openings: None,
         waterlines: true,
+        stepdown: None,
         picks: Default::default(),
+        boundary_pass: false,
+        boundary_feed: None,
     }
 }
 
@@ -425,7 +428,7 @@ fn trace_params() -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         tilt: None,
-        picks: Default::default(),
+        picks: Default::default(), edge: None,
     }
 }
 

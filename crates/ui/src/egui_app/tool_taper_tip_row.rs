@@ -28,7 +28,7 @@ pub(super) fn seed(draft: &mut ToolUi) {
         draft.tip_form = TaperTip::Sharp;
         // #3573: a reamer and a counterbore read the tip diameter
         // (`tool_hole_kind_row` keeps it sane).
-        if !matches!(draft.tool_kind(), ToolKind::Reamer | ToolKind::Counterbore) {
+        if !matches!(draft.tool_kind(), ToolKind::Reamer | ToolKind::Counterbore | ToolKind::CenterDrill) {
             draft.tip_diameter = 0.0;
         }
         return;

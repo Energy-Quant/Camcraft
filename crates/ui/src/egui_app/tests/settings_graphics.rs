@@ -80,7 +80,7 @@ fn each_graphics_switch_is_on_the_settings_page_and_sets_the_same_field() {
     assert_eq!(switches(&h), (true, true));
     press(&mut h, rows::GROUND_SHADOW);
     assert_eq!(switches(&h), (false, true));
-    assert!(h.state().state.settings_open, "a choice keeps the window open");
+    assert!(h.state().state.settings.open, "a choice keeps the window open");
     assert!(h.state().state.pending.is_empty(), "a graphics switch is view state, never a command");
 }
 
@@ -126,12 +126,14 @@ fn the_switches_are_kept_under_the_same_view_file_keys() {
     let file = temp_file("kept");
     let mut h = open_graphics(&file);
     press(&mut h, rows::GROUND_SHADOW);
+    super::settings_window::apply(&mut h);
     let (prefs, note) = view::load(&file);
     assert_eq!(note, None);
-    assert!(prefs.ground_shadow && !prefs.ambient_occlusion, "one switch is written at once");
+    assert!(prefs.ground_shadow && !prefs.ambient_occlusion, "one switch is written on Apply");
     press(&mut h, QUALITY);
+    super::settings_window::apply(&mut h);
     let (prefs, _) = view::load(&file);
-    assert!(prefs.ground_shadow && prefs.ambient_occlusion, "a preset is written at once");
+    assert!(prefs.ground_shadow && prefs.ambient_occlusion, "a preset is written on Apply");
     let text = std::fs::read_to_string(&file).expect("read the view file");
     assert!(text.contains("\"ground_shadow\"") && text.contains("\"ambient_occlusion\""), "the key names: {text}");
     let _ = std::fs::remove_dir_all(file.parent().expect("folder"));
@@ -164,9 +166,10 @@ fn an_older_view_file_loads_the_same_values() {
 }
 
 #[test]
-fn the_display_menu_has_no_graphics_rows_and_fits_1366_by_768() {
+fn the_display_menu_has_no_graphics_rows_and_keeps_its_rows_reachable() {
+    // #6191: at the rule's minimum window (was 1366 x 768).
     let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 768.0))
+        .with_size(super::fit_rule::MIN_WINDOW)
         .with_pixels_per_point(1.0)
         .build_ui_state(frame, ShellUi::seeded());
     h.run_steps(3);
@@ -176,15 +179,17 @@ fn the_display_menu_has_no_graphics_rows_and_fits_1366_by_768() {
     for gone in [PERFORMANCE, QUALITY, rows::GROUND_SHADOW, rows::AMBIENT_OCCLUSION] {
         assert!(h.query_by_label(gone).is_none(), "{gone:?} left the Display menu");
     }
-    // The last row and the first row both stand inside the pane, above the
-    // button: nothing waits behind a scroll.
-    let (top, bottom) = (h.get_by_label(crate::egui_app::display_menu::LOOK_AT_FACE), h.get_by_label(crate::egui_app::display_menu::ORTHOGRAPHIC));
-    let ([_, y0], _) = h.state().state.viewport_rect;
-    fn rect<'t>(n: &impl NodeT<'t>) -> egui::accesskit::Rect {
-        n.accesskit_node().bounding_box().expect("bounds")
-    }
-    assert!(rect(&top).y0 >= f64::from(y0), "the Look at group is in view");
-    assert!(rect(&bottom).y1 <= f64::from(button.min.y), "the last row is above the button, in view");
+    // #6191: the first and the last row stay reachable in the view (was:
+    // "nothing waits behind a scroll"); the last row stands above the button.
+    let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("the viewport leaf");
+    super::fit_rule::assert_reachable(
+        &mut h,
+        "Display menu",
+        pane,
+        &[crate::egui_app::display_menu::LOOK_AT_FACE, crate::egui_app::display_menu::ORTHOGRAPHIC],
+    );
+    let bottom = h.get_by_label(crate::egui_app::display_menu::ORTHOGRAPHIC).rect();
+    assert!(bottom.bottom() <= button.min.y, "the last row is above the button");
 }
 
 /// The Graphics reset covers the shading rows that moved into the section:
@@ -210,7 +215,7 @@ fn graphics_reset_returns_the_shading_rows_to_the_performance_preset() {
     assert!(h.state().state.pending.is_empty(), "the reset is view state, never a command");
 }
 
-/// A disabled row says why, on the row itself.
+/// A disabled row says why, on the check box (the kit's box and caption are one target).
 #[test]
 fn a_disabled_switch_names_the_wireframe_reason_on_hover() {
     let file = temp_file("why");
@@ -227,12 +232,13 @@ fn a_disabled_switch_names_the_wireframe_reason_on_hover() {
         h.hover_at(pos);
         h.run_steps(3);
         assert!(h.query_by_label(rows::NOT_IN_WIREFRAME).is_some(), "{label:?} says why it is off");
-        // Not on the box only: the caption, left of the box, says it too.
+        // The kit's check box is one target, box and caption: the reason
+        // goes away with the pointer, and the caption side says it too.
         h.hover_at(egui::pos2(0.0, 0.0));
         h.run_steps(3);
         assert!(h.query_by_label(rows::NOT_IN_WIREFRAME).is_none(), "{label:?}: the reason goes away");
         let rect = h.get_by_label(label).rect();
-        h.hover_at(egui::pos2(rect.left() - 30.0, rect.center().y));
+        h.hover_at(egui::pos2(rect.left() + 4.0, rect.center().y));
         h.run_steps(3);
         assert!(h.query_by_label(rows::NOT_IN_WIREFRAME).is_some(), "{label:?} says why on its caption");
     }

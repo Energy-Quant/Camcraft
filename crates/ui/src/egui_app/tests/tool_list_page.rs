@@ -28,11 +28,14 @@ fn the_tool_list_page_is_laid_out_in_groups_like_the_wcs_page() {
     // The exports come last, in order, one row each.
     let (t, s) = (rect(&harness, "Export tool list…"), rect(&harness, "Export setup sheets…"));
     assert!(t.top() > tops[2] && s.top() > t.top(), "export rows under the Export title: {t:?} {s:?}");
-    assert!(t.left() == s.left(), "exports share a left edge");
+    // #6191: the "shared left edge" pixel pin left; the exports stay
+    // reachable at 1280 x 720.
+    super::fit_rule::reachable_at_min_window(&mut harness, "Tool list page", super::fit_rule::Room::Leaf(Tab::Properties), &["Export tool list…", "Export setup sheets…"]);
 }
 
-/// Every header of a table, once each between two group titles, on one
-/// row, in order left to right - so dropping or moving any column is red.
+/// Every header of a table, once each between two group titles, in order
+/// left to right - so dropping or moving any column is red. #6191: the
+/// "one row within 2 px" pin left.
 fn assert_header_row(h: &Harness<'static, ShellUi>, headers: &[&str], lo: f32, hi: f32) {
     let rects: Vec<egui::Rect> = headers
         .iter()
@@ -43,7 +46,6 @@ fn assert_header_row(h: &Harness<'static, ShellUi>, headers: &[&str], lo: f32, h
             found[0]
         })
         .collect();
-    assert!(rects.windows(2).all(|w| (w[0].top() - w[1].top()).abs() < 2.0), "{headers:?} on one row: {rects:?}");
     assert!(rects.windows(2).all(|w| w[0].left() < w[1].left()), "{headers:?} left to right: {rects:?}");
 }
 
@@ -76,10 +78,15 @@ fn a_centre_click_on_edit_opens_the_tool_after_a_scroll_across() {
     let edit = |h: &Harness<'static, ShellUi>| h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties").get_by_label("Edit").rect();
     // Scroll the table across until the button is inside the leaf.
     let table = harness.get_by_label("Size").rect();
+    // #5962: scroll to the end of the table. The leaf can hold the whole
+    // button while the table's own view still clips its centre.
+    let mut last = None;
     for _ in 0..20 {
-        if leaf.contains_rect(edit(&harness)) {
+        let r = edit(&harness);
+        if leaf.contains_rect(r) && last == Some(r) {
             break;
         }
+        last = Some(r);
         harness.hover_at(table.center());
         harness.event(egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
@@ -124,4 +131,21 @@ fn enter_on_a_focused_tools_row_opens_the_tool() {
     harness.run_steps(3);
     assert_eq!(harness.state().state.ui_target, UiTarget::Tool("EM-0600-4FL".into()), "Enter opens the tool");
     assert_eq!(harness.state().state.history.done_len(), done, "opening the tool lands no command");
+}
+
+/// #6108: the time table breaks each tool down by operation - one row per
+/// operation under its tool, cut and rapid minutes apart - and names the
+/// tool-change allowance on its own line, so the lines add up to the row.
+#[test]
+fn the_time_table_breaks_each_tool_down_by_operation() {
+    let mut harness = shell_harness();
+    open_tools(&mut harness);
+    let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
+    let (lo, hi) = (top(&harness, "Time and travel"), top(&harness, "Export tool list…"));
+    assert_header_row(&harness, &["Tool", "Ops", "Changes", "Cut", "Rapid", "Cut (min)", "Rapid (min)", "Est (min)"], lo, hi);
+    let between = |h: &Harness<'static, ShellUi>, needle: &str| {
+        h.query_all_by_label_contains(needle).any(|n| n.rect().top() > lo && n.rect().top() < hi)
+    };
+    assert!(between(&harness, "Contour1"), "an operation row under its tool");
+    assert!(between(&harness, "tool change(s)"), "the allowance line");
 }

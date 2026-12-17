@@ -9,7 +9,7 @@
 
 use camcraft_motion::cl::ThreadHand;
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::turning::{thread, ThreadParams};
+use camcraft_motion::turning::{insert_fits_pitch, insert_pitch_refusal, thread, ThreadParams};
 
 const TAU: f64 = std::f64::consts::TAU;
 const MAJOR: f64 = 6.0;
@@ -103,5 +103,30 @@ fn non_finite_thread_params_are_refused() {
                 "{name} = {bad} must refuse instead of emitting a non-finite toolpath"
             );
         }
+    }
+}
+
+/// #6383: the edit-time advice and Generate ask one predicate. A pitch of
+/// 1.0 with a 1.2 insert is refused by the pitch door, with the shared text.
+#[test]
+fn the_pitch_fit_predicate_is_the_one_generate_asks() {
+    let bar = threaded();
+    let tol = 0.05;
+    assert!(!insert_fits_pitch(1.2, 1.0, tol), "1.2 insert, 1.0 pitch: does not fit");
+    // The bar is modelled at a 2.0 pitch, so Generate reaches the door there.
+    let mut wide = th(14.3, 7.7);
+    wide.insert_width = PITCH * 1.2;
+    assert!(!insert_fits_pitch(wide.insert_width, PITCH, tol));
+    let e = thread(&bar, &wide).expect_err("an insert wider than the pitch");
+    assert!(format!("{e:?}").contains(&insert_pitch_refusal(wide.insert_width, PITCH)), "{e:?}");
+    // The edge: width = pitch - 2 tolerance does not fit; a hair under does.
+    assert!(!insert_fits_pitch(PITCH - 2.0 * tol, PITCH, tol));
+    assert!(insert_fits_pitch(PITCH - 2.0 * tol - 1e-6, PITCH, tol));
+    // A narrow insert is no pitch refusal, by predicate and by Generate.
+    assert!(insert_fits_pitch(0.5, PITCH, tol));
+    let mut narrow = th(14.3, 7.7);
+    narrow.insert_width = 0.5;
+    if let Err(e) = thread(&bar, &narrow) {
+        assert!(!format!("{e:?}").contains("wider than the groove"), "{e:?}");
     }
 }

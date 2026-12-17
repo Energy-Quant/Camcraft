@@ -10,6 +10,14 @@ use camcraft_app::{model, operation, project, world::new_world};
 use serde_json::json;
 use std::path::Path;
 
+// #5370: a Slot's authored line is judged as a Trace's is.
+#[path = "slot.rs"]
+mod slot;
+
+// #5371: a 2D Chamfer's cone ride is judged the same way.
+#[path = "chamfer.rs"]
+mod chamfer;
+
 fn top_face_id(c: &mut Client, model: &str) -> String {
     let feats = c.ok("list_features", json!({ "model": model, "kinds": ["faces"] }));
     feats["faces"]
@@ -194,17 +202,18 @@ fn tilted_trace_clears_a_protected_face_and_generates() {
         }
     }))["operation"].as_str().expect("tilted clear Trace").to_owned();
     let gen_plain = c.ok("generate", json!({ "name": name }));
-    assert_eq!(gen_plain["generated"][0]["status"], json!("ok"), "{gen_plain}");
+    let plain_ver = c.ok("verify", json!({ "name": name }));
+    crate::common::status_word::assert_word(&gen_plain["generated"][0], &plain_ver);
     let original = saved_path(&mut c, &dir, &name);
 
     c.ok("set_operation_do_not_touch", json!({
         "operation": name, "clearance": 1.0, "picks": [{ "model": "tower", "id": guard_face }]
     }));
     let gen_protected = c.ok("generate", json!({ "name": name }));
-    assert_eq!(gen_protected["generated"][0]["status"], json!("ok"), "{gen_protected}");
     let clear = saved_path(&mut c, &dir, &name);
     assert_eq!(clear.moves, original.moves, "clear tilted Trace must keep its path");
     let ver = c.ok("verify", json!({ "name": name }));
+    crate::common::status_word::assert_word(&gen_protected["generated"][0], &ver);
     assert!(
         !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "clear tilted Trace must have zero avoid_hit findings: {ver}"
@@ -223,4 +232,54 @@ fn tilted_trace_clears_a_protected_face_and_generates() {
         );
     }
     std::fs::remove_dir_all(dir).expect("remove tilted clear test files");
+}
+
+#[test]
+fn trace_do_not_touch_with_turned_wcs_protects_and_passes_when_clear() {
+    for (tag, deg, origin) in [
+        ("trace_yaw_pos", 30.0_f64, [25.0, -15.0, 0.0]),
+        ("trace_yaw_neg", -30.0_f64, [-18.0, 14.0, 0.0]),
+    ] {
+        let (dir, mut c, plate_top, guard_face, _, _) = setup_plate_and_tower(tag);
+        c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 10.0 } }));
+        let half = (deg * 0.5).to_radians();
+        c.ok("set_wcs", json!({
+            "origin": origin,
+            "rotation": [0.0, 0.0, half.sin(), half.cos()]
+        }));
+        let name = c.ok("add_operation", json!({
+            "kind": "Trace", "tool": "SteppedMill",
+            "params": {
+                "stepdown": 1.0,
+                "top_z": { "reference": "fixed", "offset": 10.0 },
+                "bottom_z": { "reference": "fixed", "offset": 9.8 },
+                "clearance_z": { "reference": "fixed", "offset": 50.0 },
+                "retract_z": { "reference": "fixed", "offset": 45.0 }
+            }
+        }))["operation"].as_str().expect("Trace name").to_owned();
+        c.ok("set_operation_geometry", json!({
+            "operation": name, "picks": [{ "model": "plate", "id": plate_top }]
+        }));
+        c.ok("move_model", json!({ "name": "tower", "position": [61.1, 0.0, 14.0] }));
+        c.ok("set_operation_do_not_touch", json!({
+            "operation": name, "clearance": 1.0, "picks": [{ "model": "tower", "id": guard_face }]
+        }));
+        let generated = c.ok("generate", json!({ "name": name }));
+        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{tag}: {generated}");
+        let ver = c.ok("verify", json!({ "name": name }));
+        assert_eq!(ver["ok"], json!(true), "{tag}: {ver}");
+        let nc = dir.join("trace_yaw.nc");
+        let posted = c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        assert!(posted["lines"].as_u64().is_some_and(|n| n > 0));
+
+        for (position, band) in [([60.9, 0.0, 14.0], "Holder"), ([52.9, 0.0, 1.0], "Shank")] {
+            c.ok("move_model", json!({ "name": "tower", "position": position }));
+            let problem = c.refused("generate", json!({ "name": name }));
+            assert!(problem.contains("tower face") && problem.contains(band), "{tag}: {problem}");
+            let bad_nc = dir.join("unsafe_yaw.nc");
+            c.refused("post", json!({ "output": bad_nc, "post": "Fanuc" }));
+            assert!(!bad_nc.exists());
+        }
+        std::fs::remove_dir_all(dir).expect("remove trace yaw test files");
+    }
 }

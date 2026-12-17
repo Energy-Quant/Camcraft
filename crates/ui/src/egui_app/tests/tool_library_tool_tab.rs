@@ -101,8 +101,9 @@ fn a_shank_outside_the_clamping_range_is_refused_by_name() {
     );
     draft(&mut h).shank_d = 16.0;
     h.run_steps(2);
-    assert!(shows(&h, &format!("{REFUSED} BT30 ER20:")), "the refusal names the holder");
-    assert!(shows(&h, "does not fit"), "the refusal says why");
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, &format!("{REFUSED} BT30 ER20:")), "the refusal names the holder");
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, "does not fit"), "the refusal says why");
+    assert!(!shows(&h, "does not fit"), "the page prints no reason");
     assert!(!shows(&h, FITS), "no fit line beside the refusal");
 }
 

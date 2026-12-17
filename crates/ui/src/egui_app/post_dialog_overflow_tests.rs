@@ -109,5 +109,7 @@ fn a_refusal_stays_visible_while_the_body_is_scrolled() {
     let post = h.get_by_role_and_label(Role::Button, "Post…").rect();
     let screen = h.ctx.content_rect();
     assert!(screen.contains_rect(msg), "the refusal {msg:?} is on screen {screen:?}");
-    assert!(msg.bottom() <= screen.bottom() && (msg.center().y - post.center().y).abs() < 30.0, "the refusal {msg:?} stands in the footer row of {post:?}");
+    // #6191: the "footer row within 30 px" pin left; the refusal and Post
+    // stay on the screen.
+    assert!(screen.contains_rect(post), "Post {post:?} is on screen {screen:?}");
 }

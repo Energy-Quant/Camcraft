@@ -99,9 +99,18 @@ exit 0
 
     /// Runs the report script for `sha` with `status`.
     fn run_report(repo: &Repo, sha: &str, status: &str) -> std::process::Output {
+        run_report_env(repo, sha, status, &[], false)
+    }
+
+    /// `as_runner`: the way GitHub runs `shell: bash` steps, `bash -e`. A failed
+    /// assignment (an unbound variable under `set -u`) then ends the script.
+    fn run_report_env(repo: &Repo, sha: &str, status: &str, extra: &[(&str, &str)], as_runner: bool) -> std::process::Output {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/scripts/post-merge-report.sh");
-        Command::new("bash")
-            .arg(script)
+        let mut cmd = Command::new("bash");
+        if as_runner {
+            cmd.arg("-e");
+        }
+        cmd.arg(script)
             .current_dir(&repo.dir)
             .env("GH", repo.dir.join("gh"))
             .env("FAKE_DIR", &repo.dir)
@@ -110,6 +119,7 @@ exit 0
             .env("STATUS", status)
             .env("RUN_URL", "https://run")
             .env("OUTPUT", "/dev/null")
+            .envs(extra.iter().copied())
             .output()
             .expect("run the report script")
     }
@@ -217,6 +227,32 @@ exit 0
         let repo = repo("ordered-search", false, |older, _| older.to_owned());
         let (_, log) = report(&repo, &repo.newer, "failure");
         assert!(log.contains("sort:created-desc"), "the newest matching issue must be selected deterministically: {log}");
+        let _ = fs::remove_dir_all(&repo.dir);
+    }
+
+    #[test]
+    fn a_red_wasm_job_over_a_green_gate_is_named_in_the_issue() {
+        // #5836: the gate lanes and the verdict are green, the wasm job failed.
+        let repo = repo("wasm-red", false, |older, _| older.to_owned());
+        let out = run_report_env(&repo, &repo.newer, "failure", &[("WASM_RESULT", "failure")], true);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        assert!(!err.contains("unbound variable"), "no variable is read before it is assigned: {err}");
+        let log = fs::read_to_string(repo.dir.join("log")).expect("read the gh log");
+        assert!(log.contains("issue create"), "a red wasm job opens the issue: {log}");
+        assert!(log.contains("FAIL  wasm  the browser shell build job"), "the failing steps name wasm: {log}");
+        assert!(!log.contains("the gate did not finish"), "no generic gate text for a wasm failure: {log}");
+        let _ = fs::remove_dir_all(&repo.dir);
+    }
+
+    #[test]
+    fn a_red_gate_without_a_wasm_failure_names_no_wasm_row() {
+        let repo = repo("wasm-ok", false, |older, _| older.to_owned());
+        let out = run_report_env(&repo, &repo.newer, "failure", &[("WASM_RESULT", "success")], true);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let log = fs::read_to_string(repo.dir.join("log")).expect("read the gh log");
+        assert!(log.contains("the gate did not finish"), "{log}");
+        assert!(!log.contains("FAIL  wasm"), "{log}");
         let _ = fs::remove_dir_all(&repo.dir);
     }
 }

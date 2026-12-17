@@ -273,8 +273,8 @@ fn corner(side: CompSide, a: &Offset, b: &Offset, at: V, lines: (usize, usize)) 
 /// # Errors
 /// Refuses by line an engage or cancel shorter than the radius, a span with no XY contour,
 /// an inside arc not larger than the radius, and an offset element that reverses (gouge).
-pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element], cancel: &Element) -> Result<Vec<Element>, GcodeError> {
-    for (e, code) in [(engage, side_code(side)), (cancel, "G40")] {
+pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element], cancel: Option<&Element>) -> Result<Vec<Element>, GcodeError> {
+    for (e, code) in std::iter::once((engage, side_code(side))).chain(cancel.into_iter().map(|c| (c, "G40"))) {
         let l = len(sub(xy(e.to), xy(e.from)));
         if l < r - REVERSE_EPS {
             return Err(gouge(e.line, format!("the {code} block moves {l} mm in XY, shorter than the cutter radius {r} mm")));
@@ -287,10 +287,10 @@ pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element],
         .map(|(i, e)| Offset::of(e, side, r).map(|o| (i, o)))
         .collect::<Result<_, _>>()?;
     let Some(&(first, first_off)) = offsets.first() else {
-        return Err(gouge(cancel.line, format!("no contour block with XY motion between the {} block on line {} and the G40 block", side_code(side), engage.line)));
+        return Err(gouge(cancel.map_or(engage.line, |c| c.line), format!("no contour block with XY motion between the {} block on line {} and the G40 block", side_code(side), engage.line)));
     };
     if r <= 0.0 {
-        return Ok(std::iter::once(engage).chain(body).chain(std::iter::once(cancel)).copied().collect());
+        return Ok(std::iter::once(engage).chain(body).chain(cancel).copied().collect());
     }
     let mut out = Vec::with_capacity(body.len() * 2 + 2);
     let mut at = first_off.start;
@@ -323,7 +323,9 @@ pub(crate) fn expand(side: CompSide, r: f64, engage: &Element, body: &[Element],
         z_only(&mut out, i + 1..stop, next_start);
         at = next_start;
     }
-    let z = out.last().map_or(engage.to.z, |m| m.to.z);
-    out.push(cancel.at(at, xy(cancel.to), z, cancel.to.z));
+    if let Some(cancel) = cancel {
+        let z = out.last().map_or(engage.to.z, |m| m.to.z);
+        out.push(cancel.at(at, xy(cancel.to), z, cancel.to.z));
+    }
     Ok(out)
 }

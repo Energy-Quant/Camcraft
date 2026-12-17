@@ -54,6 +54,9 @@ pub fn parse(data: &[u8], budget: usize, chord_cap: f64) -> Result<(Mesh, Vec<St
     if !design.design.is_empty() {
         notes.insert(0, format!("Solidcraft design '{}': the cached final body only (no parameters or feature history)", design.design));
     }
+    if design.units != "mm" {
+        notes.push(format!("Solidcraft: design units '{}': SolidCraft keeps the body in millimetres, so the model has its true size", design.units));
+    }
     if let Some(note) = &design.names_note {
         notes.push(format!("Solidcraft: {note}"));
     }

@@ -5,7 +5,7 @@
 //! our own; no vendor material consulted.
 
 use crate::cl::TiltedFrame;
-use crate::geo2d::Region;
+use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Triangle, slice};
 use crate::machining2d::{PassStart, StartSide};
 
@@ -24,9 +24,7 @@ pub(super) fn pocket(
 ) -> StartSide {
     StartSide {
         start,
-        stock: (start == PassStart::Auto)
-            .then(|| footprint(stock_region, frame, stock_facets, src, params, material))
-            .flatten(),
+        stock: footprint(stock_region, frame, stock_facets, src, params, material),
         around_part: false,
     }
 }
@@ -57,4 +55,29 @@ pub(super) fn footprint(
         return sliced;
     }
     super::air_stock::silhouette(facets.as_deref(), sliced.as_ref()).or(sliced)
+}
+
+/// #5445: the judged stock's convex hull in the operation's frame. It is
+/// never smaller than the stock at any height, so a tool disc that stands
+/// off it stands in the air beside the stock: a lead plunges there. The
+/// slices of [`footprint`] can miss where the stock is widest between two
+/// of them (a flange, a draft), which would put such a plunge over metal.
+pub(super) fn hull(
+    frame: Option<&TiltedFrame>,
+    stock_facets: Option<&[Triangle]>,
+    src: &SrcRef,
+    params: &OpParams,
+    material: &Material,
+) -> Option<Region> {
+    let t = super::material_source::judged_stock(stock_facets, src, params, material)?;
+    let local;
+    let t = match frame {
+        None => t,
+        Some(f) => {
+            local = f.local_facets(t);
+            &local[..]
+        }
+    };
+    let pts: Vec<Point2> = t.iter().flat_map(|f| [f.a, f.b, f.c]).map(|q| Point2::new(q.x, q.y)).collect();
+    Region::new(vec![Loop::convex_hull(&pts).ok()??]).ok()
 }

@@ -32,46 +32,51 @@ fn draft(h: &mut H) -> &mut crate::state::guided_setup::GuidedSetup {
     h.state_mut().state.setups_ui.guide.as_mut().expect("guide open")
 }
 
-/// Same row, and the same place across the width of one label ("Finish" is wider than "Next").
-fn same_place(a: egui::Rect, b: egui::Rect, what: &str) {
-    assert_eq!((a.top(), a.bottom()), (b.top(), b.bottom()), "{what}: row");
-    assert!((a.left() - b.left()).abs() < 12.0, "{what}: {a:?} vs {b:?}");
-}
-
 fn rect(h: &H, role: Role, label: &str) -> egui::Rect {
     h.get_by_role_and_label(role, label).rect()
 }
 
+/// #6191: the wizard's buttons pass the one fit rule on every page - at
+/// 1280 x 720 Back, Cancel and Next (Finish on the last page) stay
+/// reachable on the screen. Before, this test pinned the same rects on
+/// every page (pixel pins that held back the kit move, #5958).
 #[test]
-fn the_window_and_its_buttons_keep_their_place_on_every_page() {
+fn the_window_and_its_buttons_are_reachable_on_every_page() {
     let mut h = blank();
     open(&mut h);
-    let title = h.get_by_label(TITLE).rect();
-    let back = rect(&h, Role::Button, "Back");
-    let cancel = rect(&h, Role::Button, "Cancel");
-    let forward = rect(&h, Role::Button, "Next");
+    assert!(h.query_by_label(TITLE).is_some(), "the guide is open");
     for page in 0..3 {
         click(&mut h, "Next");
-        assert_eq!(h.get_by_label(TITLE).rect(), title, "page {page}: window top");
-        assert_eq!(rect(&h, Role::Button, "Back"), back, "page {page}: Back");
-        same_place(rect(&h, Role::Button, "Cancel"), cancel, "Cancel");
         let next = if page == 2 { "Finish" } else { "Next" };
-        assert_eq!(rect(&h, Role::Button, next).top(), forward.top(), "{next}");
-        assert_eq!(rect(&h, Role::Button, next).left(), forward.left(), "{next}");
+        super::fit_rule::reachable_at_min_window(
+            &mut h,
+            &format!("guided setup page {page}"),
+            super::fit_rule::Room::Screen,
+            &[TITLE, "Back", "Cancel", next],
+        );
+        let (back, forward) = (rect(&h, Role::Button, "Back"), rect(&h, Role::Button, next));
+        assert!(back.left() < forward.left(), "page {page}: Back {back:?} comes before {next} {forward:?}");
     }
 }
 
+/// #6191: a not-yet reason (the refusal of Next) and Next itself stay
+/// reachable at 1280 x 720. Before: "the reason does not move Next" (an
+/// exact-rect pin).
 #[test]
-fn a_not_yet_reason_does_not_move_the_buttons() {
+fn a_not_yet_reason_keeps_the_reason_and_the_buttons_reachable() {
     let mut h = blank();
     open(&mut h);
     click(&mut h, "Next");
-    let next = rect(&h, Role::Button, "Next");
     draft(&mut h).set_block = true;
     draft(&mut h).block_size[0] = 0.0;
     h.run_steps(3);
     assert!(h.query_by_label_contains("must be finite and positive").is_some());
-    assert_eq!(rect(&h, Role::Button, "Next"), next);
+    super::fit_rule::reachable_at_min_window(
+        &mut h,
+        "guided setup, not yet",
+        super::fit_rule::Room::Screen,
+        &["must be finite and positive", "Next", "Back", "Cancel"],
+    );
 }
 
 #[test]
@@ -122,14 +127,14 @@ fn the_box_skips_stock_and_wcs_and_the_setup_is_valid_with_defaults() {
     open(&mut h);
     assert!(h.query_by_role_and_label(Role::CheckBox, SET_STOCK_WCS).is_some());
     assert!(draft(&mut h).set_stock_wcs, "on by default");
-    let next = rect(&h, Role::Button, "Next");
     h.get_by_role_and_label(Role::CheckBox, SET_STOCK_WCS).click();
     h.run_steps(3);
     assert!(!draft(&mut h).set_stock_wcs);
     assert!(h.query_by_label("Step 1 of 2: Machine").is_some());
     click(&mut h, "Next");
     assert!(h.query_by_label("Step 2 of 2: Review").is_some());
-    same_place(rect(&h, Role::Button, "Finish"), next, "Finish");
+    // #6191: Finish is reachable (was: "at Next's place", a pixel pin).
+    super::fit_rule::reachable_at_min_window(&mut h, "guided setup review", super::fit_rule::Room::Screen, &["Finish"]);
     click(&mut h, "Back");
     assert!(h.query_by_label("Step 1 of 2: Machine").is_some());
     click(&mut h, "Next");

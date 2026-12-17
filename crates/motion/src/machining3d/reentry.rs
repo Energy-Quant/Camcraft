@@ -54,14 +54,14 @@ fn disc_into_solid(moves: &[Move], xy: Point2, z: f64, top: f64) -> bool {
 
 /// The open side of a restart at `s` (a face mill enters from the edge,
 /// never onto the stock): the nearest end, within one tool diameter, of
-/// an earlier straight cut of this level - [`disc_into_solid`] proves its
+/// an earlier cut of this level, a straight or an arc (#5440) - [`disc_into_solid`] proves its
 /// disc cleared - from which a feed at the level reaches `s` inside the
 /// cutter-center area, crossing no planned path and no earlier cut.
 fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Point2> {
     let reach2 = lvl.p.tool_diameter * lvl.p.tool_diameter;
     let mut ends: Vec<(f64, Point2)> = moves
         .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && m.from.z.max(m.to.z) <= tip + 1e-6)
+        .filter(|m| m.kind == MoveKind::Feed && m.from.z.max(m.to.z) <= tip + 1e-6)
         .flat_map(|m| [Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)])
         .map(|e| ((e.x - s.x).powi(2) + (e.y - s.y).powi(2), e))
         .filter(|&(d2, _)| d2 > 1e-12 && d2 <= reach2)
@@ -108,7 +108,10 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
             })
     };
     if !lvl.p.links.approach.center_cutting {
-        if let Some(e) = (lvl.arcs.is_none() && lvl.field.is_none()).then(|| open_side(b.moves(), lvl, a.entry, tip)).flatten() {
+        // #5440: a ring level rides arcs too; only the HSM plan (Adaptive
+        // with its arcs) keeps its own hops.
+        let ring_level = lvl.arcs.is_none() || lvl.p.strategy != crate::machining2d::PocketStrategy::Adaptive;
+        if let Some(e) = (ring_level && lvl.field.is_none()).then(|| open_side(b.moves(), lvl, a.entry, tip)).flatten() {
             let mut trial = b.clone();
             let at = trial.at();
             if (at.x, at.y) != (e.x, e.y) {

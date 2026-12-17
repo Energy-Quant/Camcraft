@@ -307,4 +307,10 @@
 <rect width="600" height="240" fill="white"/>
 <text x="20" y="28">Center Punch - top view</text><rect class="stock" x="80" y="65" width="330" height="115" rx="8"/><ellipse class="axis" cx="140" cy="122" rx="14" ry="14"/><ellipse class="axis" cx="225" cy="122" rx="14" ry="14"/><ellipse class="axis" cx="335" cy="122" rx="42" ry="42"/><path class="link" d="M55 122 H140 M140 122 H225"/><ellipse class="cut" cx="140" cy="122" rx="4" ry="4"/><ellipse class="cut" cx="225" cy="122" rx="4" ry="4"/>
 <text x="20" y="225">One mark at each centre in the band; no cut</text></g>
+<view id="RotaryGuided" viewBox="0 12240 600 240"/>
+<g id="RotaryGuided-diagram" transform="translate(0 12240)" role="img" aria-labelledby="RotaryGuided-title RotaryGuided-desc">
+<title id="RotaryGuided-title">Rotary Guided - oblique view</title><desc id="RotaryGuided-desc">Passes run the length of the bar one way, each bent like the picked guide that steers it, and link back over the top between passes.</desc>
+<rect width="600" height="240" fill="white"/>
+<text x="20" y="28">Rotary Guided - oblique view</text><rect class="stock" x="80" y="85" width="330" height="85" rx="8"/><ellipse class="stock" cx="80" cy="127" rx="25" ry="42"/><ellipse class="stock" cx="410" cy="127" rx="25" ry="42"/><path class="center" d="M45 127 H455"/><path class="axis" d="M100 110 C180 110 180 140 245 140 S310 110 390 110"/><path class="cut" d="M100 98 C180 98 180 128 245 128 S310 98 390 98 M100 122 C180 122 180 152 245 152 S310 122 390 122"/><path class="link" d="M390 98 Q245 60 100 122"/>
+<text x="20" y="225">Passes follow the guide end to end; the guide does not bound them</text></g>
 </svg>

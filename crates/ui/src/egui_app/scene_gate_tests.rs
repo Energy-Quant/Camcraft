@@ -4,6 +4,7 @@
 //! colour-vision palette, the theme) is one walk and, when the content
 //! changed, one upload, and the next frame is still again. On every frame
 //! the gate's answer equals the content digest's.
+//! #6582: a model part's source faces are held and counted.
 //! Gate map: ui::egui_app::scene_gate, ui::overlay_parts, ui::egui_app::world.
 //! Provenance: our own frame-cost tests over our own scene gate.
 
@@ -111,7 +112,7 @@ fn each_changed_input_uploads_once() {
     step(&mut state, "show all off", &|st: &mut State| st.show_all_paths = false, Some(true));
     step(&mut state, "show all on", &|st: &mut State| st.show_all_paths = true, Some(true));
     step(&mut state, "palette", &|st: &mut State| {
-        color_vision_set(&st.world, ColorVision::Tritan);
+        color_vision_set(&mut st.session_prefs, ColorVision::Tritan);
     }, Some(true));
     // The theme's ground is a key of the path lines: they are built
     // again, and the gate checks them by their content.
@@ -181,4 +182,31 @@ fn a_mid_vertex_edit_of_an_unheld_part_uploads() {
         .expect("a part with a middle vertex");
     part.verts[mid][0] += 1.0;
     assert!(gate.changed(&scene), "the middle vertex is seen");
+}
+
+/// #6582: a model part's source faces are held, not walked: two collects of
+/// a still STEP document keep one identity, another record allocation is
+/// another identity of the same content, and a scene whose part lost its
+/// source faces is another scene.
+#[test]
+fn a_part_s_source_faces_are_held_and_counted() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/filleted_block.step");
+    let mut state = State::new();
+    let cmd = camcraft_app::commands::ImportModel::new(&path).expect("imports");
+    state.history.execute(&state.world, cmd);
+    let a = super::identity(&world::collect(&state));
+    let b = super::identity(&world::collect(&state));
+    assert!(a.same(&b), "they differ in: {}", a.diff(&b));
+    let mut bare = world::collect(&state);
+    assert!(bare.parts.iter().any(|p| p.source.is_some()), "the model part carries its source faces");
+    let with = bare.digest();
+    let mut copied = world::collect(&state);
+    for p in &mut copied.parts {
+        p.source = p.source.as_ref().map(|s| camcraft_app::pick::SourcePartition::of_ranges(s.ranges()));
+    }
+    assert!(!a.same(&super::identity(&copied)), "another record allocation is another identity");
+    assert_eq!(copied.digest(), with, "with the same content");
+    bare.parts.iter_mut().for_each(|p| p.source = None);
+    assert!(!a.same(&super::identity(&bare)), "a part without its source faces is another scene");
+    assert_ne!(bare.digest(), with, "and another content");
 }

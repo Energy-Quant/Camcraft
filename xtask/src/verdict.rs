@@ -200,7 +200,7 @@ pub fn verdict(records: &[Record], problems: &[String]) -> (String, bool) {
     }
     let green = faults.is_empty() && red_steps.is_empty();
     let mut out = format!(
-        "## Batch gate verdict: {} ({reported} of {of} lane(s) reported)\n\n{table}",
+        "## Gate verdict: {} ({reported} of {of} lane(s) reported)\n\n{table}",
         if green { "GREEN" } else { "RED" }
     );
     for (title, lines) in [("Red steps", &red_steps), ("Lane faults", &faults)] {

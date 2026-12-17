@@ -335,6 +335,8 @@ fn a_work_offset_off_the_pivot_is_refused() {
 fn a_tilted_move_is_refused_on_the_trunnion() {
     let mut recs = Vec::new();
     section(&mut recs, "OP1", UPRIGHT, [0.0; 3], Some([30.0, 0.0, 0.0]));
-    let out = post(&mch("table_rh"), &cnc::serialize(&recs), index_opts("index"));
-    refused(&out, "turns the part by its setup's part turn on the A B trunnion");
+    // Thrown, not dropped with a warning: every move of the section is
+    // tilted, so a warning would leave a program with no motion.
+    let err = engine::run_with(&haas(), &mch("table_rh"), &cnc::serialize(&recs), &index_opts("index")).expect_err("refused");
+    assert!(err.to_string().contains("turns the part by its setup's part turn on the A B trunnion"), "{err}");
 }

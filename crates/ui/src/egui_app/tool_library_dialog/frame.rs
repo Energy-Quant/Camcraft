@@ -8,10 +8,12 @@
 //! Apply too, and the hint says how many tools Apply updates.
 //! Provenance: our own dialog frame after the #3663 mock-ups and the egui
 //! panel docs; no HSMWorks material involved.
+//! #5958: the kit `Window` draws the title and the close button above
+//! this header row, and this footer row stands in its footer band
+//! (`window`).
 
-use egui::{Align, Button, Layout, RichText, Ui, WidgetInfo, Role};
+use egui::{Align, Button, Layout, RichText, Ui};
 
-use super::super::{colorvision, error_text};
 use crate::state::{ErrorScope, LibraryPage, State, ToolSource};
 use camcraft_app::tools::ToolKind;
 
@@ -19,8 +21,10 @@ use camcraft_app::tools::ToolKind;
 pub(crate) const BACK: &str = "‹ List";
 /// The footer's button on a list page.
 pub(crate) const CLOSE: &str = "Close";
-/// The header's close button (its AccessKit name; it shows "×").
-pub(crate) const CLOSE_WINDOW: &str = "Close the tool library";
+/// #5958: the kit title row's close button: its AccessKit name is the
+/// kit's `ui.close` word (`layout::kit_text`).
+#[cfg(test)]
+pub(crate) const CLOSE_WINDOW: &str = crate::egui_app::layout::KIT_CLOSE;
 pub(crate) const DUPLICATE: &str = "Duplicate";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
@@ -107,8 +111,12 @@ pub(crate) fn face(state: &State) -> Option<Face> {
 }
 
 /// The header row: back, title, tabs, then the close button at the right.
-pub(crate) fn header(ui: &mut Ui, state: &State, face: &Face) -> Option<Ask> {
+pub(crate) fn header(ui: &mut Ui, state: &mut State, face: &Face) -> Option<Ask> {
     let _s = crate::frame_cost::span(HEADER_SPAN);
+    // A new frame: the pages below post the reasons that they draw (#6300).
+    if let Some(v) = state.tool_library.as_mut() {
+        v.begin_reasons();
+    }
     let page = state.tool_library.as_ref().map_or(LibraryPage::Tools, |v| v.page);
     let mut ask = None;
     ui.horizontal(|ui| {
@@ -146,13 +154,6 @@ pub(crate) fn header(ui: &mut Ui, state: &State, face: &Face) -> Option<Ask> {
         if picked != page {
             ask = Some(Ask::Page(picked));
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let r = ui.add(Button::new("×").frame(false));
-            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, CLOSE_WINDOW));
-            if r.on_hover_text("close the tool library; an unapplied draft is dropped").clicked() {
-                ask = Some(Ask::Close);
-            }
-        });
     });
     ask
 }
@@ -165,16 +166,24 @@ pub(crate) struct Draft {
     pub holder_refusal: Option<String>,
 }
 
-/// The footer: the tool editor's refusal (if any), then the hint on the
-/// left and the face's buttons on the right.
+/// Whether the tool editor has a refusal to show under its page.
+#[must_use]
+pub(crate) fn shows_refusal(state: &State, face: &Face) -> bool {
+    matches!(face, Face::Tool { .. }) && state.error_for(ErrorScope::Tool).is_some()
+}
+
+/// The tool editor's refusal, under its page (#5958: the kit's footer
+/// band holds one row, the hint and the buttons). It says only that the
+/// command was refused; the reason is a row of the Issues card (#6300).
+pub(crate) fn refusal(ui: &mut Ui, state: &State) {
+    super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
+}
+
+/// The footer row in the kit's footer band: the hint on the left and the
+/// face's buttons on the right.
 pub(crate) fn footer(ui: &mut Ui, state: &State, face: &Face, draft: &Draft) -> Option<Ask> {
     let component_changed = draft.changed;
     let _s = crate::frame_cost::span(FOOTER_SPAN);
-    if matches!(face, Face::Tool { .. })
-        && let Some(msg) = state.error_for(ErrorScope::Tool)
-    {
-        error_text::error_text(ui, colorvision::text_inks(ui, &state.world).error, msg);
-    }
     let mut ask = None;
     ui.horizontal(|ui| {
         match face {

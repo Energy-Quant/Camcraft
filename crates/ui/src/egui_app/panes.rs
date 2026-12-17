@@ -37,6 +37,7 @@ mod gates;
 mod menu_bar;
 mod menu_rows;
 mod mode_tabs;
+mod op_field_search;
 mod ribbon_ids;
 mod ribbon_layout;
 mod ribbon_row;
@@ -48,6 +49,7 @@ mod section_drop;
 mod status_bar;
 pub(crate) mod status_chips;
 mod table;
+mod theme_door;
 mod view_menus;
 mod workflow;
 
@@ -61,6 +63,8 @@ pub use status_bar::status;
 pub(crate) use status_chips::texts as status_chip_texts;
 pub(super) use cmd::Cmd;
 pub(super) use ribbon_layout::Cell;
+#[cfg(test)]
+pub(super) use op_field_search::FIELDS as OP_FIELDS;
 #[cfg(test)]
 pub(super) use ribbon_search::{hits as search_hits, run as search_run};
 #[cfg(test)]

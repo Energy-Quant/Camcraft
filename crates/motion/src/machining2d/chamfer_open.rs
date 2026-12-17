@@ -13,7 +13,8 @@ use super::chamfer_body::{BodyLevels, ChamferBody};
 use super::chamfer_side::boundary_inside;
 use super::chamfer_wall;
 use super::contour::air_side;
-use super::contour_run_side::{SectionAt, offset_run_side, simple};
+use super::contour_run_offset::offset_run_side;
+use super::contour_run_side::{SectionAt, simple};
 use super::face::GenError;
 use super::levels::{Motion, run_levels};
 

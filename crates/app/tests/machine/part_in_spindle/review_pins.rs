@@ -168,6 +168,7 @@ fn spindle_setup_and_mill_face() -> (World, History) {
     let tool = catalog().into_iter().find(|(name, _)| *name == tool_name).expect("end mill").1;
     h.execute(&world, AddTool::new(&world, tool_name, tool).expect("add end mill"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false,

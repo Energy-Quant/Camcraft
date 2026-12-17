@@ -4,8 +4,18 @@
 
 use flecs_ecs::prelude::World;
 
-use super::NcSimOptions;
+use super::{NcSimError, NcSimOptions};
 use crate::{model, model_fidelity as fidelity};
+
+/// The caller's gouge and deviation tolerance, else `DEV_TOL`: a positive number.
+pub(super) fn tol_of(opts: &NcSimOptions) -> Result<f64, NcSimError> {
+    let tol = opts.tol.unwrap_or(crate::stock_sim::DEV_TOL);
+    if tol.is_finite() && tol > 0.0 {
+        Ok(tol)
+    } else {
+        Err(NcSimError::Refused(format!("the simulation tolerance must be a positive number, not {tol}")))
+    }
+}
 
 /// Guard the same inputs for both simulation and playback. Caller-supplied
 /// target facets and fixture boxes replace the corresponding document inputs;

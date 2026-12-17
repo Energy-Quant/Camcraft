@@ -13,12 +13,13 @@ use super::arcs::push_segs;
 use super::contour_depth::Ladder;
 use super::contour_entry::{Engage, crosses, flatten, say, seam_leads, wall_arc, wall_arc_top};
 use super::contour_comp::{self, SpanCtx};
-use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, tab_window_dive, wall_arc_hop};
+use super::contour_link::{plan_links, push_stay, ring_entry, ring_link, wall_arc_hop};
 use super::contour_peck::uncut_floor;
+use super::contour_ring_link::ring_dive;
 use super::contour_step::{Said, Step, engage_level};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
-use super::tab_bridge::{cached, fit_tabs, keep_cut};
+use super::tab_bridge::{at_seat, cached, fit_tabs, keep_cut, ride_leads};
 use super::face::GenError;
 use super::fillet::Legal;
 use super::fillet_tally::{FilletTally, fillet_floor};
@@ -38,6 +39,9 @@ pub(super) struct PreparedBand {
     /// The lead room's region when it is not `center`: `center` with the
     /// rings that another band cuts on a shared level fenced off (#2677).
     pub room: Option<Region>,
+    /// #2562: the tab cores of the bands below, which this band's cuts keep off (`tab_band`).
+    pub below: Vec<Vec<Point2>>,
+    pub prior: Vec<crate::cl::Move>, // #7158: the moves of the bands cut before this one (`helix_onto` reads them)
 }
 
 pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<PreparedBand, GenError> {
@@ -78,7 +82,7 @@ pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<Prepare
             v
         })
         .collect();
-    Ok(PreparedBand { center, prog, loops, plan, room: None })
+    Ok(PreparedBand { center, prog, loops, plan, room: None, below: Vec::new(), prior: Vec::new() })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -93,6 +97,7 @@ pub(super) fn emit_band(
     lead_notes: &mut Vec<String>,
     tally: &mut FilletTally,
 ) -> Result<(), GenError> {
+    let promoted = super::contour_stay_default::promote(p, exit.is_some(), band.loops.len()); let p = promoted.as_ref().unwrap_or(p); // #6548
     let inside = p.side == Side::Inside;
     // The shared motion envelope: dive_link and substituted_dive read
     // their lifts and feeds through it, so the contour's arms speak
@@ -108,7 +113,7 @@ pub(super) fn emit_band(
     // the per-loop flip below), so the air - the only side a fillet may
     // stand on - is left for climb, right for conventional.
     let legal = Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) };
-    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal };
+    let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
     let mut first_entry = true;
@@ -120,15 +125,14 @@ pub(super) fn emit_band(
     // and the next ring's, cut paths too (#1555: climb's leads cross it).
     let mut last_leads: Vec<Vec<Point2>> = Vec::new();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
-    // #2480 / #2561: each ring's tab windows, fitted once (tab_bridge) and
-    // held against every other cut of the tabbed levels (tab_clear).
-    // Only a level that a ring is cut at holds its tabs against it.
-    let tab_levels: Vec<Vec<u64>> =
-        (0..band.loops.len()).map(|li| lad.ring(li).iter().filter(|&&z| is_tabbed(z)).map(|z| z.to_bits()).collect()).collect();
-    let mut fits = super::tab_clear::fit_loops(&band.loops, &tab_levels, pick, p, &legal);
+    // #2480 / #2561 / #2562: each ring's tab windows, fitted once (tab_bridge), held against every
+    // other cut of its tabbed levels (tab_clear) and kept off the tabs of the bands below (tab_band).
+    let (tab_levels, mut fits) = super::tab_band::band_fits(band, lad, pick, p, &legal);
     // The cut order, and where the stay-down link joins it (contour_link).
     let (sched, stay) = plan_links(p, lad, &band.plan, lead_notes);
+    crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
     for (si, &(z, li)) in sched.iter().enumerate() {
+        crate::cancel::check()?; // #6956: a cancelled job stops at the next ring
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         // A standing tab is material at its window, so a tabbed level never
@@ -189,12 +193,14 @@ pub(super) fn emit_band(
             // (lead_fit.rs), meet the wall on its own tangent, and stay
             // off each other at the seam (contour_entry::seam_leads); the
             // extensions ride the same room (lead_ext).
-            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally) else {
+            let Some((poly, walk, entry, lead, lead_off)) = keep_cut(&ring, ke, p, &legal, lead_notes, tally).map(|c| ride_leads(c, k, keeps.len())) else {
                 continue;
             };
-            if picked.is_some() && k == 0 {
+            if picked.is_some() && k == 0 && at_seat(&ring, ke) {
                 // The first window begins at the pick (tabbed levels too);
-                // a later one begins after a tab, the tab law's start.
+                // a later one begins after a tab, the tab law's start -
+                // also a first one that a tab grew over the pick moved
+                // (#2734; its `tabs:` note names the move).
                 contour_start::lead_held(p, poly[0], &lead)?;
             }
             // The overlap (M11.3 C): the walk retraces its own first
@@ -249,10 +255,8 @@ pub(super) fn emit_band(
             // by the pass link's plunge into material (#3830, #3917 wall side).
             let ring_in = ring_entry(p, ring_to_ring && !tabbed, inside, rzi == 0, arm, hop_z);
             let enter_ring = ring_in.is_some();
-            let wall_arc_on = !inside
-                && arm == Entry3D::Arc
-                && k == 0
-                && !(ring_to_ring && p.links.pass == Link::KeepDown);
+            let keep = ring_to_ring && p.links.pass == Link::KeepDown;
+            let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
                 wall_arc_hop(b, p, hop_z);
             }
@@ -260,19 +264,18 @@ pub(super) fn emit_band(
             // #3132: a None lead-in adds no XY travel at the seam - the
             // wall arc runs back along the seam's tangent like a lead.
             let no_lead_in = p.lead == Lead::None;
-            if wall_arc_on && !tabbed && !no_lead_in {
+            let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
+            let asked = if rzi == 0 { p.entry } else { arm };
+            // #6254: a keep-down link that fails its proof enters the wall side by the asked arc, as the retract links do.
+            let keep_arc = keep && !inside && arm == Entry3D::Arc && !tabbed && !no_lead_in;
+            let kept = keep_arc && ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, true, Some(asked));
+            let try_arc = (wall_arc_on || keep_arc && !kept) && !tabbed && !no_lead_in;
+            if try_arc {
                 let z_top = wall_arc_top(p, rz, rzi, hop_z);
                 let first = lead.first().or(walk.first());
                 match wall_arc(b, &eng, e2, z, z_top, hop_z, first) {
                     Ok(()) => arced = true,
-                    Err(why) => say(
-                        lead_notes,
-                        format!(
-                            "entry: no arc fits beside the wall at the lead-in ({:.3}, {:.3}) - {why}; \
-                             grazing dive there instead",
-                            e2.x, e2.y
-                        ),
-                    ),
+                    Err(why) => say(lead_notes, format!("entry: no arc fits beside the wall at the lead-in ({:.3}, {:.3}) - {why}; grazing dive there instead", e2.x, e2.y)),
                 }
             } else if wall_arc_on && !tabbed {
                 say(lead_notes, "entry: the arc stands down with no lead-in - its descent would run along the seam like a lead; grazing dive at the ring's start".into());
@@ -286,9 +289,10 @@ pub(super) fn emit_band(
             }
             // Ring to ring within one level: the pass link, proved against
             // the rings and this level's dive links.
-            let linked = !arced && ring_to_ring && {
-                let cut = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
-                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring)
+            // A dive that the refused arc's note names stands in once (`try_arc`).
+            let asked = (!try_arc).then_some(asked);
+            let linked = kept || !arced && ring_to_ring && if keep_arc { ring_dive(b, p, e2, z, hop_z, asked); true } else {
+                ring_link(b, p, &legal, &[&band.plan, cut, &link_leads], e2, z, hop_z, tabbed, &mut lifted, enter_ring, asked)
             };
             if arced || linked {
                 // Engaged: the arc ends standing at (e2, z), or the pass link posted the move.
@@ -308,7 +312,8 @@ pub(super) fn emit_band(
                     dives.1.push(vec![d, e2]);
                 }
             } else {
-                tab_window_dive(b, p, e2, hop_z, lead_top, uncut_floor(p, rz, rzi));
+                let over = (keeps.get(k - 1).map_or(ke.0, |kp| kp.1), ke.0); // #7117: over the tab on the same pass
+                super::contour_tab_ride::tab_ride(b, p, &ring, over, e2, (z, lead_top), (hop_z, rz), uncut_floor(p, rz, rzi), legal.air_left);
             }
             first_entry = false;
             let at = b.at();
@@ -376,7 +381,6 @@ pub(super) fn finish_contour(
     }
     Ok(path)
 }
-
 
 /// Which side of travel is air: climb travel (M3, #1555) keeps the
 /// material on the right, so air is left; conventional flips both.

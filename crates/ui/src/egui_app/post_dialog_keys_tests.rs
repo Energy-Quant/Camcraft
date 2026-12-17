@@ -76,12 +76,13 @@ fn escape_closes_the_dialog_without_a_command() {
     assert!(h.state().pending.is_empty(), "Escape queues no command");
 }
 
-/// The header's close button (the kit's, named by its untranslated key at
-/// the pinned rev) closes the dialog and queues nothing.
+/// The header's close button (the kit's, named by its word from the one
+/// kit catalog list, `layout/kit_text.rs`, #5958) closes the dialog and
+/// queues nothing.
 #[test]
 fn the_header_close_button_closes_the_dialog() {
     let mut h = open();
-    h.get_by_role_and_label(Role::Button, "ui.close").click();
+    h.get_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE).click();
     h.run_steps(3);
     assert!(h.state().post_dialog.is_none(), "the close button closes the dialog");
     assert!(h.state().pending.is_empty(), "the close button queues no command");

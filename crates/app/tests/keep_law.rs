@@ -20,6 +20,9 @@
 //! set_operation_area, verify).
 
 mod area_support;
+// #6123: the exact status word of a current operation row.
+#[path = "common/status_word.rs"]
+mod status_word;
 mod pocket_support;
 
 use area_support::*;
@@ -299,6 +302,9 @@ mod stock_source;
 
 #[path = "keep_law/incoming_stock_deficits.rs"]
 mod incoming_stock_deficits;
+
+#[path = "keep_law/model_stock_blank.rs"]
+mod model_stock_blank;
 
 // ---- MCP parity -----------------------------------------------------
 

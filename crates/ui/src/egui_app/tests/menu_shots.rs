@@ -34,7 +34,7 @@ fn render_menu_evidence_5959() {
     shot(&mut h, &out, "op_more_menu.png");
     // The copy menu of the status line.
     let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
-    h.state_mut().state.status = "Contour1: the tool does not reach the wall".to_owned();
+    *h.state_mut().state.status = "Contour1: the tool does not reach the wall".to_owned();
     h.run_steps(3);
     h.get_by_label("Contour1: the tool does not reach the wall").click_secondary();
     shot(&mut h, &out, "copy_menu.png");

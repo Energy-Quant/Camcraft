@@ -27,6 +27,10 @@ use super::Voice;
 pub const MAX_TABS: u32 = 256;
 /// The shortest stretch (mm) of cut between two tabs.
 pub(super) const MIN_RUN: f64 = 1e-3;
+/// The largest start offset (mm) of the automatic tabs (#5318). The
+/// offset wraps around each ring, so a longer one means nothing more;
+/// past this it is a slip of the keyboard, not a length.
+pub const MAX_START_OFFSET: f64 = 100_000.0;
 
 /// Automatic tabs around one closed contour: a fixed count, or as many
 /// as keep the tabs no farther apart than a spacing (mm along the cut).
@@ -49,7 +53,10 @@ pub struct TabOverride {
 /// position per manual tab near a closed contour (world XY, `count` of
 /// them), the automatic tabs of every outer contour, and the contours
 /// that take their own. `suppress` (#5169) names automatic tabs to leave
-/// out, each by a world XY near the tab's middle.
+/// out, each by a world XY near the tab's middle. `start_offset` (#5318)
+/// moves the first automatic tab of every contour this many mm along
+/// its ring (counter-clockwise, wrapped) from the middle of its longest
+/// segment; 0 lays the tabs where they always were.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SheetTabs {
     pub count: u32,
@@ -58,6 +65,7 @@ pub struct SheetTabs {
     pub auto: Option<AutoTabs>,
     pub overrides: Vec<TabOverride>,
     pub suppress: Vec<Point2>,
+    pub start_offset: f64,
 }
 
 impl SheetTabs {
@@ -101,6 +109,17 @@ impl SheetTabs {
         if !self.suppress.is_empty() && !self.automatic() {
             return Err(v.invalid(
                 "a tab is suppressed but no contour asks for automatic tabs - only an automatic tab can be suppressed".into(),
+            ));
+        }
+        let off = self.start_offset;
+        if !(off.is_finite() && (0.0..=MAX_START_OFFSET).contains(&off)) {
+            return Err(v.invalid(format!(
+                "the automatic tab start offset must be 0 to {MAX_START_OFFSET} mm along the cut (it states {off}) - it wraps around each contour"
+            )));
+        }
+        if off != 0.0 && !self.automatic() {
+            return Err(v.invalid(
+                "an automatic tab start offset is stated but no contour asks for automatic tabs - set it to 0, or ask for automatic tabs".into(),
             ));
         }
         for a in self.auto.iter().chain(self.overrides.iter().filter_map(|o| o.auto.as_ref())) {
@@ -213,7 +232,7 @@ pub fn lay(
     }
     for (k, ask) in asks.iter().enumerate() {
         let (Some(ask), Some(ring), Some(c)) = (ask, rings.get(k).and_then(Option::as_ref), cs.get(k)) else { continue };
-        let laid = tabs_auto::place(*ask, ring, &c.pts, &out[k], (h, r), &label(k), v)?;
+        let laid = tabs_auto::place(*ask, ring, &c.pts, &out[k], (h, r, t.start_offset), &label(k), v)?;
         out[k].extend(laid);
     }
     // The automatic tabs the user left out (#5169); the others keep the

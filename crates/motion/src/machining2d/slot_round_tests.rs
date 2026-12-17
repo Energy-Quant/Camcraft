@@ -106,6 +106,38 @@ fn a_floor_wider_than_the_ball_is_cut_in_rows_that_follow_the_radius() {
 }
 
 #[test]
+fn a_ramp_entry_walks_each_row_and_stays_over_the_round_floor() {
+    // #7114: each row is a slot as wide as the ball, so a Ramp walks the
+    // row's own line. By hand (width 10, floor R5, ball R3): the ball
+    // centre stays within rho = 2 of the floor centre (y 0, Z0), on the
+    // ramp too. Width 6 is the one-row slot of the ball's own width.
+    use super::super::entry_warn::{STAND_IN_DIVE_NOTE, is_stand_in_dive};
+    for (width, radius, rows) in [(6.0, 3.0, vec![0.0]), (10.0, 5.0, vec![-2.0, -1.0, 0.0, 1.0, 2.0])] {
+        let sp = SlotParams { entry: Entry3D::Ramp, ..params(width, -5.0) };
+        let path = slot_round(p(-10.0, 0.0), p(10.0, 0.0), &sp, radius).expect("round-bottom slot");
+        assert!(path.is_chained() && path.all_finite(), "W{width}");
+        assert!(
+            path.notes.iter().all(|n| !is_stand_in_dive(n) && n != STAND_IN_DIVE_NOTE),
+            "W{width}: a ramp stays a ramp: {:?}",
+            path.notes
+        );
+        assert!(path.moves.iter().all(|m| m.kind != MoveKind::Plunge), "W{width}: no axial plunge");
+        let cut = cuts(&path);
+        let rho = radius - 3.0;
+        for &d in &rows {
+            assert!(cut.iter().any(|(f, t)| f.y == d && t.z < f.z), "W{width}: row {d} is entered by a ramp");
+        }
+        for (f, t) in &cut {
+            assert!(f.y == t.y && rows.contains(&f.y), "W{width}: a cut off the rows: {f:?} {t:?}");
+            for z in [f.z, t.z] {
+                let zc = z + 3.0 - (radius - 5.0);
+                assert!(zc >= 0.0 || f.y.hypot(zc) <= rho + 1e-9, "W{width}: under the floor: {f:?} {t:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_large_floor_radius_keeps_the_requested_depth() {
     // The floor's lowest point is Z17. Even a nearly flat arc must not
     // change that depth when its radius is larger than Z's precision.

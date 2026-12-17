@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SelectPost, SetPostScriptOptions, SetSetupWorkOffset, SetStock, SetWcsOrigin,
+    SelectPost, SetPostScriptOptions, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_rotate_point};
@@ -111,6 +111,10 @@ fn doc(index: bool, image: bool) -> World {
             }
         }
         h.execute(&world, ok(SetWcsOrigin::for_setup(&world, Some(s), Location { pos: at, ..Location::default() }), "wcs"));
+        // #5455: an origin on the pivot (or its image) states so.
+        if turn.is_none() || image {
+            h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, s, Some([0.0; 3])), "pivot"));
+        }
         let stock = Location { pos: Point3::new(0.0, 0.0, base), ..Location::default() };
         h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx, dy, dz }, stock), "stock"));
         let slot = OpParams::Slot {

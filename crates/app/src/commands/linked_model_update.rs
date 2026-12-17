@@ -153,5 +153,7 @@ fn update(
         .with_budget(import.facet_budget)
         .with_step_source(import.step_source.clone())
         .with_source(Some(source))
-        .with_source_faces(import.source_faces.clone()))
+        .with_source_faces(import.source_faces.clone())
+        .with_brep_faces(import.brep_faces.clone())
+        .with_threads(import.threads.clone()))
 }

@@ -99,9 +99,11 @@ fn offer(h: &mut H, name: &str) -> Vec<String> {
 
 /// Open the "Add component" combo box and pick the item `text`.
 fn add_by_clicks(h: &mut H, text: &str) {
+    library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
+    h.run_steps(4);
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, text).click();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
     h.run_steps(3);
 }
 
@@ -160,11 +162,10 @@ fn a_lathe_stack_the_resolver_refuses_shows_the_refusal_by_name() {
     add_by_clicks(&mut h, "PCLNR2525M12");
     add_by_clicks(&mut h, "CNMG120408 in PCLNR2525M12 CSW1");
     let refusal = format!("The stack does not resolve: tool '{GROOVE}': a ");
-    assert!(
-        library_window(&h).query_all_by_label_contains(&refusal).next().is_some(),
-        "the group names the refusal"
-    );
-    assert!(library_window(&h).query_all_by_label_contains("assembly is not resolved yet").next().is_some());
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, &refusal), "the refusal is the hover text");
+    assert!(library_window(&h).query_all_by_label_contains(&refusal).next().is_none(), "the page prints no reason");
+    assert!(library_window(&h).query_all_by_label_contains(stack::DOES_NOT_RESOLVE).next().is_some(), "the page shows the state word");
+    assert!(super::tool_library_assembly::reasons::posted_has(&h, "assembly is not resolved yet"), "the hover text carries the whole reason");
     let steps = done(&h);
     click_window_button(&mut h, stack::APPLY);
     assert_eq!(done(&h), steps, "a refused stack adds no undo step");
@@ -211,6 +212,10 @@ fn the_stack_row_shows_the_overhang_of_a_lathe_bar() {
     assert_eq!(stack::overhang_text(Some((12.5, None))).as_deref(), Some("Overhang: 12.500 mm"));
     assert_eq!(stack::overhang_text(None), None, "a stack with no bore states no overhang");
     assert_eq!(crate::state::innermost_overhang(&[], &links, &table), None);
+    let warn = stack::overhang_warning_text(Some((150.0, 30.0, Some(20.0)))).expect("7.5xD overhang and 1.5xD grip warn");
+    assert!(warn.contains("overhang") && warn.contains("grip"), "{warn}");
+    assert_eq!(stack::overhang_warning_text(Some((60.0, 70.0, Some(20.0)))), None, "in-limit stack does not warn");
+    assert_eq!(stack::overhang_warning_text(None), None);
     assert!(stack::LATHE_OVERHANG_HOVER.contains("nose face of the bore"), "{}", stack::LATHE_OVERHANG_HOVER);
     assert!(stack::STICKOUT_HOVER.contains("cutting tip"));
 }

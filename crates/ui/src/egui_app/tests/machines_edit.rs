@@ -18,6 +18,7 @@ use egui::accesskit::Role;
 use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
 use super::*;
 use crate::egui_app::machine_file_editor::Prompt;
+use crate::egui_app::machines_pane::USE_FOR_SETUP;
 
 /// A fresh, empty user machines folder for one test.
 pub(super) fn user_dir(tag: &str) -> PathBuf {
@@ -47,6 +48,20 @@ pub(super) fn press(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(4);
     h.get_by_label(label).click();
+    h.run_steps(3);
+}
+
+/// Press one of the library's file actions ("Edit machine"; the ribbon has an "Edit" word too).
+pub(super) fn act(h: &mut Harness<'static, ShellUi>, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run_steps(3);
+}
+
+/// Pick `kind` in the library's "New..." menu: a blank file opens.
+pub(super) fn new_blank(h: &mut Harness<'static, ShellUi>, kind: &str) {
+    h.get_by_role_and_label(Role::ComboBox, "New...").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, kind).click();
     h.run_steps(3);
 }
 
@@ -90,7 +105,7 @@ fn a_template_machine_takes_new_travels_and_codes_and_saves_to_the_user_folder()
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "Lathe");
-    press(&mut h, "New from template");
+    act(&mut h, "Duplicate");
     let model = h.state().state.machines_pane.editor.as_ref().map(|e| e.draft.model());
     assert_eq!(model.as_deref(), Some("TURNING CENTER 2-AXIS copy"));
     // Travels: the lathe's X turret is the first part under the bed.
@@ -139,9 +154,7 @@ fn a_backwards_travel_is_refused_on_its_field_and_nothing_is_written() {
     let mut h = harness_with_user_dir(Some(dir.clone()));
     h.run();
     open_machines(&mut h);
-    h.state_mut().state.machines_pane.kind_filter = Some(0); // New blank needs a kind (#816)
-    h.run_steps(2);
-    press(&mut h, "New blank");
+    new_blank(&mut h, "Mill");
     type_into(&mut h, "X travel min", "100");
     type_into(&mut h, "X travel max", "50");
     h.get_by_label("Validation: 1 refusal - save blocked");
@@ -167,7 +180,7 @@ fn a_bare_m_code_is_refused_on_its_field_and_blocks_the_save() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "Lathe");
-    press(&mut h, "New from template");
+    act(&mut h, "Duplicate");
     for (f, c) in [("Live tool C on", "M154"), ("Live tool C off", "M155"), ("Live tool spindle on", "M133"), ("Live tool spindle off", "M135")] {
         type_into(&mut h, f, c);
     }
@@ -196,7 +209,7 @@ fn editing_a_shipped_machine_saves_as_a_copy() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "VMC 3-axis");
-    press(&mut h, "Edit machine");
+    act(&mut h, "Edit machine");
     assert!(h.state().state.machines_pane.editor.as_ref().is_some_and(|e| e.draft.read_only));
     h.get_by_label("Shipped machine - read-only; Save As writes your own copy");
     press(&mut h, "Save machine");
@@ -222,7 +235,7 @@ fn a_hand_written_user_file_keeps_its_unknown_keys_through_an_edit_and_save() {
     h.run();
     open_machines(&mut h);
     select_row(&mut h, "SHOP MILL");
-    press(&mut h, "Edit machine");
+    act(&mut h, "Edit machine");
     type_into(&mut h, "X travel max", "120");
     press(&mut h, "Save machine");
     assert_eq!(prompt(&h), Some(Prompt::Save(path.clone())), "Save over its own file asks first");
@@ -235,35 +248,8 @@ fn a_hand_written_user_file_keeps_its_unknown_keys_through_an_edit_and_save() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Row labels of the catalogue entries `keep` accepts.
-fn rows_where(
-    h: &Harness<'static, ShellUi>,
-    keep: impl Fn(&camcraft_app::machine::library::MachineEntry) -> bool,
-) -> Vec<String> {
-    let l = h
-        .state()
-        .state
-        .machines_pane
-        .list
-        .as_ref()
-        .expect("the catalogue was read");
-    l.iter()
-        .filter(|e| keep(e))
-        .map(super::super::machines_pane::row_label)
-        .collect()
-}
-
-fn present(h: &Harness<'static, ShellUi>, label: &str) -> bool {
-    h.query_by_label(label).is_some()
-}
-
-fn new_blank_disabled(h: &Harness<'static, ShellUi>) -> bool {
-    use egui_kittest::kittest::NodeT;
-    h.get_by_label("New blank").accesskit_node().is_disabled()
-}
-
-/// Open a dropdown (a ComboBox showing `now`) and pick `to`, the kind
-/// dropdown or the editor's Post field (#2374), with real pointer events like a user.
+/// Open a dropdown (a ComboBox showing `now`) and pick `to` (the
+/// editor's Post field, #2374), with real pointer events like a user.
 pub(super) fn pick_kind(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) {
     // A dropdown below the pane's fold is scrolled into view first.
     h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(now)).scroll_to_me();
@@ -279,46 +265,21 @@ pub(super) fn pick_kind(h: &mut Harness<'static, ShellUi>, now: &str, to: &str) 
     h.run_steps(3);
 }
 
-/// Issue #816: the kind dropdown starts on "All" (every row, New blank
-/// shut), a kind filters the list and opens New blank, "All" restores.
+/// Issue #816, #6570: "New..." offers every kind, and a pick opens a blank
+/// file of that kind; the menu waits while a file is open in the editor.
 #[test]
-fn the_kind_dropdown_filters_the_list_and_gates_new_blank() {
-    use camcraft_app::machine::Kind;
+fn the_new_menu_offers_every_kind_and_opens_a_blank_of_the_pick() {
+    use crate::egui_app::machines_window::rows::GROUPS;
     let mut h = harness_with_user_dir(None);
     h.run();
     open_machines(&mut h);
-    h.run_steps(3);
-    let all = rows_where(&h, |_| true);
-    let lathes = rows_where(&h, |e| e.kind == Some(Kind::Lathe));
-    let others = rows_where(&h, |e| e.kind != Some(Kind::Lathe));
-    assert!(
-        !lathes.is_empty() && !others.is_empty(),
-        "the library has lathes and non-lathes"
-    );
-    // "All" by default: every row, New blank disabled.
-    assert!(h.state().state.machines_pane.kind_filter.is_none());
-    for r in &all {
-        h.get_by_label(r);
+    for (kind, label) in GROUPS.into_iter().filter_map(|(k, l)| Some((k?, l))) {
+        new_blank(&mut h, label);
+        assert_eq!(draft_at(&h, "/general/kind").as_ref().and_then(|v| v.as_str()), Some(kind.word()));
+        assert!(h.query_by_role_and_label(Role::ComboBox, "New...").is_none(), "no second draft over an open one");
+        h.state_mut().state.machines_pane.editor = None;
+        h.run_steps(3);
     }
-    assert!(new_blank_disabled(&h), "New blank is shut under All");
-    // Pick Lathe through the dropdown.
-    pick_kind(&mut h, "All", "lathe");
-    for r in &lathes {
-        assert!(present(&h, r), "lathe row {r} stays");
-    }
-    for r in &others {
-        assert!(!present(&h, r), "row {r} is filtered out");
-    }
-    assert!(
-        !new_blank_disabled(&h),
-        "New blank opens once a kind is picked"
-    );
-    // Back to All restores the full list and shuts New blank.
-    pick_kind(&mut h, "lathe", "All");
-    for r in &all {
-        h.get_by_label(r);
-    }
-    assert!(new_blank_disabled(&h));
     assert_no_commands(&h);
 }
 
@@ -332,8 +293,7 @@ fn a_blank_mill_swaps_its_flood_for_air_m7_and_keeps_it_through_save_and_reload(
     let mut h = harness_with_user_dir(Some(dir.clone()));
     h.run();
     open_machines(&mut h);
-    pick_kind(&mut h, "All", "mill");
-    press(&mut h, "New blank");
+    new_blank(&mut h, "Mill");
     let list = "/kinematics/default/parts/0/parts/3/tool_station/coolants";
     assert_eq!(draft_at(&h, &format!("{list}/0/name")).and_then(|v| v.as_str().map(str::to_owned)).as_deref(), Some("Flood"));
     // A name alone is refused by name.
@@ -362,39 +322,56 @@ fn a_blank_mill_swaps_its_flood_for_air_m7_and_keeps_it_through_save_and_reload(
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #5546: the colour of the painted "New blank" and the fill under it.
-fn new_blank_paint(h: &Harness<'static, ShellUi>) -> (egui::Color32, egui::Color32) {
-    let room = h.get_by_label("New blank").rect().expand(1.0);
+/// #5546: the colour of the painted `label` and the fill under it.
+pub(super) fn paint_of(h: &Harness<'static, ShellUi>, label: &str) -> (egui::Color32, egui::Color32) {
+    let room = h.get_by_label(label).rect().expand(1.0);
     let (mut flat, mut todo): (Vec<egui::Shape>, Vec<_>) = (Vec::new(), h.output().shapes.iter().map(|s| s.shape.clone()).collect());
     while let Some(s) = todo.pop() {
         if let egui::Shape::Vec(v) = s { todo.extend(v) } else { flat.push(s) }
     }
-    let text = flat.iter().find_map(|s| if let egui::Shape::Text(t) = s && t.galley.text() == "New blank" { Some(t) } else { None }).unwrap_or_else(|| panic!("no painted New blank"));
+    let text = flat.iter().find_map(|s| if let egui::Shape::Text(t) = s && t.galley.text() == label { Some(t) } else { None }).unwrap_or_else(|| panic!("{label} is not painted"));
     let at = text.visual_bounding_rect().center();
     let fill = |s: &egui::Shape| if let egui::Shape::Rect(r) = s && r.fill.a() > 0 && r.rect.contains(at) && room.contains_rect(r.rect) { Some(r.fill) } else { None };
     let under: Vec<_> = flat.iter().filter_map(fill).collect();
-    assert_eq!(under.len(), 1, "one filled rect under New blank: {under:?}");
+    assert_eq!(under.len(), 1, "one filled rect under {label}: {under:?}");
     let section = text.galley.job.sections.first().map_or(text.fallback_color, |s| s.format.color);
     (text.override_text_color.unwrap_or(if section == egui::Color32::PLACEHOLDER { text.fallback_color } else { section }), under[0])
 }
 
-/// #5546: enabled, New blank reads 4.5:1 on its fill; disabled, it stays plain.
+/// #5546: enabled, the primary action reads 4.5:1 on its fill; disabled, it stays plain.
 #[test]
-fn the_new_blank_label_reads_at_the_body_tier_on_its_fill() {
+fn the_primary_label_reads_at_the_body_tier_on_its_fill() {
+    let mut h = harness_with_user_dir(None);
+    h.run();
+    open_machines(&mut h);
+    let lathe = h.state().state.machines_pane.list.as_ref().and_then(|l| l.iter().position(|e| e.name == "Lathe")).expect("listed");
+    for (t, name) in [(theme::Tokens::DARK, "dark"), (theme::Tokens::LIGHT, "light")] {
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(name.to_owned()));
+        h.state_mut().state.machines_pane.selected = Some(lathe);
+        h.run_steps(4);
+        assert!(theme::current() == t, "the frame is painted in the {name} theme");
+        let (ink, fill) = paint_of(&h, USE_FOR_SETUP);
+        let r = crate::egui_app::contrast::ratio(ink, fill);
+        assert!(r >= crate::egui_app::contrast::BODY, "{name}: {ink:?} on {fill:?} reads {r:.2}:1");
+        h.state_mut().state.machines_pane.selected = None;
+        h.run_steps(4);
+        let (off_ink, off_fill) = paint_of(&h, USE_FOR_SETUP);
+        assert!(off_fill != fill && off_fill != t.accent && off_ink != theme::on_accent(&t), "{name}: disabled keeps the plain button");
+    }
+}
+
+/// #5546: the button that starts a blank machine file reads 4.5:1 on its fill.
+#[test]
+fn the_new_label_reads_at_the_body_tier_on_its_fill() {
     let mut h = harness_with_user_dir(None);
     h.run();
     open_machines(&mut h);
     for (t, name) in [(theme::Tokens::DARK, "dark"), (theme::Tokens::LIGHT, "light")] {
-        theme_set(&h.state_mut().state.world, &ThemeRef::Named(name.to_owned()));
-        h.state_mut().state.machines_pane.kind_filter = Some(0);
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(name.to_owned()));
         h.run_steps(4);
         assert!(theme::current() == t, "the frame is painted in the {name} theme");
-        let (ink, fill) = new_blank_paint(&h);
+        let (ink, fill) = paint_of(&h, "New...");
         let r = crate::egui_app::contrast::ratio(ink, fill);
         assert!(r >= crate::egui_app::contrast::BODY, "{name}: {ink:?} on {fill:?} reads {r:.2}:1");
-        h.state_mut().state.machines_pane.kind_filter = None;
-        h.run_steps(4);
-        let (off_ink, off_fill) = new_blank_paint(&h);
-        assert!(off_fill != fill && off_fill != t.accent && off_ink != theme::on_accent(&t), "{name}: disabled keeps the plain button");
     }
 }

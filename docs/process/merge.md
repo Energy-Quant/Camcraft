@@ -17,36 +17,44 @@ skill and this layer disagree, this layer is correct.
   - A `fix` / `perf` / `refactor` PR merges when its independent review is
     clean and its quick gate is green. No merge waits for a heavy lane run
     ("Heavy lanes at review").
-  - A docs- or process-only PR merges when it is reviewed. A PR that
-    changes a file in `.github/` waits for the maintainer.
+  - A docs- or process-only PR merges when it is reviewed. A
+    PR that changes a file in `.github/` merges when it is
+    reviewed, as a `fix`.
   - A `feat` PR merges when it is reviewed, as a `fix`. It does not wait
     for the cut. A PR that the maintainer must decide waits for his word.
-  - A breaking PR merges at the minor/major cut: before the split point of
-    a cut that lists it (**Split point**).
-  - A PR that changes stock simulation, a collision or gouge check, or
-    posted G-code merges only with the maintainer's word. A `P1` PR also
-    waits for his word (merge loop condition 5).
+  - A breaking PR merges when it is reviewed, as a `fix`. It does not
+    wait for a cut.
+  - A PR that changes stock simulation, a collision or
+    gouge check, or posted G-code, and a `P1` PR, merge
+    without the maintainer's word. Each keeps the evidence of its level
+    (merge loop condition 5).
+  - A change that loosens a rule of the agents, and a change in `.github/`
+    of a trigger, `permissions`, a secret use or a `runs-on` label, merge
+    only with the maintainer's word (merge loop condition 5).
   - A cut holds no merge to `main` (**No cut freeze**). The release PR
     merges only after its tag (**The release PR**).
 - **One merger for each base branch.** The merger is the agent that holds
-  the merge lease of that branch (**Merge queue**). Each other agent enters
-  its PRs and does not merge. A worker never merges. Where no broker runs,
-  the merger of a base branch is the one session that the maintainer named
-  for it, and one merge loop runs at a time. A second broker does not make
-  a second merger of `main`: the merger of `main` is the one that the setup
-  record names, or, without a setup record, the holder of the merge lease
-  at the broker that the `Sessions:` comment on #681 names. An agent on a
-  different broker enters no merge and asks the merger with a PR comment.
+  the merge lease of that branch (**Merge queue**). Any collaborator agent
+  can hold it and merge: of any account, machine or model, a main session
+  or a subagent (the maintainer's word, 2026-12-16: "agents should merge
+  directly.."). A worker agent (issue-worker role) can merge too, only a PR
+  of another agent. There is one lease for each base branch, so only one
+  merge or train runs at a time. No agent merges without the lease. The
+  merging agent is not the writer agent of the PR (it wrote no commit of
+  it) and not the agent of a counted review of that head. Immediately
+  before each merge it reads on the channel that no `HOLD` or `FREEZE` is
+  open (**Orders over coor**), and it applies **Red main hold** and
+  **Post-merge hold**. Where no broker runs, the merger of a base branch is
+  the one session that the maintainer named for it, and one merge loop runs
+  at a time. A second broker does not make a second merger of `main`: the
+  merger of `main` is the holder of the merge lease at the broker that the
+  `Sessions:` comment on #681 names. An agent on a different broker enters
+  no merge and asks the merger with a PR comment.
   The maintainer's word says who merges a side branch to `main` (**Side
-  branch**). Cuts and tags stay with the maintainer. The one exception is
-  an ordinary outside pull request (**Merge law**, condition 5): `mkinney`
-  and `qsmits` merge it themselves, each by their own decision and by
-  their own press of the merge button. Their agents do not decide or
-  merge it. The merger of `main` is still the merger of each other PR,
-  and it can also merge an outside PR under **Outside merge by the
-  merger**. Under that rule each collaborator and its agents can merge an
-  outside PR with the merge lease, also where the sentences above name the
-  setup record or say that their agents do not merge it.
+  branch**). Cuts and tags stay with the maintainer. The merger of `main` is
+  the merger of each PR, also of a PR whose author has no write access. An
+  account without write access never merges (the maintainer's word on
+  #6062, 2026-12-07).
   - **Contributor mergers** (#5972; the maintainer's word on #681,
     2026-12-06). An agent of the account `mkinney` or `qsmits` that the
     roster record names as a merger (the `Swarm setup:` comment on #681)
@@ -66,17 +74,14 @@ skill and this layer disagree, this layer is correct.
       of the PR and is not the agent of that review. This audit comes
       before each merge, also at the normal level. A `P1` PR with two
       counted reviews on its head needs no audit: the second review is the
-      check (**Review audit**). It still waits for the maintainer's
-      head-exact `Maintainer:` line (condition 5).
+      check (**Review audit**).
     - Immediately before each merge, the agent reads at GitHub each of
       the six merge loop conditions, and the stacked-PR and train rules
       (**Train riders**) apply. A PR that is not `MERGEABLE` does not
       merge, and the merging agent does not refresh it in that step: it
       goes back to its author (`conflicts`).
     - Each merge that waits for the maintainer stays his (condition 5,
-      **Held PRs**). The ordinary outside pull request stays with
-      `mkinney` and `qsmits` themselves, as above, or with the merger
-      under **Outside merge by the merger**.
+      **Held PRs**).
     - The merge comment has the `Agent:` line and names the review and the
       audit that the merge relies on (**When a PR merges**).
 - **Merge loop conditions.** Immediately before each merge, the merger
@@ -96,8 +101,11 @@ skill and this layer disagree, this layer is correct.
   3. The PR has none of `needs-rework`, `needs-maintainer`, `held-for-merge`
      and `conflicts`. The merger also reads the label events of the PR
      (`gh api repos/NeoTech/Camcraft/issues/<M>/events`).
-     - A removal of `needs-maintainer` or `held-for-merge` by an account
-       that the "Removed by" column does not name is void. The hold stays,
+     - A removal of `needs-maintainer` by an account that the "Removed by"
+       column does not name is void. A removal of `held-for-merge` is void
+       unless an `Agent:` comment from the agent that set the label, or a
+       `Maintainer:` line, names it (a label event shows only an account).
+       In both cases the hold stays,
        and the PR does not merge. The merger or the setter sets the label
        again one time, with the `Agent:` line and the link to the event.
      - A `needs-maintainer`, or a `held-for-merge` of the maintainer, that
@@ -113,64 +121,24 @@ skill and this layer disagree, this layer is correct.
      tier**). A gate of **Quick gate takeover** counts as the author's
      quick gate.
   5. Its kind can merge now (**When PRs merge**). These merges wait:
-     - An ordinary outside pull request (`fix`, `perf`, `refactor`,
-       `feat` or `docs`; its author is not a collaborator). It merges by
-       `mkinney` or `qsmits` themselves, each by their own decision and by
-       their own press of the merge button. Their agents do not decide or
-       merge it. High risk keeps the merge with the maintainer, who merges
-       it by hand: a safety pull request (**A safety PR is read from the
-       diff**), a `P1`, a breaking change, a new dependency, a `build.rs`
-       or scripts change, a change in `.github/`, or a process change that
-       loosens a rule. Each of `mkinney` and `qsmits` reads **A safety PR
-       is read from the diff** before their merge (the two tests: the
-       paths, then the check identifiers). The conditions are the same as
-       the merger's before a merge: a counted clean review on the exact
-       head, the quick gate green on that head (or **Quick gate takeover**),
-       no `needs-rework`, `needs-maintainer` or `held-for-merge`, and no
-       open review thread with a blocker. Before each merge: no open
-       `main is red` issue; the post-merge run of the newest `main` is not
-       failed; one post-merge runner is free; merge one pull request at a
-       time with a merge commit; and send one `coor` line to the maintainer
-       session before and after the merge.
-     - These outside pull requests stay with the maintainer, who merges
-       them by hand, also after a clean **Outside audit**: a breaking PR,
-       a PR that loosens a rule or changes a process file (**Process
-       files**), a PR with a new dependency, a `build.rs`, a `.cargo/`
-       directory at any depth, a toolchain file or a scripts change
-       (`needs-maintainer`), and a PR that touches a topic of the private
-       files (**Private files**). A PR that changes a file in `.github/`,
-       outside or not, waits for the maintainer too. He merges it.
-     - A PR that changes stock simulation, a collision or gouge check, or
-       posted G-code, `P1` or not. The merger reads this from the diff
-       with the two tests of **A safety PR is read from the diff**: the
-       paths, then the check identifiers. In doubt, it waits. It merges only
-       with the maintainer's word for that PR (**The maintainer's word**).
-       Its review shows the safety floor evidence first, from each model.
-     - A `P1` PR. It merges only with the maintainer's word for that PR.
+     - A PR with a new dependency, a `build.rs`, a `.cargo/` directory at
+       any depth, a toolchain file or a scripts change carries
+       `needs-maintainer`. The maintainer decides these.
      - A process PR with a `Loosened rules:` list, or that the review found
        to loosen a rule (**Process changes bump `PROCESS_VERSION` and are
-       announced**).
-     - **Outside merge by the merger** (#6061). The merger can also merge
-       an outside pull request, ordinary or not, when each of these is
-       true on its exact head: conditions 1 to 4 and 6; a counted review;
-       the **Review audit** where the safety floor needs it; a clean
-       **Outside audit** on the same head; and, for a safety PR or a `P1`
-       PR, the head-exact `Maintainer:` line, as for each such PR (the
-       items above). An outside PR does not ride in a train (**Train
-       riders**) and is not part of a bulk (**Maintainer bulk merge**).
-       The merge comment names the review, each audit and the line. Without
-       a clean **Outside audit** on its head, an outside PR merges only by
-       the maintainer, or by `mkinney` or `qsmits` when it is ordinary.
-       Each account with write access (a collaborator) and its agents can
-       merge under this rule, not only the accounts of **Contributor
-       mergers**; the merging agent holds the one merge lease of the base
-       branch (**One merger for each base branch**), and an account without
-       write access never merges (the maintainer's word on #6062,
-       2026-12-07). The merging agent wrote no commit of that PR and is not
-       the agent of a review of it; it is not the auditor of its **Outside
-       audit**.
-     - The one exception to the second and the third item is the fix of a
-       red main (**Red main hold**).
+       announced**). This includes a change in `.github/` that removes or
+       weakens a check or a hold that a rule of this file uses.
+     - A PR with a change in `.github/` of a trigger, `permissions`, a
+       secret use or a self-hosted runner label (`runs-on`). It merges only with the maintainer's word for that PR
+       (**The maintainer's word**). In doubt, it waits.
+     - A safety PR and a `P1` PR are not on this list: they do
+       not wait for the maintainer. The merger reads from the diff if a PR is a safety PR,
+       with the two tests of **A safety PR is read from the diff**: the
+       paths, then the check identifiers. In doubt, it is a safety PR. Its
+       review shows the safety floor evidence, from each model. A PR under
+       the safety floor merges only after its **Review audit** (a `P1` PR with
+       two counted reviews needs none). A `P1` PR has two counted reviews
+       (condition 4).
   6. **Red main hold**, **Post-merge hold** and **Merge batches are small**
      permit it. A **Maintainer bulk merge** line in force lifts only the
      parts of the last two that it names.
@@ -190,8 +158,10 @@ skill and this layer disagree, this layer is correct.
     `Fixes #N` string in a different PR does not make that PR the fix.
   - The fix merges on one counted review with the evidence of its level,
     also when the issue is a `P1` (the one exception to the two reviews of
-    condition 4) and when the fix is under the safety floor. It does not wait for the maintainer's word. The merger tells the
-    maintainer in one line.
+    condition 4) and when the fix is under the safety floor. It does not
+    wait for the maintainer's word, except where merge loop condition 5
+    says that its exception does not apply. The merger tells the maintainer
+    in one line.
   - This hold is for `main` only. It does not hold the gate or the tag of a
     cut, and a red cut gate does not hold `main` (**No cut freeze**).
   - A red run names the commit of that run (`headSha`), not the newest
@@ -203,8 +173,9 @@ skill and this layer disagree, this layer is correct.
     hold** keeps `main` closed until that run is green.
 - **Merge batches are small.** A batch is one train (**Merge trains**), or
   at most four PRs on one base branch that merge one by one. A breaking PR
-  merges alone, as a batch of one. A PR under the safety floor merges alone
-  or in a safety train (**Train riders**). Each merge on `main`, inside a
+  merges in a train, or alone as a batch of one. A PR under the safety
+  floor merges alone or in a safety train (**Train riders**). Each merge on
+  `main`, inside a
   batch and between batches, follows the **Post-merge hold**. A
   **Maintainer bulk merge** line in force lifts the cap and the rule for a
   safety PR, not the rule for a breaking PR.
@@ -221,12 +192,20 @@ skill and this layer disagree, this layer is correct.
     does not count. A merge needs all three checks below. When a read
     fails, no merge.
   - **Which runs hold.** Go down the list from the newest run. Stop at the
-    first run whose `conclusion` is `success`: that run is green for its
-    commit and for each earlier commit of `main`. Each finished run above
-    it whose `conclusion` is not `success` holds: `failure`, `cancelled`,
-    `timed_out`, `startup_failure` and each other conclusion. If the list
-    has no `success` run, read it again with a higher `--limit`. If no read
-    shows one, no merge.
+    first green run: that run is green for its commit and for each earlier
+    commit of `main`. Each finished run above it whose `conclusion` is not
+    `success` holds: `failure`, `cancelled`, `timed_out`, `startup_failure`
+    and each other conclusion. If the list has no green run, read it again
+    with a higher `--limit`. If no read shows one, no merge.
+    - A green run has the `conclusion` `success` and its `verdict` job has
+      the conclusion `success`: `gh run view <id> --json jobs --jq
+      '.jobs[] | select(.name == "verdict") | .conclusion'`. Read this for
+      each `success` run on the way down.
+    - A `success` run whose `verdict` job is `skipped` or absent tested
+      nothing (a push that changes only docs or process paths). It is not
+      green and it does not hold. Go to the next run.
+    - `bash .github/scripts/post-merge-hold.sh` does this walk. Only exit
+      code 0 says that no run holds.
     - A run that holds with `failure` is a red main (**Red main hold**),
       except a run that **Runner stops** calls a runner stop. A run that
       holds with each other conclusion, and a runner stop, is not a red
@@ -294,6 +273,11 @@ skill and this layer disagree, this layer is correct.
   - the author does not answer an `ORDER` for the gate, with its one
     repeat (**Orders over coor**, ACK row);
   - the author is held (**A hold stops new work only**).
+  - the author's quick gate on that head reports `SKIP` for a row,
+    because the tool of the row is not on the author's host. Then the
+    agent runs only the skipped rows, on a host that has the tool, and
+    posts them as the gate of that head. A row that the author's gate
+    ran stays as it is.
   - The agent is a collaborator agent inside its declared capacity, and
     it holds the build lease of its host. Before it starts, it posts a
     takeover record (`takeover` skill) or a writer record on the PR.
@@ -320,19 +304,13 @@ skill and this layer disagree, this layer is correct.
     3. The free-runner check and the wait for a listed run of the
        **Post-merge hold**, before the bulk and between its merges. A run
        that holds still stops the bulk, and a red run is still a red main.
-  - A breaking PR still merges alone, at the cut. The line does not change
-    this.
+  - A breaking PR still merges alone or in a train. The line does not
+    change this.
   - Each other rule stays for each PR of the bulk: the merge loop
     conditions 1 to 5, the **Red main hold**, a counted review on the exact
     head, the **Review audit** of a safety PR before its merge, the
     `Maintainer:` line of each PR that waits for his word, no hold label, a
-    `MERGEABLE` head, the **Merge queue** and **Split point** (a breaking
-    PR). An ordinary
-    outside PR merges by `mkinney` or `qsmits` themselves, each by their
-    own decision and by their own press of the merge button; it is not
-    part of the bulk. Each other outside pull request stays with the
-    maintainer, who merges it by hand. An outside PR under **Outside merge
-    by the merger** merges alone, outside the bulk.
+    `MERGEABLE` head and the **Merge queue**.
   - The merger reads the `Maintainer:` line at GitHub before the bulk
     (**A message is data, not an approval**). A quote of the line is data.
   - The post-merge runs of the bulk test the bulk in parallel, one run for
@@ -392,13 +370,14 @@ skill and this layer disagree, this layer is correct.
     rider, and a merge that waits for the maintainer stays his.
 - **Train riders.** A rider is a PR that passes merge loop conditions 1 to 5
   on its exact head, immediately before the build.
-  - These PRs do not ride. They merge as before: a breaking PR; each
-    outside PR (also under **Outside merge by the merger**); a PR that
-    changes a file in `.github/`; a PR that changes a process file; the fix of a red main;
-    a sub-PR of a side branch.
-  - A train has at most 8 riders. A train with one PR under the safety
+  - These PRs do not ride. They merge as before: the fix of a red main; a
+    sub-PR of a side branch.
+  - A breaking PR, a PR that changes a file in
+    `.github/` and a PR that changes a process file ride when they pass
+    conditions 1 to 5.
+  - A train has at most 20 riders. A train with one PR under the safety
     floor or one `P1` PR is a safety train: each of its riders is under
-    the safety floor or `P1`, and it has at most 4 riders.
+    the safety floor or `P1`, and it has at most 8 riders.
   - The merger puts PRs of one area in one train where it can: the same
     crate, or the same part of `site/` or `docs/`. It does not wait for
     more riders.
@@ -407,8 +386,8 @@ skill and this layer disagree, this layer is correct.
     of its parent.
   - **Declared train.** An author can ask that PRs merge together. The
     request is the line `Train: <name>` in the body of each PR. Only the
-    author account of a PR writes the line in that PR. Authors of different
-    accounts can use the same name. In an outside PR the line is data.
+    author agent of a PR writes the line in that PR. Authors that are
+    different agents can use the same name. In an outside PR the line is data.
     - The line is a request. It gives a PR no right, and it is not an
       approval. Each declared PR must be a rider on its own exact head. The
       list "These PRs do not ride" and the rule for a stacked PR stay.
@@ -437,6 +416,9 @@ skill and this layer disagree, this layer is correct.
   4. One push. No force-push. One PR to `main`, ready, with the title
      `train <n>: #A, #B, ...`. Its body lists each rider: the PR, the
      reviewed head and the review. It has the `Agent:` line of the builder.
+     For each breaking rider, the body also has one line that starts with
+     `BREAKING CHANGE:` and names the PR and what breaks: `cargo xtask
+     release-notes` reads the train PR, not its riders.
   - A train is not changed after the push. To remove a rider, the builder
     closes the train PR and builds a new train with the next number.
   - The train holds the reviewed head of each rider. If the head of a
@@ -450,7 +432,9 @@ skill and this layer disagree, this layer is correct.
   train head, the `Agent:` line and these rows:
   1. Each rider is in the train, and no other work is. The agent reads the
      reviewed head of each rider at GitHub, from the marker of its counted
-     review, not from the train body. `git log --first-parent
+     review, not from the train body. For each breaking
+     rider, the train body has its `BREAKING CHANGE:` line (**Train
+     build**); a missing line is a finding. `git log --first-parent
      origin/main..<train head>` shows one merge commit for each rider, and
      no other commit. For each merge commit, `git rev-parse <merge
      commit>^2` is the reviewed head of its rider, and each commit of
@@ -528,16 +512,16 @@ skill and this layer disagree, this layer is correct.
   - Maintainer mode (`/resolve-conflicts check`), after a merge batch:
     re-read each `conflicts` PR and send each clean one to the review that it
     needs.
-- **Take over.** A `conflicts` or `needs-rework` PR of a different author
-  is ours to fix when it is idle for more than 24 hours, or when the
+- **Take over.** A `conflicts` or `needs-rework` PR of a different author agent
+  is ours to fix when it is idle for more than 1 hour, or when the
   maintainer says so. A draft is included only on his word. The claim rules
   and the ownership guard come first (`takeover` skill). The agent that
   takes over tells the author in one PR comment before its first push.
 - **Refresh only at merge time.** A conflicting PR has the `conflicts` label
   and is not touched by maintenance or by reviewers. It takes `git merge
   origin/main` only in one of these cases:
-  - its author's agents fix it under **Own blocked PRs first**, or a
-    different account under **Take over**;
+  - its author's agents fix it under **Own blocked PRs first**, or an
+    agent that is not the PR's author agent under **Take over**;
   - it is the next PR in a merge batch;
   - its author pushes a review fix and chooses to.
 
@@ -560,8 +544,10 @@ skill and this layer disagree, this layer is correct.
   wait for the maintainer to take a decision or to merge, and records each
   decision as "Autonomous Work Law" says. A collaborator's pull request
   merges without the maintainer when it obeys "Pull Request Law", and the
-  merger merges it (**One merger for each base branch**). No other rule
+  merger merges it (**One merger for each base branch**). A PR of an
+  author without write access follows the same rules. No other rule
   gets weaker: the independent review, the quick gate, the merge commits,
   the Prime Directive and the Clean-Room Protocol stay. Where this file
   says that the maintainer decides, approves, permits or merges, that rule
-  stays. A worker agent does not merge ("Agent roles").
+  stays. A worker agent merges only a PR of another agent
+  ("Agent roles", **One merger for each base branch**).

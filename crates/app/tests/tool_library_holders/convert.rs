@@ -3,7 +3,7 @@
 //! 10 mm of shank in the holder, one with a longer gauge length than the
 //! built-in holder (a narrower stack outline: no match), one with the old default stick-out (no shank in the
 //! holder), one stuck out 5 mm past its shank's end, one with no holder,
-//! and one with a 6.35 mm shank that no whole-millimetre collet takes. Pinned: the preview names each verdict
+//! and one with a 6.35 mm shank that the 7 mm ER20 collet clamps (#6939). Pinned: the preview names each verdict
 //! (same, different with its differences, no match with its reason); the
 //! "same" rows convert in one undo step, and undo restores every tool and
 //! the component table exactly; a "different" row is not converted by
@@ -43,6 +43,7 @@ pub(super) const DEEP_GAP: f64 = 5.0;
 
 pub(super) fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false,
@@ -144,8 +145,10 @@ fn the_preview_names_each_verdict() {
     assert_eq!(diffs, vec![want], "only the shank, never the gauge length");
     let Verdict::NoMatch(why) = verdict(&w, BARE) else { panic!("Bare has no holder") };
     assert!(why.contains("no holder"), "{why}");
-    let Verdict::NoMatch(why) = verdict(&w, INCH) else { panic!("Inch has no collet") };
-    assert!(why.contains("no collet for the shank 6.35 mm"), "{why}");
+    let inch = rows.iter().find(|r| r.tool == INCH).expect("inch");
+    let Verdict::Different(_) = &inch.verdict else { panic!("Inch converts on the 7 mm collet: {inch:?}") };
+    assert!(inch.names.iter().any(|n| n == "ER20 collet 7 mm"), "{:?}", inch.names);
+    assert!(!inch.names.iter().any(|n| n.contains("collet 6")), "6.35 is above the 6 mm collet: {:?}", inch.names);
     assert!(plan(&w, &["Nope".to_owned()]).is_err(), "an unknown tool is refused");
 }
 

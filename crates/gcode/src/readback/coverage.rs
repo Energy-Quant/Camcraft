@@ -5,7 +5,7 @@ use super::check::Cancelled;
 use super::matcher::read_points;
 use super::matcher_holes::Holes;
 use super::report::{Finding, RuleId};
-use super::space::{find_from, fmt_p, At, Ctx, Lazy, Space};
+use super::space::{find_from, fmt_p, window_end, At, Ctx, Lazy, Space};
 
 #[derive(Default)]
 pub(crate) struct CoverOut {
@@ -71,20 +71,8 @@ pub(crate) fn coverage(
         }
         let continues = anchored && j > 0 && last_cut == Some(j - 1) && space.joined(j - 1);
         let pts = space.cut_move(j).map_or_else(Vec::new, |m| read_points(&m, false));
-        let mut local = cursor;
-        let mut covered = true;
-        for (i, p) in pts.into_iter().enumerate() {
-            let Some(at) = find_from(ctx, &mut cache, &make, read.len(), p, local) else {
-                covered = false;
-                break;
-            };
-            if (i > 0 || continues) && !(local.0..at.0).all(&joined) {
-                covered = false;
-                break;
-            }
-            local = at;
-        }
-        if covered {
+        let walk = Walk { make: &make, joined: &joined, n: read.len() };
+        if let Some(local) = cover_cut(ctx, &mut cache, &walk, &pts, cursor, continues) {
             flush(ctx, &mut run, out);
             cursor = local;
             anchored = true;
@@ -108,6 +96,61 @@ pub(crate) fn coverage(
     flush(ctx, &mut run, out);
     cover_holes(ctx, space, holes, out);
     Ok(())
+}
+
+/// The read cutting moves as the walk of `coverage` sees them.
+struct Walk<'w> {
+    /// The points of read cutting move `k`.
+    make: &'w dyn Fn(usize) -> Vec<[f64; 3]>,
+    /// Read cutting move `k + 1` follows `k` with no other move between.
+    joined: &'w dyn Fn(usize) -> bool,
+    n: usize,
+}
+
+/// Where the read path cuts all `pts` of one planned cut in order from `cursor`, or `None`.
+/// Every point after the first follows the one before it on a continuous read path; the first does too
+/// when the plan `continues` from the cut before. A first point can lie on more than one read cut: a
+/// stepped plunge retraces one XY column, so the start of a later step also lies on the feed of the step
+/// before it (#6558). Each later place of the first point inside the window is tried, in order, until the
+/// rest follows; the cursor never goes back, so the planned order is still kept.
+fn cover_cut(
+    ctx: &mut Ctx<'_>,
+    cache: &mut Lazy,
+    walk: &Walk<'_>,
+    pts: &[[f64; 3]],
+    cursor: At,
+    continues: bool,
+) -> Option<At> {
+    let Some((first, rest)) = pts.split_first() else { return Some(cursor) };
+    let last = window_end(cursor.0, walk.n);
+    let mut from = cursor;
+    loop {
+        let start = find_from(ctx, cache, walk.make, walk.n, *first, from)?;
+        // A later start only widens the gap from the cursor: when that gap is not continuous, no start is.
+        if start.0 > last || (continues && !(cursor.0..start.0).all(walk.joined)) {
+            return None;
+        }
+        if let Some(end) = follow(ctx, cache, walk, rest, start) {
+            return Some(end);
+        }
+        if ctx.over_work() {
+            return None;
+        }
+        from = (start.0, start.1.saturating_add(1));
+    }
+}
+
+/// Every point of `pts` in order from `at`, each on a continuous read path from the one before.
+fn follow(ctx: &mut Ctx<'_>, cache: &mut Lazy, walk: &Walk<'_>, pts: &[[f64; 3]], at: At) -> Option<At> {
+    let mut local = at;
+    for p in pts {
+        let next = find_from(ctx, cache, walk.make, walk.n, *p, local)?;
+        if !(local.0..next.0).all(walk.joined) {
+            return None;
+        }
+        local = next;
+    }
+    Some(local)
 }
 
 /// One finding for a run of planned moves that the program does not cut.

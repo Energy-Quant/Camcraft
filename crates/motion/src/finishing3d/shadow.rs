@@ -189,6 +189,7 @@ pub(super) fn shadow_pass(
     let mut reg = shadow.clone();
     let mut k = 0usize;
     while !reg.is_empty() {
+        crate::cancel::check()?;
         let mut loops: Vec<&Loop> = reg.loops().iter().collect();
         loops.sort_by(|a, b| {
             b.area().abs().total_cmp(&a.area().abs()).then_with(|| {

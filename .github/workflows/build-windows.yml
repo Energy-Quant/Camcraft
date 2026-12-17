@@ -48,16 +48,23 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner || '"windows-latest"') }}
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     outputs:
       version: ${{ steps.zip.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
       - uses: Swatinem/rust-cache@v2
       - name: Build release binaries
         shell: bash
-        run: cargo build --release -p camcraft-ui -p camcraft-app -p camcraft-post
+        run: cargo build --release -p camcraft-ui -p camcraft-app -p camcraft-post -p camcraft-simview
       - name: Sign release binaries (no-op without a certificate secret)
         shell: pwsh
         # Optional repository secrets: CAMCRAFT_SIGN_CERT_BASE64 (a PFX,
@@ -75,7 +82,7 @@ jobs:
             $env:CAMCRAFT_SIGN_CERT_PATH = $pfx
             "CAMCRAFT_SIGN_CERT_PATH=$pfx" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           }
-          & scripts/sign.ps1 -Path target/release/camcraft-ui.exe, target/release/camcraft-cli.exe, target/release/post.exe
+          & scripts/sign.ps1 -Path target/release/camcraft-ui.exe, target/release/camcraft-cli.exe, target/release/camcraft-sim.exe, target/release/post.exe
           if ($LASTEXITCODE -ne 0) { throw "sign.ps1 exited with $LASTEXITCODE" }
       - name: Assemble portable zip
         id: zip

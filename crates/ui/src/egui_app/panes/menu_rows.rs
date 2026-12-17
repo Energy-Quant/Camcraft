@@ -112,8 +112,9 @@ pub(super) fn menu_items(rows: &mut Rows, state: &State, m: Menu, machine: Kind)
             out.push(Item::sep());
         }
         // The section submenus sit between the setup rows (group 0) and
-        // Generate (group 1), as one block with Generate.
-        if m == Menu::Operation && r.group == 1 {
+        // Generate (group 1), as one block with Generate: once, before the
+        // group's first row (#3393: the group has a second row).
+        if m == Menu::Operation && r.group == 1 && last != Some(1) {
             out.extend(section_items(rows, state, machine));
         }
         last = Some(r.group);
@@ -197,7 +198,7 @@ mod tests {
     fn every_menu_row_has_a_unique_id_and_an_act() {
         let state = State::default();
         let mut rows = Rows::default();
-        let machine = camcraft_app::machine::kind_of(&state.world);
+        let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
         let mut all = Vec::new();
         for m in Menu::ALL {
             all.extend(menu_items(&mut rows, &state, m, machine));

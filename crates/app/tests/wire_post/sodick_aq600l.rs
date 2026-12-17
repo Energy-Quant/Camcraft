@@ -181,17 +181,21 @@ fn the_aq600l_file_states_its_figures_and_names_the_ln2w_post() {
     let m = parse_mch(text()).expect("the file parses");
     assert_eq!(m.post.as_deref(), Some(LN2W), "the default post is the LN2W dialect");
     let raw: serde_json::Value = serde_json::from_str(text()).expect("json");
-    // Review of PR #4065: U/V 80 x 80 mm, Sodick's AQ400L / AQ600L brochure.
-    for (axis, span) in [("X", 600.0), ("Y", 400.0), ("U", 80.0), ("V", 80.0)] {
+    // Review of PR #4065: U/V 80 x 80 mm, Sodick's AQ400L / AQ600L brochure,
+    // centred on the vertical wire. X 600 and Y 400 mm are the full stroke
+    // each way from the work origin (-L..L, #7293).
+    for (axis, lo_want, hi_want) in [("X", -600.0, 600.0), ("Y", -400.0, 400.0), ("U", -40.0, 40.0), ("V", -40.0, 40.0)] {
         let hit = find_axis(&raw["kinematics"]["default"]["parts"], axis).unwrap_or_else(|| panic!("{axis}"));
         let (lo, hi) = (hit["min"].as_f64().expect("min"), hit["max"].as_f64().expect("max"));
-        assert!((hi - lo - span).abs() < 1e-9, "{axis}: {lo}..{hi}");
+        assert!((lo - lo_want).abs() < 1e-9 && (hi - hi_want).abs() < 1e-9, "{axis}: {lo}..{hi}, want {lo_want}..{hi_want}");
     }
     let edm = m.edm.as_ref().expect("edm");
-    assert_eq!(edm.max_taper_deg, Some(20.0));
-    // A 20 degree lean over the example guide span stays inside the U/V half travel.
+    // #7248: 15 degrees with the standard guides, Sodick training manual
+    // P/N 6300015, printed pages 65 and 74.
+    assert_eq!(edm.max_taper_deg, Some(15.0));
+    // A 15 degree lean over the example guide span stays inside the U/V half travel.
     let span = edm.upper_guide_z.expect("upper") - edm.lower_guide_z.expect("lower");
-    assert!(span * 20.0f64.to_radians().tan() <= 40.0, "guide span {span} mm leans past the 40 mm U/V half travel at 20 deg");
+    assert!(span * 15.0f64.to_radians().tan() <= 40.0, "guide span {span} mm leans past the 40 mm U/V half travel at 15 deg");
     // No unconfirmed corner or side rule is stated (#4075).
     assert!(edm.taper_angle.is_none(), "no edm.taper_angle until the LN2W corner motion and lean side are confirmed");
     assert_eq!(edm.awt, Some(true));
@@ -201,9 +205,26 @@ fn the_aq600l_file_states_its_figures_and_names_the_ln2w_post() {
     for c in raw["edm"]["conditions"].as_array().expect("conditions") {
         assert!(c["notes"].as_str().unwrap_or_default().starts_with("EXAMPLE"), "{c}");
     }
+    // No codes have a public source. The manual's wire sizes are inch sizes
+    // and are in the description only: as edm.wire_diameters they would
+    // refuse a 0.25 mm metric wire (#7248).
     for key in ["wire_diameters", "codes"] {
-        assert!(raw["edm"].get(key).is_none(), "edm.{key} has no public source");
+        assert!(raw["edm"].get(key).is_none(), "edm.{key} is not stated");
     }
+    assert!(about.contains("P/N 6300015") && about.contains(".004") && about.contains("HTP"), "{about}");
+}
+
+/// #7248: the taper door of the shipped AQ600L admits 15 degrees (the
+/// standard guides, Sodick training manual P/N 6300015, printed page 65)
+/// and refuses 18 degrees by name.
+#[test]
+fn the_aq600l_taper_door_refuses_18_degrees_and_admits_15() {
+    let m = parse_mch(text()).expect("the file parses");
+    let err = camcraft_app::machine::wire_edm::taper_door(&m, 18.0).expect_err("18 degrees is past the standard guides");
+    assert!(err.contains("18.000") && err.contains("edm.max_taper_deg") && err.contains(NAME), "{err}");
+    assert!(camcraft_app::machine::wire_edm::taper_door(&m, -18.0).is_err(), "the lean the other way too");
+    assert_eq!(camcraft_app::machine::wire_edm::taper_door(&m, 15.0), Ok(()));
+    assert_eq!(camcraft_app::machine::wire_edm::taper_door(&m, -15.0), Ok(()));
 }
 
 #[test]

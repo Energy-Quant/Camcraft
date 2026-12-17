@@ -79,26 +79,20 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     state.guided_tool = Some(draft);
 }
 
+/// The row of the start choice.
+pub(crate) const START: &str = "Start";
+
 fn start(ui: &mut Ui, state: &State, draft: &mut GuidedTool) -> Option<String> {
     let before = draft.start;
-    layout::radio_value(
-        ui,
-        &mut draft.start,
-        Start::Empty,
-        "Start with an empty draft",
-    );
-    layout::radio_value(
-        ui,
-        &mut draft.start,
-        Start::Catalog,
-        "Start from a catalog tool",
-    );
-    layout::radio_value(
-        ui,
-        &mut draft.start,
-        Start::Document,
-        "Copy a document tool",
-    );
+    // Long words: the kit dropdown (#6302).
+    prop_row(ui, START, |ui| {
+        let opts = [
+            layout::Seg::new(Start::Empty, "Start with an empty draft"),
+            layout::Seg::new(Start::Catalog, "Start from a catalog tool"),
+            layout::Seg::new(Start::Document, "Copy a document tool"),
+        ];
+        layout::kit_segments(ui, START, &mut draft.start, &opts, layout::Look::Menu);
+    });
     if draft.start != before {
         draft.set_source(state, None);
     }

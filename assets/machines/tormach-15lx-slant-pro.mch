@@ -1,5 +1,5 @@
 {
-  "general": { "model": "Tormach 15LX Slant-PRO", "vendor": "Camcraft", "kind": "lathe" },
+  "general": { "model": "Tormach 15LX Slant-PRO", "vendor": "Camcraft", "kind": "lathe", "description": "Travel: X 10, Z 14 in, from Tormach UM10860 (15LX operator's manual, version 0826A, page 30). No stroke is stated: a lathe's slides are judged for each operation on the posted path (X as the radius from the spindle axis) against the travel, and the span check does not run on a lathe, so a stroke would not be read (#7250)." },
   "kinematics": { "default": {
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [

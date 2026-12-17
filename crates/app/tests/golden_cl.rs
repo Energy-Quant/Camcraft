@@ -476,6 +476,7 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         diameter,
         corner_r: 0.0,
         tip_angle,
+        thread_form: Default::default(),
         pitch,
         nose_radius: 0.0,
         width: 0.0,
@@ -500,6 +501,8 @@ fn cycle_tool(kind: ToolKind, diameter: f64, tip_angle: f64, pitch: f64) -> Tool
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
     }
 }
 
@@ -1122,12 +1125,80 @@ fn waterjet_tabbed_plate_with_holes_matches_golden() {
         model_excess: 0.0,
         voice: camcraft_motion::sheet::Voice::WATERJET,
         finish: Default::default(),
+        leads: Default::default(),
     };
     let path = waterjet_profile(&loops, &[], &part, &p).unwrap();
     assert!(path.notes.iter().any(|n| n.contains("3 hole(s), 2 tab(s)), 5 pierce(s)")), "{:?}", path.notes);
     let text = gen_to_cltext(&path);
     assert_eq!(camcraft_app::cl::text::to_text(&path).unwrap(), text);
     write_golden("waterjet_tabbed_plate_with_holes.cl", &text);
+}
+
+/// #5318: automatic tabs, pinned as the generator laid them before the
+/// start offset (#5318) existed. A plasma plate holds its outline by four
+/// automatic tabs and its Ø40 hole by two (a contour override); a
+/// waterjet plate by a tab each 90 mm. The goldens were written by the
+/// code before the offset, so an offset of 0 (the default, and every
+/// older file) must post these moves byte for byte.
+#[test]
+fn automatic_tabs_with_no_start_offset_match_the_goldens_of_before() {
+    use camcraft_app::plasma::{plasma_profile, PlasmaParams};
+    use camcraft_app::waterjet::{waterjet_profile, AutoTabs, JetTabs, LeadShape, OpenSide, TabOverride, WaterjetParams};
+    let loops = vec![
+        rect(0.0, 0.0, 120.0, 80.0).loops()[0].clone(),
+        circle(Point2::new(35.0, 40.0), 20.0, 64),
+        rect(70.0, 15.0, 100.0, 25.0).loops()[0].clone(),
+    ];
+    let part = Region::new(loops.clone()).unwrap();
+    let hole = TabOverride { near: Point2::new(15.0, 40.0), auto: Some(AutoTabs::Count(2)) };
+    let tabs = JetTabs { width: 3.0, auto: Some(AutoTabs::Count(4)), overrides: vec![hole], ..Default::default() };
+    let p = PlasmaParams {
+        kerf: 1.5,
+        control_comp: false,
+        reversed: false,
+        lead_in: 4.0,
+        lead_out: 3.0,
+        small_hole_dia: 32.0,
+        small_hole_feed: 0.65,
+        overburn: 1.5,
+        thickness: 6.0,
+        feed: Some(2500.0),
+        clearance_z: 15.0,
+        cut_z: 6.0,
+        pierce_height: Some(3.8),
+        cut_height: None,
+        pierce_delay: Some(0.5),
+        model_excess: 0.0,
+        file_tolerance: false,
+        rules: Default::default(),
+        tabs: Some(tabs),
+        leads: Default::default(),
+        finish: Default::default(),
+    };
+    let path = plasma_profile(&loops, &[], &part, &p).unwrap();
+    write_golden("plasma_auto_tabs_plate.cl", &gen_to_cltext(&path));
+    let w = WaterjetParams {
+        kerf: 0.8,
+        control_comp: false,
+        reversed: false,
+        lead_shape: LeadShape::Arc,
+        lead_in: 3.0,
+        lead_out: 2.0,
+        open_side: OpenSide::Center,
+        tabs: Some(JetTabs { width: 2.0, auto: Some(AutoTabs::Spacing(90.0)), ..Default::default() }),
+        pierce_time: 1.5,
+        abrasive_delay: 0.5,
+        linearize: None,
+        feed: 250.0,
+        clearance_z: 10.0,
+        cut_z: 6.0,
+        model_excess: 0.0,
+        voice: camcraft_motion::sheet::Voice::WATERJET,
+        finish: Default::default(),
+        leads: Default::default(),
+    };
+    let path = waterjet_profile(&loops, &[], &part, &w).unwrap();
+    write_golden("waterjet_auto_tabs_plate.cl", &gen_to_cltext(&path));
 }
 
 #[test]
@@ -1185,6 +1256,7 @@ fn thread_params(
             ThreadHole { xy: Point2::new(40.0, 10.0), radius: 5.0, top_z: 0.0, floor_z: -8.0, stepped: false, through },
         ],
         pitch: 1.5,
+        form: Default::default(),
         tool_diameter: 6.0,
         rows,
         infeed: 0.45,

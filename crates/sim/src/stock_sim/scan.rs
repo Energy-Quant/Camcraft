@@ -91,7 +91,13 @@ pub fn envelope_scan(
     r: f64,
     tol: f64,
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0))
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0), None)
+}
+
+/// `envelope_scan` with the setup stock solid (#5617): hidden tops under an
+/// overhang only count rest up to the stock thickness standing in their recess.
+pub fn envelope_scan_with_stock(facets: &[Triangle], stock: Option<&[Triangle]>, moves: &[Move], r: f64, tol: f64) -> Result<EnvelopeReport, StockError> {
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0), stock)
 }
 
 /// `envelope_scan` under a stated hidden-rest budget (M13.1): the
@@ -104,7 +110,7 @@ pub fn envelope_scan_within(
     tol: f64,
     budget: ScanBudget,
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0))
+    envelope_scan_lift(facets, moves, r, tol, r, budget, (None, 0.0), None)
 }
 
 /// The same law for a path whose positions ARE the envelope centers
@@ -137,9 +143,10 @@ pub fn envelope_scan_turned(
     tol: f64,
     (axis, leave): (Option<LatheAxis>, f64),
 ) -> Result<EnvelopeReport, StockError> {
-    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave))
+    envelope_scan_lift(facets, moves, r, tol, 0.0, ScanBudget::SHIPPED, (axis, leave), None)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn envelope_scan_lift(
     facets: &[Triangle],
     moves: &[Move],
@@ -148,6 +155,7 @@ fn envelope_scan_lift(
     center_lift: f64,
     budget: ScanBudget,
     (axis, leave): (Option<LatheAxis>, f64),
+    stock: Option<&[Triangle]>,
 ) -> Result<EnvelopeReport, StockError> {
     if !(r.is_finite() && r > 0.0) {
         return Err(StockError::Invalid(format!(
@@ -172,6 +180,9 @@ fn envelope_scan_lift(
             by0 = by0.min(v.y);
             by1 = by1.max(v.y);
         }
+    }
+    if stock.is_some_and(|s| s.iter().any(|t| !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()))) {
+        return Err(StockError::Invalid("stock model has a non-finite vertex".into()));
     }
     if facets.is_empty() || bx1 <= bx0 || by1 <= by0 {
         return Ok(EnvelopeReport::default()); // no footprint to measure on
@@ -262,7 +273,7 @@ fn envelope_scan_lift(
     // #1408: a turning path's hidden tops read as the turning work
     // sees them (`scan_turned`); a mill's band is `None`.
     let band = axis.and_then(|a| TurnedBand::of(a, &segs, facets, (r, leave, tol)));
-    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, floor, budget, band.as_ref()) {
+    match hidden_rest(facets, &segs, &arcs, &part, (x0, y0, cell), nx, ny, r, floor, budget, band.as_ref(), stock) {
         Ok((hidden, hidden_at)) => {
             if hidden > rep.rest_mm {
                 rep.rest_mm = hidden;

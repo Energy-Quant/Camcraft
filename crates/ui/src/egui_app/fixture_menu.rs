@@ -6,20 +6,15 @@
 //! library…" (#339 slice 6, `fixture_library_dialog`). Every row
 //! of slice 4 queues the very command the setup's Fixtures page queues
 //! (`TagFixture`, `UntagFixture`, `ImportFixtureDialog`) - one undo unit
-//! each, never a world poke. Hand-drawn like the operation menu
-//! (`tree_menu`): an Area at Foreground order; any other primary press
-//! closes it.
+//! each, never a world poke. #5952: the kit's Browser draws the menu
+//! (`browser_menu`); this file says which rows there are and queues the
+//! picked one.
 //! Provenance: our own menu over our own commands; no HSMWorks material
 //! consulted.
 
-use egui::{Rect, Sense, Ui, Vec2};
-
 use camcraft_app::{model, model_group, setup};
 
-use crate::state::{CommandKind, ModelGroupAction, SetupPage, State, TreeMenuTarget};
-
-use super::browser_tree::Leaf;
-use super::theme::Tokens;
+use crate::state::{CommandKind, ModelGroupAction, State, TreeMenuTarget};
 
 /// The menu's rows: a header (no command), then the verbs. Empty when
 /// the target no longer stands (the menu then closes).
@@ -162,90 +157,32 @@ pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, 
     }
 }
 
-/// The row the menu hangs under.
-fn anchor_row(target: &TreeMenuTarget, leaves: &[Leaf]) -> Option<usize> {
-    match target {
-        TreeMenuTarget::Model { name, row } => {
-            (leaves.get(*row) == Some(&Leaf::Model(name.clone()))).then_some(*row).or_else(|| {
-                leaves.iter().position(|l| *l == Leaf::Model(name.clone()))
-            })
-        }
-        TreeMenuTarget::ModelGroup { name, row } => {
-            (leaves.get(*row) == Some(&Leaf::ModelGroup(name.clone()))).then_some(*row).or_else(|| {
-                leaves.iter().position(|leaf| *leaf == Leaf::ModelGroup(name.clone()))
-            })
-        }
-        TreeMenuTarget::Fixtures(s) => leaves.iter().position(|l| *l == Leaf::Page(s.clone(), SetupPage::Fixtures)),
-        TreeMenuTarget::Tool { name, row } => {
-            (leaves.get(*row) == Some(&Leaf::Tool(name.clone()))).then_some(*row).or_else(|| {
-                leaves.iter().position(|l| *l == Leaf::Tool(name.clone()))
-            })
-        }
-        TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => None,
+/// The browser-build reason that a row's command cannot run, if any
+/// (the old menu's disabled tip; a capability note, not a failure reason).
+pub(super) fn refused(state: &State, cmd: &CommandKind) -> Option<&'static str> {
+    state.browser_build.then(|| crate::browser_files::refusal(cmd, false)).flatten()
+}
+
+/// A decision row: a tool's Delete, and "Stop using as fixture" (it leaves
+/// the workholding and the fixture collision check). The kit's first Enter
+/// picks the first live row, so a decision there must not run on it: its
+/// item is a submenu whose first child is a harmless "Cancel" (the kit puts
+/// the child cursor on the first child) and whose second child, the text
+/// returned here, runs it. Enter on the row only opens the submenu.
+pub(super) fn decision(target: &TreeMenuTarget, cmd: &CommandKind) -> Option<String> {
+    match (target, cmd) {
+        (TreeMenuTarget::Tool { name, .. }, CommandKind::DeleteTool(_)) => Some(format!("Confirm delete {name}")),
+        (TreeMenuTarget::Model { name, .. }, CommandKind::UntagFixture(_)) => Some(format!("Confirm stop using {name} as fixture")),
+        _ => None,
     }
 }
 
-/// Draw the menu for a model, tool or Fixtures target; a click queues its
-/// command and closes the menu.
-pub(super) fn fixture_menu(ui: &mut Ui, state: &mut State, pal: &Tokens, rect: Rect, leaves: &[Leaf], target: &TreeMenuTarget) {
-    let lines = menu_rows(state, target);
-    let Some(ix) = anchor_row(target, leaves).filter(|_| !lines.is_empty()) else {
-        state.tree_menu = None;
+/// Queue the command of the item `id` (the row's index in `menu_rows`).
+pub(super) fn pick(state: &mut State, target: &TreeMenuTarget, id: &str) {
+    let Some((_, Some(cmd))) = id.parse::<usize>().ok().and_then(|k| menu_rows(state, target).into_iter().nth(k)) else {
         return;
     };
-    let g = pal.dropdown();
-    let (anchor, width) = g.tree_anchor(rect, ui.ctx().content_rect(), ix, pal.row_height);
-    let panel = Rect::from_min_size(anchor, Vec2::new(width, lines.len() as f32 * pal.row_height));
-    let mut chosen: Option<usize> = None;
-    egui::Area::new(ui.scope_id().with(("fixture-menu", ix)))
-        .fixed_pos(anchor)
-        .order(egui::Order::Foreground)
-        .movable(false)
-        .show(ui.ctx(), |ui| {
-            ui.expand_to_include_rect(panel);
-            let p = ui.painter().clone();
-            p.rect_filled(panel, pal.radius_menu, pal.ink);
-            p.rect_stroke(panel, pal.radius_menu, egui::Stroke::new(1.0, pal.border), egui::StrokeKind::Outside);
-            for (k, (label, cmd)) in lines.iter().enumerate() {
-                let r = Rect::from_min_size(
-                    egui::Pos2::new(anchor.x, anchor.y + k as f32 * pal.row_height),
-                    Vec2::new(width, pal.row_height),
-                );
-                let why = cmd.as_ref().and_then(|cmd| {
-                    state.browser_build.then(|| crate::browser_files::refusal(cmd, false)).flatten()
-                });
-                let live = cmd.is_some() && why.is_none();
-                let resp = cmd.as_ref().map(|_| {
-                    let resp = ui.add_enabled_ui(live, |ui| {
-                        ui.interact(r, ui.scope_id().with(("fixture-menu-row", k)), Sense::click())
-                    }).inner;
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, live, label));
-                    if let Some(why) = why { resp.on_disabled_hover_text(why) } else { resp }
-                });
-                if resp.as_ref().is_some_and(egui::Response::hovered) {
-                    p.rect_filled(r, 0.0, pal.field_hover);
-                }
-                p.text(
-                    r.left_center() + Vec2::new(g.pad_x, 0.0),
-                    egui::Align2::LEFT_CENTER,
-                    label,
-                    egui::FontId::proportional(pal.font_row),
-                    if live { pal.text } else { pal.text_dim },
-                );
-                if resp.is_some_and(|r| r.clicked()) {
-                    chosen = Some(k);
-                }
-            }
-        });
-    if let Some(k) = chosen {
-        if let Some((_, Some(cmd))) = lines.into_iter().nth(k) {
-            state.pending.push_back(cmd);
-        }
-        state.tree_menu = None;
-    } else if ui.input(|i| {
-        i.pointer.button_pressed(egui::PointerButton::Primary)
-            && i.pointer.hover_pos().is_none_or(|pos| !panel.contains(pos))
-    }) {
-        state.tree_menu = None;
+    if refused(state, &cmd).is_none() {
+        state.pending.push_back(cmd);
     }
 }

@@ -23,7 +23,8 @@ mod provider_calls;
 mod fallback;
 // #3425: the system prompt of a Native chat turn.
 mod native_system;
-mod nested_keys;
+// #6883: the nested-key checks live with the operation commands' params patch.
+use crate::commands::operation::params_patch::nested_keys;
 mod schema_validation;
 
 mod align_tools;
@@ -39,9 +40,8 @@ mod coolant_tools;
 mod cutter_tools;
 mod cutting_tools;
 mod do_not_touch;
+mod document_tools;
 mod edit;
-// #5619: a stated stepover under a strategy that spaces by load.
-mod stepover_unread;
 // #3812: external stdio MCP servers - their tools' names, and the client.
 pub mod external_tools;
 #[cfg(not(target_arch = "wasm32"))]
@@ -58,13 +58,18 @@ mod job;
 mod kind_fields;
 mod kind_ranges;
 mod listen;
+mod probe_fields;
 pub mod link;
-mod link_client;
+pub(crate) mod link_client;
 pub mod link_owner;
 mod port_flag;
 mod wire;
 mod live;
+mod live_approval;
+mod live_approval_paths;
 mod model_align_tools;
+// #6918: a 3+2 tilt from a picked face.
+mod tilt_face_tools;
 mod model_tools;
 // #4596: persistent Browser groups over ordinary part models.
 mod model_group_tools;
@@ -77,26 +82,31 @@ mod outline_text_tools;
 // #45: an operation's display name and its place in its setup.
 mod machine_tools;
 mod order_tools;
+mod program_entry_tools;
 // #3012: pattern folders (linear and grid copies at the post).
 mod pattern_tools;
 // #3195: Drill, Bore and Thread holes from numbers (line, grid, bolt circle).
 mod hole_pattern_tools;
 // #6098: one picked hole in or out of a hole list.
 mod hole_pick_tools;
+// #6131: grouped hole detection and one-action operation creation.
+mod hole_groups;
 mod pick;
 // #979: the box pick, the viewport's Ctrl+drag box select headless.
 mod box_pick;
 mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
+mod nc_sim_tools;
 mod post_options_tools;
 mod output_schemas;
-mod post_files;
 mod post_tools;
 mod post_offer_view;
 // #3915: what a re-import moved, in the `import_model` answer.
 mod reimport_changes;
 mod render;
+// The JSON-RPC envelope: error codes, `initialize`, tool answers.
+mod rpc;
 mod selection;
 mod setup_tools;
 // #3915: SolidCraft face names on features and picks.
@@ -105,8 +115,11 @@ mod tool_delete;
 mod tool_duplicate;
 mod tool_rename;
 mod tool_edit;
+// #128: the tool library export and import doors.
+mod tool_library_tools;
 mod tools;
 mod wcs_circle;
+mod measure_tools;
 mod vise_tools;
 mod accessory_tools;
 mod plate_tools;
@@ -117,8 +130,7 @@ mod units_tools;
 // #1538: Fit to Models over the parts, never the fixtures.
 mod stock_fit_tools;
 // #2576: set_stock, upright or turned.
-mod stock_tools;
-mod tool_number_tools;
+mod stock_tools; mod tool_number_tools; mod thread_tools;
 mod wcs_tools;
 // #1720: a setup's WCS flipped axes.
 mod wcs_flip_tools;
@@ -135,8 +147,13 @@ mod workholding_tools;
 mod sheet_job_tools;
 // #3543: list_tool_catalog with a kind, diameter and text filter.
 mod tool_catalog_tools;
+// #4590: the sheet job report.
+mod sheet_report_tools;
 // #4608: the New setup guide's Finish as one undo step.
 mod setup_guide_tools;
+mod setup_sheet_pdf_tools;
+// #5772: pick a setup's stock source (own vs from_previous).
+mod setup_stock_tools;
 // #3406: part-in-spindle mode and table tool stations.
 mod part_in_spindle_tools;
 // #3196: face a block to height from numbers.
@@ -145,6 +162,8 @@ mod face_to_size_tools;
 mod recipe_tools;
 // #3647: tool components, assemblies and the component library.
 mod assembly_tools;
+// #6543: create an indexable mill from a body, an insert and a lead angle.
+mod indexable_mill_tools;
 mod component_library_tools;
 mod component_tools;
 mod component_mesh_tools;
@@ -160,14 +179,17 @@ pub use bridge::bridge;
 pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
 pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
+pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
     answer_live, answer_live_with, requires_approval, ApprovedCall, GateKind, LiveAnswer,
-    LiveGate, LiveOptions,
+    LiveGate, LiveOptions, start_live_generate, LiveGenerate, LiveStart,
 };
 pub use selection::{PickMode, SelectionContext};
-pub(crate) use tools::call;
+pub(crate) use tools::call_from_script as call;
 
 use crate::script::Env;
+use rpc::{initialize, parse_error, rpc_error, tool_err, tool_ok};
+use rpc::{INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR};
 
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -177,16 +199,11 @@ use std::io::{BufRead, Write};
 /// (the spec's negotiation rule - the client decides whether to stay).
 pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-// JSON-RPC 2.0's reserved error codes.
-const PARSE_ERROR: i64 = -32700;
-const INVALID_REQUEST: i64 = -32600;
-const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
-
 /// One MCP session: one headless document and its history. In-process
 /// testable - `handle` is the whole protocol, `serve` only moves lines.
 pub struct Server {
     env: Env,
+    headless: bool,
     /// #3035: the background generate lane; only [`serve`] sets it.
     bg: Option<background::Background>,
     gate: Option<background::Gate>,
@@ -201,7 +218,7 @@ impl Default for Server {
 impl Server {
     #[must_use]
     pub fn new() -> Self {
-        Self { env: Env::fresh(), bg: None, gate: None }
+        Self { env: Env::fresh(), headless: true, bg: None, gate: None }
     }
 
     /// Test hook (#3035): each generate worker that [`serve_with`] starts
@@ -272,7 +289,7 @@ impl Server {
         let answer = match method {
             "initialize" => Ok(initialize(&params)),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": tools::list() })),
+            "tools/list" => Ok(json!({ "tools": tools::list(self.headless) })),
             "tools/call" => self.call(&params),
             other => Err((METHOD_NOT_FOUND, format!("method not found: {other}"))),
         };
@@ -298,7 +315,8 @@ impl Server {
         // generator must still come back as a refusal, not kill the
         // session the agent is driving.
         let env = &mut self.env;
-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args)));
+        let headless = self.headless;
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tools::call(env, name, &args, headless)));
         let outcome = match run {
             Ok(r) => r,
             Err(_) => Err(format!("{name}: internal error - the tool stopped unexpectedly (a bug; please report it)")),
@@ -308,53 +326,6 @@ impl Server {
             Err(msg) => tool_err(&msg),
         })
     }
-}
-
-fn initialize(params: &Value) -> Value {
-    let asked = params.get("protocolVersion").and_then(Value::as_str);
-    let version = asked
-        .and_then(|a| PROTOCOL_VERSIONS.iter().find(|v| **v == a))
-        .copied()
-        .unwrap_or(PROTOCOL_VERSIONS[0]);
-    json!({
-        "protocolVersion": version,
-        "capabilities": { "tools": { "listChanged": false } },
-        "serverInfo": { "name": "camcraft", "version": env!("CARGO_PKG_VERSION") },
-        "instructions": "CamCraft headless CAM document. Typical flow: import_model, set_stock, \
-add_tool, add_operation, generate, verify, post. Every change is undoable (undo / redo); \
-get_job shows the whole document; list_operation_types shows each kind's parameters.",
-    })
-}
-
-/// A tool answer: the JSON as text (every client reads that) and as
-/// `structuredContent` (clients that read data take it from there).
-/// A picture (#182) rides the answer under `render::PNG_KEY` and is
-/// lifted out into an image content block after the text, so the JSON
-/// copies never carry the base64 twice.
-fn tool_ok(value: Value) -> Value {
-    let mut structured = match value {
-        Value::Object(_) => value,
-        other => json!({ "result": other }),
-    };
-    let png = structured.as_object_mut().and_then(|m| m.remove(render::PNG_KEY));
-    let text = serde_json::to_string_pretty(&structured).unwrap_or_default();
-    let mut content = vec![json!({ "type": "text", "text": text })];
-    if let Some(Value::String(data)) = png {
-        content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
-    }
-    json!({
-        "content": content,
-        "structuredContent": structured,
-        "isError": false,
-    })
-}
-
-fn tool_err(msg: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": msg }], "isError": true })
-}
-
-fn rpc_error(id: Value, code: i64, msg: &str) -> Value {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } })
 }
 
 /// The longest wire line the server reads, in bytes (16 MiB). A longer
@@ -381,10 +352,6 @@ pub fn serve(input: impl BufRead + Send + 'static, output: impl Write) -> std::i
 #[doc(hidden)]
 pub fn serve_with(server: Server, input: impl BufRead + Send + 'static, output: impl Write) -> std::io::Result<()> {
     background::serve_with(server, input, output)
-}
-
-fn parse_error(msg: &str) -> String {
-    rpc_error(Value::Null, PARSE_ERROR, &format!("parse error: {msg}")).to_string()
 }
 
 /// Drop input up to and including the next newline (or to the end),

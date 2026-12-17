@@ -93,16 +93,46 @@ fn the_split_is_the_same_on_each_call_and_reads_no_timing_file() {
 #[test]
 fn a_bad_lane_is_refused_by_name() {
     let a = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
-    assert_eq!(parse_gate(&a("batch --lane 2/3")).expect("batch --lane").lane, Some(Lane { index: 2, of: 3 }));
-    assert_eq!(parse_gate(&a("batch")).expect("batch").lane, None);
+    for tier in ["batch", "release"] {
+        assert_eq!(
+            parse_gate(&a(&format!("{tier} --lane 2/3"))).expect("a lane of the two tier plans").lane,
+            Some(Lane { index: 2, of: 3 })
+        );
+        assert_eq!(parse_gate(&a(tier)).expect("no lane").lane, None);
+    }
     for bad in ["0/3", "4/3", "3", "a/b", "1/0", "-1/2", "1/17"] {
         let e = lane_split::parse(bad).expect_err(bad);
         assert!(e.contains("--lane needs N/M") && e.contains(&format!("'{bad}'")), "{e}");
     }
     assert!(lane_split::parse(&format!("{MAX_LANES}/{MAX_LANES}")).is_ok());
-    let e = parse_gate(&a("release --lane 1/2")).expect_err("release has no lanes");
-    assert!(e.contains("--lane splits the batch tier only, not 'release'"), "{e}");
+    for tier in ["quick", "heavy", "light", "test"] {
+        let e = parse_gate(&a(&format!("{tier} --lane 1/2"))).expect_err(tier);
+        assert!(e.contains("--lane splits the batch and release tiers only"), "{e}");
+        assert!(e.contains(&format!("not '{tier}'")), "{e}");
+    }
     assert!(parse_gate(&a("batch --lane")).expect_err("no value").contains("--lane needs a value"));
+}
+
+#[test]
+fn each_release_step_runs_in_exactly_one_lane() {
+    let release = plan::release(&repo());
+    let mut want = names(&tests_of(&release.steps));
+    want.sort();
+    assert!(want.len() > 100, "the release plan of the repository is read: {} step(s)", want.len());
+    for of in 1..=4 {
+        let mut got = Vec::new();
+        for index in 1..=of {
+            got.extend(names(&tests_of(&lane(&release, index, of))));
+        }
+        got.sort();
+        assert_eq!(got, want, "the {of} lanes together run the release plan, each step one time");
+    }
+}
+
+#[test]
+fn one_lane_of_one_is_the_whole_release_plan() {
+    let release = plan::release(&repo());
+    assert_eq!(lane(&release, 1, 1), release.steps, "--lane 1/1 runs what `gate release` runs today, in plan order");
 }
 
 #[test]

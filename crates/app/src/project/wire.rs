@@ -59,6 +59,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 Some(EntityKind::ModelGroup)
             } else if crate::sketch::is_sketch(world, &entity) {
                 Some(EntityKind::Sketch)
+            } else if crate::shared_geometry::is_geometry(world, &entity) {
+                Some(EntityKind::Geometry)
             } else {
                 None
             };
@@ -90,6 +92,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         part_alignment: d.part_alignment.as_ref().map(AlignmentDto::from_location),
                         machine: d.machine.as_ref().map(SetupMachineDto::from_def),
                         post: d.post.as_ref().map(SetupPostDto::from_ref),
+                        post_source: super::post_source_dto::write(d.post.as_ref(), d.post_source),
                         relative_to: d.relative_to.clone(),
                         stock_source: d.stock_source.map(|s| s.word().to_string()),
                         post_options: d.post_options.as_ref().map(SetupPostOptionsDto::from_options),
@@ -100,6 +103,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         part_in_spindle: d.part_in_spindle.clone(),
                         trunnion_pivot: d.trunnion_pivot,
                         work_datum: d.work_datum,
+                        wcs_from_pivot: d.wcs_from_pivot,
                         order: d.order,
                     })
             } else {
@@ -136,10 +140,12 @@ pub fn collect(world: &World) -> ProjectFile {
                 params: ParamsDto::from_params(&op.params),
                 stamp: op.stamp.map(|g| g.0),
                 cache: model::toolpath_of(world, &entity).map(|c| PathDto::from_cache(&c)),
+                cache_gz: None,
                 area: AreaDto::from_controls(&op.area),
                 coolant: op.coolant,
                 after: op.after,
                 suppressed: op.suppressed,
+                spindle_rpm: op.spindle_rpm,
                 setup: op.setup,
                 failure: crate::operation::failure_of(world, &entity).as_ref().map(super::FailureDto::from_failure),
             });
@@ -154,7 +160,8 @@ pub fn collect(world: &World) -> ProjectFile {
                 | Some(EntityKind::Sketch)
                 | Some(EntityKind::Entry)
                 | Some(EntityKind::Pattern)
-                | Some(EntityKind::ModelGroup) => None,
+                | Some(EntityKind::ModelGroup)
+                | Some(EntityKind::Geometry) => None,
                 Some(EntityKind::Stock)
                     if matches!(
                         stock,
@@ -197,6 +204,8 @@ pub fn collect(world: &World) -> ProjectFile {
                     .flatten()
                     .map(|s| super::SourceDto::of(&s)),
                 source_faces: kind.is_none().then(|| super::source_faces_dto::collect(world, &entity)).flatten(),
+                brep_faces: kind.is_none().then(|| super::brep_faces_dto::collect(world, &entity)).flatten(),
+                modeled_threads: kind.is_none().then(|| super::modeled_threads_dto::collect(world, &entity)).flatten(),
                 kind,
                 raw_stock_only: mark.is_some(),
                 raw_stock_print: mark.as_ref().map(crate::stock_print::to_text),
@@ -212,16 +221,25 @@ pub fn collect(world: &World) -> ProjectFile {
                 entry: super::program_entry_dto::collect(world, &entity),
                 pattern: super::pattern_dto::collect(world, &entity),
                 model_group: super::model_group_dto::collect(world, &entity),
+                geometry: super::shared_geometry_dto::collect(world, &entity),
                 sketch: super::sketch_dto::collect(world, &entity),
                 flip: matches!(kind, Some(EntityKind::Wcs))
                     .then(|| crate::setup_wcs_flip::of_entity(world, &entity))
                     .filter(|f| f.iter().any(|v| *v))
-                    .map(|[x, y, z]| super::entity::WcsFlipDto { x, y, z }),
+                    .map(|[x, y, z]| super::WcsFlipDto { x, y, z }),
             }
         })
         .collect();
+    let doc_work_offset = crate::setup::document_work_offset(world)
+        .map(crate::project::work_offset_text);
+    let base_version = super::part_in_spindle_wire::written_version(&entities);
+    let version = if doc_work_offset.is_some() {
+        base_version.max(super::file::DOC_WORK_OFFSET_PROJECT_VERSION)
+    } else {
+        base_version
+    };
     ProjectFile {
-        version: super::part_in_spindle_wire::written_version(&entities),
+        version,
         // Only an inch document states its units.
         units: match units::of(world) {
             Unit::Millimeters => None,
@@ -272,6 +290,10 @@ pub fn collect(world: &World) -> ProjectFile {
                 script,
             })
         },
+        post_source: super::post_source_dto::write(
+            Some(&crate::posting::document_post_of(world)),
+            crate::post_source::document(world),
+        ),
         post: match crate::posting::document_post_of(world) {
             crate::schema::PostRef::Builtin => None,
             crate::schema::PostRef::Named(name) => Some(PostDto::Named(name)),
@@ -302,6 +324,7 @@ pub fn collect(world: &World) -> ProjectFile {
             .iter()
             .map(super::component_wire::component_to_dto)
             .collect(),
+        work_offset: doc_work_offset,
         entities,
     }
 }
@@ -338,6 +361,11 @@ pub fn open(world: &World, text: &str) -> Result<(), ProjectError> {
 /// Each note is logged as well.
 pub fn open_noted(world: &World, text: &str) -> Result<Vec<String>, ProjectError> {
     let file: ProjectFile = serde_json::from_str(text).map_err(|e| corrupt(e.to_string()))?;
+    apply_noted(world, file)
+}
+
+/// [`open_noted`] of a file already read (#7054: the document copy).
+pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, ProjectError> {
     // #321: the carried-body cache is freed with the document it served.
     crate::rest::clear_carried_cache();
     let notes = check_and_apply(world, file)?;

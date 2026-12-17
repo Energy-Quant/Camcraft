@@ -27,7 +27,7 @@ cut takes the highest bump of the commits of its range (**Cut range**).
 **When to cut: only MAJOR and MINOR.** There are no patch cuts. A fix
 merges to `main` when it is reviewed and gated, and ships in the next minor
 or major release (a cut fix also ships in the cut that copies it, **Cut
-fix**). Cut when merged `feat` work or gated breaking PRs wait to
+fix**). Cut when merged `feat` work or breaking changes wait to
 ship, not on a calendar. `release.yml` orchestrates the `build-*.yml` artifact workflows
 (`build-linux.yml`, `build-macos.yml`, `build-windows.yml`, `build-aur.yml`,
 `build-snap.yml`, `build-flatpak.yml`, `build-wasm.yml`, `build-site.yml`)
@@ -79,7 +79,7 @@ in time: `main` continues while the cut runs on its own branch. The
 - **The cut list.** A cut does not clear all `P1` and `P2` issues. Before a
   cut starts, the maintainer decides which open issues and PRs the cut
   includes. That list is the cut list. The agent proposes it one time, in
-  the question dialog: each open `P1` and `P2` and each waiting breaking PR,
+  the question dialog: each open `P1` and `P2` and each open breaking PR,
   with "in" or "out" recommended. The maintainer's answer is the list.
 - **The cut line.** When the list is set, it is closed. Nothing is added to
   it: not a new `P1`, not a defect that a review of a listed PR finds in
@@ -101,7 +101,7 @@ in time: `main` continues while the cut runs on its own branch. The
   waits for merged before it.
   - A PR that merges after the split ships in the next minor, unless it is a
     cut fix.
-  - A breaking PR merges only before the split of a cut that lists it.
+  - A breaking PR does not wait for a cut (**When PRs merge**).
   - The release branch gets two kinds of commits only: the release commits
     (decisions, release notes, changelog rows, the contributor manifest,
     snapshot goldens, the version bump) and the copies of cut fixes. Before
@@ -125,7 +125,9 @@ in time: `main` continues while the cut runs on its own branch. The
   required to correct an error of the cut: a cut fix, or a correction of a
   release commit in the release PR. A runner fault or an unreliable test is
   a new gate run of the same commit. An unreliable test gets an issue.
-- The release tier runs on the cut runner (`cut.yml` stage `gate`).
+- The release tier runs on the cut runner (`cut.yml` stage `gate`), or across
+  the `camcraft-cut` / `camcraft-post-merge` lanes of `CUT_GATE_RUNNERS` when
+  set (`docs/process/testing.md` **The cut runner**).
 - **Local full rerun** (#2569). After a red cut gate, the author runs the
   red steps in full, locally, in release mode: `cargo xtask gate release
   --failed gate-logs/<run>` (the logs of the red run), or `--only "<step>"`.
@@ -141,8 +143,13 @@ in time: `main` continues while the cut runs on its own branch. The
     merge commit after the split point, and a commit there that is neither
     a release commit nor a copy of a commit of `main`
     (`.github/scripts/cut-branch-check.sh`). It also refuses when no open PR
-    of the release branch into `main` has the gated tip as its head. It does
-    not read the review of that PR.
+    of the release branch into `main` has the gated tip as its head, and when
+    that PR has no counted clean review of the gated tip from a collaborator
+    (`.github/scripts/cut-review-check.sh`). It reads the marker, the
+    account, the verdict and the `Agent:` line of that review, not its
+    evidence rows. It refuses too when a record of a collaborator on the
+    gated tip is a change request, also when a later record of that tip is
+    clean (**An open change request wins**).
 - **The release PR.** The PR of `release/vX.Y.0` to `main` gets its counted
   review of the gated tip before the tag stage starts. From its opening to
   the tag it has `held-for-merge`, with a comment "until the tag vX.Y.0".

@@ -117,6 +117,21 @@ impl LeadStyle {
         if self == LeadStyle::Arc { LeadStyle::Perpendicular } else { self }
     }
 
+    /// The style of a lead beside a tab (#4585, #4586; the jet too in
+    /// #5107). An arc or a tangent lead-in comes from behind its start,
+    /// and an arc or a tangent lead-out runs on past its end - over the
+    /// gap - and the two kerfs under one tab could cut the tab free. So
+    /// each style that leans to the gap (the arc, the tangent, an angle
+    /// under 90 degrees) is laid square to the cut. An angle of 90
+    /// degrees or more leans away from the gap and stays.
+    #[must_use]
+    pub fn beside_tab(self) -> LeadStyle {
+        match self {
+            LeadStyle::Angled(a) if a >= 90.0 => self,
+            _ => LeadStyle::Perpendicular,
+        }
+    }
+
     /// The refusal of an angle that gives no lead on the waste side, or
     /// `None`. `end` is `lead-in` or `lead-out`.
     #[must_use]

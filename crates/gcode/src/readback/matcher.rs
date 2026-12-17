@@ -20,6 +20,16 @@ pub(crate) struct MatchOut {
     pub holes: Holes,
     /// For each read move (in trace order): it is hole motion of a planned cycle.
     pub hole_moves: Vec<bool>,
+    /// For each read move (in trace order): the planned operation of a matched cutting move.
+    pub labels: Vec<Option<Label>>,
+}
+
+/// The planned move that a read cutting move was matched to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Label {
+    pub op: usize,
+    /// The index in `OpPlan::moves` of the matched cut; `None` for hole motion.
+    pub mi: Option<usize>,
 }
 
 /// The points of a read cutting move in travel order: its start, the chord ends of an arc
@@ -44,6 +54,7 @@ pub(crate) fn plan_match(ctx: &mut Ctx<'_>, space: &Space<'_>, out: &mut MatchOu
     let make = |j: usize| space.cut_points(j);
     let total = ctx.trace.moves.len();
     out.hole_moves = vec![false; total];
+    out.labels = vec![None; total];
     for (ti, r) in ctx.trace.moves.iter().enumerate() {
         if ti % 4096 == 0 && (ctx.cancel)() {
             return Err(Cancelled { done: ti, total });
@@ -80,6 +91,9 @@ pub(crate) fn plan_match(ctx: &mut Ctx<'_>, space: &Space<'_>, out: &mut MatchOu
             None => {
                 cursor = local;
                 let op = space.cuts.get(cursor.0).map_or(0, |c| c.op);
+                if let (Some(slot), Some(c)) = (out.labels.get_mut(ti), space.cuts.get(cursor.0)) {
+                    *slot = Some(Label { op: c.op, mi: Some(c.mi) });
+                }
                 holes.enter_op(space, op);
                 holes.compare_unit(ctx, space, section, r, op, out);
             }
@@ -87,6 +101,9 @@ pub(crate) fn plan_match(ctx: &mut Ctx<'_>, space: &Space<'_>, out: &mut MatchOu
                 if let Some(op) = holes.hole_motion(ctx, space, m, r, out) {
                     if let Some(flag) = out.hole_moves.get_mut(ti) {
                         *flag = true;
+                    }
+                    if let Some(slot) = out.labels.get_mut(ti) {
+                        *slot = Some(Label { op, mi: None });
                     }
                     if let Some(&first) = space.first_cut.get(op)
                         && first > cursor.0

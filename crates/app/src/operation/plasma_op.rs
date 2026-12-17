@@ -13,7 +13,7 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::slice;
 use crate::machining2d::GenError;
-use crate::plasma::{plasma_profile_on_plate, PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
+use crate::plasma::{plasma_profile_with_overrides, PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
@@ -47,6 +47,7 @@ pub(super) fn seed_plasma_profile(c: &Carried) -> OpParams {
         rules: crate::plasma::PathRules::default(),
         tabs: None,
         leads: crate::plasma::LeadPlan::default(),
+        chain_overrides: Vec::new(),
         finish: crate::sheet::ContourFinish::default(),
     })
 }
@@ -104,11 +105,16 @@ pub fn plasma_params(op: &PlasmaOp, tool: &Tool, hs: &ResolvedHeights, model_exc
 /// kerf may never reach `facets`' silhouette, judged with that model's
 /// excess given back (#1053). `plate` reads the outline of the setup's
 /// stock; it is called only for an edge start (#4586).
+pub(super) struct PlasmaInput {
+    pub(super) sketch: Option<super::plasma_sketch::SketchPlasmaPlan>,
+    pub(super) picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
+}
+
 pub(super) fn generate_plasma(
     op: &PlasmaOp,
     tool: &Tool,
     hs: &ResolvedHeights,
-    picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
+    input: PlasmaInput,
     base: impl FnOnce() -> Result<Region, GenError>,
     (facets, model_excess, file_tolerance): (&[Triangle], f64, bool),
     plate: impl FnOnce() -> Option<Region>,
@@ -120,14 +126,28 @@ pub(super) fn generate_plasma(
         slice::project(facets, FOOTPRINT_SAMPLES)
             .map_err(|e| GenError::Invalid(format!("plasma profile: the part's silhouette is unreadable: {e}")))?
     };
-    let (loops, chains) = match picks {
-        Some(geom) => geom,
-        None => (base()?.loops().to_vec(), Vec::new()),
+    let (loops, chains, loop_overrides, notes) = match input.sketch {
+        Some(plan) => {
+            super::plasma_sketch::validate_plan(&plan, p.control_comp)?;
+            (plan.loops, plan.chains, plan.loop_overrides, plan.notes)
+        }
+        None => {
+            let (loops, chains) = match input.picks {
+                Some(geom) => geom,
+                None => (base()?.loops().to_vec(), Vec::new()),
+            };
+            (loops, chains, Vec::new(), Vec::new())
+        }
     };
     // #3334: the operation's start and exit picks, in model XY.
     // #4586: an edge start leads in from off the plate (the stock outline).
     let plate = if op.leads.edge_start { plate() } else { None };
-    let path = plasma_profile_on_plate(&loops, &chains, &part, &p, &op.picks, plate.as_ref())?;
+    let mut path = plasma_profile_with_overrides(&loops, &chains, &loop_overrides, &part, &p, &op.picks, plate.as_ref())?;
+    if !notes.is_empty() {
+        let mut combined = notes;
+        combined.extend(path.notes);
+        path.notes = combined;
+    }
     Ok((path, Vec::new()))
 }
 

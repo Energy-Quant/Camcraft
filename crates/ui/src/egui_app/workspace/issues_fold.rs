@@ -16,6 +16,7 @@ use solidcraft_panel_layout::Mutation;
 use solidcraft_ui_kit::{StatusAction, StatusItem, StatusKind, StatusPresentation};
 
 use super::engine::{self, Engine};
+use super::issues_tip;
 use super::places;
 use crate::egui_app::issues_card;
 use crate::egui_app::shell::Tab;
@@ -105,7 +106,9 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
         return Ok(false);
     }
     crate::egui_app::icons::ensure_kit_icons();
-    let counts = issues_card::rows::Counts::of(state);
+    // One collect per frame: the counts and the tooltip read the same rows.
+    let rows = issues_card::rows::collect(state);
+    let counts = issues_card::rows::Counts::from_rows(&rows);
     let total = counts.total();
     let item = StatusItem {
         id: "issues".to_owned(),
@@ -130,7 +133,7 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
             StatusAction::Edit(_) => unfold = true,
             // An issue goes when its cause is fixed: the pill cannot clear.
             StatusAction::Clear(_) | StatusAction::ClearAll => {
-                state.status = "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
+                *state.status = "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
             }
         }
     }
@@ -139,6 +142,9 @@ pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, st
     {
         ctx.data_mut(|d| d.insert_temp(size_key(), drawn.size()));
         ctx.request_repaint();
+    }
+    if let Some(drawn) = solidcraft_ui_registry::rect_of("viewport_status:row") {
+        issues_tip::show(&ctx, drawn, &issues_tip::text(&rows));
     }
     if unfold {
         places::show(engine, &Tab::Issues)?;

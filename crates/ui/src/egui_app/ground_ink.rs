@@ -69,18 +69,8 @@ pub fn overlay(o: Overlay) -> [f32; 3] {
 /// inks stay the theme keys that name them (#1120).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubeInk {
-    /// The disc behind the cube, and its rim (also the bar's outline).
-    pub disc: Color32,
+    /// The bar's outline and handle rim.
     pub rim: Color32,
-    /// Face fill at the darkest head-light angle, and at the brightest.
-    pub face_shade: Color32,
-    pub face_lit: Color32,
-    /// A hovered face's fill.
-    pub face_hover: Color32,
-    /// Face outline.
-    pub edge: Color32,
-    /// Face label.
-    pub label: Color32,
     /// The ribbon's ground, a button's fill, its hovered fill, and
     /// whether the button wears the rim outline.
     pub bar: Color32,
@@ -106,20 +96,12 @@ pub fn cube_ink(light: bool) -> CubeInk {
 }
 
 /// The cube inks for a ground, from a token table (#1120, #5425): the
-/// kit's panel, header, border, selection and control tokens for the
-/// surfaces, the cube keys for the inks. The brighter of header and
-/// border is the lit face on either ground.
+/// kit's border and control tokens for the bar and handles, and the
+/// remaining ink keys.
 #[must_use]
 pub fn cube_ink_on(t: &theme::Tokens, light: bool) -> CubeInk {
-    let (face_shade, face_lit) = if light { (t.border, t.ink_alt) } else { (t.ink_alt, t.border) };
     CubeInk {
-        disc: t.ink,
         rim: if light { t.border } else { theme::with_alpha(t.border, DARK_RIM_ALPHA) },
-        face_shade,
-        face_lit,
-        face_hover: t.selection_bg,
-        edge: t.cube_edge,
-        label: t.cube_label,
         bar: theme::with_alpha(t.ink, BAR_ALPHA),
         button: t.field_bg,
         button_hover: t.field_hover,

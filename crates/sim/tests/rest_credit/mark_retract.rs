@@ -36,6 +36,7 @@ fn cutter() -> Cutter {
         body: None,
         neck: None,
         undercut: None,
+        pilot: None,
     }
 }
 

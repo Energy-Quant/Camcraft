@@ -64,23 +64,14 @@ fn display_button_toggles_the_menu_and_wire_works_from_each_mode() {
     assert!(state.pending.is_empty(), "view state, never a command");
 }
 
+/// #6191: the pill's exact width, centre and bottom-edge pins left (pixel
+/// only); the pill stands in the pane and holds each of its buttons.
 #[test]
 fn bar_fits_its_buttons() {
     assert_eq!(NAVS.len(), NAV_COUNT, "NAV_COUNT counts every kind");
-    let n = super::super::viewport_toolbar::DEFAULT.len();
-    let width = DISPLAY_W + n as f32 * (NAV_PX + NAV_GAP) + 2.0 * PAD;
-    assert!((FULL_W - width).abs() < 1e-6, "the full pill is as wide as its default buttons");
     let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
     let bar = bar_rect(pane);
-    assert!((bar.width() - FULL_W).abs() < 1e-6);
-    assert!(
-        (bar.center().x - pane.center().x).abs() < 1e-3,
-        "the ribbon is centred on the bottom edge"
-    );
-    assert!(
-        (bar.max.y - (pane.max.y - BOTTOM_MARGIN)).abs() < 1e-3,
-        "it rests on the bottom edge"
-    );
+    assert!(pane.contains_rect(bar), "the pill {bar:?} stands in the pane {pane:?}");
     let kids = buttons(bar);
     assert_eq!(kids.len(), super::super::viewport_toolbar::default_bar().len());
     assert!(kids.iter().all(|(_, r)| bar.contains(r.min) && bar.contains(r.max)));
@@ -241,9 +232,9 @@ fn every_bottom_toolbar_button_explains_its_action_on_hover() {
         (Nav::Move, "Move part", "Show handles to move the selected part."),
         (Nav::Rotate, "Rotate part", "Show rings to rotate the selected part."),
         (Nav::Projection, "Projection", "Switch between perspective and orthographic views."),
-        (Nav::Orbit, "Orbit", "Drag to turn the camera around the model."),
-        (Nav::Pan, "Pan", "Drag to move the view sideways."),
-        (Nav::Zoom, "Zoom", "Drag to move the camera closer or farther."),
+        (Nav::Orbit, "Orbit", "Mouse drag turns the camera around the model."),
+        (Nav::Pan, "Pan", "Mouse drag moves the view sideways."),
+        (Nav::Zoom, "Zoom", "Mouse drag moves the camera closer or farther."),
         (Nav::Front, "Front view", "Look at the model from the front."),
         (Nav::Back, "Back view", "Look at the model from the back."),
         (Nav::Left, "Left view", "Look at the model from the left."),

@@ -173,7 +173,8 @@ fn g43_4_travel_check_judges_the_posted_sign() {
             let mut m = fixture(default, overrides);
             let path = leaning_path(letter);
             let angle = signs[index] * 20.0;
-            m.axes[index].travel = Some((angle - 5.0, angle + 5.0));
+            // #6732: the travel holds 0 too, as the program end returns there.
+            m.axes[index].travel = Some((f64::min(angle, 0.0) - 5.0, f64::max(angle, 0.0) + 5.0));
             let verdict = check(&m, &path);
             assert!(
                 verdict.is_ok(),

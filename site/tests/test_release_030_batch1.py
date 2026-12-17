@@ -23,7 +23,7 @@ class Release030BatchA(unittest.TestCase):
             "### Cards, folds and pills", "SolidCraft's panel host",
             "### In the viewport", "**The Display pill**", "**The hint line**",
             "**The heights key**", "**The Move types key**", "Feed, Plunge, Rapid",
-            "**Direction arrows**", "**The view cube**", "(+X, -Y, +Z)",
+            "**Direction arrows**", "**The view compass**", "(+X, -Y, +Z)",
             "4.5:1", "### Look and contrast",
         ):
             with self.subTest(fact=fact):
@@ -36,8 +36,19 @@ class Release030BatchA(unittest.TestCase):
 
     def test_pill_sizes_are_in_points(self):
         text = flat("getting-started/first-run.md")
-        self.assertIn("below about 254 points of width", text)
+        # The compact width follows the number of toolbar buttons, so the
+        # guide names no fixed width for it.
+        self.assertIn("In a narrow view the pill shrinks to the Display button alone", text)
         self.assertIn("128 points wide and 260 points high", text)
+
+    def test_toolpaths_are_on_the_ribbon_not_the_display_menu(self):
+        # The Display menu (display_menu.rs, items()) has no toolpaths row;
+        # the toolpaths show with the ribbon's Inspect > Paths
+        # (panes/table.rs, "inspect.paths"). Wireframe is a Display mode.
+        text = flat("getting-started/first-run.md")
+        self.assertNotIn("they stay in the Display menu", text)
+        self.assertIn("Show the toolpaths with **Paths** in the Inspect group of the ribbon", text)
+        self.assertIn("pick the wireframe look in the Display menu, under **Display mode**", text)
 
 
 if __name__ == "__main__":

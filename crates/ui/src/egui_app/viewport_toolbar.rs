@@ -140,9 +140,9 @@ pub(crate) fn set(state: &mut State, list: &[Nav]) {
 pub(crate) fn add(state: &mut State, kind: Nav) {
     let mut list = items(state);
     if !CATALOGUE.contains(&kind) || list.contains(&kind) {
-        state.status = format!("{} is already on the toolbar", super::viewport_bar::label(kind));
+        *state.status = format!("{} is already on the toolbar", super::viewport_bar::label(kind));
     } else if list.len() >= MAX_ITEMS {
-        state.status = format!("the toolbar holds {MAX_ITEMS} buttons - remove one first");
+        *state.status = format!("the toolbar holds {MAX_ITEMS} buttons - remove one first");
     } else {
         list.push(kind);
         set(state, &list);
@@ -168,7 +168,7 @@ pub(crate) fn shift(state: &mut State, kind: Nav, by: isize) {
 /// Bring the default set back and forget the choice.
 pub(crate) fn reset(state: &mut State) {
     set(state, &DEFAULT);
-    state.status = String::from("viewport toolbar: default buttons restored");
+    *state.status = String::from("viewport toolbar: default buttons restored");
 }
 
 /// True when the button's command is live (the ribbon would not grey it).
@@ -191,6 +191,6 @@ pub(crate) fn press(state: &mut State, kind: Nav) {
         panes::run_cmd(cmd, state);
     } else {
         let why = panes::disabled_reason(cmd, state).unwrap_or("not available now");
-        state.status = format!("{}: {why}", super::viewport_bar::label(kind));
+        *state.status = format!("{}: {why}", super::viewport_bar::label(kind));
     }
 }

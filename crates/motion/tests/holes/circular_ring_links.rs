@@ -444,3 +444,203 @@ fn lifted_circular_ring_links_name_each_substitute_entry() {
         }
     }
 }
+
+/// Unit XY tangent of a move at its start (`at_start = true`) or end (`false`).
+fn move_xy_tangent(m: &Move, at_start: bool) -> Option<Point2> {
+    if let Some(arc) = m.arc {
+        let p = if at_start { m.from } else { m.to };
+        let (dx, dy) = (p.x - arc.center.x, p.y - arc.center.y);
+        let r = dx.hypot(dy);
+        if r <= 1e-12 {
+            return None;
+        }
+        return Some(if arc.ccw {
+            Point2::new(-dy / r, dx / r)
+        } else {
+            Point2::new(dy / r, -dx / r)
+        });
+    }
+    let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
+    let len = dx.hypot(dy);
+    (len > 1e-12).then_some(Point2::new(dx / len, dy / len))
+}
+
+/// #5872 repro parameters: R15 pocket, D12 end mill (rc=9), 4 mm stepover
+/// (rings 9, 5, 1), 3 mm stepdown from Z20 to Z14, helix radius 2.
+fn issue_5872_params(center: Point2, pass_start: PassStart, climb: bool, entry: Entry3D) -> CircularParams {
+    CircularParams {
+        pass_start,
+        links: Links::PLANAR,
+        center,
+        radius: 15.0,
+        vault: false,
+        bottom_z: 14.0,
+        top_z: 20.0,
+        tool_diameter: 12.0,
+        stock_to_leave: 0.0,
+        stepover: 4.0,
+        stepdown: 3.0,
+        clearance_z: 40.0,
+        retract_z: Some(25.0),
+        feed: 1000.0,
+        plunge_feed: 300.0,
+        climb,
+        entry,
+        helix_radius: 2.0,
+    }
+}
+
+fn verify_5872(path: &Toolpath, center: Point2) -> Vec<Warning> {
+    let pts: Vec<Point2> = (0..256)
+        .map(|k| {
+            let t = 2.0 * PI * f64::from(k) / 256.0;
+            Point2::new(center.x + 15.0 * t.cos(), center.y + 15.0 * t.sin())
+        })
+        .collect();
+    let region = Region::new(vec![Loop::new(pts).unwrap()]).unwrap();
+    let sq = |x: f64, y: f64| Point2::new(center.x + x, center.y + y);
+    let stock = Region::new(vec![Loop::new(vec![sq(-30.0, -30.0), sq(30.0, -30.0), sq(30.0, 30.0), sq(-30.0, 30.0)]).unwrap()]).unwrap();
+    let tool = ToolGeom {
+        radius: 6.0,
+        nose_radius: 0.0,
+        flute_len: 26.0,
+        shank_radius: 6.0,
+        shank_len: 24.0,
+        holder_radius: 20.0,
+        holder_len: 60.0,
+    };
+    verify(
+        path,
+        &VerifyContext {
+            region: &region,
+            stock: Some(&stock),
+            model: None,
+            tool: &tool,
+            cutter: None,
+            mode: Mode::Area,
+            stock_top_z: 20.0,
+            clearance_z: 40.0,
+            stock_to_leave: 0.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-6,
+            finish_tol: None,
+            fixtures: &[],
+            spindle: None,
+            ..Default::default()
+        },
+    )
+}
+
+/// #5872: every in-level link in flat Circular (helix to first ring, and
+/// ring to ring) is tangent at both ends with no straight radial step,
+/// stays monotonically inside the band between the two rings, and passes
+/// verify without crossings.
+#[test]
+fn circular_flat_links_are_tangent_arcs_with_no_corners_or_reversals() {
+    let center = Point2::new(14.0, 0.0);
+    for pass_start in [PassStart::Outside, PassStart::Inside, PassStart::Auto] {
+        for climb in [true, false] {
+            for entry in [Entry3D::Helix, Entry3D::Plunge, Entry3D::Ramp] {
+                let p = issue_5872_params(center, pass_start, climb, entry);
+                let path = circular(&disk(15.0), &p).expect("a legal circular pocket");
+                let case = format!("{pass_start:?}/climb={climb}/{entry:?}");
+                assert!(verify_5872(&path, center).is_empty(), "{case}: verify warnings");
+                assert!(
+                    camcraft_motion::verify::crossed_pairs(&path, 0.01).is_empty(),
+                    "{case}: crossings at 0.01"
+                );
+                assert!(
+                    camcraft_motion::verify::crossed_pairs(&path, 0.001).is_empty(),
+                    "{case}: crossings at 0.001"
+                );
+                // Inspect each cut level (Z17 and Z14).
+                for z in [17.0, 14.0] {
+                    let level_feeds: Vec<usize> = path
+                        .moves
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, m)| {
+                            m.kind == MoveKind::Feed
+                                && (m.from.z - z).abs() < 1e-9
+                                && (m.to.z - z).abs() < 1e-9
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    assert!(!level_feeds.is_empty(), "{case} Z{z}: expected planar feeds");
+                    // No straight radial feeds between rings at cut depth.
+                    // (For Plunge off the wall, a dive link before the first ring is allowed;
+                    // for Ramp with KeepDown level links, the final level link after the last ring
+                    // returns to ring 0 over the already-cut floor.)
+                    let ring_indices: Vec<usize> = level_feeds
+                        .iter()
+                        .copied()
+                        .filter(|&i| {
+                            path.moves[i].arc.is_some_and(|a| {
+                                (a.center.x - center.x).hypot(a.center.y - center.y) < 1e-6
+                            })
+                        })
+                        .collect();
+                    let first_ring_idx = *ring_indices.first().expect("first ring arc");
+                    let last_ring_idx = *ring_indices.last().expect("last ring arc");
+                    for &i in &level_feeds {
+                        if i > last_ring_idx {
+                            continue;
+                        }
+                        if entry == Entry3D::Plunge && i < first_ring_idx {
+                            continue;
+                        }
+                        let m = &path.moves[i];
+                        let arc = m.arc.unwrap_or_else(|| {
+                            panic!("{case} Z{z}: straight feed at move {i} instead of tangent arc: {m:?}")
+                        });
+                        // Every link arc (center off the pocket axis) must stay monotonically
+                        // inside the radial band [min(r_from, r_to), max(r_from, r_to)].
+                        if (arc.center.x - center.x).hypot(arc.center.y - center.y) >= 1e-6 {
+                            let r_from = (m.from.x - center.x).hypot(m.from.y - center.y);
+                            let r_to = (m.to.x - center.x).hypot(m.to.y - center.y);
+                            let (r_lo, r_hi) = (r_from.min(r_to), r_from.max(r_to));
+                            let mut prev_r = r_from;
+                            for (_, q) in m.chords(0.01) {
+                                let rq = (q.x - center.x).hypot(q.y - center.y);
+                                assert!(
+                                    rq >= r_lo - 1e-5 && rq <= r_hi + 1e-5,
+                                    "{case} Z{z} move {i}: link arc left band [{r_lo:.4}, {r_hi:.4}] at r={rq:.4}"
+                                );
+                                if r_to > r_from {
+                                    assert!(rq >= prev_r - 1e-6, "{case} Z{z} move {i}: non-monotonic outward {prev_r} -> {rq}");
+                                } else {
+                                    assert!(rq <= prev_r + 1e-6, "{case} Z{z} move {i}: non-monotonic inward {prev_r} -> {rq}");
+                                }
+                                prev_r = rq;
+                            }
+                        }
+                    }
+                    // Every consecutive pair of XY moves from the last helix turn through the last ring
+                    // must be tangent (dot >= 0.9999, no corners or 180-degree reversals).
+                    let start_idx = if entry == Entry3D::Helix {
+                        let first_planar = level_feeds[0];
+                        assert!(first_planar > 0, "{case} Z{z}: expected helix before planar moves");
+                        first_planar - 1
+                    } else {
+                        first_ring_idx
+                    };
+                    for i in start_idx..last_ring_idx {
+                        let (m0, m1) = (&path.moves[i], &path.moves[i + 1]);
+                        if m0.kind != MoveKind::Feed || m1.kind != MoveKind::Feed {
+                            continue;
+                        }
+                        let t0 = move_xy_tangent(m0, false).expect("m0 tangent");
+                        let t1 = move_xy_tangent(m1, true).expect("m1 tangent");
+                        let dot = t0.x * t1.x + t0.y * t1.y;
+                        assert!(
+                            dot > 0.9999,
+                            "{case} Z{z}: corner between move {i} and {}: dot={dot:.6} ({:.2} deg)\n  m0={m0:?}\n  m1={m1:?}",
+                            i + 1,
+                            dot.clamp(-1.0, 1.0).acos().to_degrees()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

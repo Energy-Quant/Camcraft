@@ -344,7 +344,10 @@ fn generated_legacy_tap_posts_as_rigid_g207() {
     let out = engine::run(include_str!("../../../assets/posts/heidenhain.cps"), &machine, &stream)
         .expect("post the generated legacy tap's actual record stream");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(out.program.matches("G207").count(), 1);
+    // One definition block; the Q200=+0 warning comment names G207 too (#4225).
+    let definitions = out.program.lines().filter(|l| l.split_whitespace().nth(1) == Some("G207"));
+    assert_eq!(definitions.count(), 1, "{}", out.program);
+    assert_eq!(out.program.matches("; WARNING G207 Q200=+0").count(), 1, "{}", out.program);
     assert_eq!(out.program.matches("M99").count(), 1);
     assert!(out.program.contains("Q239=+0.7"), "catalog pitch and rpm resolve into rigid Q239");
     assert!(!out.program.contains("G206"), "legacy TAP stays rigid");

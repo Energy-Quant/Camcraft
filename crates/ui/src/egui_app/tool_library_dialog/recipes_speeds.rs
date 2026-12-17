@@ -11,8 +11,9 @@
 
 use egui::{RichText, Ui};
 
+use camcraft_app::tool_cutting;
 use camcraft_app::tool_cutting_rows::{CuttingRow, material_label};
-use camcraft_app::units::Unit;
+use camcraft_app::units::{self, Unit};
 
 use super::super::fields::named;
 use super::recipes_fill::{feed_per_tooth, surface_speed};
@@ -54,7 +55,7 @@ pub(crate) fn rpm_for(vc: f64, d: f64) -> Result<f64, &'static str> {
     if !(vc >= 0.0 && vc.is_finite()) {
         return Err("A surface speed is zero or more.");
     }
-    Ok(vc * 1000.0 / (std::f64::consts::PI * d))
+    Ok(tool_cutting::rpm_for(vc, d))
 }
 
 /// The feed (mm/min) for chip load `fz` (mm) at `rpm` on `flutes`:
@@ -71,7 +72,7 @@ pub(crate) fn feed_for(fz: f64, rpm: f64, flutes: Option<u32>) -> Result<f64, &'
     if !(fz >= 0.0 && fz.is_finite()) {
         return Err("A chip load is zero or more.");
     }
-    Ok(fz * f64::from(z) * rpm)
+    Ok(tool_cutting::feed_for(fz, z, rpm))
 }
 
 /// #4456: the cells of the line under one table row: a short label under
@@ -102,7 +103,7 @@ pub(super) fn cells(ui: &mut Ui, row: &mut CuttingRow, diameter: f64, flutes: Op
 /// A value field; disabled with `refusal` as its hover text when the
 /// value cannot be typed. Returns the new display value on a change.
 #[allow(clippy::too_many_arguments)]
-fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
+pub(crate) fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
     use crate::egui_app::fields::numeric::{Field, add};
     // #5038: the seam's commit policy - focus without typing writes nothing.
     let field = Field { suffix, decimals: Some(prec), ..Field::new(speed) };
@@ -121,17 +122,11 @@ fn weak(ui: &mut Ui, text: &str) {
 
 /// m/min, or surface feet per minute in an inch document.
 fn vc_display(vc: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => vc,
-        Unit::Inches => vc * 1000.0 / 304.8,
-    }
+    units::cutting_speed_to_display(vc, u)
 }
 
 fn vc_metric(v: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => v,
-        Unit::Inches => v * 304.8 / 1000.0,
-    }
+    units::cutting_speed_from_display(v, u)
 }
 
 fn vc_suffix(u: Unit) -> &'static str {
@@ -142,21 +137,16 @@ fn vc_suffix(u: Unit) -> &'static str {
 }
 
 /// mm, or inch in an inch document.
-fn fz_display(fz: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => fz,
-        Unit::Inches => fz / 25.4,
-    }
+pub(crate) fn fz_display(fz: f64, u: Unit) -> f64 {
+    units::to_display(fz, u)
 }
 
-fn fz_metric(v: f64, u: Unit) -> f64 {
-    match u {
-        Unit::Millimeters => v,
-        Unit::Inches => v * 25.4,
-    }
+/// Not snapped to the micron lattice: a chip load is finer than it.
+pub(crate) fn fz_metric(v: f64, u: Unit) -> f64 {
+    units::from_display_unsnapped(v, u)
 }
 
-fn fz_suffix(u: Unit) -> &'static str {
+pub(crate) fn fz_suffix(u: Unit) -> &'static str {
     match u {
         Unit::Millimeters => " mm",
         Unit::Inches => " in",

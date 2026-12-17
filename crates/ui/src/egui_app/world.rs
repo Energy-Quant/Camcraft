@@ -64,11 +64,11 @@ pub fn seed(state: &mut State) {
         ImportModel::from_mesh("Block", cube(Point3::ZERO, Point3::new(60.0, 60.0, 30.0))),
     );
     let Some(tool) = catalog_tool("EM-0600-4FL") else {
-        state.status = String::from("seed: catalog has no EM-0600-4FL - panels show an empty doc");
+        *state.status = String::from("seed: catalog has no EM-0600-4FL - panels show an empty doc");
         return;
     };
     let Some(top) = top_face_pick(state, "Block") else {
-        state.status = String::from("seed: the block has no top face - panels show an empty doc");
+        *state.status = String::from("seed: the block has no top face - panels show an empty doc");
         return;
     };
     state.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
@@ -124,7 +124,7 @@ fn top_face_pick(state: &State, name: &str) -> Option<GeoSel> {
 /// anchored 25 mm above the stock top, retract above it, the full model
 /// height stepped 5, one work-offset bottom, a straight lead-in.
 fn contour_params() -> OpParams {
-    OpParams::Contour { tilt: None,
+    OpParams::Contour { floor_stock: 0.0, tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
         retract_z: Height::of(HeightReference::TopOfStock, 10.0),
@@ -216,7 +216,8 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             bodies.extend(body);
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
-            GpuPart { verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
+            let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
+            GpuPart { source, verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
     drop(models);
@@ -231,6 +232,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             // `machined::vertex_classes`; plain material until judged), and
             // the GPU eye, when it traces, still paints over the slot.
             (_, Some(mesh)) => parts.push(GpuPart {
+                source: None,
                 verts: turned_tris(state, &mesh, Some((Arc::as_ptr(&mesh) as u64, mesh.len())), work_view.as_ref()),
                 selected: false,
                 stock: true,
@@ -241,6 +243,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             // it IS the stock's surface after the program, judged - same
             // blend law, and the solid it replaces would only veil it.
             (Some(ps), None) => parts.push(GpuPart {
+                source: None,
                 verts: turned_points(
                     state,
                     &ps.surface.verts,
@@ -278,6 +281,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                         None => Vec::new(),
                     };
                     parts.push(GpuPart {
+                        source: None,
                         verts,
                         selected: model::is_selected(&state.world, &entity),
                         stock: true,
@@ -296,10 +300,10 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         let id = (mesh.as_ptr() as u64, mesh.len());
         let verts = turned_tris(state, mesh, Some(id), work_view.as_ref());
         let classes = vec![crate::incoming_view::INCOMING_CLASS; verts.len()];
-        parts.push(GpuPart { verts, selected: false, stock: true, fill: false, classes });
+        parts.push(GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes });
     }
     let fills = crate::frame_cost::span("scene/parts.region_fills");
-    for (z, region, fill_id) in crate::interact::shown_regions(state) {
+    for (z, region, fill_id, plane) in crate::interact::shown_regions(state) {
         let Some(region) = region else { continue };
         let Ok(tris) = crate::frame_cost::time("scene/parts.region_fills.triangulate", || region.triangles()) else { continue };
         if tris.is_empty() {
@@ -310,18 +314,18 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         // frame computes nothing again). An unkept region (its stamp
         // cannot resolve) is rebuilt every frame like the region itself.
         let id = fill_id.map(|i| (i, tris.len()));
-        let verts = turned_flat(state, &tris, z, id, work_view.as_ref());
-        parts.push(GpuPart { verts, selected: false, stock: false, fill: true, classes: Vec::new() });
+        let verts = crate::region_plane::turned_flat(state, &tris, z, plane.as_ref(), id, work_view.as_ref());
+        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
     }
     drop(fills);
     // The Boundary group's preview of the area the draft machines (M11.5
     // UX), filled like the committed region while the group is open.
     let _preview = crate::frame_cost::span("scene/parts.boundary_preview");
     // #2246: the triangles were made with the preview; a frame reads them.
-    if let Some((z, tris)) = crate::boundary_viz::preview_fill(state) {
+    if let Some((z, tris, plane)) = crate::boundary_viz::preview_fill(state) {
         let id = (tris.as_ptr() as u64, tris.len());
-        let verts = turned_flat(state, tris, z, Some(id), work_view.as_ref());
-        parts.push(GpuPart { verts, selected: false, stock: false, fill: true, classes: Vec::new() });
+        let verts = crate::region_plane::turned_flat(state, tris, z, plane.as_ref(), Some(id), work_view.as_ref());
+        parts.push(GpuPart { source: None, verts, selected: false, stock: false, fill: true, classes: Vec::new() });
     }
     (parts, bodies, sources)
 }
@@ -350,17 +354,17 @@ pub(crate) fn sim_tool_tris(state: &State) -> Option<Vec<camcraft_app::geometry:
     // #4266: on a work-turning rotary the machine turns the WORK about
     // its axis line and the spindle stays vertical - the pose is read
     // in the machine frame, the same turn the gate's posed-steel laws
-    // judge with. A pose the rotary cannot stand upright (or no line
-    // carried) keeps today's tip-relative draw - the fallback, never a
-    // guessed picture.
-    let (tip, axis) = work.and_then(|w| camcraft_app::sim_machine_view::posed_tool(tip, axis, &w)).unwrap_or((tip, axis));
+    // judge with, the machine's A at the frame (#6327). No line keeps
+    // today's draw; a pose the turn cannot reach is named by the place.
+    use camcraft_app::sim_machine_view::{PlayTurn, turned_tool};
+    let (tip, axis) = if let Some(PlayTurn::Turned { work, angle }) = work { turned_tool(tip, &work, angle) } else { (tip, axis) };
     cache.posed(&state.world, op, tip, axis)
 }
 
 /// The operation at the playhead with its tool tip and axis, when the
-/// transport is up on this document's timeline; the work-turn line the
-/// frame carries (`sim::Frame::work`), if any.
-type ToolPose<'a> = Option<(&'a str, [f64; 3], [f64; 3], Option<camcraft_app::sim::WorkTurn>)>;
+/// transport is up on this document's timeline; the frame's work turn
+/// (`sim_machine_view::play_turn`, #6327), if any.
+type ToolPose<'a> = Option<(&'a str, [f64; 3], [f64; 3], Option<camcraft_app::sim_machine_view::PlayTurn>)>;
 
 fn sim_tool_pose(state: &State) -> ToolPose<'_> {
     let sim = state.sim?;
@@ -370,7 +374,7 @@ fn sim_tool_pose(state: &State) -> ToolPose<'_> {
     }
     let f = sc.at(sim.t);
     let op = sc.ops.get(f.op?)?;
-    Some((op.as_str(), [f.pos.x, f.pos.y, f.pos.z], f.axis, f.work))
+    Some((op.as_str(), [f.pos.x, f.pos.y, f.pos.z], f.axis, camcraft_app::sim_machine_view::play_turn(sc, sim.t)))
 }
 
 /// The work-side vertices under the playhead's turn, cached by their
@@ -459,35 +463,6 @@ fn turned_points(
     }
 }
 
-/// A triangulated plane (a region or boundary fill at plane height `z`)
-/// turned with the work. `id` is the plane's kept identity (frame_memo's
-/// fill id, or the preview slice's allocation); a cached answer is built
-/// once and read on every other frame.
-fn turned_flat(
-    state: &State,
-    tris: &[[camcraft_app::geo2d::Point2; 3]],
-    z: f64,
-    id: Option<(u64, usize)>,
-    view: Option<&crate::work_turn::TurnView>,
-) -> Vec<[f32; 3]> {
-    let build = || {
-        let mut verts: Vec<[f32; 3]> =
-            tris.iter().flat_map(|t| t.iter().map(|p| [ftoz(p.x), ftoz(p.y), ftoz(z)])).collect();
-        crate::work_turn::turn_verts(&mut verts, view);
-        verts
-    };
-    match (view, id) {
-        (Some(v), Some((src, len))) => {
-            let probe = crate::frame_cache::probe3(
-                tris.first().map(|t| [ftoz(t[0].x), ftoz(t[0].y), ftoz(z)]).unwrap_or_default(),
-                tris.last().map(|t| [ftoz(t[2].x), ftoz(t[2].y), ftoz(z)]).unwrap_or_default(),
-            );
-            state.frame_cache.turned_verts.turned(src, len, v.bits, probe, build).as_ref().clone()
-        }
-        _ => build(),
-    }
-}
-
 /// The turn's bit pattern as the caches key it (`NO_TURN` when none).
 fn view_bits(view: Option<&crate::work_turn::TurnView>) -> crate::frame_cache::TurnBits {
     view.map(|v| v.bits).unwrap_or(crate::work_turn::NO_TURN)
@@ -497,5 +472,5 @@ fn view_bits(view: Option<&crate::work_turn::TurnView>) -> crate::frame_cache::T
 fn sim_body_part(state: &State) -> Option<GpuPart> {
     let tris = sim_tool_tris(state)?;
     let verts = tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [ftoz(p.x), ftoz(p.y), ftoz(p.z)])).collect();
-    Some(GpuPart { verts, selected: false, stock: false, fill: false, classes: Vec::new() })
+    Some(GpuPart { source: None, verts, selected: false, stock: false, fill: false, classes: Vec::new() })
 }

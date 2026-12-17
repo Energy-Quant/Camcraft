@@ -38,7 +38,7 @@ mod mirror;
 mod rotary;
 
 pub use copies::{copies, MAX_COPIES};
-pub use mirror::{mirror_plane, MirrorMode, MirrorPlane, PassFamily};
+pub use mirror::{mirror_plane, MirrorMode, MirrorPlane, PassEnds, PassFamily};
 pub use rotary::{rotate_about_axis, RotaryAxis};
 
 /// Why a transform refused a path. Each names the record or the input
@@ -308,7 +308,7 @@ fn map_path(tp: &Toolpath, r: &Rigid) -> Result<Toolpath, TransformError> {
     let comps = tp.comps.iter().map(|c| r.map_comp(c)).collect::<Result<_, _>>()?;
     let mut notes = tp.notes.clone();
     let breaks = map_breaks(tp, r, &mut notes);
-    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone() })
+    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped })
 }
 
 fn map_breaks(tp: &Toolpath, r: &Rigid, notes: &mut Vec<String>) -> Vec<EdgeBreak> {

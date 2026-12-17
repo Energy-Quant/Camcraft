@@ -83,7 +83,10 @@
 //! The machinery lives in the per-domain files below; the M5.0.1 split is
 //! structure only - behaviour is byte-identical to the flat file it replaces.
 
+mod boundary_cover;
+mod boundary_pass;
 mod center_cut;
+mod certified_links;
 pub(crate) mod crease;
 mod deburr;
 pub(crate) mod deburr_filter;
@@ -107,6 +110,12 @@ mod geodesic;
 mod hop_tests;
 #[cfg(test)]
 mod ring_seam_tests;
+#[cfg(test)]
+mod profile_tests;
+#[cfg(test)]
+mod rings_opening_tests;
+#[cfg(test)]
+mod rings_tests;
 mod ladder;
 // #4753: the link law of Pencil, Corner and Geodesic.
 mod link;
@@ -124,11 +133,14 @@ mod finish_seam;
 #[cfg(test)]
 mod finish_seam_tests;
 mod rim;
+mod ring_holes;
 mod rings;
 mod ring_seam;
 mod scan;
 mod seg_dist;
 mod shadow;
+// #1531: Waterline for flat and bull-nose cutters.
+mod shaped;
 mod support;
 mod swarf;
 mod validate;
@@ -137,7 +149,10 @@ pub use params::{
     chord_budget, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
     WATERLINES_OFF_NOTE,
 };
+pub use boundary_cover::BoundaryPlan;
+pub use boundary_pass::{parallel_with_boundary, parallel_with_boundary_plan};
 pub use center_cut::guard as center_cut_guard;
+pub use certified_links::{certify_links, StockCeiling};
 pub use center_cut::guard_as as center_cut_guard_as;
 pub use center_cut::guard_shaped as center_cut_guard_shaped;
 pub use deburr::{deburr, deburr_edges, deburr_seamed, DeburrParams, UnreachableEdges};
@@ -158,6 +173,7 @@ pub use raster::{blend, parallel, parallel_angle_refusal, parallel_with_angle};
 pub use raster_seam::{parallel_seamed, RasterEnds, RasterSeam};
 pub use finish_seam::{finish_seamed, raster_ends_kept};
 pub use swarf::{swarf, swarf_multi};
-pub use ring_seam::{waterline, waterline_seamed, RingSeam};
+pub use ring_seam::{waterline, waterline_outside_seamed, waterline_seamed, RingSeam};
 pub use morph::morph;
 pub use shadow::{contour, contour_from, project, reads_pass_start};
+pub use shaped::{shaped_waterline, ShapedWaterline, TRAVEL_MARGIN};

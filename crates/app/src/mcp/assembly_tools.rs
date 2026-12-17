@@ -144,10 +144,24 @@ fn view(env: &Env, a: &Map<String, Value>, name: &str) -> Result<Value, String> 
             .seats
             .iter()
             .map(|s| {
-                json!({
+                let shank_d = rows.get(s.child).and_then(|r| match r.component.mcs() {
+                    Some(
+                        camcraft_tools::connection_code::ConnectionCode::Cylindrical { d }
+                        | camcraft_tools::connection_code::ConnectionCode::Weldon { d },
+                    ) => Some(*d),
+                    _ => None,
+                });
+                let warnings = camcraft_tools::lathe_assembly::seat_warnings(s.overhang_mm, s.in_bore_mm, shank_d);
+                let mut seat = json!({
                     "component": id(s.child), "holder": id(s.holder), "port": s.port,
                     "overhang_mm": s.overhang_mm, "in_bore_mm": s.in_bore_mm, "stated": s.stated,
-                })
+                });
+                if !warnings.is_empty()
+                    && let Some(obj) = seat.as_object_mut()
+                {
+                    obj.insert("warnings".into(), json!(warnings));
+                }
+                seat
             })
             .collect();
         let p = &l.params;

@@ -24,16 +24,22 @@ fn bar(r: f64) -> Vec<Triangle> {
 /// A 6 mm ball on a 3 mm flute under a 10 mm shank: the shank's bottom
 /// stands 3 mm above the tip, wider than the cut.
 fn cutter() -> verify::Cutter {
-    verify::Cutter { radius: 3.0, corner_r: 3.0, tip_angle: 0.0, flute_len: 3.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 5.0, body: None, neck: None, undercut: None }
+    verify::Cutter { radius: 3.0, corner_r: 3.0, tip_angle: 0.0, flute_len: 3.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 5.0, body: None, neck: None, undercut: None, pilot: None }
 }
 
 /// The law's warnings for one upright move along the bar's crown with
 /// the tip at height `z`, the part an r 6 bar in an r 10 bar of stock.
 fn verdict(kind: MoveKind, z: f64, tolerance: f64, excess: f64) -> Vec<Warning> {
+    verdict_cutter(kind, z, tolerance, excess, &cutter())
+}
+
+/// [`verdict`] with a given cutter: the same single move over the same
+/// part and stock, judged with the tool the test states.
+fn verdict_cutter(kind: MoveKind, z: f64, tolerance: f64, excess: f64, cut: &verify::Cutter) -> Vec<Warning> {
     let m = Move { rotary: None, kind, from: Point3::new(-1.0, 0.0, z), to: Point3::new(1.0, 0.0, z), feed: (kind != MoveKind::Rapid).then_some(300.0), arc: None, axis: Some([0.0, 0.0, 1.0]) };
-    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None };
+    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 };
     let mut warns = Vec::new();
-    rotary_into(&mut warns, &path, &bar(6.0), Some(&bar(10.0)), &cutter(), (tolerance, excess), None);
+    rotary_into(&mut warns, &path, &bar(6.0), Some(&bar(10.0)), cut, (tolerance, excess), None);
     warns
 }
 
@@ -92,4 +98,40 @@ fn the_rapid_allowance_gives_a_coarse_models_excess_back() {
     // The rapid allowance is the finish budget: it keeps tightening
     // while the excess leaves it positive, and reads plain past that.
     assert!((threshold(10.5, 9.0, hit(0.1)) - full).abs() < 1e-9);
+}
+
+/// #6716 pin (the issue's first half): a rotary program on a clear part
+/// with a long stick-out produces no shank/holder warnings. The flute
+/// reaches far past the stock's skin and the bands stand above every
+/// standing radius, so the law is silent.
+#[test]
+fn a_long_stick_out_over_a_clear_part_is_silent() {
+    let long = verify::Cutter { flute_len: 30.0, ..cutter() };
+    let w = verdict_cutter(MoveKind::Feed, 9.0, 0.1, 0.0, &long);
+    assert!(w.is_empty(), "a clear part with a long stick-out warns nothing: {w:?}");
+}
+
+/// #6716 pin (the issue's second half): a program whose band genuinely
+/// meets standing stock produces the localized warning - the finding
+/// names the spot on the material and the depth the band stands inside
+/// it, never a bare line.
+#[test]
+fn a_real_hit_names_its_spot_and_its_shortfall() {
+    let w = verdict_cutter(MoveKind::Feed, 6.0, 0.1, 0.0, &cutter());
+    let hits: Vec<&Warning> = w.iter().filter(|x| matches!(x, Warning::ShankHit { .. })).collect();
+    assert!(!hits.is_empty(), "the struck bracket convicts: {w:?}");
+    for w in hits {
+        let Warning::ShankHit { point, short_mm, .. } = w else { continue };
+        let p = point.expect("the finding names the spot");
+        assert!(p.iter().all(|c| c.is_finite()), "a finite spot: {p:?}");
+        // The spot stands on the material: its radius about the fitted
+        // X axis lies between the part's and the stock's, a cell either
+        // side (the field reads cell centres).
+        let r = (p[1] * p[1] + p[2] * p[2]).sqrt();
+        assert!((5.0..=11.5).contains(&r), "the spot is on the material's skin: {p:?} r={r}");
+        assert!(*short_mm > 0.0, "the finding names the depth: {short_mm}");
+        // And the text says what the data carries.
+        let text = Warning::ShankHit { at: 0, part: false, point: Some(p), short_mm: *short_mm }.to_string();
+        assert!(text.contains("X") && text.contains("mm short of the standing stock"), "{text}");
+    }
 }

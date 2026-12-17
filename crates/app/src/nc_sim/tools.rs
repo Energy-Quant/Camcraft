@@ -3,6 +3,8 @@
 //! library row. Provenance: RS-274/NGC (NISTIR 6556) tool-select semantics;
 //! the atoms follow CamCraft's own stock-sim law (`stock_sim::plan_ops`).
 
+use std::collections::{HashMap, HashSet};
+
 use flecs_ecs::prelude::World;
 
 use camcraft_tools::holder_profile::{HolderBand, HolderProfile, HolderStack};
@@ -94,6 +96,8 @@ const SWEPT: &[ToolKind] = &[
     // #3573: square-front reamers and unpiloted counterbores sweep a cylinder.
     ToolKind::Reamer,
     ToolKind::Counterbore,
+    // #897: a spot drill sweeps its point cone (a center drill is refused by name).
+    ToolKind::SpotDrill,
 ];
 
 fn document_tool(world: &World, name: &str) -> Option<Tool> {
@@ -125,7 +129,13 @@ fn library_installed(row: &LibraryTool) -> Result<Installed, String> {
     Ok(Installed { judged, body, neck })
 }
 
-fn resolve(world: &World, number: u32, opts: &NcSimOptions, numbered: &[(String, u32)]) -> Result<NcTool, String> {
+fn resolve(
+    world: &World,
+    number: u32,
+    explicit: &HashMap<u32, &str>,
+    numbered: &[(String, u32)],
+    library: &[LibraryTool],
+) -> Result<NcTool, String> {
     let source_of = |name: &str, source| -> Result<NcTool, String> {
         let tool = document_tool(world, name).ok_or_else(|| format!("T{number}: document tool '{name}' has no definition"))?;
         let installed = document_installed(world, name, &tool).map_err(|e| format!("T{number}: {e}"))?;
@@ -135,8 +145,8 @@ fn resolve(world: &World, number: u32, opts: &NcSimOptions, numbered: &[(String,
         let installed = library_installed(row).map_err(|e| format!("T{number}: {e}"))?;
         Ok(NcTool { number, name: row.name.clone(), tool: row.tool.clone(), source, installed })
     };
-    if let Some((_, name)) = opts.tool_map.iter().find(|(t, _)| *t == number) {
-        if let Some(row) = library_named(&opts.library, name) {
+    if let Some(&name) = explicit.get(&number) {
+        if let Some(row) = library_named(library, name) {
             return from_row(row, NcToolSource::Explicit);
         }
         if document_tool(world, name).is_none() {
@@ -147,7 +157,7 @@ fn resolve(world: &World, number: u32, opts: &NcSimOptions, numbered: &[(String,
     if let Some((name, _)) = numbered.iter().find(|(_, n)| *n == number) {
         return source_of(name, NcToolSource::Document);
     }
-    if let Some(row) = opts.library.iter().find(|r| r.number == Some(number)) {
+    if let Some(row) = library.iter().find(|r| r.number == Some(number)) {
         return from_row(row, NcToolSource::Library);
     }
     Err(format!("T{number}: no document tool, library row or map entry carries this number"))
@@ -179,12 +189,18 @@ fn geometry_problem(t: &NcTool) -> Option<String> {
 /// Returns the document's tool-number refusal (`tool_numbers::numbers`).
 pub fn map_tools(world: &World, numbers: &[u32], opts: &NcSimOptions) -> Result<NcToolMap, String> {
     let numbered = crate::tool_numbers::numbers(world)?;
+    let mut explicit = HashMap::new();
+    for (number, name) in &opts.tool_map {
+        // The first caller entry for a number takes precedence.
+        explicit.entry(*number).or_insert(name.as_str());
+    }
+    let mut seen = HashSet::new();
     let mut out = NcToolMap::default();
     for &n in numbers {
-        if out.get(n).is_some() || out.unmapped.contains(&n) {
+        if !seen.insert(n) {
             continue;
         }
-        match resolve(world, n, opts, &numbered) {
+        match resolve(world, n, &explicit, &numbered, &opts.library) {
             Ok(t) => match geometry_problem(&t) {
                 None => out.tools.push(t),
                 Some(why) => {
@@ -220,10 +236,6 @@ pub(super) struct Atom {
 /// Refuses a cone or corner that states no sane geometry, by tool name.
 pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     let tool = &t.tool;
-    // #3573: one cylinder from the tip would cut a pilot's length too deep.
-    if let Some(why) = camcraft_tools::hole_kinds::cycle_refusal(tool) {
-        return Err(format!("T{} '{}': {why}", t.number, t.name));
-    }
     if let Some(why) = camcraft_tools::hole_kinds::simulation_refusal(tool) {
         return Err(format!("T{} '{}': {why}", t.number, t.name));
     }
@@ -237,10 +249,15 @@ pub(super) fn atom(t: &NcTool) -> Result<Atom, String> {
     };
     let (cone, drill) = match tool.kind {
         ToolKind::Taper => (Some(cone_of("chamfer mill")?), false),
-        ToolKind::Drill if (tool.tip_angle - 180.0).abs() > 1e-9 => (Some(cone_of("drill")?), true),
+        ToolKind::Drill if !tool.is_flat_drill() => (Some(cone_of("drill")?), true),
+        ToolKind::SpotDrill => (Some(cone_of("spot drill")?), true),
         _ => (None, false),
     };
     let corner = crate::stock_sim::bull_corner(tool).map_err(|e| format!("T{}: {e}", t.number))?;
     let radius = crate::operation::tool_law::cutting_radius(tool).map_err(|e| format!("T{}: {e}", t.number))?;
     Ok(Atom { radius, ball: tool.kind == ToolKind::BallNose, cone, corner, drill })
 }
+
+#[cfg(test)]
+#[path = "tools_tests.rs"]
+mod tests;

@@ -107,7 +107,10 @@ final geometry. It does not replay SolidCraft's parameters, sketches or
 feature history. The current reader requires:
 
 - one final B-rep body, not multiple bodies, a mesh body or an assembly instance;
-- document units `mm`;
+- a body of the design's root, not a body in a component. CamCraft refuses a
+  body of a linked design, a placed copy or a moved component by name. It does
+  not apply the component's placement yet (#6707).
+- document units `mm`, `cm`, `m`, `in` or `ft` (the model has its true size in each);
 - a valid cache whose document and payload SHA-256 digests match;
 - a supported container/cache layout and `SCBREP05` body encoding.
 
@@ -122,6 +125,10 @@ Then use that STEP path for the CamCraft import and link below.
 Export only the intended part when the design has other bodies; use
 SolidCraft's `bodies` export filter with the actual body names. STEP is a
 geometry hand-off, not a parametric or cross-app history transfer.
+A STEP copy of a design with components (a linked design, a placed copy or a
+moved component) is an assembly STEP file. CamCraft refuses it by name when
+the assembly moves, turns or repeats a part, because it does not apply
+assembly placements yet (#6707).
 
 ### 2. Import and inspect the link in CamCraft
 
@@ -189,14 +196,14 @@ uses geometry, not a promise that every CAD feature maps to a CAM operation.
 |---|---|
 | `generate` | `{"name":"Drill1"}` |
 | `verify` | `{}` |
-| `save_project` | `{"path":"/home/USER/cad-cam-demo/plate.camproj"}` |
+| `save_project` | `{"path":"/home/USER/cad-cam-demo/plate.cc"}` |
 
 Read every generation note and verification finding. `verify` reports
 `ok`, `held_by`, operation findings and a program-level `gate`. A successful
 MCP exchange is not a passing verification. Stop on a refusal, stale path,
 blocking warning or failed gate. Correct the cause and verify again; do not
 remove a safety check to get a pass. Approve the project write when prompted.
-Keep the saved `.camproj` separate from the CAD file.
+Keep the saved `.cc` project separate from the CAD file.
 
 ## Change the CAD file without silently changing the program
 

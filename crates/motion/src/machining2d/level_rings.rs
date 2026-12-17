@@ -27,7 +27,7 @@ use super::pocket::PocketParams;
 use super::pocket_plan::plan_passes;
 use super::pocket_strategy::PocketStrategy;
 use super::ring_fill::{Band, RING, clean_walk, closed_walk, fills};
-use super::ring_side::{mirror, share_ends};
+use super::ring_side::{mirror, reach_check_area, share_ends, sides_exact, trim_outside_stock};
 use super::ring::dist;
 
 /// How far (mm) the area's own boundary may stand from the start side
@@ -57,7 +57,7 @@ pub(super) fn ring_plan(
     side: &StartSide,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
     let off = p.tool_diameter * 0.5 + p.stock_to_leave;
-    side_plan(region, center, (off, p.tool_diameter * 0.5), (p.tiling_step(), p.climb), strategy, side)
+    side_plan(region, center, (off, p.tool_diameter * 0.5), (p.tiling_step(), p.climb), strategy, side, &p.links)
 }
 
 /// The 3-D rough's level (#3361): [`ring_plan`] over a cutter-centre
@@ -72,9 +72,24 @@ pub fn level_ring_plan(
     strategy: PocketStrategy,
     side: &StartSide,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
-    side_plan(center, center, (0.0, tool_r), (step, climb), strategy, side)
+    level_ring_plan_links(center, tool_r, step, climb, strategy, side, &crate::links::Links::PLANAR)
 }
 
+/// [`level_ring_plan`] with `links`'s stay-down limit applied to the
+/// planner join and edge route (#3821).
+pub fn level_ring_plan_links(
+    center: &Region,
+    tool_r: f64,
+    step: f64,
+    climb: bool,
+    strategy: PocketStrategy,
+    side: &StartSide,
+    links: &crate::links::Links,
+) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
+    side_plan(center, center, (0.0, tool_r), (step, climb), strategy, side, links)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn side_plan(
     region: &Region,
     center: &Region,
@@ -82,14 +97,16 @@ fn side_plan(
     (step, climb): (f64, bool),
     strategy: PocketStrategy,
     side: &StartSide,
+    links: &crate::links::Links,
 ) -> Result<(Vec<Vec<Point2>>, Vec<String>), GenError> {
     let rings = matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings | PocketStrategy::Adaptive);
     if side.start != PassStart::Auto
         && rings
         && let Some(pieces) = level_pieces(region, center, off, step, climb, side, tool_r)?
     {
-        let plan = order(pieces, center, tool_r, side)?;
-        let left = unswept(center, &plan.passes, tool_r)?;
+        let plan = order(pieces, center, tool_r, side, links)?;
+        let check_area = reach_check_area(center, side, tool_r)?;
+        let left = unswept(&check_area, &plan.passes, tool_r)?;
         if left <= LEFT_TOL {
             return Ok((plan.passes, plan.notes));
         }
@@ -162,8 +179,14 @@ pub(super) fn level_pieces(
             started = true;
             // The distance from the holes: the holes' centre keep-out grown.
             // `off` 0: the area is its own outline (the 3-D level).
-            let hc = if off == 0.0 { holes } else { holes.offset(off)? };
-            sides(&c, &hc.offset(SIDE_EPS)?, true, climb, &mut out)?;
+            let hc = if off == 0.0 {
+                sides_exact(&c, climb, &mut out);
+                holes
+            } else {
+                let hc = holes.offset(off)?;
+                sides(&c, &hc.offset(SIDE_EPS)?, true, climb, &mut out)?;
+                hc
+            };
             let mut done = false;
             let mut last = 0;
             for j in 1..=cap {
@@ -180,6 +203,7 @@ pub(super) fn level_pieces(
             if side.around_part {
                 let fill = Band { c: &c, hc: &hc, stock: side.stock.as_ref(), j: 0, step, tool_r, climb };
                 add_fills(&mut out, first, &fill, last)?;
+                trim_outside_stock(&mut out, first, &c, side, tool_r, MIN_PIECE)?;
             }
             if start == PassStart::Outside {
                 mirror(out.get_mut(first..).unwrap_or_default());
@@ -320,7 +344,7 @@ fn walk(pts: &[Point2], reverse: bool) -> Vec<Point2> {
     if reverse { pts.iter().rev().copied().collect() } else { pts.to_vec() }
 }
 
-fn push(out: &mut Vec<Piece>, level: u32, ring: &[Point2], clip: RingClip) {
+pub(super) fn push(out: &mut Vec<Piece>, level: u32, ring: &[Point2], clip: RingClip) {
     match clip {
         RingClip::Whole => {
             let pts = clean_walk(ring.to_vec(), true);

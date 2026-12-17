@@ -24,11 +24,15 @@ jaw; a self-centering vise closes both jaws on its centre, so the stock sits
 centred. **Place** puts it on the machine, fitted to the setup's stock: the
 dialog shows where the vise lands and how far the jaws open before you
 place, or says that the setup has no stock yet (it offers **Open the Stock
-page**).
+page**). With **Fit to the stock** ticked, **Turn about Z (yaw)** accepts
+quarter turns (`0`, `90`, `180` or `270` degrees) so the jaws clamp across Y
+or X; if the stock is too wide at the current turn and a 90 degree turn
+would fit, the refusal names that turn.
 
 On the vise's row, **Jaw opening** with **Set opening** edits the opening,
 and **Open to stock** closes the moving jaw against the stock. MCP:
-`add_builtin_vise`, `set_vise`.
+`add_builtin_vise` (with optional `turn_deg` when `fit_to_stock` is true),
+`set_vise`.
 
 ## Accessories
 
@@ -82,6 +86,17 @@ vendor model (units check, orientation, placement) are in the
 **Save fixture to library…** keeps a fixture (it asks before it replaces
 a same-named entry) and **Insert from library…** places a saved one in
 another setup or document. MCP: `add_fixture`.
+
+The library windows show the library file at the top and keep their
+buttons in a fixed footer. **Save fixture to library** has a check box for
+each fixture of the setup, a **Placed by** choice (**Model origin** or
+**Bottom centre**) and an optional **Note**. **Insert from library** lists
+the saved fixtures with their facet count and note, and takes the datum
+(X, Y, Z and three turns) where the fixture goes in the setup. The
+**Replace in the library** and **Delete from the library** questions open
+over the window: a delete edits the library file and cannot be undone.
+Enter answers neither question; click **Replace** or **Delete**, and
+Cancel or Escape keeps the window and drops only the question.
 
 Place a fixture on its row with **Place…** (X, Y, Z and yaw) or
 **Locate part…**, which mates a part face or vertex to a fixture face or

@@ -24,7 +24,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 }
 
 fn path(moves: Vec<Move>) -> Toolpath {
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0 }
 }
 
 /// A slim 6 mm cutter with 100 mm of flute and no shank band: the one
@@ -139,7 +139,7 @@ fn a_prior_reread_keeps_the_conviction_of_a_return_home() {
     let faced = verify(&p, &VerifyContext { stock_top_z: -20.0, ..cx });
     assert!(faced.iter().any(|w| matches!(w, Warning::SweepHit { at: 2, .. })), "{faced:?}");
     let raw = verify(&p, &cx);
-    assert!(raw.iter().any(|w| matches!(w, Warning::ShankHit { at: 2, part: true })), "{raw:?}");
+    assert!(raw.iter().any(|w| matches!(w, Warning::ShankHit { at: 2, part: true, .. })), "{raw:?}");
     let with_prior = verify_bodies_with_prior(&p, &cx, &[], || Some(Columns::of_grid(&prior)), 1e-3);
     assert!(
         with_prior.iter().any(|w| matches!(w, Warning::ShankHit { at: 2, .. } | Warning::SweepHit { at: 2, .. })),

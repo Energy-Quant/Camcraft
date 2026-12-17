@@ -64,7 +64,13 @@ impl OpParams {
                     CycleChoice::Ream => 8,
                     CycleChoice::FineBore { .. } => 9,
                     CycleChoice::Deep => 10,
+                    CycleChoice::SpotTo { .. } => 11,
                 });
+                // #897: the stated mouth is params data; only a spot to a
+                // diameter writes it, so every other op keeps its digest.
+                if let CycleChoice::SpotTo { mouth_um } = cycle {
+                    h.write_u32(*mouth_um);
+                }
                 // #1445: the fine-bore shift is params data; only a fine
                 // bore writes it, so every other op keeps its digest.
                 if let CycleChoice::FineBore { shift_x_um, shift_y_um } = cycle {
@@ -161,6 +167,7 @@ impl OpParams {
                 dir_y,
                 target,
                 radius,
+                size,
                 approach,
                 overtravel,
                 backoff,
@@ -180,6 +187,12 @@ impl OpParams {
                     *fast_feed, *slow_feed, *depth, *inset, *tolerance,
                 ] {
                     w(h, v);
+                }
+                // #6144: only a rectangle reads its size, so only a
+                // rectangle digests it - the older modes keep their digest.
+                if mode.is_rect() {
+                    w(h, size[0]);
+                    w(h, size[1]);
                 }
                 h.write_u8(set_wcs.unwrap_or(0xff));
             }

@@ -51,10 +51,10 @@ impl Os {
 }
 
 /// The shipped executables (names without the OS suffix).
-pub const EXES: &[&str] = &["camcraft-ui", "camcraft-cli", "post"];
+pub const EXES: &[&str] = &["camcraft-ui", "camcraft-cli", "camcraft-sim", "post"];
 /// The packages the release build compiles - the product only, as release.yml does. Never `xtask`:
 /// on Windows the running xtask.exe is locked, and rebuilding it mid-cut fails the build.
-pub const PRODUCT: &[&str] = &["camcraft-ui", "camcraft-app", "camcraft-post"];
+pub const PRODUCT: &[&str] = &["camcraft-ui", "camcraft-app", "camcraft-post", "camcraft-simview"];
 /// Asset dirs copied beside the executables, whole. This includes the UI's contributor manifest.
 pub const ASSET_DIRS: &[&str] = &["assets/posts", "assets/machines", "assets/ui", "assets/scripts", "assets/themes"];
 /// The example projects and models, copied whole beside `assets/` (#2042). The example `.camproj` files

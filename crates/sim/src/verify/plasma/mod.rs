@@ -27,7 +27,7 @@
 //!   name - see [`shape`]: a bad kerf, a NaN point, a one-point cut that
 //!   is not a centre-pierced small hole, a small hole that is not a hole,
 //!   a duplicate id, a parent that is the contour itself, an open run or
-//!   no cut, an inner contour with no parent, a closed contour whose cut
+//!   no cut, a closed contour whose cut
 //!   never closes, a rapid list that does not match the cuts, and a
 //!   stated parent the geometry disagrees with (enclosure is recomputed
 //!   from the rings, never trusted from the record).

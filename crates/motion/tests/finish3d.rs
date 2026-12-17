@@ -291,11 +291,23 @@ fn verify_finish(
     t: &Toolpath,
     stock_top: f64,
 ) -> Vec<camcraft_motion::verify::Warning> {
+    verify_finish_flute(facets, t, stock_top, 10.0)
+}
+
+/// `verify_finish` with the fixture tool's flute length named: a test
+/// whose finish must reach deeper than 10 mm below the declared stock
+/// top asks for a tool that can (kerf law (c4) convicts the shank).
+fn verify_finish_flute(
+    facets: &[Triangle],
+    t: &Toolpath,
+    stock_top: f64,
+    flute_len: f64,
+) -> Vec<camcraft_motion::verify::Warning> {
     let region: Region = slice::project(facets, 64).expect("fixture silhouette");
     let tool = ToolGeom {
         radius: R,
         nose_radius: 0.0,
-        flute_len: 10.0,
+        flute_len,
         shank_radius: 2.9,
         shank_len: 40.0,
         holder_radius: 4.9,
@@ -380,7 +392,23 @@ fn cone_rest_hits_the_scallop_budget_not_past_it() {
         rep.rest_mm,
         rep.at
     );
-    assert_eq!(verify_finish(&f, &t, 20.0), Vec::new());
+    // Flute 25, not the fixture's 10 (#6528): with `stock: None` the
+    // declared stock is the r 20 x h 20 silhouette prism, and a
+    // finishing waterline cuts only the annulus of its own level, so
+    // at a level z0 < 10 the outer shank disc stands in columns still
+    // at 20 > z0 + 10 - a true kerf law (c4) shank hit, not a hit on
+    // the cone (the shank stays >= 10 mm clear of the part). A tool
+    // whose flutes reach the full stock depth (>= 20) has no such
+    // level. The hit with flute 10 is pinned below.
+    assert_eq!(verify_finish_flute(&f, &t, 20.0, 25.0), Vec::new());
+    let short = verify_finish(&f, &t, 20.0);
+    assert!(
+        !short.is_empty()
+            && short
+                .iter()
+                .all(|w| matches!(w, camcraft_motion::verify::Warning::ShankHit { part: false, .. })),
+        "flute 10 below the 20 mm stock: law (c4) must convict the shank on the stock only: {short:?}"
+    );
 }
 
 #[test]

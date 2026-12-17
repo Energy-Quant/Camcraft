@@ -4,6 +4,10 @@
 //! Provenance: our own modification of box.step, ISO 10303-21 and -42.
 //! The #3252 pins state a tolerance of 0.001 mm, so the vertex gap limit is
 //! the default 0.001 mm. The #5119 pins state other tolerances and units.
+//! The #6655 pins hold two bodies, each in a context that states its own
+//! tolerance (module `two_contexts`).
+//! A heal that removes edges is never kept when it widens the largest
+//! vertex gap (#3252, `a_heal_that_widens_the_vertex_gap_is_not_kept`).
 //! Gate map (M4.4): covers camcraft_kernel::solidcore_step (import_step,
 //! build_record), camcraft_kernel::step_vertex_gap (VertexGapLimit) and
 //! camcraft_kernel::solidcore_import (vertex_gaps).
@@ -15,6 +19,9 @@ use solidcore::kernel::CancelToken;
 
 const SPLIT_X: f64 = 0.0007;
 const BOX: &str = include_str!("../../../testdata/models/box.step");
+
+#[path = "step_short_edge/two_contexts.rs"]
+mod two_contexts;
 
 /// Offset the two topological vertices normal to the split edge. Keep the
 /// adjoining curves closed at their geometric endpoints. Use a bounded
@@ -87,28 +94,61 @@ fn preserve_short_edge_when_healing_would_make_the_gap_exceed_the_limit() {
     assert!(mesh.report.deviation.largest() <= chord);
 }
 
+/// #3252 repro: the healer removes the short edge and leaves a healed box
+/// whose gap (9.2e-4 mm) meets the 0.001 mm limit, but is wider than the
+/// file's own gap (6.0e-4 mm). A repair must not make the model worse than
+/// the file: the heal is not kept, and the file's own edges, which meet the
+/// limit and the validity check, are kept with a note of both readings.
+/// Before #3252's rule the healed body (12 edges, 9.2e-4 mm) was kept.
 #[test]
-fn still_accept_a_healed_box_whose_gap_meets_the_limit() {
-    let bytes = split_box(0.00055, SPLIT_X);
+fn a_heal_that_widens_the_vertex_gap_is_not_kept() {
+    let bytes = split_box(0.0006, SPLIT_X);
     let imported = import_step(
         &mut SolidcoreKernel::default(),
         bytes.as_bytes(),
         &CancelToken::new(),
     )
-    .expect("the healed box already met the limit");
+    .expect("the file's own edges meet the limit and the validity check");
     let [solid] = imported.solids.as_slice() else {
         panic!("expected one solid");
     };
-    assert_eq!(solid.brep.edge_list().len(), 12, "retain the healed body");
-    assert!(solid.vertex_gap <= 0.001);
+    assert_eq!(solid.brep.edge_list().len(), 13, "keep the file's own edges: {:?}", solid.notes);
+    assert!((solid.vertex_gap - 0.0006).abs() < 1e-9, "the source gap is kept: {}", solid.vertex_gap);
     assert!(
-        !solid
-            .notes
-            .iter()
-            .any(|note| note.starts_with("Kept the original STEP edges")),
-        "unexpected source recovery: {:?}",
+        solid.notes.iter().any(|note| note.starts_with("Kept the original STEP edges")
+            && note.contains("before healing: 13 edges, maximum vertex-to-endpoint gap 6.000e-4 mm")
+            && note.contains("after healing: 12 edges, maximum gap 9.220e-4 mm")),
+        "name both readings: {:?}",
         solid.notes
     );
+}
+
+/// #3252: a heal that widens the gap inside the limit, over a file whose own
+/// edges fail the validity check. Neither body may be kept: the solid is
+/// refused by name, with the widening and the readings before and after
+/// healing. Before #3252's rule the widened heal was kept in silence.
+/// The validity check of solidcore 3e0426aa (#6304) judges these vertices at
+/// 2.5e-4 mm, so a source gap of 5.5e-4 mm is refused as well.
+#[test]
+fn a_widening_heal_over_an_invalid_source_is_refused_by_name() {
+    for (offset, source, healed) in [(0.0003, "3.000e-4", "7.616e-4"), (0.00055, "5.500e-4", "8.902e-4")] {
+        let bytes = split_box(offset, SPLIT_X);
+        let reason = import_step(
+            &mut SolidcoreKernel::default(),
+            bytes.as_bytes(),
+            &CancelToken::new(),
+        )
+        .expect_err("neither the widened heal nor the invalid source is kept")
+        .to_string();
+        for part in [
+            format!("The healing removed 1 edge(s) and widened the maximum vertex gap from {source} mm to {healed} mm"),
+            format!("before healing: 13 edges, maximum vertex-to-endpoint gap {source} mm"),
+            format!("after healing: 12 edges, maximum gap {healed} mm"),
+            "source validation failed".to_string(),
+        ] {
+            assert!(reason.contains(&part), "missing {part:?}: {reason}");
+        }
+    }
 }
 
 #[test]
@@ -236,4 +276,62 @@ fn a_loose_stated_tolerance_cannot_raise_the_limit_over_its_cap() {
     assert!((gap - 0.008).abs() < 1e-9, "{gap}");
     let reason = import_inch(0.015, Some(&stated)).expect_err("a gap over the cap is refused");
     names_limit(&reason, "0.01", "the file states a tolerance of 0.05 mm, over the cap of 0.01 mm");
+}
+
+/// #3252: the source of the refusal test above, in a file that states
+/// 0.005 mm. Its 0.0013 mm gap is inside the file's limit (0.005 mm, #5119),
+/// so the limit does not refuse it. The original edges must still pass the
+/// full validity check (1.25e-3 mm here), and they do not: the model stays
+/// refused by name, with the readings before and after healing.
+#[test]
+fn a_source_gap_inside_the_stated_tolerance_still_meets_the_validity_check() {
+    let bytes = split_box_stating(0.0005, SPLIT_X + 0.0012, "0.005");
+    let reason = match import_step(&mut SolidcoreKernel::default(), bytes.as_bytes(), &CancelToken::new()) {
+        Ok(_) => panic!("the source edges fail the validity check"),
+        Err(e) => e.to_string(),
+    };
+    assert!(reason.contains("maximum vertex-to-endpoint gap 1.300e-3 mm"), "{reason}");
+    assert!(reason.contains("after healing: 12 edges"), "{reason}");
+    assert!(reason.contains("source validation failed"), "{reason}");
+}
+
+/// The unit box with its corner #158 moved `d` mm along each axis: the
+/// corner sits `d * sqrt(2)` mm off each of its three edges. The file
+/// states the distance uncertainty `stated` (mm).
+fn moved_corner(stated: &str, d: f64) -> String {
+    let t = BOX.replace("1.0E-6, #12", &format!("{stated}, #12")).replace(
+        "#158 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));",
+        &format!("#158 = CARTESIAN_POINT('', ({d}, {d}, {d}));"),
+    );
+    assert!(t.contains(&format!("({d}, {d}, {d})")), "the corner edit applies");
+    t
+}
+
+/// #3252: a corner 2.8e-3 mm off its edges, in a file that states 0.01 mm
+/// (limit 0.01 mm, #5119), reads. The gap is kept, noted with the limit
+/// that passed it, and counted apart from the edge gap for the mesher.
+#[test]
+fn a_vertex_gap_inside_the_stated_tolerance_reads_with_a_note() {
+    let d = 0.002;
+    let gap = d * 2f64.sqrt();
+    let imported = import_step(
+        &mut SolidcoreKernel::default(),
+        moved_corner("0.01", d).as_bytes(),
+        &CancelToken::new(),
+    )
+    .expect("a 2.8e-3 mm vertex gap is inside the stated 0.01 mm");
+    let [solid] = imported.solids.as_slice() else {
+        panic!("expected one solid");
+    };
+    assert!((solid.vertex_gap - gap).abs() < 1e-9, "vertex gap {}", solid.vertex_gap);
+    assert!(
+        solid.notes.iter().any(|n| n.starts_with("a vertex sits 2.828e-3 mm off its edges, over the 0.001 mm default")
+            && n.contains("limit 0.01 mm; the file states a tolerance of 0.01 mm")),
+        "{:?}",
+        solid.notes
+    );
+    // The vertex gap is kept apart from the edge gap (each note names its
+    // own measurement): the box's edges lie on their surfaces.
+    assert!((imported.edge_gap.vertex_mm - solid.vertex_gap).abs() < 1e-12, "{:?}", imported.edge_gap);
+    assert!(imported.edge_gap.widest_mm < 1e-3, "{:?}", imported.edge_gap);
 }

@@ -35,6 +35,7 @@ const TOOL: &str = "EM-0400-2FL";
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -245,4 +246,33 @@ fn a_datum_transfer_keeps_the_source_setups_mount() {
     assert_eq!(setup_mount::own_post(&world, Some("Setup2")), Some(PostRef::Named("Haas".into())));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("fresh setup"));
     assert_eq!(setup_mount::own_post(&world, Some("Setup3")), None, "a fresh setup follows the document");
+}
+
+/// #6570: [`setup_mount::MachineUse`] holds until a fact that decides the
+/// machines in use changes, and a new read then states them.
+#[test]
+fn the_machines_in_use_hold_until_one_of_them_changes() {
+    let (world, mut h) = doc(2);
+    let mut used = setup_mount::MachineUse::read(&world);
+    assert!(used.holds(&world));
+    assert!(used.mounted.is_empty() && used.paths.is_empty(), "no machine: {used:?}");
+    h.execute(&world, SetSetupPost::new(&world, "Setup1", Some(PostRef::Builtin)).expect("own post"));
+    assert!(used.holds(&world), "a post is no machine");
+    let lathe = posting::builtin_path("Lathe");
+    type Step<'a> = (&'a str, Box<dyn Fn(&World, &mut History) + 'a>, &'a str, usize);
+    let steps: [Step<'_>; 5] = [
+        ("an own machine", Box::new(|w, h| h.execute(w, SetSetupMachine::builtin(w, "Setup2", "Lathe").expect("own"))), &lathe, 1),
+        ("the active setup", Box::new(|w, h| h.execute(w, ActivateSetup::new(w, Some("Setup1")).expect("activate"))), "", 1),
+        ("a new setup", Box::new(|w, h| h.execute(w, CreateSetup::new(w, None, None).expect("create"))), "", 1),
+        ("the document's machine", Box::new(|w, _| machine::set(w, "shop.mch", None)), "shop.mch", 2),
+        ("an undo", Box::new(|w, h| _ = h.undo(w)), "shop.mch", 2),
+    ];
+    for (what, step, mounted, paths) in steps {
+        step(&world, &mut h);
+        assert!(!used.holds(&world), "{what}");
+        used = setup_mount::MachineUse::read(&world);
+        assert!(used.holds(&world), "{what}");
+        assert_eq!((used.mounted.as_str(), used.paths.len()), (mounted, paths), "{what}");
+        assert_eq!(used.mounted, machine::of(&world).0, "{what}");
+    }
 }

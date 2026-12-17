@@ -43,7 +43,7 @@ fn mount(state: &mut State) {
 fn window(state: State) -> Harness<'static, State> {
     Harness::builder()
         .with_size(Vec2::new(900.0, 1600.0))
-        .build_ui_state(|ui, st: &mut State| super::machine_editor::window(ui.ctx(), st), state)
+        .build_ui_state(super::machine_editor::test_frame(), state)
 }
 
 fn open_editor() -> Harness<'static, State> {
@@ -320,9 +320,15 @@ fn the_machine_editor_overview_renders_for_evidence() {
     state.drain_actions();
     let mut h = Harness::builder()
         .with_size(Vec2::new(560.0, 760.0))
-        .build_ui_state(|ui, st: &mut State| super::machine_editor::window(ui.ctx(), st), state);
+        .build_ui_state(super::machine_editor::test_frame(), state);
     h.run();
     let _gpu = crate::headless_gpu::gpu_guard();
     let path = std::path::PathBuf::from(dir).join("machine-editor.png");
     h.render().expect("render the machine editor").save(path).expect("save the evidence");
 }
+
+#[path = "tests/edm_reasons_6300.rs"]
+mod edm_reasons_6300;
+
+#[path = "tests/apply_reasons_6300.rs"]
+mod apply_reasons_6300;

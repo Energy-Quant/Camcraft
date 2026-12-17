@@ -16,6 +16,7 @@ fn params(external: bool, hand: ThreadHand, climb: bool, rows: u32) -> ThreadPar
         through_run: None,
         holes: vec![hole(10.0, 20.0)],
         pitch: 1.5,
+        form: Default::default(),
         tool_diameter: 6.0,
         rows,
         infeed: 0.3,

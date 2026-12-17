@@ -32,6 +32,11 @@ pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
+/// #5176: the Measure entry (beside "Look at a face").
+pub(crate) const MEASURE: &str = "Measure features";
+
+#[path = "measure_panel.rs"]
+pub(crate) mod measure_panel;
 
 /// The popup's id, and the flag that tells the kit when it was just opened.
 const POPUP_ID: &str = "viewport-display-menu";
@@ -42,6 +47,8 @@ const POPUP_ID: &str = "viewport-display-menu";
 /// a "click elsewhere". The popup stays inside `pane`, and its rows scroll
 /// when the pane is low (#4491).
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
+    // #5176: the Measure readout floats over the view while the tool is armed.
+    measure_panel::draw(ui, state, pane);
     use solidcraft_ui_kit::{Menu, MenuAnchor};
     let ctx = ui.ctx();
     let id = egui::Id::unique(POPUP_ID);
@@ -86,7 +93,20 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     rows.push(Item::submenu(MODE_ID, GROUP_MODE, "", modes).key(state.display.label()));
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_LOOK_AT));
-    rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it."));
+    // #5176: Measure, a click-in-the-view tool too, is an icon button on the
+    // "Look at a face" row: a row of its own would make the menu scroll on
+    // the smallest screen (1366 x 768). Its label is its hover text and its
+    // accessible name.
+    let measure = Item {
+        icon: MEASURE_ICON.into(),
+        ..armed(
+            MEASURE_ID,
+            MEASURE,
+            crate::measure_pick::collecting(state),
+            "Measure features: click faces, edges and points in the view and read their sizes and the distance between two. Changes nothing.",
+        )
+    };
+    rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it.").secondary(measure));
     rows.push(armed(
         LOOK_AT_PLANE_ID,
         LOOK_AT_PLANE,
@@ -107,6 +127,9 @@ const MODE_ID: &str = "display-mode";
 const MODE_PREFIX: &str = "display-mode:";
 const NAV_PREFIX: &str = "nav:";
 const LOOK_AT_PLANE_ID: &str = "look-at-plane";
+/// #5176: the Measure button's id, and its kit icon.
+const MEASURE_ID: &str = "measure";
+const MEASURE_ICON: &str = "measure";
 
 fn base(id: &str, label: &str, tip: &str) -> Item {
     Item { tip: Some(tip.to_owned()), ..Item::action(id, label, "") }
@@ -171,6 +194,14 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
         LOOK_AT_PLANE_ID => {
             crate::look_at_plane::arm(state, !state.look_at_plane_armed);
             return state.look_at_plane_armed;
+        }
+        MEASURE_ID => {
+            if crate::measure_pick::collecting(state) {
+                crate::measure_pick::disarm(state);
+            } else {
+                crate::measure_pick::arm(state);
+            }
+            return crate::measure_pick::collecting(state);
         }
         SHOW_GRID => {
             state.show_grid = !state.show_grid;

@@ -257,6 +257,10 @@ pub struct Machine {
     /// Arc endpoint tolerance in millimeters (#4086), e.g. MP 7431 on Heidenhain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arc_tolerance: Option<f64>,
+    /// `controller.path_tolerance` (#5763): the largest corner blending the work allows, mm.
+    /// Read by the post read-back only; not mirrored to a script, so posted output cannot change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_tolerance: Option<f64>,
     /// `general.operator_side` (#2632): the stated side; `None` takes the kind's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_side: Option<super::operator_side::OperatorSide>,
@@ -300,6 +304,16 @@ pub struct Machine {
     /// Optional control generation for the Haas post.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haas_control: Option<super::HaasControl>,
+    /// `controller.g_code_system` (#6321): Fanuc lathe G code system A, B
+    /// or C. `None` means unstated. The Fanuc lathe post reads unstated
+    /// as system A and refuses B and C by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_code_system: Option<super::GCodeSystem>,
+    /// `controller.grbl_control` (#7321): the sender that runs a Grbl 1.1
+    /// program. `None` means unstated. The Grbl 1.1 post refuses its M0
+    /// stops by name on `carbide-motion`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grbl_control: Option<super::GrblControl>,
     /// Tool-changing procedure supported by this particular installation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change: Option<super::ToolChangeMode>,

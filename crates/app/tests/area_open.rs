@@ -18,6 +18,9 @@
 mod area_support;
 #[path = "area_open/start_point.rs"]
 mod start_point;
+// #5611: an open boundary cuts no tabs, and its path says so.
+#[path = "area_open/contour_tabs.rs"]
+mod contour_tabs;
 // #4734: the 3D Finish keeps to its picked faces.
 #[path = "area_open/finish3d_faces.rs"]
 mod finish3d_faces;
@@ -27,6 +30,12 @@ mod pocket3d_faces;
 // #5640: boundaries on a 2D Pocket in every frame, or refused by name.
 #[path = "area_open/tilted_boundary.rs"]
 mod tilted_boundary;
+// #5433: Control and wear cutter compensation on open boundaries and open runs.
+#[path = "area_open/open_comp.rs"]
+mod open_comp;
+// #5448: law (c4) reads a turned stock as it stands, not by its world box.
+#[path = "area_open/kerf_tilted_stock.rs"]
+mod kerf_tilted_stock;
 
 use area_support::*;
 

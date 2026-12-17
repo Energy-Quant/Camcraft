@@ -29,8 +29,9 @@ fn shipped_machines_state_a_tool_number_limit_only_where_a_public_source_gives_o
         assert_eq!(got, expected(name, post), "{name} (post {post:?}) states the wrong tool number limit");
         stated += usize::from(got.is_some());
     }
-    // Picomax 55, the PathPilot mills and the PathPilot lathes.
-    assert_eq!(stated, 17, "the library states 17 limits: Picomax, 13 mills, 3 lathes");
+    // Picomax 55, the PathPilot mills (#5666 added the right-side microARC 4)
+    // and the PathPilot lathes.
+    assert_eq!(stated, 18, "the library states 18 limits: Picomax, 14 mills, 3 lathes");
 }
 
 #[test]

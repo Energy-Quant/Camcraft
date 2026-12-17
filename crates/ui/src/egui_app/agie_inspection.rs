@@ -136,7 +136,7 @@ fn fields(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
                     state.pending.push_back(CommandKind::CreateAgieInspection {name:draft.name.trim().into(),tool:draft.tool.clone(),
                         drawing:drawing.clone(),chain:*chain,start:[x,y],setup:setup::active(&state.world)});
                 }
-                _ => state.status="Enter an operation name, choose a wire and a closed chain, and enter both hole coordinates.".into(),
+                _ => *state.status="Enter an operation name, choose a wire and a closed chain, and enter both hole coordinates.".into(),
             }
     }
     ui.data_mut(|d| d.insert_temp(id, draft));

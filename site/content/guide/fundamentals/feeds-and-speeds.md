@@ -72,6 +72,11 @@ On an operation's **Feeds** tab:
 - The suggestion's numbers come from a small built-in table of workpiece
   groups, including metals, plastics and wood-based router materials, with
   conservative starting values. They are a starting point, not a limit.
+  The suggestion keeps to the spindle limit of the setup's machine. With
+  no machine mounted, it keeps to the limit of the default machine file,
+  which is the one the post checks the setup against, so the suggested
+  rpm posts. The notes then say so ("no machine is mounted on this setup:
+  the post checks it against the default machine file").
   The table does not speak for every tool kind: it says so by name when it
   cannot suggest.
 - Chip thinning compensation is applied only where the operation states an

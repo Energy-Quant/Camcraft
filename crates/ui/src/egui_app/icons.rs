@@ -25,7 +25,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 /// names the kit asks for. They are not textures of this set: their SVG
 /// masters (Tabler geometry, assets/ui/LICENSES.md) are in
 /// `layout/kit_icons.rs`, and `ensure_kit_icons` installs them into the kit.
-pub(crate) const KIT_GLYPHS: [&str; 15] = [
+pub(crate) const KIT_GLYPHS: [&str; 21] = [
     "chevron",
     "chevron_right",
     "home",
@@ -35,12 +35,20 @@ pub(crate) const KIT_GLYPHS: [&str; 15] = [
     "heart",
     "close",
     "status_warning",
+    // #5952: the kit Browser row's eye and state marks.
+    "eye",
+    "suppress",
+    "row_warning",
+    "error",
     "new",
     "folder",
     "warning",
     "delete",
     "copy",
     "status_pin",
+    // #6570: the kit search box's glass and the library's Refresh.
+    "zoom",
+    "refresh",
 ];
 pub(crate) use super::layout::ensure_kit_icons;
 
@@ -157,6 +165,9 @@ icon_table! {
     /// flow lines crossing it - the helical band the picked chains
     /// span.
     RotaryFlow => "op-rotary-flow", "icon-rotary-flow";
+    /// Rotary Guided (#6463): the bar with two passes running its
+    /// length, both bent the same way by the guide they follow.
+    RotaryGuided => "op-rotary-guided", "icon-rotary-guided";
     MultiAxisRough => "op-multiaxis-rough", "icon-multiaxis-rough";
     Flow5D => "op-flow5d", "icon-flow5d";
     MultiAxisContour => "op-multiaxis-contour", "icon-multiaxis-contour";
@@ -241,6 +252,10 @@ icon_table! {
     // and a counterbore - a wide flat cutter over a narrow pilot.
     ToolReamer => "tool-reamer", "icon-tool-reamer";
     ToolCounterbore => "tool-counterbore", "icon-tool-counterbore";
+    // #897: a spot drill - a stubby 90 degree point - and a center drill -
+    // a narrow pilot under a cone.
+    ToolSpotDrill => "tool-spot-drill", "icon-tool-spot-drill";
+    ToolCenterDrill => "tool-center-drill", "icon-tool-center-drill";
     // The operation page's section tabs (M1.4's named sections), one
     // per tab the page shows; drawn from what each section is.
     SecGeometry => "sec-geometry", "icon-sec-geometry";

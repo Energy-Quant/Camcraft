@@ -42,7 +42,7 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
         Ok(command) => {
             state.history.execute(&state.world, command);
             state.doc_version += 1;
-            state.status = said;
+            *state.status = said;
         }
         Err(err) => state.refuse(ErrorScope::Operation, format!("hole list not updated: {err}")),
     }
@@ -66,19 +66,22 @@ pub fn takes(params: &OpParams) -> bool {
 pub fn arm(state: &mut State) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::HolePick);
     state.op_ui.hole_pick = true;
-    state.status = "Picking holes: click a hole's wall or round edge to add it; click a listed hole to remove it".into();
+    *state.status = "Picking holes: click a hole's wall or round edge to add it; click a listed hole to remove it".into();
 }
 
 /// Disarm the hole pick.
 pub fn disarm(state: &mut State) {
-    state.op_ui.hole_pick = false;
+    if state.op_ui.hole_pick {
+        state.op_ui.hole_pick = false;
+        state.clear_pick_highlight();
+    }
 }
 
 /// The page's button: arm, or stop.
 pub fn toggle(state: &mut State) {
     if state.op_ui.hole_pick {
         disarm(state);
-        state.status = "Stopped picking holes".into();
+        *state.status = "Stopped picking holes".into();
     } else {
         arm(state);
     }
@@ -146,4 +149,50 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     }
     state.op_ui.params = done.params.clone();
     state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said }));
+}
+
+/// Remove one axial hole by 0-based index from the open Drill, Bore or Thread
+/// operation (#6099: keyboard and AccessKit equal path to modifier-click).
+/// When the page draft matches the stored operation, commits immediately as
+/// one undoable `EditOperationParams`; when unapplied draft edits exist,
+/// removes from the draft so those edits are neither dropped nor prematurely
+/// committed.
+pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
+    let remove_from = |params: &mut OpParams| -> Option<(camcraft_app::drilling::Hole, usize)> {
+        let holes = match params {
+            OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
+            _ => return None,
+        };
+        if index >= holes.len() {
+            return None;
+        }
+        let removed = holes.remove(index);
+        Some((removed, holes.len()))
+    };
+    let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
+    let clean = stored.as_ref().is_some_and(|op| {
+        op.params == state.op_ui.params && op.area == state.op_ui.area && op.tool == state.op_ui.tool
+    });
+    if clean && let Some(op) = stored {
+        let mut next = op.params.clone();
+        let Some((h, count)) = remove_from(&mut next) else { return };
+        let u = state.units();
+        let label = op.params.kind().info().label;
+        let said = format!(
+            "{label}: hole {} removed (X {} Y {} Ø{} {}) - {count} in the list",
+            index + 1,
+            units::len(h.xy.x, u, 3),
+            units::len(h.xy.y, u, 3),
+            units::len(2.0 * h.radius, u, 3),
+            u.as_str(),
+        );
+        state.op_ui.params = next.clone();
+        state.pending.push_back(CommandKind::PickedHole(Picked {
+            name: name.to_owned(),
+            params: next,
+            said,
+        }));
+    } else {
+        let _ = remove_from(&mut state.op_ui.params);
+    }
 }

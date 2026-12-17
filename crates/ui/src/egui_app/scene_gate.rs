@@ -25,6 +25,8 @@ pub(crate) enum Held {
     Slice(Arc<[[f32; 6]]>, usize, usize),
     Shadow(Arc<Vec<ShadowVertex>>),
     Occlusion(Arc<Vec<f32>>),
+    /// A model part's source faces (#6582): held like the vertices.
+    Source(camcraft_app::pick::SourcePartition),
 }
 
 impl Held {
@@ -35,6 +37,7 @@ impl Held {
             (Self::Slice(a, s, n), Self::Slice(b, t, m)) => Arc::ptr_eq(a, b) && s == t && n == m,
             (Self::Shadow(a), Self::Shadow(b)) => Arc::ptr_eq(a, b),
             (Self::Occlusion(a), Self::Occlusion(b)) => Arc::ptr_eq(a, b),
+            (Self::Source(a), Self::Source(b)) => a.same(b),
             _ => false,
         }
     }
@@ -86,6 +89,7 @@ impl Identity {
                     Held::Slice(..) => "shared slice",
                     Held::Shadow(_) => "shadow",
                     Held::Occlusion(_) => "occlusion",
+                    Held::Source(_) => "source faces",
                 };
                 out.push(format!("held list {i} ({kind})"));
             }
@@ -128,6 +132,10 @@ pub(crate) fn identity(scene: &Scene) -> Identity {
         }
         id.eat(p.classes.len() as u64);
         p.classes.iter().for_each(|f| id.eat(u64::from(f.to_bits())));
+        // #6582: the source faces change the wire: held, never walked.
+        if let Some(s) = &p.source {
+            id.hold(Held::Source(s.clone()));
+        }
     }
     // An empty list is fed by its length: a frame without shade data
     // makes two fresh empty ones.
@@ -209,6 +217,11 @@ impl Scene {
             eat(p.classes.len() as u64);
             for f in &p.classes {
                 eat(u64::from(f.to_bits()));
+            }
+            // #6582: the source faces draw edges of their own (a part with
+            // none digests as before).
+            if let Some(s) = &p.source {
+                eat(s.digest() | 1);
             }
         }
         // #2834: the shade buffers are uploaded with the parts.

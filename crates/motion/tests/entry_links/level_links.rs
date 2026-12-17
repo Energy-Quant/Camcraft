@@ -225,8 +225,8 @@ fn a_helix_transition_honours_its_radius_and_pitch() {
     assert_eq!(check(&t, &r, None, Mode::Area, 3.0), Vec::new(), "{:?}", t.notes);
     for (above, below, ms) in transitions(&t) {
         let arcs: Vec<&Move> = ms.iter().filter(|m| m.arc.is_some()).collect();
-        // 2 mm at 0.5 mm per turn: four turns, two half-turn arcs each.
-        assert_eq!(arcs.len(), 8, "{above} -> {below}: {ms:?}");
+        let above = above + Links::PLANAR.approach.plunge_height; // #6138: the helix starts there
+        assert_eq!(arcs.len(), 16, "{above} -> {below}: {ms:?}"); // 4 mm at 0.5 mm per turn
         for w in arcs.windows(2) {
             assert_eq!(w[0].to, w[1].from, "the helix is continuous");
         }
@@ -610,5 +610,35 @@ fn the_helix_entry_is_one_continuous_descent() {
             assert!((rad - 1.0).abs() < 1e-3, "the asked radius: {rad}");
         }
     }
+}
+
+/// #3821: `max_stay_down` also applies to the start-side planner join and edge route.
+#[test]
+fn outside_start_lifts_when_plan_join_exceeds_max_stay_down() {
+    use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketParams, pocket_started};
+    let r = rect(0.0, 0.0, 40.0, 30.0);
+    let free = PocketParams {
+        strategy: PocketStrategy::OffsetRings,
+        links: Links { pass: Link::KeepDown, max_stay_down: 0.0, ..Links::PLANAR },
+        ..pp(Entry3D::Plunge, Links::PLANAR)
+    };
+    let limited = PocketParams {
+        links: Links { pass: Link::KeepDown, max_stay_down: 0.5, ..Links::PLANAR },
+        ..free
+    };
+    let t_free = pocket_started(&r, &free, &[], &CornerRelief::default(), PassStart::Outside).expect("free");
+    let t_lim = pocket_started(&r, &limited, &[], &CornerRelief::default(), PassStart::Outside).expect("limited");
+    let rapids = |t: &Toolpath| t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
+    assert!(
+        rapids(&t_lim) > rapids(&t_free),
+        "small max_stay_down must force lifts on planner joins: free={} limited={}",
+        rapids(&t_free),
+        rapids(&t_lim),
+    );
+    assert!(
+        t_lim.notes.iter().any(|n| n.contains("maximum stay-down distance")),
+        "{:?}",
+        t_lim.notes
+    );
 }
 

@@ -296,3 +296,72 @@ fn an_older_reader_refuses_a_model_group_file_by_its_version() {
         other => panic!("expected UnsupportedVersion({future}), got {other:?}"),
     }
 }
+
+#[test]
+fn model_groups_and_floor_stock_keep_both_records_and_the_highest_version() {
+    use camcraft_app::commands::{AddTool, CreateOperation};
+    use camcraft_app::operation::{OpParams, OpType, SrcRef, seed_params};
+    use camcraft_app::tools::catalog;
+    let floor_v = u64::from(project::FLOOR_STOCK_PROJECT_VERSION);
+    for (group, floor_stock, expected) in [
+        (true, 0.0, u64::from(project::MODEL_GROUP_PROJECT_VERSION)),
+        (false, 0.5, floor_v),
+        (true, 0.5, floor_v),
+    ] {
+        let world = if group {
+            group_world(false)
+        } else {
+            new_world()
+        };
+        let mut history = History::default();
+        history.execute(
+            &world,
+            SetStock::new(
+                &world,
+                StockShape::Box {
+                    dx: 60.0,
+                    dy: 50.0,
+                    dz: 10.0,
+                },
+                Default::default(),
+            )
+            .expect("stock"),
+        );
+        let tool = catalog()
+            .into_iter()
+            .find(|(name, _)| *name == "EM-0600-4FL")
+            .map(|(_, tool)| tool)
+            .expect("catalog tool");
+        history.execute(
+            &world,
+            AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
+        );
+        let mut params = seed_params(OpType::Contour.ordinal());
+        let OpParams::Contour {
+            floor_stock: value, ..
+        } = &mut params
+        else {
+            panic!("contour")
+        };
+        *value = floor_stock;
+        history.execute(
+            &world,
+            CreateOperation::new(&world, "Cut", "EM-0600-4FL", SrcRef::Stock, params.clone())
+                .expect("operation"),
+        );
+        let groups = model_group::groups(&world);
+        let text = project::save_text(&world).expect("save");
+        assert_eq!(version(&text), expected);
+        let back = new_world();
+        project::open(&back, &text).expect("open combined records");
+        assert_eq!(model_group::groups(&back), groups);
+        let entity = model::find_by_name(&back, "Cut").expect("operation entity");
+        assert_eq!(
+            model::operation_of(&back, &entity)
+                .expect("operation")
+                .params,
+            params
+        );
+        assert_eq!(project::save_text(&back).expect("save again"), text);
+    }
+}

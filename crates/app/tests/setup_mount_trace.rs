@@ -43,6 +43,7 @@ const OPS: [&str; 3] = ["Face1a", "Face1b", "Face2"];
 
 fn face(cut_z: f64) -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -340,8 +341,10 @@ fn the_same_own_mount_is_one_file_and_half_a_mount_is_two() {
     let t = &one[0].1;
     assert!(is_siemens_on(t, MACHINE_B) && t.contains("G90 G94 G54") && t.contains("G90 G94 G55"), "{t}");
 
-    // Own machine, followed post: two machines, both Fanuc.
+    // Own machine, followed post: two machines, both Fanuc. #6542: machine B names
+    // its own post, so the user picks the document post: that pick is kept.
     let (world, mut h) = doc();
+    h.execute(&world, camcraft_app::commands::SelectPost::new(&world, PostRef::Named("Fanuc".into())).expect("pick"));
     h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", MACHINE_B).expect("own machine"));
     generate(&world, &mut h, &OPS);
     let f = post(&world, "row7-machine").expect("posts");

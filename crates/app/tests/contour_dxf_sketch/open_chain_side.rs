@@ -40,6 +40,9 @@ mod review_avoid;
 #[path = "open_chain_review_compat.rs"]
 mod review_compat;
 
+#[path = "open_chain_drawn_direction.rs"]
+mod drawn_direction;
+
 fn mcp_call(server: &mut Server, name: &str, args: Value) -> (bool, Value) {
     let reply = server
         .handle(&json!({ "jsonrpc": "2.0", "id": 1,

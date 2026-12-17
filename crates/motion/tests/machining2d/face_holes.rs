@@ -148,6 +148,24 @@ fn a_strip_narrower_than_the_tool_between_two_holes_is_refused_by_name() {
 }
 
 #[test]
+fn the_narrow_strip_refusal_names_the_one_setting_that_clears_it() {
+    // #6538: the default (Lift) stays the safe law for a bore and a boss;
+    // the refusal tells the user the exact setting for holes that no
+    // earlier operation has cut yet, and that setting does face over them.
+    let region = plate(&[(-7.0, 0.0), (7.0, 0.0)]);
+    let err = face(&region, &p(FaceHoles::Lift)).expect_err("refused").to_string();
+    assert!(
+        err.contains("no earlier operation has cut these holes yet")
+            && err.contains("\"through\" (Holes: Cut straight through)"),
+        "{err}"
+    );
+    let through = face(&region, &p(FaceHoles::Through)).expect("the named setting faces over the holes");
+    // Nothing was lifted: the path is the hole-free band serpentine.
+    let bare = face(&plate(&[]), &p(FaceHoles::Through)).expect("bare plate");
+    assert_eq!(through.moves, bare.moves);
+}
+
+#[test]
 fn the_narrow_strip_refusal_points_at_the_strip() {
     // #261 part 2: the refusal names its spot - the middle of the 4 mm
     // strip (x = 0, between the holes' walls at -2 and 2), on the row

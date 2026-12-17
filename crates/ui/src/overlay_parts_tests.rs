@@ -23,6 +23,7 @@ fn flat_overlay(state: &State, paths: &[[f32; 6]]) -> Vec<[f32; 6]> {
     out.extend(crate::sketch_overlay::sketch_lines(state));
     out.extend(crate::radial_view::ring_lines(state));
     out.extend(crate::work_envelope::overlay_lines(state));
+    out.extend(crate::machine_view::overlay_lines(state));
     out.extend(interact::selection_feature_lines(state).iter().copied());
     out.truncate(MAX_OVERLAY_VERTICES & !1);
     out

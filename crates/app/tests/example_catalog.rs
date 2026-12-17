@@ -17,14 +17,14 @@ use std::fs;
 #[path = "example_catalog/support.rs"]
 mod support;
 use support::*;
-
 include!("example_catalog/case_probe_face.rs");
 
-#[path = "example_catalog/contract.rs"]
-mod contract;
-
+#[path = "example_catalog/contract.rs"] mod contract;
+#[path = "example_catalog/opened.rs"] mod opened;
 #[path = "example_catalog/refusal.rs"]
 mod refusal;
+#[path = "example_catalog/klartext_readback.rs"]
+mod klartext_readback;
 
 /// #2865: three original parts demonstrate the five additional turning kinds.
 #[test]
@@ -180,6 +180,8 @@ include!("example_catalog/case_2d_drill_overfeed.rs");
 include!("example_catalog/case_3d_rough_finish.rs"); // #2866: 3d/rough-finish
 include!("example_catalog/case_3d_rest.rs"); // #2867: 3d/rest
 include!("example_catalog/case_multiaxis_wrapped.rs"); // #2869: multiaxis/wrapped
+include!("example_catalog/case_multiaxis_guided.rs"); // #6463: multiaxis/guided
+include!("example_catalog/case_multiaxis_wrap_right_inch.rs"); // #7109: multiaxis/wrap-right-inch
 include!("example_catalog/case_edm_sinker.rs"); // #2872: edm/sinker
 
 mod catalog_turning_bushing {
@@ -337,9 +339,11 @@ fn motion_blocks(nc: &str) -> Vec<(&str, f64)> {
         .collect()
 }
 
-/// #2859: the case 2d/contour-tabs posts what its README says. Each cut
-/// run has a lead-in arc and a linear lead-out. The levels are Z4, Z2 (the
-/// tab top) and Z0. The Z0 level lifts over each of the four tabs.
+/// #2859: the case 2d/contour-tabs posts what its README says. Each level
+/// has a lead-in arc and a linear lead-out. The levels are Z4, Z2 (the tab
+/// top) and Z0. #7117: the Z0 level is one pass. It rides over three of
+/// the four tabs just above the tab top (Z2.05, the ride lift); the fourth
+/// holds its lead-in and lead-out.
 #[test]
 fn contour_tabs_case_posts_the_lead_moves_and_the_tab_lifts() {
     let nc_path = repo("examples/catalog/2d/contour-tabs/contour-tabs.nc");
@@ -352,24 +356,25 @@ fn contour_tabs_case_posts_the_lead_moves_and_the_tab_lifts() {
     let lead_ins = |z: f64| blocks.iter().filter(|b| b.0 == "G03" && b.1 == z).count();
     assert_eq!(lead_ins(4.0), 1, "one lead-in arc on the whole ring at Z4");
     assert_eq!(lead_ins(2.0), 1, "one lead-in arc on the whole ring at Z2, the tab top");
-    assert_eq!(lead_ins(0.0), 4, "one lead-in arc for each run between two tabs at Z0");
+    assert_eq!(lead_ins(0.0), 1, "one lead-in arc at Z0: the runs between the tabs are linked over them");
 
     // A lift goes from a cut level to a height above the stock top (Z6).
     // The block before it is the end of the linear lead-out. #3678: a rise
-    // after a G01 that went down is a peck retract, not a lift. Tab windows
-    // 1 to 3 start where the levels above left stock under the disc, so
-    // each dive pecks Z4, Z2, Z0: two retracts each.
+    // after a G01 that went down is a peck retract, not a lift.
     let rises: Vec<usize> =
         (2..blocks.len()).filter(|&i| blocks[i - 1].1 <= 4.0 && blocks[i].1 > 6.0).collect();
     let peck = |i: usize| blocks[i - 1].0 == "G01" && blocks[i - 2].1 > blocks[i - 1].1;
     let (pecks, lifts): (Vec<usize>, Vec<usize>) = rises.into_iter().partition(|&i| peck(i));
-    assert_eq!(pecks.len(), 6, "tab windows 1 to 3 each peck to Z0 with two retracts");
-    assert_eq!(lifts.len(), 6, "two whole rings and four tab runs each end with a lift");
+    assert!(pecks.is_empty(), "no dive pecks: the Z0 runs after a tab come down on the ring");
+    assert_eq!(lifts.len(), 3, "each level ends with one lift");
     for &i in &lifts {
         assert_eq!(blocks[i - 1].0, "G01", "the block before lift {i} is the linear lead-out");
     }
-    let tab_lifts = lifts.iter().filter(|&&i| blocks[i - 1].1 == 0.0).count();
-    assert_eq!(tab_lifts, 4, "the Z0 level lifts four times: one lift for each tab");
+    // Over a tab: a G01 up from Z0 to Z2.05, G01 at Z2.05, a G01 down to Z0.
+    let rides: Vec<usize> = (1..blocks.len().saturating_sub(2))
+        .filter(|&i| blocks[i - 1].1 == 0.0 && blocks[i] == ("G01", 2.05) && blocks[i + 1] == ("G01", 2.05) && blocks[i + 2] == ("G01", 0.0))
+        .collect();
+    assert_eq!(rides.len(), 3, "the Z0 level rides over three tabs just above the tab top");
     assert!(!blocks.iter().any(|b| b.1 < 0.0), "no block goes below the stock bottom (Z0)");
 }
 

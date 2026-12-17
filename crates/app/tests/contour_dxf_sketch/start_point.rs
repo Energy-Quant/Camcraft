@@ -9,7 +9,7 @@ use camcraft_app::geometry::{Point3, quat_from_euler};
 use camcraft_app::path_picks::PathPick;
 
 #[test]
-fn an_open_sketch_endpoint_pick_preserves_climb_and_chain_reverse() {
+fn an_open_sketch_endpoint_pick_preserves_drawn_direction_and_chain_reverse() {
     for climb in [true, false] {
         for reverse in [false, true] {
             let (_dir, world, mut history) = sheet_world(&format!("start-{climb}-{reverse}"));
@@ -33,7 +33,8 @@ fn an_open_sketch_endpoint_pick_preserves_climb_and_chain_reverse() {
             let start = automatic.moves.iter().find(|m| m.kind == MoveKind::Plunge).expect("plunge").to;
             let source_start = Point2::new(start.x, start.y);
             assert!(source_start == Point2::new(20.0, 10.0) || source_start == Point2::new(100.0, 10.0));
-            assert_eq!(source_start.x, if climb ^ reverse { 20.0 } else { 100.0 });
+            // #5606: the LINE is drawn from X20; climb does not move an unset run's start.
+            assert_eq!(source_start.x, if reverse { 100.0 } else { 20.0 }, "climb={climb}, reverse={reverse}");
             if let OpParams::Contour { picks, .. } = &mut params {
                 picks.start = vec![PathPick::xy(source_start)];
             }
@@ -96,5 +97,5 @@ fn an_open_sketch_start_pick_follows_the_existing_wcs_yaw_mapping() {
     run(&world, &mut history, CreateOperation::new(&world, "Wrong", TOOL, source, params), "create wrong model pick");
     let e = GenerateOperation::new(&world, "Wrong").err().expect("wrong model point must rotate and refuse");
     let msg = e.to_string();
-    assert!(msg.contains("start point") && msg.contains("endpoint chosen by climb"), "{msg}");
+    assert!(msg.contains("start point") && msg.contains("its drawn start"), "{msg}");
 }

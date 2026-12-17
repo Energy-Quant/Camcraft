@@ -32,6 +32,7 @@ impl OpParams {
         // literal at the head of each arm is now the registry row's
         // data - the bytes written are unchanged.
         h.write_u8(self.kind().info().tag);
+        super::floor_stock::write_stamp(self, h);
         match self {
             OpParams::Face {
                 stepover,
@@ -44,7 +45,7 @@ impl OpParams {
                 climb,
                 blend_turns, blend_radius,
                 holes,
-                tilt, picks: _
+                tilt, picks, floor_stock: _
             } => {
                 w(h, *stepover);
                 wh(h, *clearance_z);
@@ -76,6 +77,7 @@ impl OpParams {
                     crate::machining2d::FaceHoles::CutAir => h.write_u8(0xB2),
                     crate::machining2d::FaceHoles::Through => h.write_u8(0xB3),
                 }
+                mill2d::write_equal_steps(h, picks.equal_steps);
             }
             OpParams::Contour {
                 stock_to_leave,
@@ -98,7 +100,7 @@ impl OpParams {
                 blend_turns, blend_radius,
                 links: _,
                 tilt,
-                chain_overrides, finish, finish_feed, picks: _
+                chain_overrides, finish, finish_feed, picks: _, floor_stock: _
             } => {
                 w(h, *stock_to_leave);
                 wh(h, *clearance_z);
@@ -156,25 +158,7 @@ impl OpParams {
                 // M11.1 B: written only when ON (A's word), so every
                 // legacy sharp contour keeps its cached digest.
                 write_blend(h, *blend_turns, *blend_radius);
-                if !chain_overrides.is_empty() {
-                    h.write(b"chain-overrides");
-                    let mut sorted: Vec<_> = chain_overrides.iter().collect();
-                    sorted.sort_by(|a, b| a.entity.cmp(&b.entity).then(a.chain.cmp(&b.chain)));
-                    h.write_usize(sorted.len());
-                    for o in sorted {
-                        h.write_usize(o.entity.len());
-                        h.write(o.entity.as_bytes());
-                        h.write(&o.chain.0.to_le_bytes());
-                        h.write_u8(match o.side {
-                            None => 0,
-                            Some(ChainSide::Inside) => 1,
-                            Some(ChainSide::Outside) => 2,
-                            Some(ChainSide::Left) => 3,
-                            Some(ChainSide::Right) => 4,
-                        });
-                        h.write_u8(u8::from(o.reverse));
-                    }
-                }
+                write_chain_overrides(h, chain_overrides);
                 write_contour_finish(h, finish.as_ref(), *finish_feed);
                 // The level links ride the shared tail below (M11.2).
             }
@@ -199,7 +183,7 @@ impl OpParams {
                 optimal_load,
                 blend_turns,
                 tilt,
-                pass_start, picks: _
+                pass_start, picks: _, floor_stock: _
             } => {
                 w(h, *stepover);
                 w(h, *stock_to_leave);
@@ -351,7 +335,8 @@ impl OpParams {
             | OpParams::RotaryOffset { .. }
             | OpParams::MultiAxisRough { .. }
             | OpParams::AdvancedSwarf { .. }
-            | OpParams::RotaryFlow { .. } => self.stamp_multiaxis(world, setup, src, h),
+            | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. } => self.stamp_multiaxis(world, setup, src, h),
             OpParams::Facing { .. }
             | OpParams::ProfileRough { .. }
             | OpParams::ProfileFinish { .. }
@@ -376,6 +361,29 @@ impl OpParams {
         }
         self.stamp_links(h);
         self.stamp_picks(h);
+    }
+}
+
+pub(super) fn write_chain_overrides(h: &mut impl Hasher, chain_overrides: &[super::ChainOverride]) {
+    if chain_overrides.is_empty() {
+        return;
+    }
+    h.write(b"chain-overrides");
+    let mut sorted: Vec<_> = chain_overrides.iter().collect();
+    sorted.sort_by(|a, b| a.entity.cmp(&b.entity).then(a.chain.cmp(&b.chain)));
+    h.write_usize(sorted.len());
+    for o in sorted {
+        h.write_usize(o.entity.len());
+        h.write(o.entity.as_bytes());
+        h.write(&o.chain.0.to_le_bytes());
+        h.write_u8(match o.side {
+            None => 0,
+            Some(ChainSide::Inside) => 1,
+            Some(ChainSide::Outside) => 2,
+            Some(ChainSide::Left) => 3,
+            Some(ChainSide::Right) => 4,
+        });
+        h.write_u8(u8::from(o.reverse));
     }
 }
 

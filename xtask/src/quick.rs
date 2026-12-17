@@ -78,6 +78,18 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
             continue;
         }
         let abs = root.join(f);
+        // #7004: a test file that joins or leaves a test root is the change, not each file of the crate.
+        if rest.starts_with("tests/roots/")
+            && let (Some(before), Ok(after)) = ((diff.before)(f), std::fs::read_to_string(&abs))
+            && let Some(moved) = crate::roots::member_change(&before, &after)
+        {
+            for stem in moved.iter().filter(|s| suites::entry(root, &d, s).is_file()) {
+                let key = format!("{d}:{stem}");
+                p.whole.insert(key.clone());
+                p.why.insert(key, format!("moved in {rest}"));
+            }
+            continue;
+        }
         if rest.starts_with("tests/")
             && rest.ends_with(".rs")
             && rest.matches('/').count() == 1
@@ -173,6 +185,7 @@ pub fn plan(root: &Path, diff: &Diff, heavy: bool) -> Result<Quick, String> {
         plan.notes.push(format!("site tests: {f} is an input of site/tests (site_step::INPUTS); a missing tool is a SKIP row"));
         plan.steps.push(crate::site_step::step(crate::site_step::Missing::Skip));
     }
+    crate::boundary::add(&mut plan, diff.changed);
     Ok(Quick::Plan(plan))
 }
 

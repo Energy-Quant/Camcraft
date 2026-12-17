@@ -148,19 +148,15 @@ fn layout_shell_folded() {
     h.run_steps(4);
     let d = &h.state().dock;
     let v = super::layout::leaf_rect(d, &Tab::Viewport).expect("the view");
-    // The window is 1366 wide and the workspace starts 16 in from each
-    // edge: the view reaches both edges under the strips.
-    assert!(v.left() < 16.0 + 1.0 && v.right() > 1366.0 - 16.0 - 1.0, "the view takes the room: {v:?}");
-    // revD: no "Viewport" tab bar (#5229: the view never has one).
-    let (body, card) = (h.state().dock.body_of(&Tab::Viewport), h.state().dock.rect_of(&Tab::Viewport));
-    let (Some(body), Some(card)) = (body, card) else { panic!("laid out") };
-    assert!((body.top() - card.top()).abs() < 1.0, "no tab bar height above the view: {body:?} in {card:?}");
+    // #6191: the "16 px from each edge", "strip under 40 px" and "no tab
+    // bar height" pixel pins left. The view takes the columns under the
+    // strips: it reaches past both open cards' inner edges.
+    assert!(v.left() < open[0].right() && v.right() > open[1].left(), "the view takes the room: {v:?}");
     let cube = hud(h.state()).compass;
     for (tab, was) in [Tab::Browser, Tab::Properties].iter().zip(&open) {
         let strip = super::layout::leaf_rect(d, tab).expect("the strip");
         let title = tab.title();
         assert!((strip.left_top() - was.left_top()).length() < 2.0, "{title}: at its own place {was:?}: {strip:?}");
-        assert!(strip.height() < 40.0 && (strip.width() - was.width()).abs() < 2.0, "{title}: its header strip: {strip:?}");
         assert!(strip.bottom() <= v.top(), "{title}: the strip {strip:?} stands above the view {v:?}");
         assert!(!strip.intersects(cube), "{title}: the strip {strip:?} is clear of the cube {cube:?}");
     }

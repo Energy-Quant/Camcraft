@@ -1,9 +1,13 @@
 //! The words that SolidCraft's kit reads by id: the view compass's hover
 //! text (#5963) and (#5953) the report card's Delete / Report / Copy
-//! details and the viewport status's close and details buttons. This is
+//! details and the viewport status's close and details buttons, and
+//! (#5957) the Settings window's search field, its empty result, Restore
+//! page defaults and the title bar's close button. This is
 //! the shell's one catalog list: the kit keeps only the first list
 //! installed, so every id the shell's kit widgets read is here. The kit has no text of its own for them (its host
-//! installs the catalog), so without one a button reads its id.
+//! installs the catalog), so without one a button reads its id. #5958: the
+//! close button of the kit `Window`'s title row (`ui.close`: the Post
+//! dialog, the tool library).
 //! CamCraft installs a small English catalog of its own words. The kit
 //! draws a Delete button on its report card and a close button on its
 //! status pill and lets a host neither hide nor disable them; an issue
@@ -15,7 +19,13 @@
 
 use solidcraft_ui_text::Catalog;
 
-/// The ids the view compass, the Issues card and its pill ask for.
+/// The word of the kit window's close button (`ui.close`, #5958): its
+/// AccessKit name. The tests find the button by it.
+#[cfg(test)]
+pub(crate) const KIT_CLOSE: &str = "Close";
+
+/// The ids the view compass, the Issues card, its pill and the kit
+/// window's title row ask for.
 const ENGLISH: &str = r#"{
   "ui.view_compass_tip": "View from {axis}. Click again to reverse. Drag to orbit.",
   "ui.delete": "Delete - not available for issues",
@@ -23,7 +33,11 @@ const ENGLISH: &str = r#"{
   "ui.crash_card.copy_details": "Copy details",
   "ui.viewport_status_clear": "{name} cannot be cleared",
   "ui.viewport_status_clear_hint": "Issues go when their cause is fixed",
-  "ui.viewport_status_key": "Details of {name}"
+  "ui.viewport_status_key": "Details of {name}",
+  "prefs.search": "Search settings",
+  "prefs.search_empty": "No setting matches",
+  "prefs.restore_page_defaults": "Restore page defaults",
+  "ui.close": "Close"
 }"#;
 
 static EN: Catalog = Catalog::new("en", "English", ENGLISH);
@@ -51,6 +65,10 @@ mod tests {
             "ui.viewport_status_clear",
             "ui.viewport_status_clear_hint",
             "ui.viewport_status_key",
+            "prefs.search",
+            "prefs.search_empty",
+            "prefs.restore_page_defaults",
+            "ui.close",
         ] {
             let text = solidcraft_ui_text::format(id, &[("name", "Issues"), ("axis", "Z")]);
             assert!(!text.is_empty() && text != id && !text.starts_with("ui."), "{id} reads as its id: {text}");
@@ -60,6 +78,7 @@ mod tests {
     #[test]
     fn the_kit_reads_our_words_for_its_ids() {
         super::ensure_installed();
+        assert_eq!(solidcraft_ui_text::tr_by_id("ui.close"), super::KIT_CLOSE);
         assert_eq!(solidcraft_ui_text::tr_by_id("ui.crash_card.report"), "Report");
         assert_eq!(solidcraft_ui_text::tr_by_id("ui.delete"), "Delete - not available for issues");
         assert_eq!(solidcraft_ui_text::format("ui.viewport_status_clear", &[("name", "Issues")]), "Issues cannot be cleared");

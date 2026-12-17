@@ -27,19 +27,20 @@
 //!   level. Machines without one are untouched. A non-zero stated
 //!   `pivot` or `offset` puts a level line (or any line of two turning
 //!   rotaries) off the WCS origin: refused by name (#3127).
-//! - **Where the tip is.** The WCS origin sits on the rotary's line
-//!   (the indexed post's setup law), so at the safe Z the tip is at
+//! - **Where the tip is.** The rotary's line passes through the setup's
+//!   pivot (`posting_swing_pivot.rs`, #5455: the WCS origin, unless the
+//!   setup states where it is from the pivot), so at the safe Z the tip is at
 //!   program Z `nose_to_axis - tool length` (cutter, shank and holder:
 //!   the same protrusion the magazine law measures). An unstated or
 //!   non-finite `nose_to_axis` refuses: the gate cannot show the turn
 //!   clears.
 //! - **What sweeps.** The farthest vertex, from the line through the
-//!   WCS origin, of the setup's stock, its parts and its tagged fixtures
+//!   pivot, of the setup's stock, its parts and its tagged fixtures
 //!   that turn with the work (a chuck); fixed steel does not turn. Along
 //!   the whole line: the tool's position at the index is the G30
 //!   position, which the program does not know. With two rotaries
 //!   turning the work (a trunnion's A and C), each moves the other's
-//!   line, so the sweep is taken from the WCS origin itself - the only
+//!   line, so the sweep is taken from the pivot point itself - the only
 //!   distance every turn about a line through it keeps.
 //! - **A raised rotary** (#821). A rotary standing on a subplate and
 //!   plates is judged with the EFFECTIVE `nose_to_axis`: the setup's
@@ -60,7 +61,7 @@
 //!   happens is not known, so the work's highest point is under it; but
 //!   the post indexes at a section's first motion, after the change, so
 //!   the table holds the work as the LAST op's setup turned it: that
-//!   setup's turning bodies, highest above the WCS origin. The first op's
+//!   setup's turning bodies, highest above that setup's rotary pivot. The first op's
 //!   change finds the table in any pose: the whole sweep.
 //! - **What stands still** (#1107): the same swept work against the
 //!   face the rotary stands on and the fixed fixtures is the sibling
@@ -431,20 +432,21 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             }
         };
         let len = tool.flute_len + tool.shank_len + tool.holder_len;
-        let (_, origin) = super::wcs_context(world, op.setup.as_deref());
-        // Two rotaries turning the work move each other's lines: only the
-        // distance from the WCS origin, on every line, survives both turns.
-        let swept = swept(world, op.setup.as_deref(), origin, (!stacked).then_some(line)).r;
+        // #5455: about the setup's stated pivot, else the WCS origin. Two
+        // rotaries turning the work move each other's lines: only the
+        // distance from the point they meet at survives both turns.
+        let about = super::swing_pivot::about(world, op.setup.as_deref());
+        let swept = swept(world, op.setup.as_deref(), about.point, (!stacked).then_some(line)).r;
         let tip = nose - len;
         let clearance = tip - swept;
         if !(clearance.is_finite() && clearance >= MARGIN_MM) {
+            let whence = about.whence(stacked);
             out.push(format!(
                 "{name}: the {letter}{a:.3} index turns the work under the tool - at the safe Z the tip of \
                  {} ({len:.3} mm long) is {tip:.3} mm above the {letter} centerline, the stock, part and \
-                 turning fixtures sweep {swept:.3} mm{}, a clearance of {clearance:.3} mm against the \
+                 turning fixtures sweep {swept:.3} mm{whence}, a clearance of {clearance:.3} mm against the \
                  {MARGIN_MM:.1} mm needed{from}",
-                op.tool,
-                if stacked { " (from the WCS origin: more than one rotary turns the work)" } else { "" }
+                op.tool
             ));
         }
         // The changer pulls the tool, and brings its own steel, below the
@@ -459,7 +461,7 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
             let at = nose - (drop + len).max(reach);
             let (under, work) = match &left_in {
                 Some(prev) => {
-                    let h = highest(world, prev.as_deref(), super::wcs_context(world, prev.as_deref()).1);
+                    let h = highest(world, prev.as_deref(), super::swing_pivot::about(world, prev.as_deref()).point);
                     let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
                     (h, format!("stand {h:.3} mm above it as {held} holds them"))
                 }
@@ -467,7 +469,7 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                     swept,
                     format!(
                         "sweep {swept:.3} mm{}{}",
-                        if stacked { " (from the WCS origin: more than one rotary turns the work)" } else { "" },
+                        about.whence(stacked),
                         if after_stop { " (after a stop: the table may have moved)" } else { "" }
                     ),
                 ),

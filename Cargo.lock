@@ -830,11 +830,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "cad-geom"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-mesh 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "libm",
+ "serde",
+ "solidcore-numerics",
+]
+
+[[package]]
+name = "cad-mesh"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "serde",
+]
+
+[[package]]
 name = "cad-mesh"
 version = "0.1.0"
 source = "git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636#feb7a6ceaafe7c436fd439ac3932cfeb60b3b636"
 dependencies = [
- "cad-values",
+ "cad-values 0.1.0 (git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636)",
+ "serde",
+]
+
+[[package]]
+name = "cad-refusals"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cad-values"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
  "serde",
 ]
 
@@ -898,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-app"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "boa_engine",
  "camcraft-cl",
@@ -909,6 +946,7 @@ dependencies = [
  "camcraft-sim",
  "camcraft-tools",
  "clipper2-rust",
+ "flate2",
  "flecs_ecs",
  "keyring",
  "png 0.18.1",
@@ -927,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-cl"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-geometry",
  "serde_json",
@@ -937,7 +975,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-gcode"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-cl",
  "camcraft-geometry",
@@ -946,7 +984,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-geometry"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-kernel",
  "clipper2-rust",
@@ -957,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-gpu"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "pollster 0.4.0",
  "tracing",
@@ -965,8 +1003,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "camcraft-i18n"
+version = "0.32.0"
+
+[[package]]
 name = "camcraft-kernel"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-kernel",
  "flate2",
@@ -988,13 +1030,14 @@ dependencies = [
 
 [[package]]
 name = "camcraft-motion"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-cl",
  "camcraft-geometry",
  "camcraft-pathkernel",
  "camcraft-sim",
  "camcraft-tools",
+ "rayon",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1004,14 +1047,14 @@ dependencies = [
 
 [[package]]
 name = "camcraft-pathkernel"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-geometry",
 ]
 
 [[package]]
 name = "camcraft-post"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "boa_engine",
  "camcraft-cl",
@@ -1027,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-sim"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-cl",
  "camcraft-geometry",
@@ -1040,7 +1083,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-simview"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-gcode",
  "camcraft-post",
@@ -1050,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-tools"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-geometry",
  "serde",
@@ -1061,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-ui"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "camcraft-app",
  "camcraft-gpu",
@@ -1076,6 +1119,7 @@ dependencies = [
  "image",
  "objc2 0.5.3",
  "pollster 0.4.0",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
@@ -1089,13 +1133,14 @@ dependencies = [
  "tracing-subscriber",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "windows-sys 0.61.2",
  "winit",
  "winresource",
 ]
 
 [[package]]
 name = "camcraft-ui-kit"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "eframe",
  "egui",
@@ -5050,37 +5095,181 @@ dependencies = [
 [[package]]
 name = "solidcore"
 version = "1.0.1"
-source = "git+https://github.com/NeoTech/solidcore?rev=fa67b3f560b7a8d59e99cb728f72f85e91dee2da#fa67b3f560b7a8d59e99cb728f72f85e91dee2da"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
- "serde",
- "thiserror 2.0.21",
+ "solidcore-blend",
+ "solidcore-deform",
+ "solidcore-develop",
+ "solidcore-faceted",
+ "solidcore-forms",
+ "solidcore-hlr",
+ "solidcore-kernel",
+ "solidcore-local",
+ "solidcore-meshfit",
+ "solidcore-numerics",
+ "solidcore-offset",
+ "solidcore-sweep",
+ "solidcore-threads",
+]
+
+[[package]]
+name = "solidcore-blend"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+ "solidcore-sweep",
 ]
 
 [[package]]
 name = "solidcore-convert"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=fa67b3f560b7a8d59e99cb728f72f85e91dee2da#fa67b3f560b7a8d59e99cb728f72f85e91dee2da"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore",
  "solidcore-record",
+]
+
+[[package]]
+name = "solidcore-deform"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-develop"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-faceted"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-geom",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-failure"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+
+[[package]]
+name = "solidcore-forms"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-geom",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-hlr"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "serde",
+ "solidcore-kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-kernel"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-geom",
+ "cad-refusals",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "rayon",
+ "serde",
+ "solidcore-failure",
+ "solidcore-nurbs",
+ "solidcore-par",
+ "solidcore-weld-values",
+ "spade",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-local"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-meshfit"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-faceted",
+ "solidcore-kernel",
+ "spade",
+]
+
+[[package]]
+name = "solidcore-numerics"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+
+[[package]]
+name = "solidcore-nurbs"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "cad-geom",
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
+ "solidcore-numerics",
+ "solidcore-par",
+]
+
+[[package]]
+name = "solidcore-offset"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-blend",
+ "solidcore-kernel",
+ "solidcore-sweep",
 ]
 
 [[package]]
 name = "solidcore-ops"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=fa67b3f560b7a8d59e99cb728f72f85e91dee2da#fa67b3f560b7a8d59e99cb728f72f85e91dee2da"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
+ "cad-geom",
+ "cad-refusals",
  "serde",
  "solidcore",
  "solidcore-convert",
+ "solidcore-failure",
+ "solidcore-nurbs",
  "solidcore-record",
+ "solidcore-weld-values",
 ]
+
+[[package]]
+name = "solidcore-par"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 
 [[package]]
 name = "solidcore-record"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=fa67b3f560b7a8d59e99cb728f72f85e91dee2da#fa67b3f560b7a8d59e99cb728f72f85e91dee2da"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
+ "cad-values 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -5089,7 +5278,7 @@ dependencies = [
 [[package]]
 name = "solidcore-step"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=fa67b3f560b7a8d59e99cb728f72f85e91dee2da#fa67b3f560b7a8d59e99cb728f72f85e91dee2da"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
  "solidcore",
  "solidcore-convert",
@@ -5098,18 +5287,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "solidcore-sweep"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
 name = "solidcore-tess"
 version = "0.1.0"
-source = "git+https://github.com/NeoTech/solidcore?rev=fa67b3f560b7a8d59e99cb728f72f85e91dee2da#fa67b3f560b7a8d59e99cb728f72f85e91dee2da"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 dependencies = [
+ "cad-geom",
+ "cad-mesh 0.1.0 (git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436)",
  "rayon",
  "serde",
  "solidcore",
  "solidcore-convert",
+ "solidcore-par",
  "solidcore-record",
  "spade",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "solidcore-threads"
+version = "1.0.1"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
+dependencies = [
+ "solidcore-kernel",
+]
+
+[[package]]
+name = "solidcore-weld-values"
+version = "0.1.0"
+source = "git+https://github.com/NeoTech/solidcore?rev=57944e68a47dea39fda65a0e7fb295746a907436#57944e68a47dea39fda65a0e7fb295746a907436"
 
 [[package]]
 name = "solidcraft-color"
@@ -5230,8 +5443,8 @@ name = "solidcraft-viewport"
 version = "0.57.0"
 source = "git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636#feb7a6ceaafe7c436fd439ac3932cfeb60b3b636"
 dependencies = [
- "cad-mesh",
- "cad-values",
+ "cad-mesh 0.1.0 (git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636)",
+ "cad-values 0.1.0 (git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636)",
  "image",
  "serde",
  "serde_json",
@@ -5255,8 +5468,8 @@ name = "solidcraft-viewport-gpu"
 version = "0.57.0"
 source = "git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636#feb7a6ceaafe7c436fd439ac3932cfeb60b3b636"
 dependencies = [
- "cad-mesh",
- "cad-values",
+ "cad-mesh 0.1.0 (git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636)",
+ "cad-values 0.1.0 (git+https://github.com/tangency-labs/solidcraft?rev=feb7a6ceaafe7c436fd439ac3932cfeb60b3b636)",
  "log",
  "pollster 0.4.0",
  "serde",
@@ -7011,7 +7224,7 @@ checksum = "0637d3a5566a82fa5214bae89087bc8c9fb94cd8e8a3c07feb691bb8d9c632db"
 
 [[package]]
 name = "xtask"
-version = "0.30.0"
+version = "0.32.0"
 dependencies = [
  "regex",
  "resvg",

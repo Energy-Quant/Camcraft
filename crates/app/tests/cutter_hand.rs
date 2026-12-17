@@ -221,6 +221,7 @@ fn a_thread_operation_that_asks_to_reverse_posts_m4_with_a_left_hand_cutter() {
     let op = CreateOperation::new(&world, "Thread1", MULTI, SrcRef::Entity("disc".into()), params)
         .expect("a Thread op that asks to reverse takes the left-hand mill");
     history.execute(&world, op);
+    thread_support::regen_paired(&world, &mut history, "Drill1");
     history.execute(&world, GenerateOperation::new(&world, "Thread1").expect("generate the M4 thread"));
     let path = output("m4");
     let posted = posting::post_setup(&world, &path).expect("the left-hand thread posts");

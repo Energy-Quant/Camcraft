@@ -1,6 +1,6 @@
 ---
 name: takeover
-description: Continue another author's stalled CamCraft PR only with recorded approval, a stale claim, the 24-hour idle rule of AGENTS.md "Take over" or the maintainer's word. Check claims, branch ownership, maintainer edits, refresh timing and exact heads; preserve commits and provide a patch if a push is refused.
+description: Continue another author's stalled CamCraft PR only with recorded approval, a stale claim, the 1-hour idle rule of AGENTS.md "Take over" or the maintainer's word. Check claims, branch ownership, maintainer edits, refresh timing and exact heads; preserve commits and provide a patch if a push is refused.
 ---
 
 # takeover - continue a PR without competing with its author
@@ -25,7 +25,7 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
    - the author's explicit approval in the thread;
    - evidence that the claim is stale under **A claim must be live**;
    - AGENTS.md **Take over**: the PR has `conflicts` or `needs-rework`, is
-     not a draft, and is idle for more than 24 hours (no commit on its
+     not a draft, and is idle for more than 1 hour (no commit on its
      branch and no comment of its author in that time);
    - the maintainer's word for that PR (a `Maintainer:` line from the
      account `NeoTech`). A draft is taken over only on his word.
@@ -58,7 +58,7 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
 1. Use `work-issue`'s existing-PR path. Keep the issue and its branch;
    do not create a competing fix or overwrite the author's history.
    Post or confirm one writer record on the upstream issue, and link it
-   from the PR. Include the approval, stale-claim, 24-hour or
+   from the PR. Include the approval, stale-claim, 1-hour or
    maintainer's-word evidence, and the line `Agent: <agent id> · <account>`
    (AGENTS.md **Each record names its agent**).
 2. Read the record back by its comment URL. Re-read the complete threads
@@ -84,7 +84,7 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
   For a bug, load [repro-first](../repro-first/SKILL.md) before the fix.
 - A takeover is not permission to refresh a branch. **Refresh only at merge
   time** still applies: the author's agents handle **Own blocked PRs
-  first**, a different account fixes a `conflicts` PR under **Take over**,
+  first**, an agent that is not the PR's author agent fixes a `conflicts` PR under **Take over**,
   the PR is next in the merge batch, or the author chooses a refresh while
   pushing a review fix. Otherwise leave the base alone.
 - For an allowed refresh, use
@@ -128,7 +128,7 @@ AGENTS.md takes precedence. This procedure grants no repository permissions.
 
 ## Completion check
 
-- Approval, stale-claim, 24-hour or maintainer's-word evidence is linked,
+- Approval, stale-claim, 1-hour or maintainer's-word evidence is linked,
   and the record has the `Agent:` line.
 - The author is not writing; the old claim and owners have valid releases.
 - One writer, the exact remote head and refresh permission were checked.

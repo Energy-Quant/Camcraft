@@ -46,8 +46,9 @@ fn compensation_field(ui: &mut Ui, p: &mut WireContourOp) {
     prop_row(ui, "Compensation", |ui| combo(ui, "wire.comp", &mut ci, &COMPS));
     p.compensation = COMP_OF.get(ci).copied().unwrap_or_default();
     hint(ui, "in computer: the wire-centre path is posted; in control: the part contour is posted under G41 / G42 and each register holds its pass's kerf offset; wear: the wire-centre path is posted under G41 / G42 and the register holds only the wear delta");
-    if let Some(why) = operation::wire_comp::refusal(p) {
-        consequence(ui, &why);
+    // #6300: the state word only; the reason is an Issues row (edm_reasons).
+    if operation::wire_comp::refusal(p).is_some() {
+        consequence(ui, "Not allowed with these settings - see Issues");
     }
 }
 

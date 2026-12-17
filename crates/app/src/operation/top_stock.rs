@@ -43,13 +43,14 @@ pub(super) fn carried(
     stock: &[Triangle],
     prior: Option<&mut PriorCell>,
 ) -> Option<f64> {
-    let top = top.filter(|z| z.is_finite())?;
-    let raw = regional_top(region, stock).filter(|z| *z > top + Z_TOL)?;
     // Simulate only when the raw comparison finds stock above the top;
     // share the same lazy prior used by reach/rapid laws. Unknown
-    // removal never counts as air.
-    let remaining = prior.and_then(|p| lowered_top(raw, region, p)).unwrap_or(raw);
-    (remaining > top + Z_TOL).then_some(remaining)
+    // removal never counts as air (#6555: the law is StockAtStart's).
+    let raw = || regional_top(region, stock);
+    match prior {
+        Some(p) => p.carry_top(top, raw, region),
+        None => crate::stock_sim::first_level_top(top, raw, Z_TOL, |_| None),
+    }
 }
 
 /// #5641: a readable prior surface can lower the stock top used by a 2D
@@ -57,12 +58,7 @@ pub(super) fn carried(
 /// Unknown removal leaves the generator's original stock top unchanged.
 pub(super) fn remaining(region: &Region, stock: &[Triangle], prior: &mut PriorCell) -> Option<f64> {
     let raw = regional_top(region, stock)?;
-    lowered_top(raw, region, prior)
-}
-
-fn lowered_top(raw: f64, region: &Region, prior: &mut PriorCell) -> Option<f64> {
-    let dex = prior.get()?;
-    prior_top(region, &Columns::of_grid(dex)).map(|z| raw.min(z))
+    prior.lowered_top(raw, region)
 }
 
 fn regional_top(region: &Region, stock: &[Triangle]) -> Option<f64> {
@@ -110,14 +106,29 @@ pub(super) fn dives_into(
             Some(Ok(None)) => continue,
             _ => m,
         };
+        // #7212: the rapid and plunge laws read the column that holds
+        // each sample of the disc, so a wall or an island whose cells
+        // stand within half a cell diagonal of the disc convicts the
+        // dive. Read the prior over the same reach, never a narrower one.
         let under = prior
-            .and_then(|d| crate::verify::prior_surface(&Columns::of_grid(d), q, tool_r))
+            .and_then(|d| {
+                let cols = Columns::of_grid(d);
+                let reach = tool_r + law_pad(cols.cell());
+                crate::verify::prior_surface(&cols, q, reach)
+            })
             .map_or(raw, |p| p.min(raw));
         if mv.to.z < under - Z_TOL {
             return true;
         }
     }
     false
+}
+
+/// #7212: half a cell diagonal of the prior grid - how far past the
+/// tool's disc a column centre can be and still answer for a sample in
+/// the disc. A cell size that no number can read pads by nothing.
+fn law_pad(cell: f64) -> f64 {
+    if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
 }
 
 /// The tool's disc at `q` as a region (32 chords, circumscribed so it
@@ -153,6 +164,29 @@ pub(super) fn contour_reach(region: &Region, inside: bool, tool_d: f64) -> Regio
         .ok()
         .filter(|band| !band.is_empty())
         .unwrap_or_else(|| region.clone())
+}
+
+/// #7276: where a Contour that rides chains travels (open runs, sketch
+/// chains, an open boundary's tool-centre run), for [`remaining`]: each
+/// chain swept by `reach` on both sides, so a sided pass reads no less
+/// than its own band (a higher reading, never a lower one). A closed chain
+/// is walked back to its start. `None` when no sweep can be built: the
+/// generator then keeps the declared top.
+pub(super) fn chains_reach<'a>(chains: impl IntoIterator<Item = (&'a [Point2], bool)>, reach: f64) -> Option<Region> {
+    let paths: Vec<Vec<Point2>> = chains
+        .into_iter()
+        .filter_map(|(pts, closed)| {
+            let mut path = pts.to_vec();
+            if closed {
+                path.push(*pts.first()?);
+            }
+            (!path.is_empty()).then_some(path)
+        })
+        .collect();
+    if paths.is_empty() {
+        return None;
+    }
+    Region::sweep(&paths, reach).ok().filter(|r| !r.is_empty())
 }
 
 /// The note a 2D ladder carries when its first descent fed through the
@@ -199,43 +233,11 @@ fn raw_top(region: &Region, stock: &[Triangle]) -> Result<Option<f64>, GenError>
     Ok(top)
 }
 
-/// Read every prior cell that can meet the region, not just its centre or the
-/// approach point. Padding by a cell diagonal includes boundary cells (and may
-/// conservatively keep a warning at a pocket wall). No sampled cell = unknown.
-fn prior_top(region: &Region, dex: &Columns<'_>) -> Option<f64> {
-    // #586 (M7.3): read through the column seam, a rest grid or a field
-    // stock alike - the same lattice formulas as before.
-    let (cell, o) = (dex.cell(), dex.origin());
-    let padded = region.offset(cell * std::f64::consts::SQRT_2).ok()?;
-    let (lo, hi) = padded.bounds()?;
-    let ix0 = ((lo.x - o.x) / cell).floor().max(0.0) as usize;
-    let iy0 = ((lo.y - o.y) / cell).floor().max(0.0) as usize;
-    let ix1 = ((hi.x - o.x) / cell)
-        .ceil()
-        .clamp(0.0, dex.nx() as f64) as usize;
-    let iy1 = ((hi.y - o.y) / cell)
-        .ceil()
-        .clamp(0.0, dex.ny() as f64) as usize;
-    let mut top: Option<f64> = None;
-    for iy in iy0..iy1 {
-        for ix in ix0..ix1 {
-            if padded.contains(dex.center(ix, iy)) {
-                let z = dex.top_at(ix, iy);
-                if z.is_nan() {
-                    return None;
-                }
-                top = Some(top.map_or(z, |a| a.max(z)));
-            }
-        }
-    }
-    top.filter(|z| z.is_finite())
-}
-
 #[cfg(test)]
 mod tests {
     /// The tests' grids read through the seam, as production does.
     fn prior_top_grid(region: &crate::geo2d::Region, dex: &super::Dexel) -> Option<f64> {
-        super::prior_top(region, &super::Columns::of_grid(dex))
+        crate::stock_sim::region_top(region, &crate::stock_sim::Columns::of_grid(dex))
     }
     use super::*;
     use crate::geometry::{Point3, cube};
@@ -333,6 +335,21 @@ mod tests {
             dex.lower(k, f64::NEG_INFINITY);
         }
         assert_eq!(prior_top_grid(&patch(1.0, 3.0), &dex), None);
+    }
+
+    /// #6555: both tops read the stock at the start through
+    /// `StockAtStart`, lowered by the grid the program ahead leaves.
+    #[test]
+    fn carried_and_remaining_tops_are_lowered_by_the_stock_at_start() {
+        let stock = cube(Point3::ZERO, Point3::new(5.0, 5.0, 10.0)).facets.to_vec();
+        let grid = || Dexel::block(0.0, 0.0, 5.0, 5.0, 7.0, 0.25).expect("grid");
+        let mut cell = PriorCell::of_grids(Some(grid()), None);
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut cell)), Some(7.0));
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, None), Some(10.0));
+        assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut cell), Some(7.0));
+        let mut unknown = PriorCell::of_grids(None, None);
+        assert_eq!(carried(Some(5.0), &patch(1.0, 3.0), &stock, Some(&mut unknown)), Some(10.0));
+        assert_eq!(remaining(&patch(1.0, 3.0), &stock, &mut unknown), None);
     }
 }
 

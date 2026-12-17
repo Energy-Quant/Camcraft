@@ -145,9 +145,10 @@ pub(super) fn member(world: &World, e: &Entity, setups: &[String]) -> bool {
 /// the gate and the status line's machine vote read. A machine-less
 /// mount checks nothing (the unstated-limit law); with nothing to post
 /// the active setup's machine is read, and the program's refusal is its
-/// answer.
+/// answer. Under "One file per setup" each output file is judged as
+/// its own program: the mounts are split per setup first (#7128).
 pub fn machine_checks(world: &World) -> Vec<(Machine, Result<MachineCheck, String>)> {
-    let mut mounts = program_mounts(world, false);
+    let mut mounts = super::setup_change::split(world, program_mounts(world, false));
     if mounts.is_empty() {
         mounts.push(active(world));
     }
@@ -198,7 +199,7 @@ pub(super) fn machine_problems(world: &World) -> Vec<String> {
 /// `<stem>_<nn>_<setups>.<ext>` beside it, in program order, each in
 /// its post's own extension.
 pub fn post_mounts(world: &World, out_path: &Path) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, None, None)
+    post_mounts_with(world, out_path, true, None, None)
 }
 
 /// [`post_mounts`] with temporary per-run script option overrides (#258).
@@ -207,13 +208,13 @@ pub fn post_mounts_with_script_options(
     out_path: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, None, extra)
+    post_mounts_with(world, out_path, true, None, extra)
 }
 
 /// [`post_mounts`] with one script for every mount (a caller's own
 /// `.cps`): the mounts are then grouped by machine alone.
 pub fn post_mounts_script(world: &World, out_path: &Path, cps: &str) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, Some((None, cps)), None)
+    post_mounts_with(world, out_path, true, Some((None, cps)), None)
 }
 
 /// [`post_mounts_script`] with temporary per-run script option overrides (#258).
@@ -223,7 +224,7 @@ pub fn post_mounts_script_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, Some((None, cps)), extra)
+    post_mounts_with(world, out_path, true, Some((None, cps)), extra)
 }
 
 /// [`post_mounts`] for a resolved [`PostRef`] with temporary per-run script option overrides (#258, #2190).
@@ -234,16 +235,20 @@ pub fn post_mounts_for_post_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    post_mounts_with(world, out_path, Some((Some(post), cps)), extra)
+    post_mounts_with(world, out_path, true, Some((Some(post), cps)), extra)
 }
 
-fn post_mounts_with(
+/// `write` false (#7037) runs the whole hold and writes nothing.
+pub(super) fn post_mounts_with(
     world: &World,
     out_path: &Path,
+    write: bool,
     explicit: Option<(Option<&PostRef>, &str)>,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, String> {
-    refuse_per_op(world, "one file per mount")?;
+    // A dry run of an explicit script would still write: refuse it by name.
+    if !write && explicit.is_some() { return Err("A dry post of an explicit script is not supported".into()); }
+    refuse_per_op(world, "one file per mount").and_then(|()| super::preview::option_conflicts(world))?; // #7054
     // #1532: "One file per setup" writes each setup as its own mount's file.
     let mounts = super::setup_change::split(world, program_mounts(world, explicit.is_none()));
     if mounts.len() > 1 && match explicit {
@@ -255,6 +260,7 @@ fn post_mounts_with(
     }
     if mounts.len() <= 1 {
         let posted = match explicit {
+            None if !write => super::post_setup_unwritten(world)?,
             None => super::post_setup_with_script_options(world, out_path, extra)?,
             Some((Some(post), c)) => super::post_script_for_post_with_options(world, out_path, post, c, extra)?,
             Some((None, c)) => super::post_script_with_script_options(world, out_path, c, extra)?,
@@ -263,8 +269,9 @@ fn post_mounts_with(
         return Ok(vec![PostedMount { path: out_path.to_path_buf(), mount, posted }]);
     }
     let started = crate::clock::Instant::now();
-    let posted = post_each(world, out_path, explicit, mounts, extra);
+    let posted = post_each(world, out_path, write, explicit, mounts, extra);
     match &posted {
+        _ if !write => {}
         Ok(files) => tracing::info!(
             files = files.len(),
             ms = crate::logging::elapsed_ms(started),
@@ -278,6 +285,7 @@ fn post_mounts_with(
 fn post_each(
     world: &World,
     out_path: &Path,
+    write: bool,
     explicit: Option<(Option<&PostRef>, &str)>,
     mounts: Vec<Mount>,
     extra: Option<&BTreeMap<String, OptionValue>>,
@@ -310,7 +318,10 @@ fn post_each(
     let mut report = match explicit {
         Some((_, c)) => {
             let voice = crate::post::dialect::work_voice(c).map_err(|e| format!("post engine: {e}"))?;
-            crate::posting::verification_report_by(world, &|_| voice)
+            let mut report = crate::posting::verification_report_by(world, &|_| voice);
+            // PR #5824 review: the opening traverse in THIS script's order.
+            report.problems.extend(crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
+            report
         }
         None => verification_report(world),
     };
@@ -339,33 +350,40 @@ fn post_each(
         let records = join_streams(own);
         let mount_post = explicit_post.or_else(|| explicit.is_none().then_some(&mount.post));
         let mount_setup = mount.setups.first().map(String::as_str);
-        let options = super::program_options_for_script(
-            world,
-            &cps,
-            mount_post,
-            mount_setup,
-            extra,
-        )?;
+        let options = super::program_options_for_script(world, &cps, mount_post, mount_setup, extra)?;
         let mch = posted_machine_for(&mount.machine).map_err(|why| format!("{}: {why}", mount.label()))?;
-        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &id)
+        let mut mount_id = id.clone();
+        mount_id
+            .notes
+            .extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, &mount.setups));
+        let out = engine::run_program_with(&cps, &mch, &cnc::serialize(&records), &options, &mount_id)
             .map_err(|e| format!("{}: post engine: {e}", mount.label()))?;
         if !out.warnings.is_empty() {
             return Err(format!(
-                "post blocked - {}: {} warning(s): {}",
+                "post blocked - {}: {}",
                 mount.label(),
-                out.warnings.len(),
-                out.warnings.join("; ")
+                crate::post_refusal_groups::warning_list(&out.warnings)
             ));
         }
         let ext = sanitise(&engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?, "nc");
         let path = dir.join(format!("{}.{ext}", file_stem(program, k + 1, &mount.setups.join("_"))));
         let ops = records.iter().filter(|r| matches!(r, cnc::Record::Section { begin: true })).count();
         let line_pos = viewer_map(&records, &out);
+        let mut warnings: Vec<String> = super::post_mismatch_warning(&mount.machine.1, mount_post, &cps)
+            .into_iter()
+            .collect();
+        warnings.extend(super::wcs_rotation_bake::bake_yaw_warnings_for_setups(
+            world,
+            &mount.setups,
+            mount_post,
+            Some(&cps),
+        ));
         files.push(PostedMount {
             path,
             mount,
             posted: Posted {
                 bundle_files: Vec::new(),
+                readback_source: Err("a split program has no whole-program read-back".into()),
                 controller_review: None,
                 ops,
                 lines: out.program.lines().count(),
@@ -373,10 +391,11 @@ fn post_each(
                 line_pos,
                 blocks: out.blocks,
                 not_judged: report.not_judged.clone(),
+                warnings,
             },
         });
     }
     let texts: Vec<(&Path, &str)> = files.iter().map(|f| (f.path.as_path(), f.posted.program.as_str())).collect();
-    write_all(&texts)?;
+    if write { write_all(&texts)?; }
     Ok(files)
 }

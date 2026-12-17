@@ -13,7 +13,10 @@ wrong, and usually what to do about it.
 
 - **A refused post** opens the **Post refused** window with the reason. It
   says that nothing was written to the file, and that a program already
-  there is unchanged. The window opens over the centre of the visible 3D
+  there is unchanged. The status line says it too ("nothing was written"),
+  and so do the MCP `post` error and a script's post error, which name the
+  target: "nothing was written; a file already at ... is unchanged", or, for
+  a folder of programs, "nothing was written to ...". The window opens over the centre of the visible 3D
   view. Equivalent findings for the same operation share one row with
   their move ranges and counts, and a supported cause (for example a flute
   shorter than the cut) and one fix show above the findings. **Details**
@@ -54,8 +57,13 @@ For a message that is not in this table, look it up by what you see on the
 
 When a generation is refused, CamCraft stores the failure on the operation:
 the reason, the spot on the part when the reason names one, and the inputs
-that it read. The operation then reads **Failed** with the reason on every
-place that shows an operation's state: the properties band and pill, the browser row and pill ("1 failed"), and a failed row on the Issues card with a **Regenerate** button. The browser row gives the reason on hover. The failure is saved with the project
+that it read. The operation then reads **Failed** on every place that
+shows an operation's state: the properties band and pill, the browser row
+and pill ("1 failed"), and the Issues card. The reason is told once, in a
+failed row on the Issues card with a **Regenerate** button; a failed
+generation opens the card at that row. The properties band says "See
+Issues" with a link to the row, and the red "failed" word on the browser row
+opens the card too. The status bar does not repeat the reason. The failure is saved with the project
 and an undo or a redo of the refused generation brings it back or removes it
 as one step.
 
@@ -88,6 +96,7 @@ named field.
 | The message says | What it means | What to do |
 |---|---|---|
 | `the open area is too narrow for the ... tool and ... stock to leave at every level` | 3D Pocket has no cutter-centre space after tool clearance and allowance. | Use a smaller tool, review the allowance, or pick a larger machinable area. |
+| `rest Adaptive cannot hold the optimal load at (X, Y), Z...: the lightest step still loads the tool to ...% of its diameter against ...%` | A rest Adaptive pass meets a corner too sharp or a gap too narrow for this tool: even its lightest step loads the tool past the optimal load. | Use a larger corner radius on the part, or choose **Waterline** or **Offset rings** for the rest pass. A smaller tool is not offered as the fix, because it does not always get through. |
 | `the stock band around the part ... is narrower than the tool (<d> diameter, <leave> stock to leave per wall): no cutter position fits.` | A stock-source 2D Pocket, 2D Adaptive or 2D Offset around kept part material has no room where the cutter fits. On a rectangular stock-and-part band, the message also names `minimum side width`; curved, concave or multi-island bands omit that width. All lengths use the document units. | Use a smaller tool, a wider stock margin, or cut the outside with a **2D Contour**. When another pocket in the same operation can still be cut, generation succeeds and lists each unreached band in the notes instead. |
 | `the tool '<tool>' is <d> wide and the slot is <w> wide[ with <leave> left on each wall]: choose a tool of <room> or less` (or `no tool fits - make the stock to leave smaller`) | A Slot edit or tool change leaves the tool wider than `width - 2 * stock_to_leave`. | Pick a tool at or below the stated width, widen the slot, or reduce **Stock to leave**. |
 | `stock-source chamfer breaks into a part; chamfer with the part as source` | The chamfer cut on stock crosses the kept part. | Set the part as the chamfer source and generate again. |
@@ -109,6 +118,7 @@ named field.
 | `model '...' was imported incomplete` | A STEP closed shell meshes open, so its missing walls prevent a trusted gouge check. Every operation on it is refused at the post. | Re-export a sound model or import an STL. A larger facet budget is not a repair for missing walls. |
 | `mesh may have nested or overlapping shells` | An inward mesh shell can describe a cavity, so automatic orientation is ambiguous. | Re-export separate non-overlapping solids. Isolated closed inward STL and OBJ solids are corrected at import, with a note. |
 | `'Do not touch' item ... is also in the operation's machining selection` | The same face, patch or edge chain was placed in both the cutting selection and **Do not touch**. | Remove the conflicting item from one list. |
+| `the opening traverse from the tool-change position runs at Z ... over an unknown X/Y and can pass within ... mm of 'Do not touch' ... (top Z ...): raise the clearance height to at least Z ...` | The first move of a program comes from the tool-change position, whose X and Y are not known, at the operation's start height. The top of a protected item plus its clearance stands above that height, so the traverse could pass it too close. The post refuses; the toolpath and the G-code are never moved. On a tilted or posed setup the message says how far under the item the traverse runs. | Raise the operation's clearance height to the Z (or by the amount) that the message names. |
 | `cannot cut clear of protected 'Do not touch' ...: no safe cutting room remains` | Subtracting full-tool keep-out volumes around protected faces or edges leaves no room to machine. | Reduce **Clearance**, pick a smaller tool/holder, or shrink the protected area. |
 | `cannot face down to Cut Z <z> clear of protected 'Do not touch' <items>: <n> lower facing level(s) have no safe room, so the face would stop at Z <reached> ...` | A protected item leaves no safe facing room on one or more lower levels, so Face cannot reach **Cut Z**. | Set **Cut Z** to the reported depth, reduce **Clearance**, or remove the protected item. |
 | `control or wear compensation does not ride a Ramp or Helix entry or level transition - its descent runs on the lead-in and the ring before G41/G42 engages ...` | Under **In control (G41/G42)** or **Wear (G41/G42)** compensation, a Ramp or Helix descends before G41/G42 engages, so the cutter-radius or wear register does not apply and could cut the wall. | Pick a **Plunge** or **Arc** entry and level transition, or switch to **In computer** compensation. |

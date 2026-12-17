@@ -62,11 +62,13 @@ pub(super) struct Reread<'a> {
 }
 
 /// Whether `params` re-reads its lateral rapids under the clearance plane
-/// against the program ahead (#5766): an upright drill's hole-to-hole
-/// rapid rides at the R plane, not the clearance plane.
+/// against the program ahead (#5766, #5837): an upright drill's
+/// hole-to-hole rapid rides at the R plane, and a 3D Finish retract
+/// plane may ride below clearance over cleared prior stock.
 #[must_use]
 pub(super) fn reread_under_plane(params: &OpParams) -> bool {
     matches!(params, OpParams::Drill { cross, .. } if cross.is_empty())
+        || matches!(params, OpParams::Finish3D { .. })
 }
 
 /// Re-read `warns`' convictions of traverses at the clearance plane (the
@@ -88,7 +90,9 @@ pub(super) fn acquit(path: &Toolpath, mode: Mode, cx: &Reread<'_>, prior: Option
     if convicted(path, cx.clearance, warns).is_empty() && !under(warns) {
         return;
     }
-    let Some(dex) = prior.and_then(PriorCell::get) else { return };
+    // #6224: the sure grid - a centre-sampled grid hides a ridge or a
+    // corner narrower than its cell, so it is no proof of air.
+    let Some(dex) = prior.and_then(PriorCell::sure) else { return };
     let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane };
     verify::acquit_traverses_by_prior(path, mode, &Columns::of_grid(dex), &tr, warns);
 }
@@ -123,7 +127,9 @@ fn upright_plane(world: &World, setup: Option<&str>, params: &OpParams) -> bool 
     }
     match params.kind().info().section {
         Section::Mill2D | Section::Mill3D => true,
-        Section::Drilling => {
+        // #6648: the probe left Drilling for its own section; it keeps
+        // the hole kinds' upright plane (it is never a cross drill).
+        Section::Drilling | Section::Probing => {
             !matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
                 && crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::Lathe
         }
@@ -279,9 +285,9 @@ mod tests {
         let (mut drills, mut others) = (0, 0);
         for (name, e) in crate::setup::operation_order(&world) {
             let op = crate::model::operation_of(&world, &e).expect("op");
-            let drill = matches!(op.params, OpParams::Drill { .. });
-            assert_eq!(reread_under_plane(&op.params), drill, "{name}");
-            if drill { drills += 1 } else { others += 1 }
+            let reread = matches!(op.params, OpParams::Drill { .. } | OpParams::Finish3D { .. });
+            assert_eq!(reread_under_plane(&op.params), reread, "{name}");
+            if matches!(op.params, OpParams::Drill { .. }) { drills += 1 } else { others += 1 }
         }
         assert!(drills >= 1 && others >= 2, "the part holds a drill and other kinds: {drills} {others}");
         let cross = OpParams::Drill {

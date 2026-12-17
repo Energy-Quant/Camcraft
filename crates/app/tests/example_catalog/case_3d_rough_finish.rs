@@ -172,4 +172,104 @@ mod catalog_3d_rough_finish {
         assert!(cleared, "a cutting entry eventually removes the witness stock");
     }
 
+    #[test]
+    fn finish_links_avoid_clearance_and_plunges_rapid_to_feed_height() {
+        use camcraft_app::{model, operation, project, setup, stock_sim, verify, world};
+        use camcraft_motion::cl::MoveKind;
+        use camcraft_motion::geo2d::Point2;
+
+        let dir = repo("examples/catalog/3d/rough-finish");
+        let w = world::new_world();
+        let notes = project::load_noted(&w, &dir.join("rough-finish.camproj")).expect("rough-finish project");
+        assert!(notes.is_empty(), "load notes: {notes:?}");
+
+        let (_, pocket) = setup::operation_order(&w).into_iter().find(|(n, _)| n == "3D Pocket1").expect("pocket");
+        let pocket_tp = model::toolpath_of(&w, &pocket).expect("pocket toolpath");
+        let pocket_op = model::operation_of(&w, &pocket).expect("pocket op");
+        let pocket_r = model::find_by_name(&w, &pocket_op.tool)
+            .and_then(|te| model::tool_of(&w, &te))
+            .expect("pocket tool")
+            .diameter
+            * 0.5;
+        // #6224, #6260: the links read the SURE grid (the one the verify
+        // law judges them on), and its disc padded by one cell diagonal.
+        let mut dex = stock_sim::stock_grid(&w, None, pocket_r).expect("stock grid");
+        let cut = stock_sim::SimOp { moves: &pocket_tp.path.moves, radius: pocket_r, ball: false, cone: None, corner: None };
+        stock_sim::simulate_sure(&mut dex, &[cut]).expect("sure grid");
+        let pad = dex.cell * std::f64::consts::SQRT_2;
+        let prior = stock_sim::Columns::of_grid(&dex);
+
+        for name in ["3D Finish Parallel", "3D Finish Waterline"] {
+            let (_, finish_e) = setup::operation_order(&w).into_iter().find(|(n, _)| n == name).expect(name);
+            assert_eq!(operation::status_of(&w, &finish_e), operation::OpStatus::Ok, "{name}");
+            let op = model::operation_of(&w, &finish_e).expect("finish op");
+            let tp = model::toolpath_of(&w, &finish_e).expect("finish toolpath");
+            let r = model::find_by_name(&w, &op.tool)
+                .and_then(|te| model::tool_of(&w, &te))
+                .expect("finish tool")
+                .diameter
+                * 0.5;
+            let internal_z47 = tp.path.moves.iter().enumerate().filter(|&(idx, m)| {
+                idx > 1 && idx + 1 < tp.path.moves.len() && (m.from.z >= 47.0 - 1e-6 || m.to.z >= 47.0 - 1e-6)
+            }).count();
+            assert_eq!(internal_z47, 0, "{name}: internal moves must not climb to clearance Z47");
+            for (idx, m) in tp.path.moves.iter().enumerate() {
+                if m.kind != MoveKind::Plunge {
+                    continue;
+                }
+                let stk = verify::prior_surface(&prior, Point2::new(m.from.x, m.from.y), r + pad).unwrap_or(22.0);
+                let max_feed_start = (stk + camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT).min(47.0);
+                assert!(
+                    m.from.z <= max_feed_start + 1e-6,
+                    "{name}: plunge move {idx} started at Z{} above feed height Z{max_feed_start}",
+                    m.from.z
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn finish_parallel_accepts_retract_17_over_cleared_stock_and_refuses_retract_15() {
+        use camcraft_app::commands::{EditOperationParams, GenerateOperation, History};
+        use camcraft_app::operation::{Height, OpParams};
+        use camcraft_app::{model, posting, project, setup, world};
+
+        let dir = repo("examples/catalog/3d/rough-finish");
+        for (pocket_bottom, rz, expect_post) in [(None, 17.0, true), (Some(16.0), 15.0, false)] {
+            let w = world::new_world();
+            project::load(&w, &dir.join("rough-finish.camproj")).expect("rough-finish project");
+            let mut history = History::default();
+            if let Some(pb) = pocket_bottom {
+                let (_, pocket_e) = setup::operation_order(&w)
+                    .into_iter()
+                    .find(|(n, _)| n == "3D Pocket1")
+                    .expect("pocket");
+                let mut pocket = model::operation_of(&w, &pocket_e).expect("pocket op");
+                if let OpParams::Pocket3D { bottom_z, .. } = &mut pocket.params {
+                    *bottom_z = Height::fixed(pb);
+                }
+                history.execute(&w, EditOperationParams::new(&w, "3D Pocket1", pocket.params).expect("edit pocket"));
+                history.execute(&w, GenerateOperation::new(&w, "3D Pocket1").expect("gen pocket"));
+            }
+            let (_, finish_e) = setup::operation_order(&w)
+                .into_iter()
+                .find(|(n, _)| n == "3D Finish Parallel")
+                .expect("finish parallel");
+            let mut op = model::operation_of(&w, &finish_e).expect("op");
+            if let OpParams::Finish3D { retract_z, .. } = &mut op.params {
+                *retract_z = Some(Height::fixed(rz));
+            }
+            history.execute(&w, EditOperationParams::new(&w, "3D Finish Parallel", op.params).expect("edit"));
+            history.execute(&w, GenerateOperation::new(&w, "3D Finish Parallel").expect("gen parallel"));
+            history.execute(&w, GenerateOperation::new(&w, "3D Finish Waterline").expect("gen waterline"));
+            let res = posting::post_setup_unwritten(&w);
+            if expect_post {
+                assert!(res.is_ok(), "retract_z={rz} over <=Z16 stock should post: {res:?}");
+            } else {
+                let err = res.expect_err("retract_z=15 through Z16 standing stock must be refused");
+                assert!(err.contains("stock") || err.contains("rapid"), "expected stock rapid refusal: {err}");
+            }
+        }
+    }
+
 }

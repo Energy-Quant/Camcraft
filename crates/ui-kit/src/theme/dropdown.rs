@@ -9,9 +9,6 @@ use super::{Tokens, clamp};
 #[derive(Clone, Copy, Debug)]
 pub struct DropGeom {
     pub menu_width: f32,
-    /// Has no effect since #5959 (the recent list is the kit's menu); kept
-    /// so that theme files that set it still load.
-    pub recent_width: f32,
     pub gap: f32,
     pub pad_x: f32,
     pub clip_inset_x: f32,
@@ -33,7 +30,6 @@ impl DropGeom {
         let icon_text_x = clip_inset_x + icon_px + pad_x;
         Self {
             menu_width: clamp::range(t.menu_width, clamp::MENU_W),
-            recent_width: clamp::range(t.recent_width, clamp::RECENT_W),
             gap: clamp::range(t.menu_gap, clamp::MENU_GAP),
             pad_x,
             clip_inset_x,

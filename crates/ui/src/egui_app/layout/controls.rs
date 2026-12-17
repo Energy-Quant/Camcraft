@@ -1,8 +1,8 @@
 //! Basic form controls routed through the layout seam (#1122): buttons,
-//! check boxes, read-only list rows and notes, radio choices and number
-//! fields, so pages do not call raw `ui.button` / `ui.small_button` /
-//! `ui.checkbox` / `ui.label` / `ui.add` / `ui.radio_value` directly and a
-//! future look or kit can restyle them in one place.
+//! check boxes, read-only list rows and notes and number fields, so
+//! pages do not call raw `ui.button` / `ui.small_button` /
+//! `ui.checkbox` / `ui.label` / `ui.add` directly and a future look or
+//! kit can restyle them in one place. Choices are in `segments`.
 //!
 //! Provenance: our own thin wrappers over egui's `Ui` controls (vendored
 //! egui 0.36 docs) and SolidCraft's public kit number field; no vendor
@@ -68,32 +68,16 @@ pub(in crate::egui_app) fn drag_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: R
     seam_field(ui, r)
 }
 
-/// [`drag_row`] at the control column's width (`CTRL_W`).
+/// [`drag_row`] filling the room left in a kit row's control column (#5962), else
+/// `CTRL_W` wide.
 pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
-    let size = Vec2::new(super::CTRL_W, ui.spacing().interact_size.y);
+    let size = Vec2::new(super::field_width(ui, super::CTRL_W), ui.spacing().interact_size.y);
     drag_row(ui, v, range, Field { size: Some(size), ..field })
 }
 
 fn seam_field(ui: &Ui, r: Response) -> Response {
     super::field_ring::register(ui, r.id);
     super::name_by_row(ui, r)
-}
-
-/// One radio choice inside a `prop_row` or stacked group.
-pub fn radio_value<V: PartialEq>(
-    ui: &mut Ui,
-    current: &mut V,
-    value: V,
-    label: impl Into<WidgetText>,
-) -> Response {
-    ui.radio_value(current, value, label)
-}
-
-/// Two mutually exclusive radio choices laid out in order (inside a
-/// right-to-left `prop_row`, `first` sits to the right of `second`).
-pub fn radio_pair<V: PartialEq>(ui: &mut Ui, current: &mut V, first: (V, &str), second: (V, &str)) {
-    radio_value(ui, current, first.0, first.1);
-    radio_value(ui, current, second.0, second.1);
 }
 
 /// [`list_row`] that wraps at the width it has (a long reason line).
@@ -104,6 +88,18 @@ pub fn list_row_wrapped(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
 /// A read-out that the user cannot select (an echo of a derived value).
 pub fn readout(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
     ui.add(Label::new(text).selectable(false))
+}
+
+/// [`readout`] before a field in a kit row (#5962): it leaves the field
+/// its narrowest width, and a long read-out is cut (its full text on
+/// hover), so the row never runs past its column.
+pub fn readout_before_field(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
+    let room = (ui.available_width() - super::kit_fill::FIELD_MIN_W - ui.spacing().item_spacing.x).max(0.0);
+    ui.scope(|ui| {
+        ui.set_max_width(room);
+        ui.add(Label::new(text).selectable(false).truncate())
+    })
+    .inner
 }
 
 /// A compact button that shows if its choice is `selected` and is greyed
@@ -124,12 +120,12 @@ pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Re
     ui.add_sized(size, Button::new(label))
 }
 
-/// [`button_enabled`] with an optional fill (the accent of the one next
-/// step, e.g. "New blank" once a kind is picked).
-pub fn button_enabled_fill(ui: &mut Ui, enabled: bool, label: impl Into<WidgetText>, fill: Option<egui::Color32>) -> Response {
-    let b = Button::new(label);
-    ui.add_enabled(enabled, match fill {
-        Some(c) => b.fill(c),
-        None => b,
-    })
+/// [`button_enabled`] that takes the kit's primary (accent) look while
+/// `next_step` is true (the one next step, e.g. "New blank" once a kind is
+/// picked). The kit sets the ink on the fill, so the contrast comes from
+/// the kit palette of the active theme (a theme with a bevel draws the
+/// primary like a normal button). With `enabled` false and `next_step`
+/// true the primary draws greyed out.
+pub fn button_next_step(ui: &mut Ui, enabled: bool, next_step: bool, label: &str) -> Response {
+    if next_step { super::kit_primary(ui, enabled, label) } else { super::kit_button(ui, enabled, false, label) }
 }

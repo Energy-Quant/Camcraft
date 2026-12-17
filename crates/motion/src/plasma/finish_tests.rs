@@ -171,7 +171,7 @@ fn each_unsafe_pair_is_refused_at_the_door_by_name() {
 
 #[test]
 fn a_tabbed_plasma_contour_takes_no_loop_and_no_overcut_and_says_so() {
-    let tabs = Some(SheetTabs { count: 1, width: 6.0, at: vec![Point2::new(50.0, 0.0)], auto: None, overrides: Vec::new(), suppress: Vec::new() });
+    let tabs = Some(SheetTabs { count: 1, width: 6.0, at: vec![Point2::new(50.0, 0.0)], auto: None, overrides: Vec::new(), suppress: Vec::new(), start_offset: 0.0 });
     let plain = cut(&PlasmaParams { tabs: tabs.clone(), ..params(ContourFinish::default()) }, &PathPicks::default()).unwrap();
     let asked = cut(&PlasmaParams { tabs, ..params(finish(4.0)) }, &PathPicks::default()).unwrap();
     assert_eq!(plain.moves, asked.moves, "the tabbed cut is the plain tabbed cut");

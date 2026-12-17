@@ -95,7 +95,7 @@ fn view_menu_has_panels_and_theme_submenus() {
     h.get_by_role_and_label(Role::CheckBox, "Light").click();
     h.run_steps(3);
     assert_eq!(
-        camcraft_app::commands::theme_of(&h.state().state.world),
+        camcraft_app::commands::theme_of(&h.state().state.session_prefs),
         camcraft_app::schema::ThemeRef::Named("light".to_owned()),
         "View > Theme > Light selects the light theme"
     );
@@ -113,7 +113,7 @@ fn view_theme_more_themes_opens_the_full_list() {
     assert!(h.query_by_role_and_label(Role::CheckBox, "Nord").is_none(), "no kit theme in the short list");
     h.get_by_role_and_label(Role::Button, "More themes\u{2026}").click();
     h.run_steps(3);
-    assert!(h.state().state.settings_open, "the row opens the Settings window");
+    assert!(h.state().state.settings.open, "the row opens the Settings window");
 }
 
 /// The submenu rows follow the "…" rule too: Panel setups and Browse open a

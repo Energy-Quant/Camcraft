@@ -20,8 +20,19 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     [
         (state.units().suffix().to_owned(), "Units"),
         (setup::wcs_name(&state.world, active.as_deref()), "Work offset"),
-        (post_text(&post), "Post"),
+        (post_chip(state, &post), "Post"),
     ]
+}
+
+/// The post chip: the post's name, and (#5489) a mismatch flag when that
+/// post does not serve the document's machine, so a mode switch never
+/// leaves a mill post looking right on an EDM.
+fn post_chip(state: &State, label: &str) -> String {
+    let text = post_text(label);
+    match crate::machine_modes::post_mismatch(&state.world) {
+        Some((_, kind)) => format!("{text} - not for {}", kind.label()),
+        None => text,
+    }
 }
 
 /// The registry name, or the bare file name of a user's own post: a
@@ -98,6 +109,17 @@ mod tests {
         let (chip, tree) = chip_and_tree(&state);
         assert_eq!(chip, "G54.1 P10");
         assert_eq!(chip, tree);
+    }
+
+    #[test]
+    fn the_post_chip_flags_a_post_that_does_not_serve_the_machine() {
+        // #5489: a mill post on a wire EDM says so on the chip.
+        let mut state = State::new();
+        assert_eq!(texts(&state)[2].0, "Fanuc");
+        run(&mut state, CommandKind::LoadBuiltinMachine("Sodick ALC400G".into()));
+        assert_eq!(texts(&state)[2].0, "Fanuc - not for wire EDM");
+        run(&mut state, CommandKind::Undo);
+        assert_eq!(texts(&state)[2].0, "Fanuc", "undo: the mill again, no flag");
     }
 
     #[test]

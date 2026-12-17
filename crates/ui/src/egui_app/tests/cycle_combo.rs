@@ -8,7 +8,7 @@ use camcraft_app::drilling::CycleChoice;
 /// A fine bore as the combo picks it: no shift stated.
 const FINE_UNSET: CycleChoice = CycleChoice::FineBore { shift_x_um: 0, shift_y_um: 0 };
 
-const ALL: [CycleChoice; 11] = [
+const ALL: [CycleChoice; 12] = [
     CycleChoice::Auto,
     CycleChoice::Spot,
     CycleChoice::Drill,
@@ -20,6 +20,7 @@ const ALL: [CycleChoice; 11] = [
     CycleChoice::Ream,
     FINE_UNSET,
     CycleChoice::Deep,
+    CycleChoice::SpotTo { mouth_um: 0 },
 ];
 
 #[test]
@@ -59,4 +60,14 @@ fn the_deep_peck_reads_in_plain_english() {
     let i = cycle_index(&CycleChoice::Deep);
     assert_eq!(cycle_names()[i], "Deep peck (full retract)");
     assert_eq!(cycle_from_index(i), CycleChoice::Deep);
+}
+
+/// #897: a spot to a diameter is a cycle the user can pick; its pick states no mouth.
+#[test]
+fn the_spot_to_reads_in_plain_english_and_its_pick_states_no_mouth() {
+    let stated = CycleChoice::SpotTo { mouth_um: 6350 };
+    let i = cycle_index(&stated);
+    assert_eq!(cycle_names()[i], "Spot to diameter");
+    assert_eq!(cycle_index(&CycleChoice::SpotTo { mouth_um: 0 }), i, "the label is the cycle's, whatever its mouth");
+    assert_eq!(cycle_from_index(i), CycleChoice::SpotTo { mouth_um: 0 });
 }

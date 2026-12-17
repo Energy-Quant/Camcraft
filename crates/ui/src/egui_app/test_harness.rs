@@ -43,7 +43,14 @@ impl<S> DerefMut for Harness<'_, S> {
 
 impl<S> Default for HarnessBuilder<S> {
     fn default() -> Self {
-        Self { inner: egui_kittest::Harness::<S>::builder().with_accessibility_check(false), check: true }
+        // #5962: bind the kit's weight families before the first pass, as
+        // the app does, so that a bare page draws the kit's own section
+        // and not the fallback heading. An app that sets its own fonts
+        // replaces these.
+        let inner = egui_kittest::Harness::<S>::builder()
+            .with_accessibility_check(false)
+            .with_context_setup(solidcraft_ui_kit::type_face::install_weight_families);
+        Self { inner, check: true }
     }
 }
 
@@ -154,6 +161,43 @@ impl<'a, S> Harness<'a, S> {
     pub(crate) fn snapshot(&mut self, name: impl Into<String>) {
         self.check_names();
         self.inner.snapshot(name);
+    }
+
+    /// #6302: pick `option` of the choice named `name`. The choice is the
+    /// kit's segments, or, in a narrow pane or for long words, the kit's
+    /// dropdown: a combo box named `name` that opens a list of rows.
+    #[track_caller]
+    pub(crate) fn pick_choice(&mut self, name: &str, option: &str) {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable as _;
+        if let Some(combo) = self.query_by_role_and_label(Role::ComboBox, name) {
+            combo.scroll_to_me();
+            self.run();
+            self.get_by_role_and_label(Role::ComboBox, name).click();
+            self.run_steps(3);
+        } else {
+            self.get_by_role_and_label(Role::Button, option).scroll_to_me();
+            self.run();
+        }
+        self.get_by_role_and_label(Role::Button, option).click();
+        self.run_steps(3);
+    }
+
+    /// #6302: whether the choice named `name` offers `option`, as a
+    /// segment or as a row of its dropdown (opened and closed again).
+    #[track_caller]
+    pub(crate) fn choice_offers(&mut self, name: &str, option: &str) -> bool {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable as _;
+        if self.query_by_role_and_label(Role::ComboBox, name).is_none() {
+            return self.query_by_role_and_label(Role::Button, option).is_some();
+        }
+        self.get_by_role_and_label(Role::ComboBox, name).click();
+        self.run_steps(3);
+        let found = self.query_by_role_and_label(Role::Button, option).is_some();
+        self.key_press(egui::Key::Escape);
+        self.run_steps(3);
+        found
     }
 
     #[track_caller]

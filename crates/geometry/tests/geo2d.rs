@@ -5,10 +5,14 @@
 //! Gate map (M4.4): covers camcraft_geometry::geo2d,
 //! camcraft_geometry::hole_pattern.
 
+#[path = "geo2d/crossing.rs"]
+mod crossing;
 #[path = "geo2d/hole_pattern.rs"]
 mod hole_pattern;
 #[path = "geo2d/stock_cover.rs"]
 mod stock_cover;
+#[path = "geo2d/union_all.rs"]
+mod union_all;
 
 use camcraft_geometry::geo2d::{ARC_TOL, GeoError, Loop, Point2, Region, SCALE};
 

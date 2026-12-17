@@ -109,7 +109,22 @@ pub const HOUSING_NOT_JUDGED: &str = "spindle housing not checked against the wo
 /// holder were still judged; no housing size is ever assumed.
 #[must_use]
 pub fn housing_not_judged(world: &World) -> Option<String> {
-    let ops = crate::posting::program_ops(world).ok()?;
+    let clauses: Vec<String> = housing_gaps(world)
+        .into_iter()
+        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
+        .collect();
+    (!clauses.is_empty()).then(|| {
+        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
+    })
+}
+
+/// #7025: the same gaps as data, for `get_fixture_findings`: one
+/// `(reason, operation keys)` per machine, the ops in program order.
+/// Empty when every op beside workholding had its housing judged, and
+/// over stale paths (the fixture walk then gives no verdict at all).
+#[must_use]
+pub fn housing_gaps(world: &World) -> Vec<(String, Vec<String>)> {
+    let Ok(ops) = crate::posting::program_ops(world) else { return Vec::new() };
     let mut by_machine: Vec<(String, Vec<String>)> = Vec::new();
     for (name, e) in ops {
         let Some(op) = model::operation_of(world, &e) else { continue };
@@ -125,8 +140,16 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
             continue;
         }
         let label = match machine {
-            Some(m) if !m.model.is_empty() => format!("machine '{}' states no spindle body diameter and length", m.model),
-            Some(_) => format!("machine '{path}' states no spindle body diameter and length"),
+            Some(m) => {
+                // #7025: name the size the file leaves out, not both when one is stated.
+                let missing = match (m.spindle_d, m.spindle_len) {
+                    (Some(_), None) => "length",
+                    (None, Some(_)) => "diameter",
+                    _ => "diameter and length",
+                };
+                let name = if m.model.is_empty() { path.to_string() } else { m.model.clone() };
+                format!("machine '{name}' states no spindle body {missing}")
+            }
             None => "no machine is mounted".to_owned(),
         };
         match by_machine.iter_mut().find(|(l, _)| *l == label) {
@@ -134,13 +157,7 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
             None => by_machine.push((label, vec![name])),
         }
     }
-    let clauses: Vec<String> = by_machine
-        .into_iter()
-        .map(|(label, names)| format!("{label} ({})", names.join(", ")))
-        .collect();
-    (!clauses.is_empty()).then(|| {
-        format!("{HOUSING_NOT_JUDGED}: {} - only the tool, shank and holder were checked", clauses.join("; "))
-    })
+    by_machine
 }
 
 fn single_fixture_hits(
@@ -245,17 +262,31 @@ fn hit_message(hit: &Warning, names: &[String], can_be_joint: bool, saw_move: bo
 #[must_use]
 pub fn path_hits(
     path: &ClPath,
-    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    tool: (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     wh: &crate::verify::Workholding<'_>,
     spindle: Option<(f64, f64)>,
     meshes: &[MeshedFixture],
 ) -> Vec<Warning> {
+    path_hits_at(path, tool, wh, spindle, meshes, operation::GOUGE_TOL)
+}
+
+/// [`path_hits`] with the chord tolerance of an arc stated: the NC
+/// simulation (#7191) judges a program at its caller's tolerance.
+#[must_use]
+pub fn path_hits_at(
+    path: &ClPath,
+    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    wh: &crate::verify::Workholding<'_>,
+    spindle: Option<(f64, f64)>,
+    meshes: &[MeshedFixture],
+    chord_tol: f64,
+) -> Vec<Warning> {
     // #339: each law's hits on a meshed fixture re-read against its
     // closed mesh - the mesh only ever acquits.
     let stack = crate::verify::steel_stack(geom, holder, spindle);
-    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol: operation::GOUGE_TOL };
+    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol };
     let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, |w| {
-        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, operation::GOUGE_TOL)
+        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, chord_tol)
     });
     // The spindle housing rides posed rapids too (M13.8 (1)).
     hits.extend(crate::verify::mesh_refined(path, wh, &steel, true, |w| {

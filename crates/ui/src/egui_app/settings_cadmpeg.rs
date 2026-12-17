@@ -4,8 +4,9 @@
 //! The text is kept when the field is left (Enter or a click elsewhere),
 //! through `State::set_cadmpeg_path`, which refuses a path the converter
 //! could not start, by name. An empty field clears the path: an import
-//! then searches PATH. The per-user file is the one record; the field's
-//! text is view state, read from the file once. Desktop only: a browser
+//! then searches PATH. The per-user file is the one record (#5957: written
+//! on Apply or OK); the text being typed is the window's draft in `State`
+//! (`PrefsHold::cadmpeg_draft`). Desktop only: a browser
 //! cannot start a program.
 //!
 //! Provenance: our own row, specced from issue #1876; our own wording.
@@ -13,7 +14,6 @@
 
 use egui::Ui;
 
-use crate::egui_app::layout;
 use crate::state::State;
 
 /// The row's label and the field's accessible name.
@@ -25,18 +25,26 @@ Leave it empty to search PATH.";
 
 /// Draw the row, and keep a changed path when the field is left.
 pub(crate) fn row(ui: &mut Ui, state: &mut State) {
-    let id = egui::Id::unique("settings-cadmpeg-path");
-    let held: Option<String> = ui.data_mut(|d| d.get_temp(id));
-    let mut text = held.unwrap_or_else(|| state.cadmpeg_path().unwrap_or_default());
-    let r = layout::text_row(ui, CADMPEG_PATH, &mut text, "settings-cadmpeg-path", 260.0).on_hover_text(HELP);
-    if r.lost_focus() {
-        let stored = state.cadmpeg_path().unwrap_or_default();
-        if text.trim() != stored {
-            state.set_cadmpeg_path(&text);
-            // The field shows what the file now states: a refused text
-            // goes back to the kept path.
-            text = state.cadmpeg_path().unwrap_or_default();
-        }
+    crate::egui_app::settings_rows::block(ui, CADMPEG_PATH, Some(HELP), |ui| field(ui, state));
+}
+
+fn field(ui: &mut Ui, state: &mut State) {
+    let stored = state.cadmpeg_path().unwrap_or_default();
+    // #5957: the text being typed is the window's draft (in `State`): it
+    // is kept when the field is left, the page changes, or OK / Apply is
+    // pressed, and it goes with the window on Cancel.
+    let mut text = state.prefs_hold.cadmpeg_draft.clone().unwrap_or_else(|| stored.clone());
+    let (_, r) = solidcraft_ui_kit::named_control(ui, CADMPEG_PATH, |ui| solidcraft_ui_kit::text_field_reserving(ui, &mut text, "", 0.0));
+    // The window sends typing to its search, and Esc to Cancel, unless a
+    // field that holds the keys says so.
+    state.prefs_hold.keys = r.has_focus();
+    state.prefs_hold.keys_drawn = true;
+    if r.has_focus() {
+        solidcraft_ui_kit::settings_search::note_key_sink(ui.ctx());
+        state.prefs_hold.cadmpeg_draft = Some(text);
+    } else if r.lost_focus() {
+        state.prefs_hold.cadmpeg_draft = Some(text);
+        // A refused text is named, and the field shows the kept path again.
+        let _ = state.commit_cadmpeg_draft();
     }
-    ui.data_mut(|d| d.insert_temp(id, text));
 }

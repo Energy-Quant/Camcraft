@@ -6,7 +6,7 @@
 //! fz = F / (n x z) (`recipes_fill`); no HSMWorks material involved.
 
 use camcraft_app::tool_cutting_rows::material_label;
-use camcraft_app::units::Unit;
+use camcraft_app::units::{self, Unit};
 
 use crate::state::DerivedKey;
 
@@ -28,18 +28,18 @@ pub(crate) fn derived_line(k: &DerivedKey) -> String {
 }
 
 /// Surface speed: m/min, or surface feet per minute in an inch document.
-fn vc_text(vc: f64, u: Unit) -> String {
+pub(crate) fn vc_text(vc: f64, u: Unit) -> String {
     match u {
         Unit::Millimeters => format!("{vc:.0} m/min"),
-        Unit::Inches => format!("{:.0} sfm", vc * 1000.0 / 304.8),
+        Unit::Inches => format!("{:.0} sfm", units::cutting_speed_to_display(vc, u)),
     }
 }
 
 /// Feed per tooth: mm, or inch in an inch document.
-fn fz_text(fz: f64, u: Unit) -> String {
+pub(crate) fn fz_text(fz: f64, u: Unit) -> String {
     match u {
         Unit::Millimeters => format!("{fz:.3} mm"),
-        Unit::Inches => format!("{:.4} in", fz / 25.4),
+        Unit::Inches => format!("{:.4} in", units::to_display(fz, u)),
     }
 }
 

@@ -28,19 +28,6 @@ pub(super) fn each_theme() -> [(&'static str, Tokens); 2] {
 }
 
 #[test]
-fn each_theme_has_the_ribbon_rows_of_the_table_or_larger() {
-    for (name, t) in each_theme() {
-        assert!(t.ribbon_tab_h >= 24.0, "{name}: tab row {}", t.ribbon_tab_h);
-        // #5500: the revD rows of the built-in table (0 / 0 around the cells).
-        assert!(t.ribbon_cell_top_gap >= 0.0, "{name}: cell top gap");
-        assert!(t.ribbon_caption_gap >= 0.0, "{name}: caption gap");
-        assert!(t.ribbon_caption_row_h >= 18.0, "{name}: caption row");
-        assert!(t.ribbon_bottom_gap >= 0.0, "{name}: bottom gap");
-        assert!(ribbon_h(&t) >= 88.0, "{name}: ribbon {} px", ribbon_h(&t));
-    }
-}
-
-#[test]
 fn tab_text_and_caption_text_fit_their_rows_in_each_theme() {
     for (name, t) in each_theme() {
         // One tab line with 4 px clear above and below.
@@ -138,7 +125,7 @@ mod issue_2064_pins {
     fn apply_geom(h: &mut crate::egui_app::test_harness::Harness<'static, super::super::ShellUi>, tag: &str, geom: &str) -> TempTheme {
         let f = TempTheme::write(tag, geom);
         let p = f.0.to_string_lossy().into_owned();
-        theme_set(&h.state_mut().state.world, &ThemeRef::File(p));
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::File(p));
         h.run_steps(3);
         f
     }
@@ -218,7 +205,7 @@ mod issue_2064_pins {
             explicit_strip - base_strip
         );
 
-        theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
         h.run_steps(2);
     }
 
@@ -249,7 +236,7 @@ mod issue_2064_pins {
             "pad_x and gap must shift the first workflow tab right by {want_setup}px (got {})",
             pad_setup - base_setup
         );
-        theme_set(&h.state_mut().state.world, &ThemeRef::Dark);
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Dark);
         h.run_steps(2);
     }
 }

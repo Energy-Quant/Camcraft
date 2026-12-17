@@ -17,7 +17,12 @@ use camcraft_motion::finishing3d::{self, Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::ruling;
-use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl};
+use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl, Shank};
+
+// #6232: the swept flank guard refused the open tube by name (its link
+// plunges at the rims crossed the wall); #6265 posts it (the axial link,
+// pinned in `swarf_tube_posts.rs`). The helper still reads a refused path.
+use super::swarf_refused::posted_or_refused;
 
 const TAU: f64 = std::f64::consts::TAU;
 const R: f64 = 3.0;
@@ -26,7 +31,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
-fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
+pub(crate) fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
     Finish3DParams {
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,
         pattern: FinishPattern::Waterline,
@@ -52,7 +57,12 @@ fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
     }
 }
 
-fn control(lead: f64, lag: f64, clamp: Option<f64>) -> AxisControl {
+/// The swarf tool above its ball (#6264): a rapid pose turn is proved by
+/// the tool's whole reach, 12 + 20 + 25 long and 10 wide at the holder
+/// (reach 67).
+pub(crate) const STACK: Shank = Shank { flute_len: 12.0, shank_r: R, shank_len: 20.0, holder_r: 10.0, holder_len: 25.0 };
+
+pub(crate) fn control(lead: f64, lag: f64, clamp: Option<f64>) -> AxisControl {
     AxisControl {
         lead_deg: lead,
         lag_deg: lag,
@@ -79,7 +89,7 @@ fn graph_grid(n: usize, span: f64, f: impl Fn(f64, f64) -> f64) -> Vec<Triangle>
 
 /// A circular tube about the X axis: the blade swept along a straight
 /// XY ruling. (A tube about Z is the same law with the axes swapped.)
-fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
+pub(crate) fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
         p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())
@@ -205,7 +215,7 @@ fn swarf5d_balls_are_the_plain_swarf_balls() {
     let p = finish(11.0, -11.0);
     let f = ruling::analyze(&blade).unwrap();
     let base = finishing3d::swarf(&blade, &p, f.ux, f.uy).unwrap();
-    let got = swarf5d(&blade, &p, &control(15.0, 0.0, None)).unwrap();
+    let got = posted_or_refused(swarf5d(&blade, &p, &control(15.0, 0.0, None), &STACK));
     // The pivot law: the BALLS are the plain swarf's - each posted
     // tip lifted R along the pose the machine holds (modal) lies on
     // the upright ladder lifted R up Z; the tip follows the lean, and
@@ -260,7 +270,7 @@ fn the_swarf_axis_lies_with_the_blade() {
     // swarf.rs's unit test on one clean facet.)
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
-    let got = swarf5d(&blade, &p, &control(15.0, 10.0, Some(45.0))).unwrap();
+    let got = posted_or_refused(swarf5d(&blade, &p, &control(15.0, 10.0, Some(45.0)), &STACK));
     let (mut n_posed, mut n_body) = (0, 0);
     for m in got.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let Some(a) = m.axis else { continue };
@@ -286,8 +296,8 @@ fn the_swarf_axis_lies_with_the_blade() {
 fn advanced_swarf_runs_the_coarse_first_ladder() {
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
-    let one = swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), 1).unwrap();
-    let two = swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), 2).unwrap();
+    let one = posted_or_refused(swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), &STACK, 1));
+    let two = posted_or_refused(swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), &STACK, 2));
     // The coarse-first pass adds its own (wider-spaced) lines and
     // rings ahead of the nominal ladder; the count is the honest
     // measure - the bit-level ladder law is finishing3d's own.
@@ -300,7 +310,7 @@ fn a_senseless_pass_count_refuses_by_name() {
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
     for n in [0u32, 5] {
-        let e = swarf5d_advanced(&blade, &p, &AxisControl::default(), n).err();
+        let e = swarf5d_advanced(&blade, &p, &AxisControl::default(), &STACK, n).err();
         assert!(matches!(e, Some(GenError::Invalid(_))), "passes {n} gave {e:?}");
     }
 }
@@ -308,7 +318,7 @@ fn a_senseless_pass_count_refuses_by_name() {
 #[test]
 fn a_dome_refuses_swarf_before_any_path_is_cut() {
     let d = dome(18.0, 1.0, 10, 24);
-    let e = swarf5d(&d, &finish(15.0, 10.0), &AxisControl::default()).err();
+    let e = swarf5d(&d, &finish(15.0, 10.0), &AxisControl::default(), &STACK).err();
     match e {
         Some(GenError::Invalid(s)) => assert!(s.contains("ruling") || s.contains("Z"), "got {s}"),
         other => panic!("a dome's swarf refused with {other:?}, not a named ruling refusal"),

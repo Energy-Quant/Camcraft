@@ -57,6 +57,7 @@ fn guard(o: u32, cond: &str, who: &str, debug: &str, g10: &str) -> String {
 
 const DEBUG_XY_MM: &str = "(DEBUG, PROBE X ERROR #190 MM)\n(DEBUG, PROBE Y ERROR #191 MM)\n";
 const DEBUG_X_MM: &str = "(DEBUG, PROBE X ERROR #190 MM)\n";
+const DEBUG_DIA_XY_MM: &str = "(DEBUG, PROBE X DIA ERROR #192 MM)\n(DEBUG, PROBE Y DIA ERROR #193 MM)\n";
 
 /// Probing in G54 and setting G54: the one rotation register is G54's
 /// (#5230), and the stop comes after the tolerance checks, before DEBUG + G10.
@@ -92,7 +93,9 @@ fn setting_another_offset_stops_when_either_is_rotated() {
         let want = guard(903, "[[#5230 NE 0] OR [#5250 NE 0]]", "G54 OR G55", DEBUG_XY_MM, "G10 L20 P2 X[#5420-#190] Y[#5421-#191]");
         assert!(prog.contains(&want), "{name}:\n{prog}");
         let prog = post(cps, &options, "probe_t7_bore_g59.cnc");
-        let want = guard(903, "[[#5230 NE 0] OR [#5330 NE 0]]", "G54 OR G59", DEBUG_XY_MM, "G10 L20 P6 X[#5420-#190] Y[#5421-#191]");
+        // #6143: the Tormach post also reports a bore's diameter errors in the same guard.
+        let debug = if name == "tormach" { format!("{DEBUG_XY_MM}{DEBUG_DIA_XY_MM}") } else { DEBUG_XY_MM.to_string() };
+        let want = guard(903, "[[#5230 NE 0] OR [#5330 NE 0]]", "G54 OR G59", &debug, "G10 L20 P6 X[#5420-#190] Y[#5421-#191]");
         assert!(prog.contains(&want), "{name}:\n{prog}");
     }
 }
@@ -157,6 +160,6 @@ fn tormach_extended_work_offset_still_allows_z_only_and_measure_only() {
     let bore = recorded::input("probe_t99_bore_none.cnc").replace("PARAM WorkOffset 1.000000\n", "PARAM WorkOffset 11.000000\n");
     let bore = post_stream(TORMACH, &Value::Null, &bore);
     assert!(bore.contains("G90 G54.1 P11 G40"), "{bore}");
-    assert!(bore.contains("(MSG, CHECK PROBE RESULT #190..)\nM0\n"), "{bore}");
+    assert!(bore.contains("(DEBUG, PROBE X ERROR #190 MM)\n"), "{bore}");
     assert!(!bore.contains("G10 L20") && !bore.contains("ROTATION"), "{bore}");
 }

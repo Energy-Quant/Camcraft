@@ -762,26 +762,26 @@ fn tabs_hold_the_part_until_the_floor() {
     }).count();
     assert_eq!(entries, 6);
     assert_eq!(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z == -6.0).count(), 4);
-    // The four window starts are inside corner arcs. Unknown full-disc
-    // coverage conservatively adds one peck at -3 before each -6 entry.
+    // The level's first window starts inside a corner arc. Unknown
+    // full-disc coverage conservatively adds one peck at -3 before its -6
+    // entry. #7117: the three later windows are reached over their tabs
+    // just above the tab top (-4), on the kerf, and come down without a peck.
     let pecks: Vec<_> = t.moves.windows(2).filter(|pair| {
         pair[0].kind == MoveKind::Plunge && pair[1].kind == MoveKind::Rapid
     }).collect();
-    assert_eq!(pecks.len(), 4);
+    assert_eq!(pecks.len(), 1);
     assert!(pecks.iter().all(|pair| pair[0].to.z == -3.0));
-    // Hop motion only at the tabbed level: three retract feeds + rapids.
-    let up = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z)
-        .count();
-    assert_eq!(up, 3, "retracts are the only z-varying feeds");
+    // Lifts only at the tabbed level: three feeds up over the tab top.
+    let up: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z).collect();
+    assert_eq!(up.len(), 3, "the lifts over the tabs are the only z-varying feeds");
+    let ride = -4.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
+    assert!(up.iter().all(|m| m.from.z == -6.0 && m.to.z == ride), "each lift rises just over the tab top: {up:?}");
     let low_rapids = t
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0)
         .count();
-    assert_eq!(low_rapids, 3);
+    assert_eq!(low_rapids, 0, "no hop on the retract plane between the windows");
     // The tabbed level cuts four tab windows less than a full ring. A
     // window starts at the tab width plus the tool diameter (#2480): the
     // disc bites D/2 past each window end. On this ring the window ends
@@ -1923,7 +1923,7 @@ fn rectangular_pocket_stays_zigzag_under_auto() {
 
 // ---- slot and trace -----------------------------------------------------
 
-fn sp() -> SlotParams {
+pub(super) fn sp() -> SlotParams {
     SlotParams {
         links: camcraft_motion::links::Links::PLANAR,
         tool_diameter: 10.0,
@@ -2222,26 +2222,6 @@ fn slot_ramp_walks_down_the_certified_channel() {
 }
 
 #[test]
-fn slot_full_width_admits_no_arm_and_says_so() {
-    // sp() is the full-width channel: h = 0, a line, no area a descent
-    // could stand in. The law substitutes the axial dive it always
-    // posted - byte for byte - and refuses by name.
-    let (a, b) = (Point2::new(0.0, 0.0), Point2::new(40.0, 0.0));
-    let base = slot(a, b, &sp()).expect("valid");
-    assert!(base.notes.is_empty(), "Plunge default says nothing: {:?}", base.notes);
-    for entry in [Entry3D::Ramp, Entry3D::Helix] {
-        let t = slot(a, b, &SlotParams { entry, ..sp() }).expect("valid");
-        assert_eq!(t.notes.len(), 1, "{entry:?} substituted once: {:?}", t.notes);
-        assert!(
-            t.notes[0].contains("no room the descent could stand in"),
-            "refused without naming it: {:?}",
-            t.notes
-        );
-        assert_eq!(t.moves, base.moves, "{entry:?} in a channelless slot must post the old dive");
-    }
-}
-
-#[test]
 fn contour_tabs_stand_down_the_entry_arms() {
     // A bore held by two 2-high tabs: below -4 the tab is material
     // INSIDE the certified region - no arm may descend through it.
@@ -2291,9 +2271,11 @@ fn contour_tabs_stand_down_the_entry_arms() {
 
 #[test]
 fn contour_hop_stays_on_the_retract_plane_with_tabs() {
-    // #5978: a tab taller than the cut is refused, so a window hop never
+    // #5978: a tab taller than the cut is refused, so a window link never
     // follows a tab above the retract or the clearance plane.
     // #2480: two 4 mm tabs fit the 40 mm centre ring with the 10 mm tool.
+    // #7117: the link between the windows rides just over the tab top,
+    // under the retract plane.
     let mk = |tab_height: f64| {
         let mut p = cp();
         p.side = Side::Inside;
@@ -2309,11 +2291,12 @@ fn contour_hop_stays_on_the_retract_plane_with_tabs() {
     let why = mk(12.0).expect_err("a tab taller than the cut").to_string();
     assert!(why.contains("tab height 12 mm is more than the cut depth 6 mm"), "{why}");
     let sane = mk(2.0).expect("valid"); // tab top at -4
+    let ride = -4.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT;
     assert!(
         sane.moves
             .iter()
-            .any(|m| m.kind == MoveKind::Rapid && m.from.z == 3.0 && m.to.z == 3.0),
-        "no window-hop on the retract plane"
+            .any(|m| m.kind == MoveKind::Feed && m.from.z == ride && m.to.z == ride && (m.from.x != m.to.x || m.from.y != m.to.y)),
+        "no window ride just over the tab top"
     );
     assert!(sane.moves.iter().all(|m| m.from.z <= 5.0 && m.to.z <= 5.0));
     assert!(sane.is_chained());

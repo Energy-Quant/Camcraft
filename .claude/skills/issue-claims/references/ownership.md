@@ -17,8 +17,9 @@ A self-started worker performs the dispatcher steps itself. It posts one
 claim with its writer record only when a new claim is needed. For a live
 claim of the same claimant, link the new writer record to that claim after
 the previous writer releases. A writer record must come from the claimant
-or its verified dispatcher and name that claimant's worker. Another
-account's unsupported record cannot replace or extend the claim.
+or its verified dispatcher and name that claimant's worker. A record from
+an agent id that is not the claimant, without a dispatcher link, cannot
+replace or extend the claim.
 A coordinator is not a second writer and must not push the worker's commits.
 
 Use the upstream PR thread for the canonical review record, including a
@@ -85,8 +86,8 @@ assumed `main`. Review ownership is PR-wide, not just per head.
 2. A live writer means stand down and name the owner and record URL.
    A live reviewer means stand down and name the owner and record URL.
    Do not dispatch a writer during a review, or a reviewer during writing.
-   The already named worker may resume its own active record; another agent
-   under the same account may not.
+   The already named worker may resume its own active record; an agent that
+   the owner record does not name may not.
 3. If free, append the record. Read it back by its comment URL. Re-read the
    threads and remote head after posting and before dispatch. Confirm the
    expected head and sole owner. Pass the record URL, base and starting

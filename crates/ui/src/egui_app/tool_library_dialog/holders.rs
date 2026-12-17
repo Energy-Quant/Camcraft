@@ -35,7 +35,8 @@ use camcraft_app::holder_library::{self, Clamp, ER_SIZES, HolderEntry};
 use camcraft_app::tool_body;
 use camcraft_app::units::{self, Unit};
 
-use crate::state::{ComponentAction, ComponentGroup, ComponentRow, ErrorScope, HolderHits, HolderItem, State, holder_hits};
+use super::super::kit_rows::{self, Row as KitRow, Section, Spec};
+use crate::state::{ComponentAction, ComponentGroup, ComponentRow, HolderHits, HolderItem, State, holder_hits};
 
 /// The label of the row that shows every taper.
 pub(crate) const ALL: &str = "All holders";
@@ -226,9 +227,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.separator();
         ui.vertical(|ui| {
             clicks = header_row(ui, &mut filter, &hits);
-            if let Some(msg) = state.error_for(ErrorScope::Tool).map(str::to_owned) {
-                super::super::error_text::error_text(ui, super::super::colorvision::text_inks(ui, &state.world).error, &msg);
-            }
+            super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
             edit = user_holders(ui, &derived.rows, &hits);
             egui::ScrollArea::both().id_salt("tool_library_holders").auto_shrink([false, false]).show(ui, |ui| {
                 open = table(ui, &rows, &users, machine.as_deref(), &hits, state.units());
@@ -295,27 +294,24 @@ fn user_holders(ui: &mut Ui, rows: &[ComponentRow], hits: &HolderHits) -> Option
         return None;
     }
     ui.label(RichText::new(USER_HOLDERS).small().weak());
-    let mut edit = None;
-    egui::Grid::new("tool_library_user_holders").striped(true).show(ui, |ui| {
-        for h in ["Name", "Machine side", "Tool side", "Library", "Used by"] {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for (r, status, users) in hits.user.iter().filter_map(|n| rows.get(*n)) {
-            if ui.selectable_label(false, r.component.name()).on_hover_text("edit this holder").clicked() {
-                edit = Some(r.component.id().to_owned());
-            }
+    let shown = hits
+        .user
+        .iter()
+        .filter_map(|n| rows.get(*n))
+        .map(|(r, status, users)| {
             let (machine, tool) = super::components::sides(&r.component);
-            ui.label(machine);
-            ui.label(tool);
-            ui.label(super::components::status_text(status));
-            ui.label(super::holder_view::count(users.len()));
-            ui.end_row();
-        }
-    });
+            let cells = vec![r.component.name().to_owned(), machine, tool, super::components::status_text(status).to_owned(), super::holder_view::count(users.len())];
+            KitRow { id: r.component.id().to_owned(), cells }
+        })
+        .collect();
+    let spec = Spec { id: "tool_library_user_holders", heads: &USER_HEADS, selected: None, hint: "edit this holder", empty: "" };
+    let edit = kit_rows::rows(ui, &spec, &[Section::plain(shown)]);
     ui.add_space(6.0);
     edit
 }
+
+/// The column heads of the user holders.
+const USER_HEADS: [&str; 5] = ["Name", "Machine side", "Tool side", "Library", "Used by"];
 
 /// "All holders", then one row for each taper with its count, then the
 /// machine's taper. Gives the new taper pick when the user clicks a row.
@@ -353,34 +349,36 @@ fn taper_column(ui: &mut Ui, rows: &[Row], machine: Option<&str>, picked: Option
 /// The holder rows the search shows, grouped by taper; gives the name the
 /// user opened.
 fn table(ui: &mut Ui, rows: &[Row], users: &HashMap<String, Vec<String>>, machine: Option<&str>, hits: &HolderHits, u: Unit) -> Option<String> {
-    let mut open = None;
-    egui::Grid::new("tool_library_holder_rows").striped(true).spacing([6.0, 4.0]).show(ui, |ui| {
-        for h in HEADS {
-            ui.label(RichText::new(h).strong());
-        }
-        ui.end_row();
-        for t in tapers(rows, machine) {
-            let shown: Vec<&Row> = hits.library.iter().filter_map(|n| rows.get(*n)).filter(|r| r.taper == t).collect();
-            if shown.is_empty() {
-                continue;
-            }
-            let mark = if machine.is_some_and(|m| m.eq_ignore_ascii_case(t)) { "  (the machine's taper)" } else { "" };
-            ui.label(RichText::new(format!("{}{mark}", group_name(t))).small().weak());
-            ui.end_row();
-            for r in shown {
-                if ui.selectable_label(false, &r.name).on_hover_text("open this holder").clicked() {
-                    open = Some(r.name.clone());
-                }
-                ui.label(group_name(r.taper));
-                ui.label(clamp_text(&r.entry));
-                ui.label(range_text(&r.entry, u));
-                ui.label(units::len(r.entry.gauge_len, u, 2));
-                ui.label(units::len(largest_d(&r.entry), u, 2));
-                let n = users.get(&tool_body::holder_key(&r.name)).map_or(0, Vec::len);
-                ui.label(super::holder_view::count(n));
-                ui.end_row();
-            }
-        }
-    });
-    open
+    // #5960: one folding kit section for each taper (view state).
+    let sections: Vec<Section> = tapers(rows, machine)
+        .into_iter()
+        .filter_map(|t| {
+            let shown: Vec<KitRow> = hits.library.iter().filter_map(|n| rows.get(*n)).filter(|r| r.taper == t).map(|r| holder_row(r, users, u)).collect();
+            (!shown.is_empty()).then(|| Section { key: t.to_owned(), label: taper_label(t, machine), rows: shown })
+        })
+        .collect();
+    let spec = Spec { id: "tool_library_holder_rows", heads: &HEADS, selected: None, hint: "open this holder", empty: "" };
+    kit_rows::rows(ui, &spec, &sections)
+}
+
+/// A taper section's heading: the taper's name, marked when the mounted
+/// machine takes it.
+pub(crate) fn taper_label(taper: &str, machine: Option<&str>) -> String {
+    let mark = if machine.is_some_and(|m| m.eq_ignore_ascii_case(taper)) { " (the machine's taper)" } else { "" };
+    format!("{}{mark}", group_name(taper))
+}
+
+/// One library holder's cells; its id is its name.
+fn holder_row(r: &Row, users: &HashMap<String, Vec<String>>, u: Unit) -> KitRow {
+    let n = users.get(&tool_body::holder_key(&r.name)).map_or(0, Vec::len);
+    let cells = vec![
+        r.name.clone(),
+        group_name(r.taper).to_owned(),
+        clamp_text(&r.entry),
+        range_text(&r.entry, u),
+        units::len(r.entry.gauge_len, u, 2),
+        units::len(largest_d(&r.entry), u, 2),
+        super::holder_view::count(n),
+    ];
+    KitRow { id: r.name.clone(), cells }
 }

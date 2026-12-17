@@ -158,7 +158,7 @@ impl egui::DroppedFile for Fake {
     }
 }
 
-fn drop_file(h: &mut Harness<'static, ShellUi>, path: &Path) {
+pub(super) fn drop_file(h: &mut Harness<'static, ShellUi>, path: &Path) {
     h.input_mut().dropped_files.push(std::sync::Arc::new(Fake(path.to_path_buf())));
     h.run_steps(2);
     h.run();
@@ -170,7 +170,7 @@ fn a_dropped_dxf_lands_on_the_stock_or_asks_for_one() {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
     h.run();
     drop_file(&mut h, &path);
-    let status = h.state().state.status.clone();
+    let status = h.state().state.issues_view.reasons.text();
     assert!(sketch::sketches(&h.state().state.world).is_empty(), "no stock, no profile");
     assert!(status.contains("drop.dxf") && status.contains("make a stock first"), "refused by name: {status}");
 
@@ -192,7 +192,7 @@ fn the_browser_lists_the_profile_under_its_stock_with_an_eye() {
     let stock = leaves.iter().position(|l| matches!(l, panes::Leaf::Stock(_))).expect("stock row");
     assert!(ix > stock && rows[ix].depth == rows[stock].depth + 1, "the profile sits under its stock");
     assert_eq!(rows[ix].suffix, "Profile");
-    assert!(painted::has_eye(rows[ix].kind), "the row can hide");
+    assert!(tree_rows::has_eye(rows[ix].kind), "the row can hide");
     super::super::browser_pane::eye(&mut h.state_mut().state, &leaves[ix]);
     assert!(h.state().state.hidden_models.iter().any(|n| n == "plate"), "the eye hides it");
     super::super::browser_pane::click(&mut h.state_mut().state, leaves[ix].clone());
@@ -401,4 +401,70 @@ fn operation_page_source_filters_profiles_to_admitted_kinds_and_keeps_selection(
         h.query_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Selection")).is_some(),
         "Selection stays shown in the merged header"
     );
+}
+
+#[test]
+fn off_stock_profile_warns_in_import_summary_stock_page_and_place_status() {
+    let mut h = stock_only();
+    h.state_mut().state.ui_target = UiTarget::Stock;
+    // drawing() has an open line to (80, 10) -> 30 mm past +X (50) on the 100 x 50 stock.
+    place(&mut h, bytes("plate.dxf", Some(4)), None);
+    let status = h.state().state.status.clone();
+    assert!(
+        status.contains("warning:") && status.contains("plate") && status.contains("30 mm"),
+        "import summary must warn with profile name and distance: {status}"
+    );
+    h.run();
+    assert!(
+        h.query_by_label("profile 'plate' extends 30 mm off the stock top").is_some(),
+        "Stock page must display the off-stock warning"
+    );
+
+    // Move completely inside [-50, 50] x [-25, 25]: drawing spans X [0, 80], Y [0, 20], so [-40, -10] -> [-40, 40] x [-10, 10].
+    h.state_mut().state.pending.push_back(CommandKind::MoveSketch { name: "plate".into(), x: -40.0, y: -10.0, angle_deg: 0.0 });
+    h.run();
+    assert!(!h.state().state.status.contains("warning:"), "status clears inside stock: {}", h.state().state.status);
+    assert!(h.query_by_label_contains("off the stock").is_none(), "Stock page warning clears inside stock");
+
+    // Move off -X by 10 mm: [-60, -10] -> X in [-60, 20].
+    h.state_mut().state.pending.push_back(CommandKind::MoveSketch { name: "plate".into(), x: -60.0, y: -10.0, angle_deg: 0.0 });
+    h.run();
+    let move_status = h.state().state.status.clone();
+    assert!(
+        move_status.contains("warning:") && move_status.contains("plate") && move_status.contains("10 mm"),
+        "Place profile status must warn: {move_status}"
+    );
+    assert!(
+        h.query_by_label("profile 'plate' extends 10 mm off the stock top").is_some(),
+        "Stock page shows updated off-stock distance"
+    );
+}
+
+#[test]
+fn dxf_units_prompt_remembers_the_setup_that_was_active_at_the_drop() {
+    let mut h = stock_only();
+    {
+        let st = &mut h.state_mut().state;
+        st.pending.push_back(CommandKind::CreateSetup { name: Some("First".into()), datum_from: None });
+        st.drain_actions();
+        apply_box_stock(st);
+        st.pending.push_back(CommandKind::CreateSetup { name: Some("Second".into()), datum_from: None });
+        st.drain_actions();
+        apply_box_stock(st);
+        st.pending.push_back(CommandKind::ActivateSetup(Some("First".into())));
+        st.drain_actions();
+    }
+    place(&mut h, bytes("free.dxf", None), None);
+    assert!(h.state().state.dxf_units_prompt.is_some());
+    {
+        let st = &mut h.state_mut().state;
+        st.pending.push_back(CommandKind::ActivateSetup(Some("Second".into())));
+        st.drain_actions();
+    }
+    h.run();
+    h.get_by_label("Millimeters").click();
+    h.run();
+    let w = &h.state().state.world;
+    let (_, s) = sketch::find(w, "free").expect("placed after choosing units");
+    assert_eq!(s.setup.as_deref(), Some("First"), "drawing must land in the setup active at the drop");
 }

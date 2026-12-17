@@ -39,21 +39,48 @@ type StreamMove = (bool, [f64; 3], Option<f64>);
 fn stream_sections(origin: [f64; 3]) -> (Vec<Vec<StreamMove>>, Vec<Vec<String>>) {
     let (mut sections, mut cycles) = (Vec::new(), Vec::new());
     let (mut cur, mut cyc): (Vec<StreamMove>, Vec<String>) = (Vec::new(), Vec::new());
-    let mut inside = false;
+    let (mut inside, mut first) = (false, false);
+    let (mut kind, mut kinds): (String, Vec<String>) = (String::new(), Vec::new());
     for l in STREAM.lines() {
         match l {
-            "SECTION" => inside = true,
+            "SECTION" => {
+                (inside, first) = (true, true);
+                kind.clear();
+            }
             "ENDSECTION" => {
                 inside = false;
+                // #6547: cycle 200 retracts to Q204, the hop plane: the reader
+                // reads one rapid there, not a rapid to R and a rapid up again.
+                let moves = std::mem::take(&mut cur);
+                let keep = |i: usize| {
+                    let m = &moves[i];
+                    let drill = kinds[i] == "DRILL";
+                    let up = moves.get(i + 1).is_some_and(|n| {
+                        n.0 && n.1[0] == m.1[0] && n.1[1] == m.1[1] && n.1[2] > m.1[2]
+                    });
+                    let after_cut = i > 0 && !moves[i - 1].0;
+                    !(drill && m.0 && after_cut && up)
+                };
+                cur = (0..moves.len()).filter(|&i| keep(i)).map(|i| moves[i]).collect();
+                kinds.clear();
                 sections.push(std::mem::take(&mut cur));
                 cycles.push(std::mem::take(&mut cyc));
             }
-            _ if inside && l.starts_with("CYCLE ") => cyc.push(l.to_string()),
+            _ if inside && l.starts_with("CYCLE ") => {
+                kind = l.split_whitespace().nth(1).unwrap_or("").to_string();
+                cyc.push(l.to_string());
+            }
             _ if inside => {
                 let toks: Vec<&str> = l.split_whitespace().collect();
                 let axis = |k: usize, w: &str| word(&toks, w).expect("stream axis") - origin[k];
                 let to = [axis(0, "X"), axis(1, "Y"), axis(2, "Z")];
+                // #6547: the first rapid goes to the section start, which the post
+                // reaches by its approach (X/Y, then Z) and does not write twice.
+                if std::mem::take(&mut first) && toks[0] == "Rapid" {
+                    continue;
+                }
                 cur.push((toks[0] == "Rapid", to, word(&toks, "F")));
+                kinds.push(kind.clone());
             }
             _ => {}
         }
@@ -96,7 +123,9 @@ fn klartext_cycle_golden_reads_back_into_the_stream_motion_and_cycles() {
         }
         at = start + sec.len();
     }
-    assert_eq!(at, got.len(), "moves after the last stream section");
+    // The program ends with the final retract M140 MB MAX (#6547): one rapid to the top.
+    assert_eq!(at + 1, got.len(), "moves after the last stream section");
+    assert!(got[at].kind == MoveKind::Rapid && near(got[at].to.z, 100.0), "{:?}", got[at]);
 
     // The cycle records: the post writes DRILL as cycle 200, TAP as 207 and
     // FLOATINGTAP as 206; PECK and DEEP are written as explicit L blocks.

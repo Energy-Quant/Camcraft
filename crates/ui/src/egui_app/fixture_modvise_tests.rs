@@ -201,3 +201,18 @@ fn a_refused_refit_is_named_in_the_status() {
     let s = &h.state().status;
     assert!(s.contains("mod vise not re-fitted") && s.contains("into the fixed jaw block at C3"), "{s}");
 }
+
+/// #6302: each jaw-face option writes its own quarter turn (the turn the
+/// placed pair gets is 90 degrees times it).
+#[test]
+fn each_jaw_face_option_writes_its_own_quarter_turn() {
+    let mut h = page(plated(true));
+    h.run();
+    h.get_by_label("Add mod vise pair…").click();
+    h.run();
+    assert_eq!(h.state_mut().mod_vise_draft("Plate 12 x 12 in").quarter, 0, "the faces start on +Y");
+    for (label, quarter) in [("-X", 1_u8), ("-Y", 2), ("+X", 3), ("+Y", 0)] {
+        h.pick_choice("Jaw faces", label);
+        assert_eq!(h.state_mut().mod_vise_draft("Plate 12 x 12 in").quarter, quarter, "{label}");
+    }
+}

@@ -94,6 +94,10 @@ pub(super) const FAMILIES: &[Family<'_>] = &[
         sources: &[
             ("machine_page.rs", include_str!("../machine_page.rs")),
             ("machines_pane.rs", include_str!("../machines_pane.rs")),
+            ("machines_window.rs", include_str!("../machines_window.rs")),
+            ("machines_window/library.rs", include_str!("../machines_window/library.rs")),
+            ("machines_window/detail.rs", include_str!("../machines_window/detail.rs")),
+            ("library_view/mod.rs", include_str!("../library_view/mod.rs")),
             ("machine_grid.rs", include_str!("../machine_grid.rs")),
             ("machine_editor.rs", include_str!("../machine_editor.rs")),
             ("machine_file_editor.rs", include_str!("../machine_file_editor.rs")),

@@ -32,7 +32,7 @@ use crate::fixture::*;
 /// band between them spans the groove, and the blend's carried radius
 /// rides the rim height (`R_OUT`) over the floor a whole ball radius
 /// below.
-fn rim_pair(n_circ: usize, turns: usize, phase: f64) -> Vec<Vec<Point3>> {
+pub(crate) fn rim_pair(n_circ: usize, turns: usize, phase: f64) -> Vec<Vec<Point3>> {
     let step = TAU / n_circ as f64;
     let mut a = Vec::with_capacity(n_circ * turns + 1);
     let mut b = Vec::with_capacity(n_circ * turns + 1);
@@ -50,7 +50,7 @@ fn rim_pair(n_circ: usize, turns: usize, phase: f64) -> Vec<Vec<Point3>> {
 /// (`ARC_FIT_TOL.min(tolerance)`), within the bisection's own slack.
 /// Stations on the hop cylinders (the links' radius) stand out of the
 /// band by construction and are skipped.
-fn touches(path: &Toolpath, facets: &[Triangle], r: f64, clear: f64) {
+pub(crate) fn touches(path: &Toolpath, facets: &[Triangle], r: f64, clear: f64) {
     let margin = 0.01; // ARC_FIT_TOL.min(tolerance 0.05): the chord allowance
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let Some(c) = center_of(m, r) else { continue };
@@ -71,7 +71,7 @@ fn touches(path: &Toolpath, facets: &[Triangle], r: f64, clear: f64) {
 /// R(th) = 8 + 6 cos(2 th) over the valley's own concave stretch
 /// (th in [0.7, 2.3]), v in [-3, 3]. Concave-up the whole way, so a
 /// chord of the profile floats OVER the curve - never buries into it.
-fn oval_strip() -> Vec<Triangle> {
+pub(crate) fn oval_strip() -> Vec<Triangle> {
     let (nth, nv) = (64usize, 12usize);
     let (th0, th1, v0, v1) = (0.7f64, 2.3f64, -3.0f64, 3.0f64);
     let r = |th: f64| 8.0 + 6.0 * (2.0 * th).cos();
@@ -94,7 +94,7 @@ fn oval_strip() -> Vec<Triangle> {
 /// The oval's guide arcs: the two strip edges' inner neighbours, one
 /// on each side of the band's stations, riding the strip's own grid a
 /// fixed 0.85 rad of azimuth apart - the chord that floats.
-fn oval_arcs() -> Vec<Vec<Point3>> {
+pub(crate) fn oval_arcs() -> Vec<Vec<Point3>> {
     let (nth, nv) = (64usize, 12usize);
     let (th0, th1, v0, v1) = (0.7f64, 2.3f64, -3.0f64, 3.0f64);
     let r = |th: f64| 8.0 + 6.0 * (2.0 * th).cos();

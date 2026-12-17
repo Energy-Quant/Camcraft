@@ -164,7 +164,7 @@ pub fn align_from_cylinder(
 /// turns things into (the held alignment while the frame is built,
 /// the resulting alignment while the landing is proved). A flat face
 /// or a non-wall pick is refused by name.
-fn axis_through(world: &World, rot: [f64; 4], g: &GeoSel) -> Result<[f64; 3], String> {
+pub(super) fn axis_through(world: &World, rot: [f64; 4], g: &GeoSel) -> Result<[f64; 3], String> {
     let label = || super::geo_label(world, g);
     let e = model::find_by_name(world, &g.entity)
         .ok_or_else(|| format!("{} is no longer in the model - re-pick it", label()))?;

@@ -53,6 +53,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if checked.get("center_cutting") == Some(&Value::Bool(true)) {
         checked.remove("center_cutting");
     }
+    // #7127: written only when true, so a `false` leaves no trace either.
+    if checked.get("manual_load") == Some(&Value::Bool(false)) {
+        checked.remove("manual_load");
+    }
     // #1152: an electrode's outline is written only when it states one,
     // so an empty one (back to a rectangular face) leaves no trace.
     if checked.get("outline").and_then(Value::as_array).is_some_and(Vec::is_empty) {
@@ -74,6 +78,10 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     // #4031: a right-hand cutter is written as absent.
     if checked.get("cutter_hand").and_then(Value::as_str) == Some("right") {
         checked.remove("cutter_hand");
+    }
+    // #987: the ISO 60-degree thread form is written as absent.
+    if checked.get("thread_form").and_then(Value::as_str) == Some(camcraft_tools::thread_form::ThreadForm::Iso60.word()) {
+        checked.remove("thread_form");
     }
     if let Some(path) = lost(&checked, &back, "") {
         return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));

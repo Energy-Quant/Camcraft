@@ -42,25 +42,27 @@ fn a_closed_guide_pair_flows_the_whole_lap() {
 }
 
 #[test]
-fn the_spiral_link_rides_the_closed_lap_without_a_hop() {
-    // #5084 on the closed-ring pair: the lap seam closes on itself,
-    // so the spiral takes the short tail ramp - one continuous cut,
-    // no retract, no plunge, no index inside the band. The pass count
-    // is the Lift band's own, and the pitch - the cross advance each
-    // seam rides - is the stepover division's own: width/(count - 1),
-    // never past the stepover.
+fn the_lap_spiral_rides_the_closed_lap_without_a_hop() {
+    // #5084 on the closed-ring pair, kept selectable as `SpiralLap`
+    // (#5584): the lap seam closes on itself, so the lap+link ramp
+    // takes the short tail ramp - one continuous cut, no retract, no
+    // plunge, no index inside the band. The pass count is the Lift
+    // band's own, and the pitch - the cross advance each seam rides -
+    // is the stepover division's own: width/(count - 1), never past
+    // the stepover. (The continuous spiral on this band is pinned in
+    // `spiral_band.rs`.)
     let facets = prism(12, R_ROOT, 0.0, 4.0);
     let chains = vec![ring(12, R_ROOT, 0.0), ring(12, R_ROOT, 4.0)];
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
-    q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
+    q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::SpiralLap;
     let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
     let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
     assert_eq!(plunges, 1, "the spiral lap hopped between passes: {:?}", path.notes);
     let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
-    assert_eq!(rapids, 2, "the spiral lap indexed between passes: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral lap indexed between passes: {:?}", path.notes);
     // The control: the same band with Lift hops at every pass.
     let lifted = rotary_flow(&chains, &facets, &stated_axis(), &params(&tool, Some(0.9)), &AxisControl::default())
         .unwrap();
@@ -124,14 +126,17 @@ fn the_spiral_link_rides_the_closed_lap_without_a_hop() {
             wind_neg += d;
         }
     }
+    // The climb passes of this +v lap wind -theta (#6288): "forward"
+    // is negative here, a seam against it a positive wind.
     assert!(
-        wind_neg > -0.05,
-        "a seam wound {wind_neg:.3} rad against the pass direction: {:?}",
+        wind_pos < 0.05,
+        "a seam wound {wind_pos:.3} rad against the pass direction: {:?}",
         path.notes
     );
     assert!(
-        wind_pos > spans as f64 * TAU - 0.1,
-        "the passes wound only {wind_pos:.3} rad forward over {spans} passes"
+        -wind_neg > spans as f64 * TAU - 0.1,
+        "the passes wound only {:.3} rad forward over {spans} passes",
+        -wind_neg
     );
     // The feed stays near the Lift control's: the ramps only add their
     // own short rides on top of the passes - never a diagonal back

@@ -88,6 +88,9 @@ pub(super) fn picks_geom(
     params: &OpParams,
     frame: Option<&crate::cl::TiltedFrame>,
 ) -> Result<OpenGeom, GenError> {
+    if let Some(r) = super::boundary_sketch::ring(world, setup, picks, params) {
+        return Ok(OpenGeom::Ring(r?));
+    }
     // The contour walk is the one that hands open runs back instead of
     // refusing or running them out - the reading a boundary wants.
     let probe = retype_params(params, OpType::Contour as usize);

@@ -28,11 +28,13 @@ fn hole_spec(limit: f64) -> Spec {
 fn circular_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
         // #3755: the rings of a level link at depth: no lift, one entry.
+        // #5872: tangent helix entry and tangent ring-to-ring arcs remove the
+        // extra straight-step over-engagement on Outside (over 4->2, full 3->2).
         ("disc Inside",
          "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 11 worst 180 full 1 | fallback 0",
          "L6"),
         ("disc Outside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 4 worst 180 full 3 | fallback 0",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2 worst 180 full 2 | fallback 0",
          "L6"),
     ];
     let square = region(vec![rect(-12.0, -12.0, 12.0, 12.0)]);
@@ -127,6 +129,7 @@ fn thread_readings_of_the_old_planner() {
             through: false,
         }],
         pitch: 1.5,
+        form: Default::default(),
         tool_diameter: 2.0 * R,
         rows: 1,
         infeed: 0.3,

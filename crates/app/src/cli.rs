@@ -24,12 +24,12 @@ camcraft-cli - CamCraft headless batch lane (clean-room)
 
 USAGE:
     camcraft-cli script   <job.js|job.camscript>
-    camcraft-cli process  <job.camproj> [-o <out.nc>] [--cps <name|file.cps>]
+    camcraft-cli process  <job.cc> [-o <out.nc>] [--cps <name|file.cps>]
     camcraft-cli mcp      [--allow-post-save | --connect <host:port>]
     camcraft-cli help
     camcraft-cli version
     camcraft-cli <command> --help    the flags of one command
-    camcraft-cli --ui [--window <pid|project>] <call <tool> [<json>] | mcp | windows>
+    camcraft-cli --ui [--window <pid|project>] <call <tool> [<json>] | script <job.js> | mcp | windows>
     camcraft-cli --skill <folder|claude|copilot> install [--dir <path>] [--user] [--force]
 
 COMMANDS:
@@ -75,13 +75,13 @@ Exit: 0 stood, 1 refused, 2 usage.
 ";
 
 const PROCESS_USAGE: &str = "\
-camcraft-cli process <job.camproj> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]...
+camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]...
 
     headless project processing: load, generate, and - with -o - post;
     verify's verdict is the exit code
 
 ARGUMENTS:
-    <job.camproj>     the project to bring current
+    <job.cc>          the project to bring current
 
 OPTIONS:
     -o, --out <out.nc>          post the program to this file
@@ -117,7 +117,7 @@ Exit: 0 stood, 1 session ended with an error, 2 usage.
 ";
 
 const AGIE_INSPECTION_USAGE: &str = "\
-camcraft-cli export-agie-inspection <job.camproj> <operation> <new-directory>
+camcraft-cli export-agie-inspection <job.cc> <operation> <new-directory>
 
     Export one nominal 10 mm die opening with a 3 mm threading hole and zero working steps.
     Physical stock XY is unknown. Native length and width are zero.
@@ -180,7 +180,7 @@ fn process_script(
 
 /// One finished run on the streams: logs, then the parked answer
 /// (stdout), refusals (stderr). The returned code is the verdict.
-fn report(out: &script::ScriptOutcome, post_requested: bool) -> i32 {
+pub(crate) fn report(out: &script::ScriptOutcome, post_requested: bool) -> i32 {
     for line in &out.logs {
         println!("{line}");
     }
@@ -223,7 +223,7 @@ pub fn run(args: &[String]) -> i32 {
         "--ui" => crate::cli_ui::run(&args[1..]),
         // #3751 part 2: write the AI agent skill for this CLI.
         "--skill" => crate::cli_skill::run(&args[1..]),
-        // Any position: `process x.camproj --help` answers too. Checked
+        // Any position: `process x.cc --help` answers too. Checked
         // before the lane parses, so no lane starts (or reads stdin).
         lane => match command_usage(lane) {
             Some(text) if args[1..].iter().any(|a| a == "--help" || a == "-h") => {
@@ -246,7 +246,7 @@ pub fn run(args: &[String]) -> i32 {
 
 fn lane_agie_inspection(args: &[String]) -> i32 {
     let [project, operation, directory] = args else {
-        eprintln!("Use export-agie-inspection <job.camproj> <operation> <new-directory>");
+        eprintln!("Use export-agie-inspection <job.cc> <operation> <new-directory>");
         return 2;
     };
     let call = json!({"operation":operation, "directory":directory});
@@ -254,7 +254,7 @@ fn lane_agie_inspection(args: &[String]) -> i32 {
     report(&script::run(&source), true)
 }
 
-fn read_source(path: &Path) -> Option<String> {
+pub(crate) fn read_source(path: &Path) -> Option<String> {
     match std::fs::read_to_string(path) {
         Ok(s) => Some(s),
         Err(e) => {
@@ -335,11 +335,11 @@ fn lane_process(args: &[String]) -> i32 {
         }
     }
     let Some(path) = proj else {
-        eprintln!("camcraft-cli: process needs a .camproj project");
+        eprintln!("camcraft-cli: process needs a .cc (or .camproj) project");
         return 2;
     };
-    if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case("camproj")) {
-        eprintln!("camcraft-cli: {} is not a .camproj project", path.display());
+    if !crate::project::extension::is_project_path(&path) {
+        eprintln!("camcraft-cli: {} is not a .cc or .camproj project", path.display());
         return 2;
     }
     if out.is_none() && !post_opt_specs.is_empty() {

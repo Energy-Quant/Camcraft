@@ -29,8 +29,8 @@ replaces the start condition of #1424):
 2. List the candidates one time:
    - each open `P1` and `P2` issue
      (`gh issue list --state open --search 'label:P1,P2' --limit 200`);
-   - each open breaking PR that waits for the cut. A `feat` PR is not a
-     candidate: it merges when it is reviewed (AGENTS.md "When PRs merge").
+   - each open breaking PR. A `feat` PR is not a candidate. Each of the two
+     merges when it is reviewed (AGENTS.md "When PRs merge").
 3. Ask the maintainer one time, in the question dialog (`AskUserQuestion`):
    each candidate with "in" or "out" recommended and one line of reason.
    Recommend "in" only for an item that has a PR open or a fix that takes
@@ -70,8 +70,9 @@ Review and merge:
    --delete-branch`. Use merge commits, never squash
    or rebase: the branch commits keep the hashes that the issue comments
    name.
-6. A breaking PR of the list merges before the split (step 2). A breaking PR
-   that is not on the list does not merge before that split.
+6. A breaking PR of the list that the cut waits for merges before the split
+   (step 2). A breaking PR does not wait for a cut (AGENTS.md "When PRs
+   merge").
 
 ## Step 2 - Split point and release branch
 
@@ -103,7 +104,11 @@ Review and merge:
      the cut list, by number and title.
    - Add a "Process changes" section: each `PROCESS_VERSION` since the
      previous tag up to the split point, from the pinned issue #681.
-7. Write the `CHANGELOG.md` rows for each PR of the cut range: one row for
+7. `cargo xtask release-notes` reads each train PR, not its riders. For
+   each train of the range, read its riders from the train body. Put each
+   breaking rider in the "Breaking" part of the release notes, and write the
+   changelog row of each rider. Then write the `CHANGELOG.md` rows for each
+   PR of the cut range: one row for
    each behaviour PR, from its `Changelog:` line, plus the rows marked
    `Unreleased`. Fix PRs merge between cuts, thus include them. A PR that
    merged after the split gets no row, unless it is a cut fix. The row
@@ -130,14 +135,15 @@ Review and merge:
     - A cut without a Windows machine skips the two checks and says so in the
       release PR.
 
-## Step 3 - Release PR and release gate on the cut runner
+## Step 3 - Release PR and release gate on the cut lanes
 
 1. `git push -u origin release/vX.Y.0`.
 2. Open the release PR: `gh pr create --draft --base main --title
    "chore(release): X.Y.0"`. Add `held-for-merge` and the comment "until the
    tag vX.Y.0" (**The release PR**). Then flag it ready for its review.
-   - The body has the cut list, the UTC time of the cut line and the full
-     sha of the split point.
+   - The body has the cut list, the UTC time of the cut line, the full
+     sha of the split point, and the step table of the cut
+     (`cargo xtask cut-times --file gate-logs/cut-times-vX.Y.0.tsv table`).
    - A comment names each open `P1` / `P2` that is not on the cut list, as
      "Known issues".
    - `main` moves. A `conflicts` label on this PR before the tag is normal.
@@ -150,15 +156,27 @@ Review and merge:
    - It refuses what `.github/scripts/cut-branch-check.sh` refuses: a merge
      commit after the split point, and a commit there that is neither a
      release commit nor a `cherry-pick -x` of a commit of `main`.
-   - It runs `cargo xtask gate release --no-snapshots`.
-   - It uploads `gate-logs/` as an artifact, green or red.
-   - When green, it records the tested commit.
-   - The `dry_run` input prints the plan only. Use it to try a new runner.
+   - The gate stage is sharded (#5153): one job for each entry of the
+     repository variable `CUT_GATE_RUNNERS`. Each job runs
+     `cargo xtask gate release --no-snapshots --lane k/n` (`gate` skill,
+     "Lanes for separate runners"). With the variable unset it is one lane
+     on the cut runner, as before. The `runners` skill has "The gate lanes".
+   - Each lane uploads its own `cut-lane-k` artifact (its `gate-logs/`,
+     `gate-output.txt`, and `lane-tip.txt`).
+   - The `verdict` job makes one verdict. It reads the lane records with
+     `cargo xtask gate-verdict`, and it is green only when every lane
+     reports green. It uploads the lane logs as `gate-logs-vX.Y.0-<n>`.
+   - When green, it records the tested commit in `cut-tip-vX.Y.0`. Every
+     lane must have tested the same commit.
+   - The `dry_run` input prints the plan of each lane only. Use it to try a
+     new runner.
 4. Red: nothing is tagged. A red cut gate holds the cut only. Read the logs
-   and decide which case it is (**Re-cut only for a fix**).
+   and decide which case it is (**Re-cut only for a fix**). Do not use
+   "re-run failed jobs": the lane artifacts of the first attempt stay in the
+   run, and the verdict would then read two records for a lane.
    - A runner fault or an unreliable test: start the gate again on the same
-     commit. File an issue for the unreliable test. **Local full rerun**
-     comes first.
+     commit as a new run (`gh workflow run cut.yml`). File an issue for the
+     unreliable test. **Local full rerun** comes first.
    - An error of the cut in the code: item 5.
    - An error in a release commit (notes, changelog row, version, golden):
      correct it on the release branch, push, and start the gate again.
@@ -186,7 +204,13 @@ Review and merge:
    refuses unless all of these are true:
    - `release/vX.Y.0` on origin is at `tip`.
    - The release PR (open, into `main`, from this repository) has `tip` as
-     its head. The workflow does not read its review: item 1 is yours.
+     its head.
+   - The release PR has a counted clean review of `tip`
+     (`.github/scripts/cut-review-check.sh`, #5727): the newest review or
+     comment of a collaborator whose first line is the marker of `tip`,
+     with a clean verdict, no BLOCKER and an `Agent:` line. The workflow
+     reads only the marker, the account, the verdict and the `Agent:` line.
+     The evidence rows of the review level are still yours (item 1).
    - `.github/scripts/cut-branch-check.sh` accepts `tip`. It prints the
      split point. A tip that `main` already has is refused.
    - `Cargo.toml` at `tip` says X.Y.0.
@@ -212,6 +236,23 @@ Review and merge:
 
 Never move an existing tag and never push it again. Never force-push. A fix
 after the tag merges to `main` and ships in the next minor.
+
+## The time of each step of a cut (#5347)
+
+1. Start each cut on one machine with one absolute `--file` path (for example
+   `<main-checkout>/gate-logs/cut-times-vX.Y.0.tsv`, or remove an old
+   `gate-logs/cut-times.tsv` before starting) so every checkout and worktree
+   writes to the same file and previous cuts do not mix into the table. Record
+   all five steps (`cut list`, `merge`, `release branch`, `gate`, `tag`) on that
+   machine, wrapping the `gate` and `tag` workflow runs:
+   `cargo xtask cut-times --file <abs-path> start "<step>"`, then `end "<step>"`.
+2. When the release PR is opened (Step 3 item 2), include the current table:
+   `cargo xtask cut-times --file <abs-path> table`. Update the table in the
+   release PR body again after the tag (Step 4) so `gate` and `tag` are
+   included with the wall-time total.
+3. When the wall-time total is over the three-hour limit, print the report:
+   `cargo xtask cut-times --file <abs-path> report --threshold 3h`.
+   Add the report and its named slowest steps to the release PR body.
 
 ## Step 5 - Merge back to main
 

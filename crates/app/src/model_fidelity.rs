@@ -88,6 +88,21 @@ pub fn advice_for(cause: CoarseCause) -> &'static str {
     }
 }
 
+/// [`advice_for`] for a model whose chord is known to come from the file's own
+/// stated tolerance (#6546). The facet budget does not move that chord, so a
+/// general cause names only the tighter export, and its target: the importer
+/// refuses the cone rides until it reports a chord of `step::CHORD_CAP`
+/// (0.005 mm) or less. Other causes keep their own advice.
+#[must_use]
+pub fn advice_with_tolerance(cause: CoarseCause, file_tolerance: bool) -> &'static str {
+    match cause {
+        CoarseCause::General if file_tolerance => {
+            "export the file again with a tighter tolerance, so that the importer reports a chord of 0.005 mm or less (a larger STEP facet budget does not raise a tolerance that the file states)"
+        }
+        _ => advice_for(cause),
+    }
+}
+
 /// The chord a mesh of unknown fidelity carries (#1056), mm: far past any
 /// verdict tolerance, so every law refuses rather than tightens, and small
 /// enough that no arithmetic on it overflows to a non-finite "no excess".

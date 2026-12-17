@@ -58,7 +58,7 @@ pub(in crate::egui_app) fn select(state: &mut State, tab: WorkTab) {
 /// start. The tabs and their "»" door stop at `right`, left of the
 /// search field and Fold (#5499).
 pub(super) fn tab_row(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect, right: f32) -> f32 {
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     let mode = mode_button(ui, state, pal, band);
     let tabs = tabs_for(machine);
     let active = state.ribbon_view.active(machine);
@@ -157,7 +157,7 @@ pub(super) fn tab_has_focus(ui: &Ui, state: &State) -> bool {
         return false;
     };
     let scope = ui.scope_id();
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     focused == scope.with("ribbon-tabs-overflow")
         || tabs_for(machine).iter().any(|t| focused == scope.with(("ribbon-work-tab", t.id())))
 }
@@ -290,6 +290,8 @@ fn tip_of_tab(tab: WorkTab) -> String {
 /// opens the list of modes (`mode_list`). The machine-mode card of revD is
 /// #5501; this button keeps the switch one click away until then.
 fn mode_button(ui: &mut Ui, state: &mut State, pal: &Tokens, band: Rect) -> Rect {
+    // #4487: the machine's identity, not the work kind - a part-in-spindle
+    // mill stays captioned as its mill.
     let current = camcraft_app::machine::kind_of(&state.world);
     let caption = machine_modes::MACHINE_MODES
         .iter()

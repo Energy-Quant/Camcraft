@@ -19,6 +19,13 @@
 //! never a cached one (`facet_order`); covers app::commands::update_model_follow,
 //! app::commands::update_model (with_source_faces, summary), app::project
 //! (source_faces_dto), app::source_faces, app::posting (review clause).
+//! #6594 (`model_link/brep_record`): a STEP model's B-rep face table rides the
+//! project file (`brep_faces`, no version step); covers app::project
+//! (brep_faces_dto), app::brep_faces.
+//! #4215 (`model_link/chain_follow`): a chain pick follows the SolidCraft
+//! faces its edges join, in the same pass, undo step and report; covers
+//! app::commands::update_model_follow::chains, app::pick::feature_graph
+//! (feature_edges_of).
 //! #3691 (`model_link/rebase`): a save into another folder keeps each
 //! relative link on its file, through undo, redo, a failed save, a live
 //! MCP save and a symlink; covers app::commands::model_link_rebase,
@@ -30,8 +37,12 @@ mod area_support;
 mod source_names;
 #[path = "model_link/follow.rs"]
 mod follow;
+#[path = "model_link/chain_follow.rs"]
+mod chain_follow;
 #[path = "model_link/face_record.rs"]
 mod face_record;
+#[path = "model_link/brep_record.rs"]
+mod brep_record;
 #[path = "model_link/facet_order.rs"]
 mod facet_order;
 #[path = "model_link/duplicates.rs"]

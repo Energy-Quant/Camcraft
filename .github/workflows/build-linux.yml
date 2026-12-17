@@ -39,17 +39,24 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-22.04"') }}
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux build and package tools
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libx11-dev rpm imagemagick
       - name: Build release binaries
-        run: cargo build --locked --release -p camcraft-ui -p camcraft-app -p camcraft-post
+        run: cargo build --locked --release -p camcraft-ui -p camcraft-app -p camcraft-post -p camcraft-simview
       - name: Assemble Linux packages
         run: scripts/package-linux.sh
       - name: Install pinned linuxdeploy
@@ -66,14 +73,20 @@ jobs:
           tar -tzf dist/*.tar.gz | grep '/examples/first-part.camproj$'
           tar -tzf dist/*.tar.gz | grep '/examples/models/first-part.obj$'
           tar -tzf dist/*.tar.gz | grep '/camcraft-ui$'
+          tar -tzf dist/*.tar.gz | grep '/camcraft-sim$'
           dpkg-deb --contents dist/*.deb | grep '/usr/lib/camcraft/camcraft-ui$'
+          dpkg-deb --contents dist/*.deb | grep '/usr/lib/camcraft/camcraft-sim$'
+          dpkg-deb --contents dist/*.deb | grep '/usr/bin/camcraft-sim$'
           rpm -qpl dist/*.rpm | grep '/usr/lib/camcraft/camcraft-ui$'
+          rpm -qpl dist/*.rpm | grep '/usr/lib/camcraft/camcraft-sim$'
+          rpm -qpl dist/*.rpm | grep '/usr/bin/camcraft-sim$'
           test -s dist/*.AppImage
           # This runner has no GPU adapter, so compare the packaged ELF to
           # the binary we just built. This catches linuxdeploy's .init damage.
           appimage_check=$(mktemp -d "$RUNNER_TEMP/camcraft-appimage.XXXXXX")
           (cd "$appimage_check" && "$GITHUB_WORKSPACE"/dist/*.AppImage --appimage-extract)
           cmp target/release/camcraft-ui "$appimage_check/squashfs-root/usr/bin/camcraft-ui"
+          cmp target/release/camcraft-sim "$appimage_check/squashfs-root/usr/bin/camcraft-sim"
           test -x "$appimage_check/squashfs-root/AppRun"
           test -d "$appimage_check/squashfs-root/usr/bin/assets/themes"
           dpkg-deb --contents dist/*.deb | grep '/usr/lib/camcraft/examples/first-part.camproj$'

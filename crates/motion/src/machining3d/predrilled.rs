@@ -45,6 +45,7 @@ use super::floor_levels::{coarse_step, cut_levels};
 use super::hsm::LevelPlan;
 use super::ladder::ladder;
 use super::level_ctx::{LevelCtx, feed_leg, traverse};
+use super::open_side::OpenStock;
 use super::params::Pocket3DParams;
 
 use crate::cl::{PathBuilder, Toolpath, lattice};
@@ -75,14 +76,15 @@ pub const PREDRILLED_HSM: &str =
 pub fn pocket3d_predrilled(
     facets: &[Triangle],
     footprint: &Region,
-    stock: Option<&Region>,
+    stock: Option<OpenStock<'_>>,
     p: &Pocket3DParams,
     mask: Option<&Columns<'_>>,
     holes: &[PreHole],
 ) -> Result<Toolpath, GenError> {
     guard_input(facets, footprint, p)?;
-    let zs = cut_levels(facets, p, coarse_step(p))?;
-    ladder(facets, footprint, p, &zs, None, mask, home(p), false, None, stock, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, holes)
+    let step = coarse_step(p);
+    let zs = cut_levels(facets, p, step)?;
+    ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), false, None, stock, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, holes)
 }
 
 fn usable(h: &PreHole) -> bool {

@@ -20,7 +20,7 @@ fn a_program_over_the_line_cap_is_not_checked_before_the_parse() {
     let why = r.unjudged().expect("nothing judged");
     assert!(why.contains(&n.to_string()) && why.contains("10"), "{why}");
     // The cap comes before the parse: a malformed program over the cap is not a readable finding.
-    let bad = case.with_text(mutate(&case.text, 16, "Y4.01", "Y"));
+    let bad = case.with_text(mutate(&case.text, 15, "Y4.01", "Y"));
     assert!(bad.run_with(Limits { max_lines: 10, ..Limits::DEFAULT }).findings.is_empty());
 }
 
@@ -28,8 +28,8 @@ fn a_program_over_the_line_cap_is_not_checked_before_the_parse() {
 fn a_program_over_the_work_cap_is_not_checked_and_keeps_its_findings() {
     let tight = Limits { max_work: 50, ..Limits::DEFAULT };
     let case = fanuc_pocket();
-    let deep = case.with_text(mutate(&case.text, 16, "Z-2.", "Z-2.5")).run_with(tight);
-    assert!(has(&deep, RuleId::PlanMatch, 16), "{:#?}", deep.findings);
+    let deep = case.with_text(mutate(&case.text, 15, "Z-2.", "Z-2.5")).run_with(tight);
+    assert!(has(&deep, RuleId::PlanMatch, 15), "{:#?}", deep.findings);
     assert!(deep.blocks_post());
     let clean = case.run_with(tight);
     assert!(clean.findings.is_empty() && clean.passed());
@@ -53,7 +53,7 @@ fn cancel_returns_cancelled_and_no_report() {
 fn the_same_program_gives_the_same_report_twice() {
     let tight = Limits { max_work: 2_000, ..Limits::DEFAULT };
     let case = fanuc_pocket();
-    let text = mutate(&case.text, 16, "Z-2.", "Z-2.5");
+    let text = mutate(&case.text, 15, "Z-2.", "Z-2.5");
     let mutated = case.with_text(text);
     assert_eq!(mutated.run_with(tight), mutated.run_with(tight));
     assert_eq!(mutated.run(), mutated.run());

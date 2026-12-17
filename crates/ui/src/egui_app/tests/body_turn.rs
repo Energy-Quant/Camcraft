@@ -214,7 +214,7 @@ fn a_turn_that_ends_at_its_start_adds_nothing() {
     let mut h = turning_block();
     let before = block(h.state());
     let from = z_ring(&h, FRAC_PI_4);
-    h.state_mut().state.status = "before".into();
+    *h.state_mut().state.status = "before".into();
     set_pos(&mut h, from);
     button_at(&mut h, egui::PointerButton::Primary, from, true);
     button_at(&mut h, egui::PointerButton::Primary, from, false);

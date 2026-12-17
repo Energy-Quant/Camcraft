@@ -112,7 +112,7 @@ fn the_report_door_url_has_the_project_file_name_and_no_directory() {
     let (path, home) = user_project_path();
     state.project_path = Some(path.clone());
     // The status strip can repeat the path after a save.
-    state.status = format!("saved {}", path.display());
+    *state.status = format!("saved {}", path.display());
     let body = report::report_body(&state);
     let url = report::issue_url(report::ReportKind::Bug, "Crash on post", &body);
     assert!(body.contains("Project: bracket.camproj\n"), "{body}");
@@ -136,7 +136,7 @@ fn the_report_door_scrubs_a_status_path_that_is_not_the_project() {
     // file name, in the Windows and the POSIX form, on every system.
     for failed in [r"C:\Users\someone\Documents\secret\part.camproj", "/home/someone/secret/part.camproj"] {
         let mut state = State::new();
-        state.status = format!("open failed: {failed}: The system cannot find the file");
+        *state.status = format!("open failed: {failed}: The system cannot find the file");
         let body = report::report_body(&state);
         let url = report::issue_url(report::ReportKind::Bug, "Open fails", &body);
         assert!(body.contains("Project: unsaved"), "{body}");
@@ -259,7 +259,7 @@ fn an_answer_for_another_callback_is_left_alone() {
     let mut h = harness();
     h.get_by_label("Report an issue").click();
     h.run();
-    h.state_mut().status = "keep me".to_owned();
+    *h.state_mut().status = "keep me".to_owned();
     h.step();
     egui::ScreenshotCallback::new(|_| {}).complete(std::sync::Arc::new(sample_shot()));
     h.step();

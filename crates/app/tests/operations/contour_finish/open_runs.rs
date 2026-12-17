@@ -1,7 +1,7 @@
 //! #4308: the finish sequence on picked open runs (model-edge chains):
 //! each radial band cuts every run fresh at its own allowance, in band
 //! order, with the floor held at the operation's; rings and runs in one
-//! pick list stay refused by name.
+//! pick list take each band over both before the next band.
 //! Provenance: the public issue contract and the synthetic block of the
 //! parent suite.
 //! Gate map: covers app::operation (generate), motion::machining2d
@@ -92,14 +92,70 @@ fn the_finish_allowance_never_moves_the_floor_of_an_open_run() {
     }
 }
 
+/// Feed cuts as (from, to) pairs.
+type Cuts = Vec<(Point3, Point3)>;
+
+/// The feed cuts of `path` before and from its first finish-feed cut.
+fn split_at_finish(path: &Toolpath, finish_feed: f64) -> (Cuts, Cuts) {
+    let all = cuts(path);
+    let at = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed)
+        .position(|m| m.feed == Some(finish_feed))
+        .unwrap_or(all.len());
+    (all[..at].to_vec(), all[at..].to_vec())
+}
+
 #[test]
-fn rings_and_runs_in_one_pick_list_stay_refused_by_name() {
+fn rings_and_runs_in_one_pick_list_take_every_band_over_both_before_the_next() {
+    let (world, _h) = world();
+    let SrcRef::Selection(ring) = hole(&world) else { panic!("picked hole") };
+    let runs = top_runs(&world, 1);
+    assert_eq!(runs.len(), 1, "the fixture has an open top edge that the plain contour cuts");
+    let mut picks = ring.clone();
+    picks.extend(runs.clone());
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let mixed = generate(&world, SrcRef::Selection(picks), contour(Some(f), Some(650.0), 0))
+        .expect("rings and runs together take the bands");
+    // The rings of each band are the banded rings alone; the runs of each
+    // band are the plain run at the band's allowance.
+    let rings = generate(&world, SrcRef::Selection(ring), contour(Some(f), Some(650.0), 0)).expect("rings alone");
+    let (ring_rough, ring_last) = split_at_finish(&rings, 650.0);
+    let run_rough = generate(&world, SrcRef::Selection(runs.clone()), with_leave(contour(None, None, 0), 0.3))
+        .expect("rough run alone");
+    let run_last = generate(&world, SrcRef::Selection(runs), contour(None, None, 0)).expect("final run alone");
+    assert!(!ring_rough.is_empty() && !ring_last.is_empty(), "the rings alone take both bands");
+    let want: Vec<_> = [ring_rough, cuts(&run_rough), ring_last, cuts(&run_last)].into_iter().flatten().collect();
+    assert!(near(&cuts(&mixed), &want), "band order: rings then runs at S + A, then rings then runs at S");
+    let (rough, last) = split_at_finish(&mixed, 650.0);
+    assert!(!rough.is_empty() && !last.is_empty(), "both bands cut");
+    assert!(
+        mixed.moves.iter().filter(|m| m.kind == MoveKind::Feed).skip(rough.len()).all(|m| m.feed == Some(650.0)),
+        "every cut of the finishing band, rings and runs, rides the finish feed"
+    );
+    // Clearance between the rough band and the finishing band.
+    let feeds: Vec<usize> =
+        mixed.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed).map(|(i, _)| i).collect();
+    let (a, b) = (feeds[rough.len() - 1], feeds[rough.len()]);
+    assert!(mixed.moves[a..b].iter().any(|m| (m.to.z - 40.0).abs() < 1e-9), "no keep-down link across bands");
+}
+
+#[test]
+fn the_finish_allowance_never_moves_the_floor_of_rings_and_runs_together() {
     let (world, _h) = world();
     let SrcRef::Selection(mut picks) = hole(&world) else { panic!("picked hole") };
     picks.extend(top_runs(&world, 1));
-    let err = generate(&world, SrcRef::Selection(picks), contour(Some(ContourFinish::DEFAULT), None, 0))
-        .expect_err("rings and runs together");
-    assert!(err.contains("finish sequence") && err.contains("not the two in one operation"), "{err}");
+    let src = SrcRef::Selection(picks);
+    let floor = |path: &Toolpath| {
+        path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).fold(f64::INFINITY, f64::min)
+    };
+    let base = floor(&generate(&world, src.clone(), contour(None, None, 0)).expect("plain"));
+    for a in [0.0, 0.3, 1.2] {
+        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1 };
+        let path = generate(&world, src.clone(), contour(Some(f), None, 0)).expect("bands");
+        assert!((floor(&path) - base).abs() < 1e-9, "allowance {a} moved the floor");
+    }
 }
 
 #[test]

@@ -107,11 +107,16 @@ fn tile(id: &'static str, icon: &'static str, title: &'static str, hint: &'stati
 }
 
 /// Whether Escape is the Back row's key now. Not while Open's
-/// unsaved-changes prompt is up (Escape is its Cancel), nor while the Tips
-/// window is up over the page (Escape is for that window). The kit itself
-/// leaves Escape alone while an egui popup or a kit menu is open.
+/// unsaved-changes prompt is up (Escape is its Cancel), nor while a kit
+/// window that Escape closes is up over the page (#5958: Tips, Keyboard
+/// shortcuts, Panel setups, the API key entry). The kit itself leaves
+/// Escape alone while an egui popup or a kit menu is open.
 fn escape_is_back(state: &State) -> bool {
-    state.unsaved_prompt.is_none() && !state.tips_open
+    state.unsaved_prompt.is_none()
+        && !state.tips_open
+        && !state.shortcuts_open
+        && !state.panel_setups_open
+        && !state.ai_chat.settings.editing
 }
 
 /// The page, in place of the dock: the kit draws it, and what it returns

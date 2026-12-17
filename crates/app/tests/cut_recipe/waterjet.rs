@@ -50,6 +50,7 @@ fn waterjet_recipe(tabs: Option<JetTabsOp>) -> CutRecipe {
         name: "Jet recipe".into(),
         tool: NOZZLE.into(),
         material: None,
+        spindle_rpm: None,
         params: OpParams::WaterjetProfile(WaterjetOp {
             clearance_z: Height::fixed(25.0),
             top_z: Height::fixed(5.0),
@@ -65,9 +66,11 @@ fn waterjet_recipe(tabs: Option<JetTabsOp>) -> CutRecipe {
             feed: 250.0,
             pierce_time: 1.5,
             abrasive_delay: 0.5,
+            use_recipe: false,
             linearize: None,
             picks: Default::default(),
             finish: Default::default(),
+            leads: Default::default(),
         }),
     }
 }

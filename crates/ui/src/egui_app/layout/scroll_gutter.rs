@@ -46,3 +46,17 @@ pub(crate) fn note_band(ui: &Ui, key: &str, height: f32) {
         ui.ctx().request_repaint();
     }
 }
+
+/// The room of `ui` cut at the visible right edge of its host (the clip of
+/// its scroll area or pane). A row that is wider than the host widens the
+/// content rect of the scroll area, and egui never shrinks a ui below its
+/// content: each later row, and the action bar that is aligned to the right
+/// edge, would follow it past the pane. A row or a bar draws in a child ui
+/// of this rect, always (a child ui that comes and goes would change the
+/// widget ids at the boundary). The room is never narrower than 40 pt.
+pub(crate) fn pane_cut(ui: &Ui) -> egui::Rect {
+    let room = ui.available_rect_before_wrap();
+    let edge = ui.clip_rect().right();
+    let right = room.right().min(edge.max(room.left() + 40.0));
+    egui::Rect::from_min_max(room.min, egui::pos2(right.max(room.left()), room.max.y))
+}

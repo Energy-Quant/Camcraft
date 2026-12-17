@@ -1,4 +1,4 @@
-//! Project save/load for the `.camproj` JSON format. See [`PROJECT_VERSION`].
+//! Project save/load for the project JSON format (`.cc`, before #7166 `.camproj`). See [`PROJECT_VERSION`].
 //!
 //! Serialization goes through plain DTO structs (deliberately not flecs
 //! reflection): the file format is our public persistence contract and must
@@ -107,8 +107,26 @@ use crate::verify::Warning;
 
 mod area;
 pub use area::*;
+// #7166: `.cc` for a new project, `.camproj` still opens.
+pub mod extension;
 mod file;
 pub use file::*;
+mod floor_stock_version;
+pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
+mod corner_relief_dto;
+pub use corner_relief_dto::*;
+// #5172: the per-operation spindle speed step (v101).
+mod op_spindle_version;
+pub use op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION;
+// #7127: the manual-load tool step (v102).
+mod manual_load_version;
+pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
+mod pick_dto;
+mod post_source_dto;
+mod wcs_flip_dto;
+pub use wcs_flip_dto::WcsFlipDto;
+pub use post_source_dto::PostDto;
+pub use pick_dto::*;
 mod params;
 pub use params::*;
 mod pass_start_dto;
@@ -121,6 +139,10 @@ mod source_dto;
 pub use source_dto::SourceDto;
 // #3915: a `.sc` model's source face record (no version step).
 mod source_faces_dto;
+// #6594: a STEP model's B-rep face table (no version step).
+mod brep_faces_dto;
+// #6374: the modeled threads of a STEP model (no version step).
+mod modeled_threads_dto;
 // #1339: who vouched for a mesh of unknown fidelity.
 mod vouch_dto;
 pub use vouch_dto::VouchDto;
@@ -147,6 +169,9 @@ pub use thread_dto::{PassScheduleDto, ThreadCycleDto, ThreadHandDto, ThreadPasse
 mod touch_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
+// #6509: the Trace's edge-follow record and its v98 step.
+mod edge_follow_dto;
+pub use edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION;
 // #108: the Probe operation's file mirror.
 mod probe_dto;
 pub use probe_dto::*;
@@ -169,6 +194,9 @@ pub use laser_dto::*;
 // #4587: the center punch's file mirror.
 mod punch_dto;
 pub use punch_dto::*;
+// #6462: the Rotary Guided file mirror.
+mod rotary_guided_dto;
+pub use rotary_guided_dto::*;
 mod wire_edm_dto;
 pub use wire_edm_dto::*;
 // #541: the sinker burn's file mirror.
@@ -201,6 +229,7 @@ mod wire;
 pub use wire::*;
 mod save;
 pub use save::{save, save_text};
+mod cache_codec;
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
@@ -228,6 +257,10 @@ mod swing_note;
 mod units_migrate;
 mod validate;
 use validate::*;
+// #5172: load checks of the per-operation spindle speed override.
+mod validate_spindle;
+// The cross-entity load checks, before any world write.
+mod cross_checks;
 // #4779: placement and unique names, over all rows.
 mod row_checks;
 mod wcs_migrate;
@@ -251,10 +284,13 @@ pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};
 mod program_entry_dto;
 // #3012: pattern folders of the operation list.
 mod model_group_dto;
+// #5985: shared geometries (named pick lists).
+mod shared_geometry_dto;
 mod pattern_dto;
 // #4480: the stored failure record of an operation.
 mod failure_dto;
 pub use failure_dto::FailureDto;
 pub use model_group_dto::ModelGroupDto;
+pub use shared_geometry_dto::{SharedGeometryDto, SHARED_GEOMETRY_PROJECT_VERSION};
 pub use program_entry_dto::ProgramEntryDto;
 pub use pattern_dto::{PatternDto, PatternLayoutDto, PatternOrderDto};

@@ -71,9 +71,10 @@ fn the_overlays_fit_at_the_minimum_window() {
     assert_overlay_layout(&h);
 }
 
-/// Slice 4 + 5 on #5888: the key card stands 20 px under the view top, open
-/// or with the Browser folded; the folded Browser is its header strip above
-/// the view, so the card never meets it.
+/// Slice 4 + 5 on #5888: the key card stands in the view, open or with the
+/// Browser folded; the folded Browser is its header strip above the view,
+/// so the card never meets it. #6191: the "20 px under the view top" pins
+/// left (pixel only).
 #[test]
 fn the_key_card_starts_below_the_browser_strip_when_the_browser_is_folded() {
     let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
@@ -86,7 +87,7 @@ fn the_key_card_starts_below_the_browser_strip_when_the_browser_is_folded() {
     };
     let view = view_of(&h);
     let key = h.query_by_label(heights_key::KEY_LABEL).map(|n| n.rect()).expect("the key card of the open operation");
-    assert!((key.top() - (view.top() + heights_key::TOP_INSET)).abs() < 1.0, "open: 20 px under the view top: {key:?} {view:?}");
+    assert!(view.contains_rect(key), "open: the card {key:?} stands in the view {view:?}");
     assert!(h.state_mut().dock.fold(&Tab::Browser), "the Browser folds");
     h.run_steps(5);
     let strip = super::layout::leaf_rect(&h.state().dock, &Tab::Browser).expect("the folded Browser keeps its strip");
@@ -94,7 +95,7 @@ fn the_key_card_starts_below_the_browser_strip_when_the_browser_is_folded() {
     let key = h.query_by_label(heights_key::KEY_LABEL).map(|n| n.rect()).expect("the card stays with the Browser folded");
     assert!(key.top() >= strip.bottom(), "the card {key:?} starts below the Browser strip {strip:?}");
     assert!(!key.intersects(strip), "the card {key:?} does not meet the strip {strip:?}");
-    assert!((key.top() - (view.top() + heights_key::TOP_INSET)).abs() < 1.0, "folded: 20 px under the view top: {key:?} {view:?}");
+    assert!(view.contains_rect(key), "folded: the card {key:?} stands in the view {view:?}");
 }
 
 /// #5505: the move-type key and the heights key never stand together: with

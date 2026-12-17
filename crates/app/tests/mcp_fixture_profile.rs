@@ -173,12 +173,52 @@ fn mcp_import_dxf_fixture_refuses_a_unitless_file_until_units_is_stated() {
     let stated = json!({ "kind": "spun", "name": "Jaw", "dxf": unitless, "units": "inch" });
     let inch = call(&mut srv, "import_dxf_fixture", stated).expect("stated inches import");
     assert!((max_r(&inch) - 25.0 * 25.4).abs() < 1e-6, "{inch}");
-    // A unit that the file states wins over the argument.
+    // A unit that the file states and the argument contradicts is refused (#6559).
     let mm_file = json!({ "kind": "spun", "name": "Jaw mm", "dxf": spun_dxf(), "units": "inch" });
-    let mm = call(&mut srv, "import_dxf_fixture", mm_file).expect("mm file import");
+    let err = call(&mut srv, "import_dxf_fixture", mm_file).expect_err("mm file, inch call");
+    assert!(err.contains("unit conflict"), "{err}");
+    let mm_same = json!({ "kind": "spun", "name": "Jaw mm", "dxf": spun_dxf(), "units": "mm" });
+    let mm = call(&mut srv, "import_dxf_fixture", mm_same).expect("mm file import");
     assert!((max_r(&mm) - 25.0).abs() < 1e-6, "{mm}");
     let block_args =
         json!({ "kind": "extruded", "name": "Block", "dxf": rect, "depth": 10.0, "units": "mm" });
     let block = call(&mut srv, "import_dxf_fixture", block_args).expect("stated mm extruded");
     assert_eq!(block["profile"]["kind"], "extruded");
+}
+
+/// #6559: a fixture DXF whose stated unit differs from the "units" argument is refused by name
+/// with both units and adds no history step; a match is the same fixture as no argument.
+#[test]
+fn mcp_import_dxf_fixture_refuses_a_file_unit_that_the_call_contradicts() {
+    let mut srv = Server::new();
+    let metres = spun_dxf().replace("9\n$INSUNITS\n70\n4\n", "9\n$INSUNITS\n70\n6\n");
+    assert_ne!(metres, spun_dxf(), "the fixture header was rewritten");
+    let rect = |code: &str| {
+        format!(
+            "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n{code}\n0\nENDSEC\n\
+             0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\nPROFILE\n90\n4\n70\n1\n\
+             10\n0\n20\n0\n10\n2\n20\n0\n10\n2\n20\n1\n10\n0\n20\n1\n0\nENDSEC\n0\nEOF\n"
+        )
+    };
+    for args in [
+        json!({ "kind": "spun", "name": "Jaw", "dxf": metres, "units": "mm" }),
+        json!({ "kind": "extruded", "name": "Block", "dxf": rect("6"), "depth": 10.0, "units": "mm" }),
+    ] {
+        let err = call(&mut srv, "import_dxf_fixture", args).expect_err("conflicting unit is refused");
+        for part in ["unit conflict", "Meters", "Millimeters"] {
+            assert!(err.contains(part), "{part} missing from {err}");
+        }
+    }
+    call(&mut srv, "undo", json!({})).expect_err("a refusal adds no history step");
+    for args in [
+        json!({ "kind": "spun", "name": "Jaw plain", "dxf": spun_dxf() }),
+        json!({ "kind": "spun", "name": "Jaw mm", "dxf": spun_dxf(), "units": "mm" }),
+        json!({ "kind": "extruded", "name": "Block plain", "dxf": rect("4"), "depth": 10.0 }),
+        json!({ "kind": "extruded", "name": "Block mm", "dxf": rect("4"), "depth": 10.0, "units": "mm" }),
+    ] {
+        call(&mut srv, "import_dxf_fixture", args).expect("matching or absent unit imports");
+    }
+    let mut profile = |name: &str| call(&mut srv, "get_fixture_profile", json!({ "name": name })).expect("get")["profile"].clone();
+    assert_eq!(profile("Jaw plain"), profile("Jaw mm"));
+    assert_eq!(profile("Block plain"), profile("Block mm"));
 }

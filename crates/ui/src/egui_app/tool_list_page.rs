@@ -15,7 +15,8 @@
 
 use egui::{RichText, Ui};
 
-use camcraft_app::{model, setup, tool_numbers};
+use camcraft_app::tool_list::TOOL_CHANGE_S;
+use camcraft_app::{model, op_time, setup, tool_numbers};
 
 use crate::state::State;
 use camcraft_app::units;
@@ -31,17 +32,19 @@ pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) 
         tool_table(ui, state, ctx)
     });
     group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
-    // The two export rows keep their own widgets: `browser_files::button`
+    // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
     // equal-width `even_row` cannot carry.
     group(ui, "Export", None, |ui| {
         super::setup_post_page::tool_list_export(ui, state, ctx);
+        super::setup_post_page::sheet_report_export(ui, state, ctx);
         super::pages::sheet_footer(ui, state);
     });
 }
 
 /// The heads of the time and travel readout.
-const READOUT_HEADS: [&str; 6] = ["Tool", "Ops", "Changes", "Cut", "Rapid", "Est (min)"];
+/// #6108: cut and rapid minutes apart, so air time is visible.
+const READOUT_HEADS: [&str; 8] = ["Tool", "Ops", "Changes", "Cut", "Rapid", "Cut (min)", "Rapid (min)", "Est (min)"];
 /// The heads of the tools table; the last column holds Edit and shows no
 /// head (its name is for automation).
 const TOOL_HEADS: [&str; 5] = ["T", "Tool", "Size", "Ops", "Actions"];
@@ -70,23 +73,35 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         return;
     }
     ui.label(
-        RichText::new("In change order. Cut and rapid are path lengths.")
+        // #6108: the note names the per-load allowance the tool row adds.
+        RichText::new(format!("In change order. Cut and rapid are path lengths. A tool change adds {TOOL_CHANGE_S:.0} s."))
             .small()
             .weak(),
     );
-    let cells: Vec<[String; 6]> = rows
-        .iter()
-        .map(|row| {
-            [
-                row.tool.clone(),
-                row.ops.len().to_string(),
-                row.changes.to_string(),
-                units::len(row.cut_mm, u, 2),
-                units::len(row.rapid_mm, u, 2),
-                camcraft_app::setup_sheet::minutes(row.minutes),
-            ]
-        })
-        .collect();
+    let mins = camcraft_app::setup_sheet::minutes;
+    // (row key, cells): each tool, then its operations (#6108), then its
+    // tool-change allowance, so the lines under a tool add up to it.
+    let mut cells: Vec<(String, [String; 8])> = Vec::new();
+    for row in &rows {
+        let c = [
+            row.tool.clone(),
+            row.ops.len().to_string(),
+            row.changes.to_string(),
+            units::len(row.cut_mm, u, 2),
+            units::len(row.rapid_mm, u, 2),
+            mins(row.cut_min),
+            mins(row.rapid_min),
+            mins(row.minutes),
+        ];
+        cells.push((format!("{} {}", c[0], c[7]), c));
+        for op in &row.ops {
+            let c = op_cells(state, op);
+            cells.push((format!("{op} {}", c[7]), c));
+        }
+        let change = mins(row.changes as f64 * TOOL_CHANGE_S / 60.0);
+        let c = ["  tool change(s)".to_owned(), String::new(), row.changes.to_string(), String::new(), String::new(), String::new(), String::new(), change];
+        cells.push((format!("{} tool change(s) {}", row.tool, c[7]), c));
+    }
     let columns: Vec<Column<'_>> = READOUT_HEADS
         .iter()
         .enumerate()
@@ -94,17 +109,16 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             if i == 0 {
                 Column::new(head, 2.0).flex().min_content_width(120.0)
             } else {
-                fixed(ui, head, &cells.iter().filter_map(|c| c.get(i).cloned()).collect::<Vec<_>>())
+                fixed(ui, head, &cells.iter().filter_map(|(_, c)| c.get(i).cloned()).collect::<Vec<_>>())
             }
         })
         .collect();
     table_custom(ui, "tool_list_readout", &columns, "", |ui, table| {
         table.headers(ui, |_, _| false);
-        for c in &cells {
-            // The row reads as the tool and its time; the tools table's
-            // row is the tool's name.
-            let key = format!("{} {}", c[0], c[5]);
-            let row = table.row(ui, &key, false, |row| {
+        for (key, c) in &cells {
+            // The row reads as the tool (or the operation) and its time;
+            // the tools table's row is the tool's name.
+            let row = table.row(ui, key, false, |row| {
                 for value in c {
                     row.cell(|ui| text(ui, value));
                 }
@@ -121,6 +135,27 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             ctx
         )),
     ));
+}
+
+/// One operation's line under its tool (#6108): its travel and minutes
+/// when current; "stale" for a cached path that is not current, "-" with
+/// no path at all - never a 0 for a time that is not known.
+fn op_cells(state: &State, op: &str) -> [String; 8] {
+    let w = &state.world;
+    let e = model::find_by_name(w, op);
+    let name = format!("  {op}");
+    match e.as_ref().and_then(|e| op_time::estimate(w, e)) {
+        Some(t) => {
+            let mins = camcraft_app::setup_sheet::minutes;
+            let u = state.units();
+            [name, String::new(), String::new(), units::len(t.cut_mm, u, 2), units::len(t.rapid_mm, u, 2), mins(t.cut_s / 60.0), mins(t.rapid_s / 60.0), mins(t.secs() / 60.0)]
+        }
+        None => {
+            let word = if e.is_some_and(|e| op_time::cached(w, &e).is_some()) { "stale" } else { "-" };
+            let dash = || "-".to_owned();
+            [name, String::new(), String::new(), dash(), dash(), dash(), dash(), word.to_owned()]
+        }
+    }
 }
 
 /// The tools this setup's operations use, in program order: number,
@@ -184,7 +219,7 @@ fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     });
     let names: Vec<String> = used.iter().map(|(t, _)| t.clone()).collect();
     if let Some(why) = tool_numbers::clash(&state.world, &names) {
-        let ink = super::colorvision::text_inks(ui, &state.world).error;
+        let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
         super::error_text::error_text(ui, ink, &why);
     }
     if let Some(tool) = open {

@@ -1,4 +1,4 @@
-﻿//! Rotary Flow (issue #2824, the first slice of #2804): the
+//! Rotary Flow (issue #2824, the first slice of #2804): the
 //! 4-axis cylindrical flow-line finishing kind. The caller PICKS
 //! the guide chains - the edges of a helical band on a rotor - and
 //! states the rotation axis (the #2772 seam: the axis is a
@@ -17,7 +17,13 @@
 //! (`RadialDrop::centre_radius`, #2772) wherever the chains' carried
 //! radius floats above the true surface - a lobe valley the blend
 //! bridges over - and keeps the carried seed everywhere else, so a
-//! revolution's band keeps its program bit for bit.
+//! revolution's band keeps its program bit for bit. On a
+//! FULL band the #5584 continuous spiral replaces the pass family
+//! with one curve: one stepover of the band's division per
+//! revolution, one circulation direction, entry on the first edge and
+//! exit on the second (`rotary_flow_spiral`), the revolution parts'
+//! helix rides fitted into G2/G3 arcs where the stations allow
+//! (`rotary_flow_helix`).
 //!
 //! This first slice needed a ball-nose tool and clean picks: empty,
 //! off-model, on-axis and degenerate picks are refused by name,
@@ -43,22 +49,27 @@
 use crate::cl::Toolpath;
 use crate::finishing3d::scallop_stepover;
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{GenError, ARC_FIT_TOL};
+use crate::machining2d::{ARC_FIT_TOL, GenError};
 use crate::tools::Tool;
 
 use super::axis::Axis;
 use super::radial_drop::RadialDrop;
 use super::retip::radial_at;
-use super::rotary_flow_checks::{validate_axis, validate_facets, validate_numbers};
+use super::rotary_flow_checks::{validate_axis, validate_facets, shift_note, validate_numbers, validate_reach};
 use super::rotary_flow_cross::refuse_crossed_set;
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::{boxes_of, flow_pass};
 use super::rotary_flow_ramp::{SeamLink, seam_link};
+use super::rotary_flow_sense::{SenseCtx, orient_band, orient_spiral};
 use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
-use super::rotary_flow_unwrap::{self, Basis, Unwrapped, TAU};
+use super::rotary_flow_spiral::{band_is_full, spiral_band, spiral_range};
+use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
+use super::rotary_lead::RotaryLead;
+pub use super::rotary_flow_style::RotaryLinkStyle;
+use super::rotary_lead_drive::Leads;
 use super::tilt::AxisControl;
 
 #[cfg(test)]
@@ -95,32 +106,34 @@ pub struct RotaryFlowParams<'a> {
     pub retract: Option<f64>,
     pub feed: f64,
     pub plunge_feed: f64,
-    /// `true` walks each band as picked; `false` reverses each
-    /// pass's travel (the drive-curve walk's own climb law).
+    /// `true` cuts every pass climb, `false` conventional (#6288): the
+    /// sense is read from the pass's own geometry - spindle M3, the
+    /// part's motion under the tool, the uncut side - never from the
+    /// pick order (`rotary_flow_sense`). A pass with no sense is
+    /// refused by name.
     pub climb: bool,
     /// The intra-band link (#5084): how pass k reaches pass k + 1.
     /// [`RotaryLinkStyle::Lift`] retracts onto the hop cylinder and
-    /// plunges back in, as always. [`RotaryLinkStyle::Spiral`] rides
-    /// the band surface: one chorded feed ramp advances the cross
-    /// fraction one stepover while the ball stays in the cut. The
-    /// default is [`RotaryLinkStyle::Lift`], today's program.
+    /// plunges back in, as always. [`RotaryLinkStyle::Spiral`] keeps
+    /// the tool in the cut: on a FULL band (both guides closed loops
+    /// within the stepover, the same winding - #5584) it machines the
+    /// band as ONE continuous curve, one stepover per revolution,
+    /// entering on the first edge and leaving on the second; on an
+    /// open pair it rides the band surface, advancing the cross
+    /// fraction one stepover per lap with no retract (the lap+link
+    /// ramp). [`RotaryLinkStyle::SpiralLap`] forces that lap+link ramp
+    /// even on a full band. The default is [`RotaryLinkStyle::Lift`],
+    /// today's program.
     pub link_style: RotaryLinkStyle,
-}
-
-/// The intra-band link style (#5084), an additive enum in the
-/// GapLink shape: the default is the link every pre-spiral file ran,
-/// so no version step-up.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RotaryLinkStyle {
-    /// Retract onto the hop cylinder, index, plunge back in - the
-    /// link every Rotary Flow program rode before #5084.
-    #[default]
-    Lift,
-    /// A surface-riding ramp: the cross fraction advances one
-    /// stepover per lap with no retract inside a band. A seam the
-    /// ramp cannot certify falls back to the Lift hop, and the notes
-    /// say so.
-    Spiral,
+    /// The lateral tool shift (#6037), mm: the ball centre stands this
+    /// far along `axis x radial` beside the part axis, the tool axis
+    /// parallel to the radial (`rotary_flow_frame`). 0 is today's
+    /// program, bit for bit.
+    pub lateral_shift: f64,
+    /// The tangential lead-in and lead-out where a Lift hop joins a
+    /// pass (#6762, `rotary_lead`). [`RotaryLead::None`] is today's
+    /// plunge and lift, bit for bit.
+    pub pass_lead: RotaryLead,
 }
 
 /// The Rotary Flow program: the picked guide chains of the work's
@@ -133,9 +146,28 @@ pub enum RotaryLinkStyle {
 /// screw or an auger). Two chains span one band. Three or more
 /// machine one band per adjacent pair, and the shared boundary chain
 /// is cut once - the band above already walked it.
+///
+/// No stock is stated here, so the exit feeds all the way out to the
+/// clearance cylinder (#6323); [`rotary_flow_over`] names the stock.
 pub fn rotary_flow(
     chains: &[Vec<Point3>],
     facets: &[Triangle],
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+) -> Result<Toolpath, GenError> {
+    rotary_flow_over(chains, facets, None, ax, p, c)
+}
+
+/// [`rotary_flow`] over the setup's raw `stock` (#6323): the exit
+/// feeds out past the stock's largest radius about `ax` (never less
+/// than the part's own) plus a tool diameter, then rapids to the
+/// clearance cylinder. `None`, or an empty stock, feeds the exit all
+/// the way to clearance.
+pub fn rotary_flow_over(
+    chains: &[Vec<Point3>],
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
     ax: &Axis,
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
@@ -155,20 +187,12 @@ pub fn rotary_flow(
                 .into(),
         ));
     }
-    let basis: Basis = rotary_flow_unwrap::basis(ax)?;
+    let mut basis: Basis = rotary_flow_unwrap::basis(ax)?;
+    basis.shift = p.lateral_shift;
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = p.retract.unwrap_or(p.clearance);
-    for (name, v) in [("clearance", p.clearance), ("retract", hop)] {
-        if !(v.is_finite() && v > rho_mesh + r + ARC_FIT_TOL) {
-            // #677's own words, a radius this time: no spot is named.
-            return Err(GenError::Invalid(format!(
-                "Rotary Flow reads its {name} height as a ball-center radius about the stated \
-                 axis: {v:.3} mm does not clear the work's {rho_mesh:.3} mm radius plus the \
-                 {r:.3} mm ball - raise it"
-            )));
-        }
-    }
+    validate_reach(p, rho_mesh, r)?;
     let diag = rotary_flow_unwrap::extent(facets);
     let cell = (diag * DUST).max(1e-9);
     let eps2 = (4.0 * cell) * (4.0 * cell);
@@ -180,7 +204,7 @@ pub fn rotary_flow(
     // blend bridges over; on a revolution the touch stands at or above
     // the carried radius everywhere the band machines, and the seed
     // changes nothing (the revolve goldens stay bit for bit).
-    let drop = RadialDrop::new(facets, ax, r)?;
+    let drop = RadialDrop::new(facets, ax, r)?.with_shift(p.lateral_shift)?;
     let mut tracks: Vec<Unwrapped> = Vec::with_capacity(chains.len() + 1);
     let mut clean: Vec<Vec<Point3>> = Vec::with_capacity(chains.len());
     for (ci, ch) in chains.iter().enumerate() {
@@ -220,6 +244,7 @@ pub fn rotary_flow(
     // the original winding, and the cutting direction flips between
     // bands without a change to climb (PR #4018).
     let mut notes: Vec<String> = Vec::new();
+    notes.extend(shift_note(p.lateral_shift));
     for k in normalize_set(&mut tracks) {
         notes.push(format!(
             "Rotary Flow: guide chain {} winds against guide chain {} - walked backwards",
@@ -252,13 +277,18 @@ pub fn rotary_flow(
         None => scallop_stepover(r, p.tolerance),
     };
     let tol_chord = ARC_FIT_TOL.min(p.tolerance);
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed);
+    let stock_rho = stock
+        .filter(|s| !s.is_empty())
+        .map(|s| rotary_flow_unwrap::mesh_radius(ax, s).max(rho_mesh));
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).with_stock(stock_rho);
+    let mut ld = Leads::new(p.pass_lead, (facets, &boxes), hop, tol_chord, "Rotary Flow");
     let mut opened = false;
     let mut prev_last: Option<Point3> = None;
     let mut prev_dir: Option<(f64, f64)> = None;
     for k in 0..tracks.len() - 1 {
+        ld.band(k + 1);
         let a = &tracks[k];
-        let mut b = tracks[k + 1].clone();
+        let mut b = super::rotary_flow_pair::second_boundary(lap, k, &tracks, &clean, ax, &basis, eps2, &mut notes);
         let shift = if lap && k == 0 {
             0.0
         } else {
@@ -286,6 +316,7 @@ pub fn rotary_flow(
             refuse_backtrack(prev, dir, k)?;
         }
         prev_dir = Some(dir);
+        let sense = SenseCtx::new(ax, &basis, facets, &boxes, r, dir, width);
         // The shared boundary chain of band k > 0 is band k - 1's own
         // last pass: cut once, this band starts at its first
         // interior pass. A lap band's own two edges are one world
@@ -293,120 +324,202 @@ pub fn rotary_flow(
         // dropped - the picked chain emits once.
         let start = if k == 0 { 0 } else { 1 };
         let end = count - usize::from(lap);
-        let mut band: Vec<Vec<Point3>> = Vec::with_capacity(end - start);
+        // The #5584 continuous spiral: on a FULL band - both guides
+        // wound the same whole number of turns, the seam ends within
+        // one stepover - the Spiral style machines the band as ONE
+        // curve: one stepover of the band's own division per
+        // revolution, one circulation direction, entry on the first
+        // edge's guide point, exit on the second edge. No lap seam, no
+        // link move, no wrap the long way round; the swept-ball guard
+        // proves every emitted move. An open pair, a degenerate
+        // revolution range, and the SpiralLap style keep the pass
+        // family below.
+        let mut continuous = false;
         let mut capped = false;
-        for i in start..end {
-            let t = i as f64 / (count - 1) as f64;
-            let out = flow_pass(ax, &basis, facets, &boxes, a, &b, t, r, tol_chord, &drop)?;
+        if p.link_style == RotaryLinkStyle::Spiral
+            && let Some((m0, m1)) = spiral_range(lap, count - 1)
+            && band_is_full(ax, &basis, a, &b, step)
+        {
+            let wind = |mirror| {
+                spiral_band(
+                    ax, &basis, facets, &boxes, a, &b, &drop, m0, m1, count - 1, cell, r,
+                    tol_chord, mirror,
+                )
+            };
+            let out = orient_spiral(&sense, p.climb, k + 1, |o| &o.centers, wind)?;
             capped |= out.depth_capped;
-            let mut centers = out.centers;
-            if !p.climb {
-                centers.reverse();
+            let centers = out.centers;
+            if centers.is_empty() {
+                return Err(GenError::Invalid(
+                    "Rotary Flow: the spiral band held no station".into(),
+                ));
             }
-            band.push(centers);
-        }
-        if capped {
-            notes.push(format!(
-                "Rotary Flow: a pass of band {} reached the chord depth cap at tolerance \
-                 {tol_chord} mm - check the picks",
-                k + 1
-            ));
-        }
-        // The #5084 spiral link: the seam ramp rides the band surface
-        // (rotary_flow_ramp). A closed pair holds the lap-seam place;
-        // an open one walks the straight diagonal. Where the ramp
-        // cannot certify the way across, the Lift hop stands and the
-        // notes say so (the GapLink ladder).
-        let spiral = p.link_style == RotaryLinkStyle::Spiral;
-        for (e, centers) in band.iter().enumerate() {
-            let Some(first) = centers.first().copied() else { continue };
             if !opened {
-                emit.open(first)?;
+                ld.open(&mut emit, &centers)?;
                 opened = true;
-            } else if e == 0 {
-                // Between bands the hop is the clearance cylinder.
-                let last = prev_last.ok_or_else(|| {
-                    GenError::Invalid("Rotary Flow lost the last pass's end".into())
-                })?;
-                emit.exit(last)?;
-                emit.link(last, first, p.clearance)?;
-            } else if spiral {
-                let last = prev_last.ok_or_else(|| {
-                    GenError::Invalid("Rotary Flow lost the last pass's end".into())
-                })?;
-                let i_prev = start + e - 1;
-                match seam_link(
-                    ax, &basis, facets, &boxes, a, &b, i_prev, count, p.climb, cell, r, tol_chord,
-                    &drop,
-                ) {
-                    SeamLink::Ramp {
-                        centers: ramp,
-                        depth_capped,
-                    } => {
-                        // The ramp's end and the next pass's first
-                        // station are one place (exact for the
-                        // diagonal, within the closure dust for the
-                        // tail ramp): the pass continues the chain.
-                        if depth_capped {
-                            notes.push(format!(
-                                "Rotary Flow: the spiral seam between passes {} and {} of band \
-                                 {} reached the chord depth cap at tolerance {tol_chord} mm - \
-                                 check the picks",
-                                e,
-                                e + 1,
-                                k + 1
-                            ));
-                        }
-                        emit.pass(&ramp)?;
-                    }
-                    SeamLink::Hop { why } => {
-                        notes.push(format!(
-                            "Rotary Flow: the spiral seam between passes {} and {} of band {} \
-                             cannot stay on the surface ({why}) - it takes the retract hop",
-                            e,
-                            e + 1,
-                            k + 1
-                        ));
-                        emit.retract(last, hop)?;
-                        emit.link(last, first, hop)?;
-                    }
-                }
             } else {
                 let last = prev_last.ok_or_else(|| {
                     GenError::Invalid("Rotary Flow lost the last pass's end".into())
                 })?;
-                emit.retract(last, hop)?;
-                emit.link(last, first, hop)?;
+                // Between bands the hop is the clearance cylinder.
+                ld.exit(&mut emit, last)?;
+                ld.link(&mut emit, last, &centers, p.clearance)?;
             }
-            emit.pass(centers)?;
+            ld.helix(&mut emit, &centers, tol_chord)?;
             prev_last = centers.last().copied();
+            let span = if shift.abs() > 1e-9 {
+                format!("{shift:.2} rad of whole-turn alignment")
+            } else {
+                "no whole-turn alignment".into()
+            };
+            let tail = if lap {
+                format!(
+                    "; one guide chain, morphed a full revolution ({:.3} rad) in theta",
+                    TAU
+                )
+            } else if k > 0 {
+                format!(
+                    "; the first revolution re-enters on the boundary chain shared with band {k}"
+                )
+            } else {
+                String::new()
+            };
+            notes.push(format!(
+                "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; one \
+                 continuous spiral of {} revolutions at a {step:.3} mm stepover, {span}{tail}",
+                k + 1,
+                m1 - m0,
+            ));
+            continuous = true;
         }
-        let span = if shift.abs() > 1e-9 {
-            format!("{shift:.2} rad of whole-turn alignment")
-        } else {
-            "no whole-turn alignment".into()
-        };
-        let tail = if lap {
-            format!("; one guide chain, morphed a full revolution ({:.3} rad) in theta", TAU)
-        } else if k > 0 {
-            format!("; the boundary chain shared with band {k} is cut once")
-        } else {
-            String::new()
-        };
-        notes.push(format!(
-            "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; {} flow \
+        let mut band: Vec<Vec<Point3>> = Vec::with_capacity(end - start);
+        if !continuous {
+            for i in start..end {
+                let t = i as f64 / (count - 1) as f64;
+                let out = flow_pass(ax, &basis, facets, &boxes, a, &b, t, r, tol_chord, &drop)?;
+                capped |= out.depth_capped;
+                band.push(out.centers);
+            }
+            let forward = orient_band(&sense, &mut band, p.climb, k + 1)?;
+            // The #5084 spiral link: the seam ramp rides the band surface
+            // (rotary_flow_ramp). A closed pair holds the lap-seam place;
+            // an open one walks the straight diagonal. Where the ramp
+            // cannot certify the way across, the Lift hop stands and the
+            // notes say so (the GapLink ladder). The #5584 SpiralLap style
+            // forces this ramp on a full band too.
+            let spiral = matches!(
+                p.link_style,
+                RotaryLinkStyle::Spiral | RotaryLinkStyle::SpiralLap
+            );
+            for (e, centers) in band.iter().enumerate() {
+                if centers.is_empty() {
+                    continue;
+                }
+                if !opened {
+                    ld.open(&mut emit, centers)?;
+                    opened = true;
+                } else if e == 0 {
+                    // Between bands the hop is the clearance cylinder.
+                    let last = prev_last.ok_or_else(|| {
+                        GenError::Invalid("Rotary Flow lost the last pass's end".into())
+                    })?;
+                    ld.exit(&mut emit, last)?;
+                    ld.link(&mut emit, last, centers, p.clearance)?;
+                } else if spiral {
+                    let last = prev_last.ok_or_else(|| {
+                        GenError::Invalid("Rotary Flow lost the last pass's end".into())
+                    })?;
+                    let i_prev = start + e - 1;
+                    match seam_link(
+                        ax, &basis, facets, &boxes, a, &b, i_prev, count,
+                        (forward[e - 1], forward[e]), cell, r, tol_chord, &drop,
+                    ) {
+                        SeamLink::Ramp {
+                            centers: ramp,
+                            depth_capped,
+                        } => {
+                            // The ramp's end and the next pass's first
+                            // station are one place (exact for the
+                            // diagonal, within the closure dust for the
+                            // tail ramp): the pass continues the chain.
+                            if depth_capped {
+                                notes.push(format!(
+                                    "Rotary Flow: the spiral seam between passes {} and {} of band \
+                                 {} reached the chord depth cap at tolerance {tol_chord} mm - \
+                                 check the picks",
+                                    e,
+                                    e + 1,
+                                    k + 1
+                                ));
+                            }
+                            emit.pass(&ramp)?;
+                        }
+                        SeamLink::Hop { why } => {
+                            notes.push(format!(
+                                "Rotary Flow: the spiral seam between passes {} and {} of band {} \
+                             cannot stay on the surface ({why}) - it takes the retract hop",
+                                e,
+                                e + 1,
+                                k + 1
+                            ));
+                            ld.retract(&mut emit, last, hop)?;
+                            ld.link(&mut emit, last, centers, hop)?;
+                        }
+                    }
+                } else {
+                    let last = prev_last.ok_or_else(|| {
+                        GenError::Invalid("Rotary Flow lost the last pass's end".into())
+                    })?;
+                    ld.retract(&mut emit, last, hop)?;
+                    ld.link(&mut emit, last, centers, hop)?;
+                }
+                ld.pass(&mut emit, centers)?;
+                prev_last = centers.last().copied();
+            }
+            let span = if shift.abs() > 1e-9 {
+                format!("{shift:.2} rad of whole-turn alignment")
+            } else {
+                "no whole-turn alignment".into()
+            };
+            let tail = if lap {
+                format!(
+                    "; one guide chain, morphed a full revolution ({:.3} rad) in theta",
+                    TAU
+                )
+            } else if k > 0 {
+                format!("; the boundary chain shared with band {k} is cut once")
+            } else {
+                String::new()
+            };
+            notes.push(format!(
+                "Rotary Flow: band {} spans {width:.3} mm developed at R {r_ref:.3} mm; {} flow \
              passes at a {step:.3} mm stepover, {span}{tail}",
-            k + 1,
-            band.len(),
-        ));
+                k + 1,
+                band.len(),
+            ));
+        }
+        // The depth-cap diagnostic rides both families - the pass
+        // family's spans and the continuous spiral's alike: a capped
+        // span is said in the notes, never silently absent (the Prime
+        // Directive's own log law).
+        if capped {
+            notes.push(format!(
+                "Rotary Flow: band {} reached the chord depth cap at tolerance {tol_chord} mm - \
+                 check the picks",
+                k + 1
+            ));
+        }
     }
     if let Some(last) = prev_last {
-        emit.exit(last)?;
+        ld.exit(&mut emit, last)?;
     }
+    notes.extend(ld.notes());
     let path = emit.finish(notes)?;
     // The proof over every emitted move - cuts, plunges, retracts,
-    // links and the exit: safe stations do not prove a safe sweep.
-    prove_path(&path, facets, &boxes, r)?;
+    // links and the exit: safe stations do not prove a safe sweep. An
+    // arc move is proved through its own chord flattening at a
+    // quarter of the chord budget - the fit's own gate - so the proof
+    // reads the sweep the controller rides, not a coarser chord.
+    prove_path("Rotary Flow", &path, facets, &boxes, r, tol_chord * 0.25)?;
     Ok(path)
 }
-

@@ -40,6 +40,12 @@ pub struct ImportModel {
     /// SolidCraft's face names over the facets of a `.sc` design (#3915,
     /// `import::Graded::source_faces`). `None` otherwise.
     pub source_faces: Option<std::sync::Arc<crate::geometry::source_faces::SourceFaces>>,
+    /// The B-rep faces and edges behind a STEP model's facets (#6594,
+    /// `import::Graded::brep_faces`). `None` otherwise.
+    pub brep_faces: Option<std::sync::Arc<crate::geometry::brep_faces::BrepFaces>>,
+    /// The modeled threads of a STEP file (#6374, `import::Graded::threads`),
+    /// matched to the tables at landing. A record only. `None` otherwise.
+    pub threads: Option<std::sync::Arc<crate::modeled_threads::ThreadRecord>>,
 }
 
 impl ImportModel {
@@ -55,6 +61,27 @@ impl ImportModel {
     /// it), is refused by name here, before any parsing.
     pub fn within(path: &Path, facet_budget: Option<u64>) -> Result<Self, CommandError> {
         Self::within_in(path, facet_budget, None)
+    }
+
+    /// #5955: [`ImportModel::within_in`] that stops when `stop` is set: a
+    /// STEP or Solidcraft read is cancelled at the kernel's next
+    /// cancellation point and refused. A read with no such point (STL,
+    /// OBJ) runs to its end; the caller discards its result.
+    pub fn within_in_stoppable(
+        path: &Path,
+        facet_budget: Option<u64>,
+        units: Option<Unit>,
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Self, CommandError> {
+        // The browser build has no kernel read to stop (and no worker
+        // thread); its import is refused or lands as `within_in` says.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = stop;
+            Self::within_in(path, facet_budget, units)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        camcraft_geometry::with_user_stop(stop, || Self::within_in(path, facet_budget, units))
     }
 
     /// [`ImportModel::within`] with the caller's length unit for a STEP
@@ -142,6 +169,8 @@ impl ImportModel {
         cmd.hole = graded.open;
         cmd.step_source = graded.step_source;
         cmd.source_faces = graded.source_faces;
+        cmd.brep_faces = graded.brep_faces;
+        cmd.threads = graded.threads.map(|scan| std::sync::Arc::new(crate::modeled_threads::ThreadRecord::of_scan(&scan)));
         cmd
     }
 
@@ -158,6 +187,8 @@ impl ImportModel {
             step_source: None,
             source: None,
             source_faces: None,
+            brep_faces: None,
+            threads: None,
         }
     }
 
@@ -289,6 +320,8 @@ impl Command for ImportModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
+        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
+        crate::modeled_threads::set(world, &entity, self.threads.as_ref());
     }
 
     fn invert(&self, world: &World) {

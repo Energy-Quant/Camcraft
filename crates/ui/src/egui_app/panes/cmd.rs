@@ -38,6 +38,8 @@ pub(in crate::egui_app) enum Cmd {
     Undo,
     Redo,
     Run,
+    RegenerateStale,
+    RegenerateAll,
     Delete,
     Frame,
     Paths,
@@ -62,6 +64,9 @@ pub(in crate::egui_app) enum Cmd {
     /// #4493: open the per-user Settings window. The ribbon's top band
     /// has its own Settings button (settings_drop.rs), so no ribbon cell.
     Settings,
+    /// #3393: Operations > Apply Cut Recipe…: open the saved recipe list.
+    /// Menu only; the browser's Operations row offers it too.
+    ApplyCutRecipe,
     /// #5892: a viewport view command that has no other cell: the standard
     /// views, isometric, the orbit, pan and zoom tools, the wireframe switch.
     /// The viewport toolbar's buttons and the View menu run it.
@@ -232,6 +237,14 @@ pub(in crate::egui_app) fn text_of(c: Cmd) -> String {
     }
 }
 
+/// Borrow these tips in the ribbon, including the disabled explanation.
+pub(super) fn regeneration_tip(c: Cmd, state: &State) -> &'static str {
+    super::gates::disabled_reason(c, state).unwrap_or(match c {
+        Cmd::RegenerateStale => "Regenerate only stale toolpaths",
+        _ => "Regenerate every operation, including current toolpaths",
+    })
+}
+
 /// The tip table, `tips_match_the_imgui_table`'s guard. The strings
 /// were imgui's verbatim (ribbon.rs:140-222) until M6.2 restructured
 /// the ribbon; the promise retired that day (RECOMMENDED.md) and the
@@ -269,7 +282,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
             if no_tool_for(i, state) {
                 "No tool yet - add one (Setup > Tools)".into()
             } else {
-                let machine = camcraft_app::machine::kind_of(&state.world);
+                let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
                 let dark = camcraft_app::operation::KindInfo::ALL
                     .get(i)
                     .is_some_and(|k| !k.admits(machine));
@@ -297,6 +310,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Undo => with_key("Undo", c),
         Cmd::Redo => with_key("Redo", c),
         Cmd::Run => with_key("Generate the selected operation", c),
+        Cmd::RegenerateStale | Cmd::RegenerateAll => regeneration_tip(c, state).into(),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
         Cmd::Paths => if state.show_all_paths {
@@ -315,6 +329,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Quit => with_key("Quit the application", c),
         Cmd::Projection => with_key("Switch between perspective and orthographic projection", c),
         Cmd::Settings => "Open the Settings window: appearance, graphics, graphics device and updates".into(),
+        Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
         Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),
     }
 }

@@ -3,10 +3,18 @@
 //! with only CamCraft's message inside. The prompts (`unsaved_prompt`,
 //! `overwrite_prompt`, `step_units_prompt`, `dxf_units_dialog`) answer through
 //! the command queue; this helper only turns the kit's answer into one value.
-//! Escape and the close button are Cancel; Enter answers `Ok`, the primary,
-//! unless the prompt turns Enter off (`Labels::enter`: the unit prompts, where
-//! a unit is a safety choice that no habit key may make). Only the topmost
-//! prompt takes keys (`Prompt`, `takes_keys`); a buried one ignores them.
+//! Escape and the close button are Cancel. Enter answers nothing: each
+//! prompt asks for a decision, and a decision prompt has no default answer
+//! (UI owner decision of 8 Dec 2026, #6176), so only a click answers it.
+//! Only the topmost prompt takes keys (`Prompt`, `takes_keys`); a buried one
+//! ignores them.
+//!
+//! Button order (#6301, UI owner decision on #6176): the kit order, OK /
+//! Cancel / Apply. The confirm comes first in the reading and Tab order and
+//! stands rightmost, Cancel stands at its left, and the left action comes
+//! last and stands leftmost. Only this helper (and `kit_window::dialog` for
+//! the window footers) sets it: a prompt passes its labels, never an order.
+//! A destructive confirm carries the name of what it changes (`named`).
 //!
 //! Provenance: our own glue over the kit's public `Confirm`; no vendor material.
 
@@ -14,14 +22,12 @@ use egui::{Id, Ui};
 use crate::state::State;
 use solidcraft_ui_kit::{Action, Confirm, Tone};
 
-/// The three answers of a prompt: the primary (Enter, rightmost), the
-/// secondary left action and Cancel.
+/// The answers of a prompt: the primary (rightmost), the optional secondary
+/// left action and Cancel. None of them is Enter's.
 pub(crate) struct Labels<'a> {
     pub ok: &'a str,
-    pub left: &'a str,
+    pub left: Option<&'a str>,
     pub cancel: &'a str,
-    /// Whether Enter answers the primary. Off on the unit prompts.
-    pub enter: bool,
 }
 
 /// The kit prompts, in the order the shell draws them: the last active one
@@ -31,23 +37,61 @@ pub(crate) enum Prompt {
     StepUnits,
     DxfUnits,
     Overwrite,
+    MachineMode,
     Unsaved,
+    /// The fixture library's Replace and Delete confirms (#5958).
+    FixtureLibrary,
+    /// The tool library's "Delete from My library" confirm (#6294).
+    ToolLibraryDelete,
+    /// The cut recipe windows' Replace and Delete questions (#6301). Their
+    /// draft is window data, not state, so this one is never listed in
+    /// `ORDER`: it takes keys while no listed prompt is open.
+    CutRecipe,
+    /// A live call that waits for the operator's approval (#7033).
+    LiveApproval,
 }
 
-const ORDER: [Prompt; 4] = [Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::Unsaved];
+// The order of `shell_layout`'s draw calls: a change there changes this.
+const ORDER: [Prompt; 8] = [
+    Prompt::ToolLibraryDelete,
+    Prompt::FixtureLibrary,
+    Prompt::StepUnits,
+    Prompt::DxfUnits,
+    Prompt::Overwrite,
+    Prompt::MachineMode,
+    Prompt::LiveApproval,
+    Prompt::Unsaved,
+];
 
 fn active(state: &State, p: Prompt) -> bool {
     match p {
         Prompt::StepUnits => state.step_units_ask.is_some(),
         Prompt::DxfUnits => state.dxf_units_prompt.is_some(),
         Prompt::Overwrite => state.save_guard.held.is_some(),
+        Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
+        Prompt::CutRecipe => false,
+        Prompt::LiveApproval => state.live_approval.pending().is_some(),
+        Prompt::ToolLibraryDelete => state.tool_library.as_ref().is_some_and(|v| v.components.delete_ask.is_some()),
+        Prompt::FixtureLibrary => matches!(
+            state.fixture_lib.as_ref(),
+            Some(crate::state::FixtureLibDialog::Save(d)) if d.confirm_replace.is_some()
+        ) || matches!(
+            state.fixture_lib.as_ref(),
+            Some(crate::state::FixtureLibDialog::Insert(d)) if d.confirm_delete.is_some()
+        ),
     }
 }
 
 /// True when `me` is the topmost active prompt: only that one takes keys.
 pub(crate) fn takes_keys(state: &State, me: Prompt) -> bool {
     ORDER.iter().rev().find(|p| active(state, **p)).is_none_or(|top| *top == me)
+}
+
+/// True when a prompt that the shell draws over `me` is open: `me` would be
+/// buried and could not take its answer (#7033).
+pub(crate) fn covered(state: &State, me: Prompt) -> bool {
+    ORDER.iter().skip_while(|p| **p != me).skip(1).any(|p| active(state, *p))
 }
 
 /// Draw a modal prompt. Returns the answer of this frame: `Ok`, `Apply`
@@ -75,16 +119,18 @@ pub(crate) fn ask(
         })
     };
     let enter_pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter));
-    let (closed, action) = Confirm::new(id, icon, title)
+    let mut confirm = Confirm::new(id, icon, title)
         .tone(tone)
-        .actions(labels.ok, labels.cancel, Some(labels.left))
-        .secondary_left()
-        .show(ctx, true, message);
+        .actions(labels.ok, labels.cancel, labels.left);
+    if labels.left.is_some() {
+        confirm = confirm.secondary_left();
+    }
+    let (closed, action) = confirm.show(ctx, true, message);
     if !held.is_empty() {
         ctx.input_mut(|i| i.events.extend(held));
     }
-    // Enter off: the kit's Enter answer is dropped, a click is not.
-    let action = if keys && !labels.enter && enter_pressed && action == Action::Ok { Action::None } else { action };
+    // No default answer: the kit's Enter answer is dropped, a click is not.
+    let action = if keys && enter_pressed && action == Action::Ok { Action::None } else { action };
     if !keys {
         return None;
     }
@@ -100,3 +146,21 @@ pub(crate) fn ask(
 pub(crate) fn message(ui: &mut Ui, text: impl Into<String>) {
     ui.add(egui::Label::new(text.into()).wrap());
 }
+
+/// The label of a destructive answer: the verb and the name of what it
+/// changes ("Delete Vise"), never a bare OK (#6176). Several names give
+/// their count ("Replace 2 entries").
+pub(crate) fn named(verb: &str, names: &[String]) -> String {
+    match names {
+        [one] => format!("{verb} {one}"),
+        _ => format!("{verb} {} entries", names.len()),
+    }
+}
+
+// #7033: the approval request of a live call.
+#[path = "live_approval_prompt.rs"]
+pub(crate) mod live_approval;
+
+#[cfg(test)]
+#[path = "kit_prompt_pin.rs"]
+pub(crate) mod pin;

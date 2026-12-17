@@ -137,6 +137,9 @@ fn drilled_tap_world(half_width: f64, bottom: Option<f64>) -> (World, History) {
     history.execute(&world, GenerateOperation::new(&world, "Drill0").expect("generate drill"));
     let op = CreateOperation::new(&world, "Op1", TAP, SrcRef::Entity("block".into()), tap_params(half_width, bottom));
     history.execute(&world, op.expect("create tap"));
+    // #6125: the tap on its axis pairs the drill ahead (an input of its
+    // stamp), so the drill is generated again before the program is read.
+    history.execute(&world, GenerateOperation::new(&world, "Drill0").expect("regenerate the paired drill"));
     history.execute(&world, GenerateOperation::new(&world, "Op1").expect("the drilled tap generates"));
     (world, history)
 }

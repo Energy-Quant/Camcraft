@@ -29,6 +29,9 @@ the WCS label the post writes. Below it are the setup's rows:
   name is already taken, with different text, is refused and the original
   stays available. A single machine or post file over 32 MiB is refused
   before the browser reads it.
+  On a machine that turns the work on a rotary, this page also states the
+  setup's WCS origin from the rotary pivot, which the post needs: see
+  [Index swing](@/guide/multi-axis/checks.md#index-swing).
 - {{ <icon name="act-post" /> }} **Post:** the post processor the setup writes with: a built-in post, or
   **Load post (.cps)** for a script of your own.
 - {{ <icon name="tree-fixture" /> }} **Fixtures:** vises, clamps and other workholding, imported or placed
@@ -56,7 +59,7 @@ model's own eye, so a model that you had hidden stays hidden when the group
 is shown again. Deleting a group keeps its models, and undoing the delete
 of a model puts it back at its place in its group.
 
-Groups are saved in the `.camproj` file, and a file without groups is
+Groups are saved in the project file, and a file without groups is
 unchanged. The MCP tools `create_model_group`, `rename_model_group`,
 `set_model_group_members`, `delete_model_group`, `move_model_to_group` and
 `remove_model_from_group` do the same as the browser, each as one undo step.
@@ -182,14 +185,13 @@ clears the picked closed chains of the letters. A letter's inner loop
 
 ## Typed text for engraving
 
-On the **Stock** page, in the profiles group, **Add text…** opens a form
-for the text, the cap height, the letter spacing, the stock X and Y and
-the angle. **Pick on stock** fills X and Y from a point on the active
-stock top. **Insert text** makes an undoable profile. Choose that profile
-as the **Source** of an Engrave operation and set the tool on the
-operation page. The control is off while the setup has no stock, and a
-refused text stays in the form for you to correct. Opening or starting
-another project clears the text draft.
+Type the text on the Engrave operation page: see
+[Engrave: Typed text](../../operations/operations-2d/#typed-text). On
+the **Stock** page, in the profiles group, **Add text…** opens the same
+form. **Insert text** makes an undoable profile; choose it as the
+**Source** of an Engrave operation. The control is off while the setup
+has no stock, and a refused text stays in the form for you to correct.
+Opening or starting another project clears the text draft.
 
 ## Linked models
 
@@ -197,10 +199,32 @@ A desktop model import from a file records a link to that source file.
 When that file changes, CamCraft imports it again through the normal
 import command. This keeps the model
 identity and makes dependent toolpaths stale. Regenerate and verify the
-job after a source change. Nothing generates or posts automatically.
+job after a source change. By default, nothing generates or posts
+automatically.
 The import is one undo step. Undo keeps the old model until the file
 changes again. A missing or unreadable file keeps the model and reports
 the problem on the status line.
+
+To make the toolpaths follow without a click, turn on **Regenerate
+toolpaths when a linked model changes** on the **Tools and import** page
+of **Settings**. It is off by default. When it is on, CamCraft waits until
+the file has not changed for about a second, imports it again, and then
+regenerates the operations that the change made Stale, as **Regenerate all
+stale** does. An operation that was Stale before the change is left for
+you. An operation that cannot be regenerated keeps its old toolpath, stays
+Stale and is named on the status line. Nothing is posted or saved. The
+regeneration is its own undo step after the import. If the file changes
+while a regeneration runs, CamCraft lets it finish and then imports the
+file and regenerates again.
+
+A model from a SolidCraft `.sc` file keeps its picks across such a
+re-import where it can. A face or patch pick follows the face with the
+same SolidCraft name, and an edge chain pick follows the chain that runs
+between the same named faces on each side. A pick follows only when the
+names leave no doubt. A pick that cannot follow stays as it was, the
+re-import report names it (an edge as, for example, `edge 'F2:bottom |
+F2:side:a'`), the operation reads as needing review, and generation still
+refuses the lost pick by name.
 
 **Save As** into another folder keeps each relative link on the same file.
 Before the save, CamCraft writes each relative link again relative to the
@@ -344,20 +368,34 @@ by name when the walk cannot carry its stock across setups.
 
 Outside that scope the full gouge check stays in force.
 
-## The New setup guide
+## Guided setup: New setup
 
-**New setup** opens a guide window of fixed size: the body of each page
-and the line for an error or a "not yet" reason keep their height, so
-**Back**, **Next**, **Finish** and **Cancel** stay in one row. The reason
-why you cannot go on shows as a plain hint, not as an error, and **Next**
-and **Finish** are the primary buttons. The machine page has a **Post
-processor** list of the posts that serve the machine; it starts with the post
-the machine file names (when that is a built-in post that serves the
-machine and is not the document's post), and the pick becomes the new
-setup's own post, shown on the Review page. **Set stock and WCS now**
-(on by default) can be cleared to skip the Stock and Work origin pages: the
-setup then uses the defaults, and a block or origin typed earlier is not
-applied. The guide of the MCP tool leaves the post unset.
+On the **Setups** page (**Setup > Setups**), click **Guided setup…** to open
+the **Guided setup: New setup** window. It walks through four steps (or two
+when **Set stock and WCS now** is off) and creates and activates the new
+setup in one undo step:
+
+1. **Machine**: choose the **Machine** and **Post processor** for this setup
+   without changing the document's machine or any other setup. The **Post
+   processor** list holds the posts that serve the chosen machine and starts
+   with the machine file's own post (when that is a built-in post that serves
+   the machine and differs from the document's post). Clear **Set stock and
+   WCS now** (on by default) to skip the Stock and Work origin pages: the setup
+   then uses the defaults, and a block or origin typed earlier is not applied.
+2. **Stock**: tick **Replace stock with a block** (first setup) or **Define a
+   block** (later setup) to place an axis-aligned block by **X size**, **Y
+   size**, **Z size**, **Centre X**, **Centre Y** and **Bottom Z**.
+3. **Work origin**: tick **Place the origin at XYZ** to set **Origin X**,
+   **Origin Y** and **Origin Z** while keeping the existing orientation (use
+   the regular editor for viewport picks or orientation changes).
+4. **Review**: checks the setup summary before **Finish**. When creating the
+   first setup with unassigned operations present, tick **I understand these
+   changes affect unassigned operations** to continue.
+
+The guide window keeps a fixed body height and status area so **Back**,
+**Next**, **Finish** and **Cancel** stay in one row. Any reason you cannot
+continue appears as a plain hint, not as an error, and **Next** and **Finish**
+are the primary buttons. The guide of the MCP tool leaves the post unset.
 
 ## Machines
 
@@ -366,21 +404,11 @@ Milling, Turning, Mill-turning, Plasma cutting, Wire EDM, Sinker EDM or
 Laser cutting, and the ribbon shows only the operations that machine can
 run. Mill-turning is a lathe with live tooling, not
 turning on a mill: see [Mill-turn](@/guide/check-and-post/machines.md#mill-turn). CamCraft also ships machine files for several
-Tormach mills, and **View > Panels > Machines** browses, validates and
-edits `.mch` machine files. The pane's kind filter offers **All** and every
-machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and
-Sinker EDM. New blank takes its kind from the same list, and is off under **All**. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
+Tormach mills. The **Machines** window, which opens from the Machine node of a setup in the Browser, picks and edits the machine. Its **Library** page browses, validates and edits `.mch` machine files. See [Machine types](@/guide/check-and-post/machines.md) for what each kind allows.
 
-In the **Machines** pane, the assignment row sits outside the list and
-detail scroll areas, so it stays visible while you scroll machine
-properties or edit fields. Single-click selects a machine to inspect
-without changing the setup; when it differs from the mounted machine, the
-pane shows `Selected: <name> - not yet this setup's machine`. Click
-**Use for this setup** or double-click a valid, unmounted row in the list
-to assign that machine in one undo step (Ctrl+Z or Cmd+Z restores the
-previous machine). If a machine is already mounted or fails validation,
-the pane disables the button, shows `Cannot assign:` with the reason, and
-ignores a double-click on that row.
+The **Machines** window has two pages: **This setup** and **Library**. It opens on **This setup**. The Library page has a search box and the source buttons **All**, **Shipped**, **Mine** and **In project**. The table below them has one group for each machine kind: Mill, Lathe, Mill-turn, Plasma, Waterjet, Laser, Wire EDM and Sinker EDM. A search or a source button opens each group that has a hit. The detail card shows the properties of the selected machine. **New...** in the footer lists the kinds and starts a new machine file of that kind. The footer stays visible while you scroll the table or the card.
+
+Single-click selects a machine to inspect, and does not change the setup. The **Use for** list at the top of the page names the active setup, and the button in the footer reads **Use for <setup>** with that name. Click the button, or double-click a valid, unmounted row in the table, to assign the selected machine to the active setup in one undo step (Ctrl+Z or Cmd+Z restores the previous machine). The window can show a setup that is not the active one. Then the Library page says `<setup> is not the active setup`, and the button and the double click still write the active setup's machine. If the selected machine is already mounted, the button is off and `Cannot assign:` says so. A machine that fails validation shows `Cannot assign - fails validation`; its refusals are Issues rows.
 
 The machine list, the holder list of the tool library window, the material
 lists of the cutting rows and the source tool and holder lists of the tool
@@ -405,6 +433,18 @@ checked against its own machine.
 The Setups page lists each setup's tools in change order, with cut and
 rapid lengths and the estimated time. **Export setup sheets…** writes one
 text page per setup. Posting does not write them.
+
+Each generated operation also shows its own estimated time: on its
+Browser row ("est 2:06"), on the status band of its Properties page, and
+on its line under its tool in the Tool list, with the cut and rapid time
+apart (cut time includes the dwells of cycles). A stale, failed, blocked
+or never-generated operation shows no time ("stale" or "-"), never 0.
+Each tool row of the Tool list is the sum of its operations plus 20 s for
+each load of the tool, shown as its own "tool change" line. While an
+operation is stale its old path still counts in the tool row, so the
+operation lines do not add up to the row until you generate it again.
+Over MCP, `get_job` gives each current operation `est_s`, `est_cut_s` and
+`est_rapid_s` in seconds.
 
 Under the row of an operation with **Entry positions (pre-drilled)** on,
 the sheet tells the operator to drill the entry holes first. With a

@@ -260,13 +260,11 @@ impl eframe::App for WebShell {
         });
         view_pass::encode(&mut self.state, &mut self.view, &mut self.stock_eye, device, queue, &mut encoder, scale);
         queue.submit([encoder.finish()]);
-        if self.stock_eye.as_ref().is_some_and(StockEye::cpu_pending) {
-            ui.ctx().request_repaint();
-        }
-
         // eframe keeps egui's own repaint timer; the document adds its own
-        // (queued commands, an import, a playing simulation).
-        if let Some(delay) = view_pass::state_redraw_delay(&self.state, std::time::Duration::MAX, false) {
+        // (queued commands, an import, a playing simulation, a pending CPU
+        // stock march - #5867, decided in `view_pass::browser_redraw_delay`).
+        let cpu_pending = self.stock_eye.as_ref().is_some_and(StockEye::cpu_pending);
+        if let Some(delay) = view_pass::browser_redraw_delay(&self.state, cpu_pending) {
             ui.ctx().request_repaint_after(delay);
         }
         // #31: a click that asked for a file chooser runs its action now,
@@ -279,7 +277,7 @@ impl eframe::App for WebShell {
         }
         // A tab has no window to close: Quit is answered, not obeyed.
         if std::mem::take(&mut self.state.request_quit) {
-            self.state.status = "Quit: close this browser tab to leave CamCraft".into();
+            *self.state.status = "Quit: close this browser tab to leave CamCraft".into();
         }
         if !self.first_frame_said {
             self.first_frame_said = true;

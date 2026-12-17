@@ -1,6 +1,5 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
-
 use crate::cl::CycleKind;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -119,7 +118,15 @@ pub enum CycleChoice {
     /// required part of the choice, in micrometres along the X and Y of
     /// the hole list - there is no default. Make it with
     /// [`CycleChoice::fine_bore`]; never automatic.
-    FineBore { shift_x_um: i32, shift_y_um: i32 },
+    FineBore {
+        shift_x_um: i32,
+        shift_y_um: i32,
+    },
+    /// Spot to a stated mouth diameter (#897): the [`CycleKind::Spot`]
+    /// cycle, cut as deep as the tool's point needs to reach that
+    /// diameter at the hole's mouth ([`CycleChoice::spot_to`]). Whole
+    /// micrometres, the form the choice stores; never automatic.
+    SpotTo { mouth_um: u32 },
 }
 
 /// Which reference point on a twist drill the through-hole `break_through`
@@ -207,7 +214,7 @@ pub fn drill_point_length(tool: &Tool) -> Result<f64, crate::machining2d::GenErr
             "drill tip angle {angle} must be finite and between 0 and 180 degrees"
         )));
     }
-    if (angle - 180.0).abs() <= 1e-9 {
+    if tool.is_flat_drill() {
         return Ok(0.0);
     }
     let tan_half = (angle.to_radians() * 0.5).tan();
@@ -229,10 +236,14 @@ pub fn through_tip_run(
     through_clear: f64,
     from: BreakThroughFrom,
 ) -> Result<f64, crate::machining2d::GenError> {
-    let clear = if through_clear.is_finite() { through_clear.max(0.0) } else { 0.0 };
+    let clear = if through_clear.is_finite() {
+        through_clear.max(0.0)
+    } else {
+        0.0
+    };
     let non_drill_cycle = matches!(
         choice,
-        CycleChoice::Spot | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
+        CycleChoice::Spot | CycleChoice::SpotTo { .. } | CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::Ream
     );
     let extra = match from {
         BreakThroughFrom::Tip => 0.0,
@@ -276,11 +287,12 @@ pub const FIT_TOL: f64 = 0.02;
 pub const AUTO_TOL: f64 = 1e-6;
 
 /// The Auto cycle law: the tool's kind speaks first (a tap taps, a
-/// boring bar bores, a reamer reams, a counterbore plunges once); otherwise it is depth against the diameter -
+/// boring bar bores, a reamer reams, a counterbore plunges once, a
+/// chamfer mill spots - #5776); otherwise it is depth against the diameter -
 /// one length or less is a plain drill, up to four diameters a
 /// chip-break peck, deeper gets full-retract pecks and the dwell word
-/// (G83's shape). Spot is never automatic: it is what the user says it
-/// is. Both limits are inclusive within [`AUTO_TOL`], so a depth that
+/// (G83's shape). A drill never spots on Auto: Spot is what the user
+/// says it is. Both limits are inclusive within [`AUTO_TOL`], so a depth that
 /// lands on a limit picks the same cycle on every system (#2443 review).
 #[must_use]
 pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
@@ -291,6 +303,7 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
         // cuts one plunge to its depth - a flat face never pecks.
         ToolKind::Reamer => CycleKind::Ream,
         ToolKind::Counterbore => CycleKind::Drill,
+        ToolKind::Taper => CycleKind::Spot,
         _ => {
             if depth <= diameter + AUTO_TOL {
                 CycleKind::Drill
@@ -302,5 +315,3 @@ pub fn auto_kind(tool_kind: ToolKind, depth: f64, diameter: f64) -> CycleKind {
         }
     }
 }
-
-// ---------------------------------------------------------------- recognition

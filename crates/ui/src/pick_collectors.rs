@@ -16,6 +16,7 @@ pub(crate) enum Collector {
     Origin,
     Locate,
     ModelAlign,
+    TiltFace,
     StartExit,
     HolePick,
     Text,
@@ -23,9 +24,10 @@ pub(crate) enum Collector {
     WcsAnchor,
     WcsCircle,
     Boundary,
+    Measure,
 }
 
-pub(crate) const ALL: [Collector; 15] = [
+pub(crate) const ALL: [Collector; 17] = [
     Collector::Axis,
     Collector::Plane,
     Collector::Wcs,
@@ -34,6 +36,7 @@ pub(crate) const ALL: [Collector; 15] = [
     Collector::Origin,
     Collector::Locate,
     Collector::ModelAlign,
+    Collector::TiltFace,
     Collector::StartExit,
     Collector::HolePick,
     Collector::Text,
@@ -41,6 +44,7 @@ pub(crate) const ALL: [Collector; 15] = [
     Collector::WcsAnchor,
     Collector::WcsCircle,
     Collector::Boundary,
+    Collector::Measure,
 ];
 
 /// A left-button gesture in the viewport.
@@ -66,6 +70,7 @@ impl Collector {
             Collector::Origin => crate::origin_pick::collecting(state),
             Collector::Locate => state.locate_pick.is_some(),
             Collector::ModelAlign => crate::model_align_pick::collecting(state),
+            Collector::TiltFace => crate::tilt_face_pick::collecting(state),
             Collector::StartExit => crate::start_exit_pick::collecting(state),
             Collector::HolePick => crate::hole_pick::collecting(state),
             Collector::Text => state.text_pick_collecting(),
@@ -73,6 +78,7 @@ impl Collector {
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
             Collector::WcsCircle => state.wcs_ui.pick_circle,
             Collector::Boundary => state.boundary_pick.is_some(),
+            Collector::Measure => crate::measure_pick::collecting(state),
         }
     }
 
@@ -126,6 +132,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     if next != Collector::ModelAlign {
         state.model_align = None;
     }
+    if next != Collector::TiltFace {
+        crate::tilt_face_pick::disarm(state);
+    }
     if next != Collector::StartExit {
         crate::start_exit_pick::disarm(state);
     }
@@ -146,6 +155,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     }
     if next != Collector::Boundary {
         state.boundary_pick = None;
+    }
+    if next != Collector::Measure {
+        crate::measure_pick::disarm(state);
     }
 }
 
@@ -171,6 +183,7 @@ mod tests {
             Collector::Origin => crate::origin_pick::arm(state, "Setup1"),
             Collector::Locate => crate::locate_pick::arm(state, "vise", Some("Block")),
             Collector::ModelAlign => crate::model_align_pick::arm(state, "Block"),
+            Collector::TiltFace => crate::tilt_face_pick::arm(state),
             Collector::StartExit => {
                 crate::start_exit_pick::arm(state, crate::start_exit_pick::StartExitRole::Start)
             }
@@ -184,6 +197,7 @@ mod tests {
             Collector::WcsAnchor => crate::wcs_circle_pick::arm_anchor(state),
             Collector::WcsCircle => crate::wcs_circle_pick::arm_circle(state),
             Collector::Boundary => arm_boundary(state, crate::state::BoundaryPick::Include),
+            Collector::Measure => crate::measure_pick::arm(state),
         }
     }
 
@@ -200,6 +214,7 @@ mod tests {
             Collector::Origin => state.origin_pick.as_ref().is_some_and(|d| d.picking),
             Collector::Locate => state.locate_pick.is_some(),
             Collector::ModelAlign => state.model_align.as_ref().is_some_and(|d| d.picking),
+            Collector::TiltFace => state.tilt_face.as_ref().is_some_and(|d| d.picking),
             Collector::StartExit => state.op_ui.start_exit_pick.is_some(),
             Collector::HolePick => state.op_ui.hole_pick,
             Collector::Text => state.text_pick_collecting(),
@@ -207,6 +222,7 @@ mod tests {
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
             Collector::WcsCircle => state.wcs_ui.pick_circle,
             Collector::Boundary => state.boundary_pick.is_some(),
+            Collector::Measure => crate::measure_pick::collecting(state),
         }
     }
 

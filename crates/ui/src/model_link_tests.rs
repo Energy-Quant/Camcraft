@@ -6,12 +6,18 @@
 //!
 //! #3691: Save As into another folder keeps a relative link on its file.
 //!
+//! #6721 (`model_link_tests/regenerate.rs`): with the opt-in preference on,
+//! the re-import is followed by a regeneration; off, the pins above stand.
+//!
 //! Gate map (M4.4): covers ui::model_link_watch, ui::state (finish_import
-//! link landing, UnlinkModel, save_project_path), ui::egui_app::fixture_menu (Unlink row).
+//! link landing, UnlinkModel, save_project_path), ui::egui_app::fixture_menu (Unlink row),
+//! ui::model_link_regen, ui::gen_batch (regenerate_sparing).
 //! Provenance: our own tests.
 
 #[path = "model_link_tests/duplicates.rs"]
 mod duplicates;
+#[path = "model_link_tests/regenerate.rs"]
+mod regenerate;
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -95,6 +101,7 @@ impl Drop for Dir {
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -188,7 +195,7 @@ fn a_missing_file_keeps_the_model_and_is_said_one_time() {
     assert!(state.status.starts_with("part kept as it is: its linked file"), "{}", state.status);
     assert_eq!(rev(&state), 1);
     assert_eq!(status(&state), OpStatus::Ok);
-    state.status = String::from("other");
+    *state.status = String::from("other");
     tick(&mut state, &mut at, 2);
     assert_eq!(state.status, "other", "said one time");
 
@@ -220,7 +227,7 @@ fn a_relative_link_resolves_against_the_project_folder() {
     relink(&state, "part.stl");
     assert!(!Path::new("part.stl").exists(), "the working directory must not hold the file");
     state.project_path = Some(dir.0.join("job.camproj"));
-    state.status = String::from("opened job");
+    *state.status = String::from("opened job");
     let mut at = Instant::now() + INTERVAL;
     tick(&mut state, &mut at, 2);
     assert_eq!(state.status, "opened job", "no link error for a file next to the project");
@@ -242,7 +249,7 @@ fn an_absolute_link_ignores_the_project_folder_and_an_unsaved_project_keeps_the_
     let other = Dir::new("absolute-other");
     let mut state = linked_job(&dir.part());
     state.project_path = Some(other.0.join("job.camproj"));
-    state.status = String::from("opened job");
+    *state.status = String::from("opened job");
     let mut at = Instant::now() + INTERVAL;
     tick(&mut state, &mut at, 2);
     assert_eq!(state.status, "opened job", "an absolute link is read as it is");
@@ -298,7 +305,7 @@ fn save_as_into_another_folder_keeps_a_relative_link_on_its_file() {
     assert_eq!(link_text(&state).as_deref(), Some("../part.stl"), "{}", state.status);
     assert!(state.status.contains("1 relative model link(s) written again for the new folder"), "{}", state.status);
     assert!(!state.history.is_dirty(), "the save marks the history clean");
-    state.status = String::from("saved");
+    *state.status = String::from("saved");
     let mut at = Instant::now() + INTERVAL;
     tick(&mut state, &mut at, 2);
     assert_eq!(state.status, "saved", "no link error from the new folder");

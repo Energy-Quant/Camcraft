@@ -12,21 +12,47 @@ use crate::cl::{CycleKind, Toolpath};
 pub(super) struct ReachStats {
     pub(super) slices: usize,
     pub(super) sample_tests: usize,
+    /// Samples whose disc cover read the index buckets, and those of them
+    /// some disc box held (#7104): equal when no sample far from every
+    /// box pays a bucket read.
+    pub(super) bucket_reads: usize,
+    pub(super) boxed_samples: usize,
+    /// Discs dropped once their band read the part (#7104).
+    pub(super) discs_dropped: usize,
     /// Longest raw sample list one grid indexed (#5625). The tests read it.
     pub(super) max_raw: usize,
     /// Sum of those raw lists, before each grid's own dedup.
     pub(super) raw_sum: usize,
+    /// Samples whose cut column was walked (#7121): once for each sample a
+    /// disc holds, however many discs hold it.
+    pub(super) columns: usize,
 }
 
-/// See [`band_reach_counted`].
+/// See [`band_reach_counted`]. When `acquit_ceiling` is `Some(ceil)`, every
+/// move is upright, non-turning, non-rotary and non-cycle, and
+/// `acquit_reach_by_prior` will unconditionally acquit any move whose wider
+/// bands all stay at or above `ceil` at every reach sample point; the slow
+/// stock-only `hidden_in_annulus` backstop is skipped only for those moves.
 pub(super) fn band_reach(
     path: &Toolpath,
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
 ) {
-    band_reach_counted(path, cx, rest, chord_tol, warns);
+    band_reach_with(path, cx, rest, chord_tol, acquit_ceiling, warns);
+}
+
+#[cfg(test)]
+pub(super) fn band_reach_counted(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    rest: &Rest,
+    chord_tol: f64,
+    warns: &mut Vec<Warning>,
+) -> ReachStats {
+    band_reach_with(path, cx, rest, chord_tol, None, warns)
 }
 
 /// (c) Shank/holder reach against rest material, then (c3) its
@@ -46,11 +72,12 @@ pub(super) fn band_reach(
 /// disc is a max over its samples (part outranks stock outranks clean)
 /// and every reading is pure in the sample, so neither the order nor a
 /// repeated sample can move it.
-pub(super) fn band_reach_counted(
+fn band_reach_with(
     path: &Toolpath,
     cx: &VerifyContext,
     rest: &Rest,
     chord_tol: f64,
+    acquit_ceiling: Option<f64>,
     warns: &mut Vec<Warning>,
 ) -> ReachStats {
     let mut stats = ReachStats::default();
@@ -62,7 +89,7 @@ pub(super) fn band_reach_counted(
         cx.mode,
         Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary
     ) {
-        super::sample_batch::judge(path, cx, rest, chord_tol, warns, &mut stats);
+        super::sample_batch::judge(path, cx, rest, chord_tol, acquit_ceiling, warns, &mut stats);
     }
     stats
 }
@@ -112,6 +139,9 @@ pub(super) fn cycle_reach(path: &Toolpath, cx: &VerifyContext, warns: &mut Vec<W
             let hit = Warning::ShankHit {
                 at: c.first_move,
                 part: true,
+                // #6716: an axial depth reading; no radial spot to name.
+                point: None,
+                short_mm: 0.0,
             };
             if !warns.contains(&hit) {
                 warns.push(hit);

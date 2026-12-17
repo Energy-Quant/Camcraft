@@ -1,62 +1,27 @@
 //! The status strip at the bottom of the shell, split from panes.rs
 //! (#4393, the 400-line law); our own design notes.
 
-use egui::{Label, Rect, RichText, Sense, Ui};
+use egui::{Rect, RichText, Sense, Ui};
 
-use camcraft_app::model;
-use camcraft_app::operation;
-
-use crate::state::{CommandKind, State};
+use crate::state::State;
 
 use crate::egui_app::icons::IconSet;
 use crate::egui_app::theme::Tokens;
 
-/// The status strip (bottom panel): the shell's one-line feedback, dimmer,
-/// with the chrome the painted ground gives it. Since M-d this is the
-/// file-op outcome line too ("saved …", "open failed: …" - State::run
-/// writes them all), while command refusals read twice by design: here for
-/// everyone, and on their own pane through `error_for` (M-c). Startup is a
-/// plain empty document; an untouched status reads "ready".
+/// The status strip (bottom panel): the chips, the doors and the batch
+/// fix, with the chrome the painted ground gives it. #5955: the status
+/// message itself is a kit toast over the view (`view_notices`), and a
+/// failure's whole text is in the Issues card.
 pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
     // #5233: the strip sits on the panel ground (revD), with a hairline at
     // its top edge, not on the lighter header ground of the ribbon.
     ui.painter().rect_filled(rect, 0.0, pal.ink);
     ui.painter().hline(rect.x_range(), rect.top() + 0.5, egui::Stroke::new(1.0, pal.border));
-    // Owned so the button below can reborrow `state` mutably while the
-    // label still shows the text (disjoint fields - cheap either way).
-    let text = if state.status.is_empty() {
-        "ready".to_owned()
-    } else {
-        state.status.clone()
-    };
-    // M3.1 C: the batch fix rides the bar whenever a revision has left
-    // operations Stale - the tree marks them, the page says why, this is
-    // the one click that brings the job current.
-    let stale = model::named_entities(&state.world)
-        .into_iter()
-        .filter(|(_, e)| {
-            model::is_operation(&state.world, e)
-                && operation::status_of(&state.world, e) == operation::OpStatus::Stale
-        })
-        .count();
-    // #192: a refusal on the status line must not read like any other
-    // status - error ink, bold, a "!" marker, on an error-tinted band.
-    let alert = crate::egui_app::status_alert::is_alert(state);
-    let line = if alert {
-        let ink = crate::egui_app::colorvision::text_inks(ui, &state.world).error;
-        ui.painter().rect_filled(rect, 0.0, ink.gamma_multiply(0.16));
-        RichText::new(format!("! {text}")).color(ink).strong()
-    } else {
-        // #215: routine status in the body text ink, not egui's "weak"
-        // grey - that read as near-invisible on the dark strip.
-        RichText::new(text.as_str()).color(ui.visuals().text_color())
-    };
+    let stale = state.gen_jobs.counts.stale;
     ui.horizontal(|ui| {
-        // The right-hand widgets are laid out first so a long status line
-        // can never push them off the strip (#157: the Debug info door
-        // must stay reachable); the line takes what is left, truncated,
-        // with the full text on hover and in "Copy message".
+        // The widgets stand at the strip's right end (#157: the Debug info
+        // door must stay reachable).
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // #157: the Debug info door, rightmost - the glyph when the
             // icon set is up, its name when it is not (headless frames
@@ -80,18 +45,9 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             if stale > 0 {
                 let button = ui.button(format!("Regenerate all stale ({stale})"));
                 if button.clicked() {
-                    state.pending.push_back(CommandKind::RegenerateAll);
+                    crate::regenerate_actions::regenerate_stale(state);
                 }
             }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                // #5503: the full text of a long message is in the Issues
-                // card (a refusal, a failed or stale operation); the strip
-                // keeps one line, its hover and "Copy message" (the #5491
-                // click-to-open stop-gap is gone).
-                let resp = ui.add(Label::new(line).selectable(true).truncate());
-                let resp = resp.on_hover_text(text.as_str());
-                crate::egui_app::error_text::copy_menu(&resp, &text);
-            });
         });
     });
     ui.allocate_rect(rect, Sense::hover());

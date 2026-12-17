@@ -46,6 +46,12 @@ pub const CENTERLINE: &[ToolKind] = &[
 /// it by name until a generator reads its outline (`tool_gate`).
 pub const CONE: &[ToolKind] = &[ToolKind::Taper, ToolKind::FormMill];
 
+/// The 2D Chamfer's tools (#897): the cone kinds, and a spot drill, whose
+/// point is the same cone with no flat - one 90 degree head spots a hole
+/// and breaks its mouth as ONE tool number. The Deburr and the others
+/// stay on [`CONE`].
+pub const CHAMFER_2D: &[ToolKind] = &[ToolKind::Taper, ToolKind::FormMill, ToolKind::SpotDrill];
+
 /// The helical thread mill (#894): the multi-form and single-form
 /// thread-mill kinds and nothing else. A Tap is a rigid tap - one
 /// helical orbit of it is a crash - so the Tap-as-thread-mill reading
@@ -55,10 +61,22 @@ pub const THREAD_MILL: &[ToolKind] = &[ToolKind::ThreadMill, ToolKind::ThreadMil
 /// The drilling cycles, Z or cross (live tooling on a mill-turn): the
 /// cycle the tool expands into - a drill drills (plain/peck/deep and a
 /// user-chosen spot), a tap taps, a boring bar bores, a reamer reams
-/// and a counterbore plunges once (#3573). Spot is never automatic, and
-/// no spot-specific kind exists to claim here.
-pub const HOLE_CYCLES: &[ToolKind] =
-    &[ToolKind::Drill, ToolKind::Tap, ToolKind::Bore, ToolKind::Reamer, ToolKind::Counterbore];
+/// and a counterbore plunges once (#3573). A spot drill (#897) takes the
+/// two spot cycles; a center drill is named here too, and every cycle
+/// refuses it by name until the checks read its pilot. A chamfer mill with
+/// a sharp point spots, on Auto too, and runs no other cycle (#5776, the
+/// kernel's `spot_cone`), so one 90 degree head spots and chamfers
+/// under one tool number. It is last: the catalog hint suggests a drill.
+pub const HOLE_CYCLES: &[ToolKind] = &[
+    ToolKind::Drill,
+    ToolKind::Tap,
+    ToolKind::Bore,
+    ToolKind::Reamer,
+    ToolKind::Counterbore,
+    ToolKind::SpotDrill,
+    ToolKind::CenterDrill,
+    ToolKind::Taper,
+];
 
 /// The 3D rough ladder (3D Pocket): planes cut with a cylinder of the
 /// tool's diameter. Every mill form at the same tip sits inside that
@@ -70,6 +88,12 @@ pub const ROUGH_MILLS: &[ToolKind] = &[ToolKind::EndMill, ToolKind::BallNose, To
 /// path is a sphere's support scan, and every one of these generators
 /// refuses a non-ball at its door - the table says the same, earlier.
 pub const BALL: &[ToolKind] = &[ToolKind::BallNose];
+
+/// 3D Finish (#1531): the ball in every pattern, and a flat end mill or a
+/// bull-nose in the Waterline pattern only (`finish3d_tool` says which
+/// pattern, by name). The ball stays first: it is the kind a refusal
+/// suggests from the catalog.
+pub const FINISH_3D: &[ToolKind] = &[ToolKind::BallNose, ToolKind::EndMill, ToolKind::BullNose];
 
 /// Lathe nose kinds (Facing, Profile Rough/Finish, Chamfering, Taper and
 /// Multi-Pass Turning): the insert's nose circle is the cut.
@@ -146,7 +170,10 @@ pub fn cutting_radius(tool: &crate::tools::Tool) -> Result<f64, String> {
     if !matches!(tool.kind, ToolKind::Tap | ToolKind::ThreadMill | ToolKind::ThreadMillSingle) {
         return Ok(radius);
     }
-    let core = radius - crate::machining2d::THREAD_DEPTH_PER_PITCH * tool.pitch;
+    // #987: a thread mill's teeth stand the internal depth of its own
+    // form high; a tap keeps the ISO reading (no other tap form is cut).
+    let form = if tool.kind == ToolKind::Tap { crate::machining2d::ThreadForm::Iso60 } else { tool.thread_form };
+    let core = radius - form.depth(tool.pitch, false);
     if !(core.is_finite() && core > 0.0) {
         return Err(format!("{} leaves no thread core (diameter {}, pitch {})", tool.kind, tool.diameter, tool.pitch));
     }

@@ -5,6 +5,8 @@ UI rules in one place for work under `crates/ui/`. It restates existing rules
 and links back to where each comes from; it adds no new rule. Where this file
 and the root file differ, the root file wins.
 
+For which UI surface shows what, see `docs/ui/structure.md`.
+
 ## Layering
 
 - ui → app → flecs. Panels, widgets and dialogs do not call `sys_*` or

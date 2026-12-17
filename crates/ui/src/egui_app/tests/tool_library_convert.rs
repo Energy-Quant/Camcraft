@@ -77,10 +77,10 @@ fn the_preview_converts_the_ticked_rows_in_one_undo_step() {
     assert!(shows(&h, convert::LINK_NOTE), "the preview says that a converted tool leaves its library holder");
     assert!(shows(&h, "BT30 ER20 > ER20 collet 8 mm > Six"), "the proposed stack of Six");
     assert!(shows(&h, "same"), "Six derives the same tool");
-    assert!(shows(&h, "no match: no holder: the tool names no library holder"), "Bare names its reason");
+    assert!(shows(&h, "no match") && !shows(&h, "no match: no holder: the tool names no library holder"), "Bare shows the word only");
     let six = cat("EM-0600-4FL");
     let diff = format!("different: shank length {:.3} -> {:.3} mm", six.shank_len, six.shank_len + six.shank_d);
-    assert!(shows(&h, &diff), "Legacy names its difference: {diff}");
+    assert!(shows(&h, "different") && !shows(&h, &diff), "Legacy shows the word only");
     assert!(!tick_disabled(&h, SIX) && !tick_disabled(&h, LEGACY) && tick_disabled(&h, BARE), "a no-match row cannot be ticked");
     assert_eq!(picked(&h), vec![SIX.to_owned()], "only the same row starts ticked");
 
@@ -102,4 +102,27 @@ fn the_preview_converts_the_ticked_rows_in_one_undo_step() {
     assert!(!has_stack(&h, SIX) && !has_stack(&h, LEGACY), "undo takes each stack away");
     click_window_button(&mut h, convert::CLOSE);
     assert!(!shows(&h, convert::HEADING) && shows(&h, list_header::NEW), "Close goes back to the tool list");
+}
+
+/// #6302 (slice G4): the preview is the kit table. A real pointer click on
+/// a row's tick flips it; the tick keeps its name; a "no match" tick stays
+/// out of reach; the row keeps its result word.
+#[test]
+fn a_pointer_click_flips_the_tick_of_a_kit_table_row() {
+    let dir = lib_dir("convert-g4");
+    let mut h = shell(&dir);
+    shop(&mut h);
+    h.get_by_role_and_label(Role::Button, "Tools").click();
+    h.run_steps(2);
+    click_window_button(&mut h, convert::OPEN);
+    assert_eq!(picked(&h), vec![SIX.to_owned()]);
+    library_window(&h).get_by_label(&convert::tick_label(LEGACY)).click();
+    h.run_steps(2);
+    let mut both = picked(&h);
+    both.sort();
+    assert_eq!(both, vec![LEGACY.to_owned(), SIX.to_owned()], "the click ticks the different row");
+    library_window(&h).get_by_label(&convert::tick_label(SIX)).click();
+    h.run_steps(2);
+    assert_eq!(picked(&h), vec![LEGACY.to_owned()], "a second click on Six unticks it");
+    assert!(tick_disabled(&h, BARE), "the no-match tick stays disabled");
 }

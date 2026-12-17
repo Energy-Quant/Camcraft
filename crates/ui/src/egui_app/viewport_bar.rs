@@ -177,7 +177,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
         Nav::Axes => state.show_world_axes = !state.show_world_axes,
         Nav::PickThrough => {
             state.pick_through = !state.pick_through;
-            state.status = pick_through_label(state.pick_through).to_string();
+            *state.status = pick_through_label(state.pick_through).to_string();
         }
         Nav::Move => {
             state.move_handles = !state.move_handles;
@@ -186,7 +186,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             crate::move_drag::cancel(state);
             crate::turn_drag::cancel(state);
             state.rotate_handles = state.move_handles;
-            state.status = move_label(state.move_handles).to_string();
+            *state.status = move_label(state.move_handles).to_string();
         }
         Nav::Rotate => {
             if state.move_handles {
@@ -198,14 +198,14 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             crate::move_drag::cancel(state);
             crate::turn_drag::cancel(state);
             state.move_handles &= !state.rotate_handles;
-            state.status = rotate_label(state.rotate_handles).to_string();
+            *state.status = rotate_label(state.rotate_handles).to_string();
         }
         Nav::Projection => {
             state.cam.projection = match state.cam.projection {
                 ProjectionMode::Perspective => ProjectionMode::Orthographic,
                 ProjectionMode::Orthographic => ProjectionMode::Perspective,
             };
-            state.status = projection_label(state.cam.projection).to_string();
+            *state.status = projection_label(state.cam.projection).to_string();
         }
         Nav::Front | Nav::Back | Nav::Left | Nav::Right | Nav::Top | Nav::Bottom => {
             if let Some(d) = super::viewport_toolbar::view_dir(kind) {
@@ -225,7 +225,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             } else {
                 Some(wanted)
             };
-            state.status = state
+            *state.status = state
                 .nav_tool
                 .map_or_else(|| NAV_TOOL_CLEAR.to_string(), |t| nav_tool_label(t).to_string());
         }

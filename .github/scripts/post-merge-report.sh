@@ -4,7 +4,9 @@
 # failing suites, the head sha and the run URL. Green: comment the green sha
 # and close it. Never one issue per run.
 # Inputs (env): STATUS (success|failure), SHA, RUN_URL, REPO, OUTPUT (the
-# gate's stdout file), GH (gh binary override, tests use a fake).
+# gate's stdout file), GH (gh binary override, tests use a fake), WASM_RESULT
+# (the wasm job's result, #5836: success|failure|skipped; failure adds a named
+# wasm row to the failing steps, and a failed wasm job is never a runner stall).
 # Priority (AGENTS.md "Priorities", P1..P9): a red gate on main is P2; it is
 # P1 (wrong output) only when a failing suite is one of OUTPUT_SUITES below,
 # the suites whose job is to compare posted NC or CL output with a golden or
@@ -31,6 +33,10 @@ sha="${SHA:?SHA is required}"
 title="main is red (post-merge gate)"
 short="${sha:0:10}"
 
+# Read after the block below, which runs only on a red status: set them first.
+summary=""
+red_rows=""
+red_progress=""
 if [ "${STATUS:-}" != success ]; then
   gate_out="${OUTPUT:-/dev/null}"
   summary=$(sed -n '/^== gate summary/,$p' "$gate_out" 2>/dev/null || true)
@@ -41,7 +47,8 @@ if [ "${STATUS:-}" != success ]; then
   # SIGPIPE, and a match then reads as a miss.
   red_rows=$(grep -E '^ +FAIL ' <<<"$summary" || true)
   red_progress=$(grep -E '^ +FAIL in ' "$gate_out" 2>/dev/null || true)
-  if [ -z "$red_rows" ] && [ -z "$red_progress" ]; then
+  # A failed wasm job is a red main, never a runner stall (#5836).
+  if [ -z "$red_rows" ] && [ -z "$red_progress" ] && [ "${WASM_RESULT:-}" != failure ]; then
     stalls=$(grep -E '^ +STALL ' <<<"$summary" || true)
     [ -n "$stalls" ] || stalls=$(grep -E '^gate step TIMEOUT ' "$gate_out" 2>/dev/null || true)
     if [ -n "$stalls" ]; then
@@ -132,6 +139,12 @@ fails=$(head -n 40 <<<"$red_rows")
 # A sharded run (#6065, post-merge-lanes.sh): a lane with no output, lanes on
 # different heads, and the verdict's lane faults are lines that start with the lane.
 [ -n "$fails" ] || fails=$(grep -E '^(- )?lane [0-9]+/[0-9]+[ :]' "${OUTPUT:-/dev/null}" 2>/dev/null | head -n 40 || true)
+# The wasm job (#5836) is not a gate step: it gets its own named row, so a red
+# wasm build over a green gate names wasm and not "the gate did not finish".
+if [ "${WASM_RESULT:-}" = failure ]; then
+  wasm_row="  FAIL  wasm  the browser shell build job (web/build-app-wasm.sh) failed; its log is the wasm job of the run"
+  if [ -n "$fails" ]; then fails=$(printf '%s\n%s' "$fails" "$wasm_row"); else fails="$wasm_row"; fi
+fi
 [ -n "$fails" ] || fails="(no FAIL row in the gate summary: the gate did not finish or failed to build; see the run)"
 # The FAIL rows' notes read "failed: tests/<name>.rs, ..." (xtask exec.rs read_log,
 # which prints cargo's "Running <path>"); a directory suite reads tests/<name>/main.rs.

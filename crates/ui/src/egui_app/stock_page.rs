@@ -30,7 +30,7 @@ use camcraft_app::stock_fit::{self, FitKind as StockFitKind};
 use crate::state::{CommandKind, ErrorScope, State};
 
 use super::fields::{combo_owned, num};
-use super::layout::{grid_row, group, prop_grid};
+use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, prop_grid};
 
 /// A button row's height (the WCS page's).
 const BUTTON_H: f32 = 24.0;
@@ -54,6 +54,8 @@ pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
     group(ui, super::stock_quick_op::GROUP, None, |ui| super::stock_quick_op::group_body(ui, state));
     // #3196: face this block to height from numbers, one undo step.
     group(ui, super::stock_face_to_size::GROUP, None, |ui| super::stock_face_to_size::group_body(ui, state));
+    // #4476: a Drill, Bore or Thread from a hole pattern, one undo step.
+    group(ui, super::stock_quick_op::hole_pattern::GROUP, None, |ui| super::stock_quick_op::hole_pattern::group_body(ui, state));
 }
 
 /// Units, the shape choice and the models' size it is sized against.
@@ -63,17 +65,16 @@ fn shape_section(ui: &mut Ui, state: &mut State) {
     super::post_options::units_row(ui, state, "Units");
     let u = state.units();
     let before = state.stock_ui.shape;
-    ui.horizontal_wrapped(|ui| {
-        for (i, name) in ["Box", "Cylinder", "From model"].iter().enumerate() {
-            ui.radio_value(&mut state.stock_ui.shape, i as i32, *name);
-        }
+    choice_line(ui, true, |ui| {
+        let opts = [Seg::new(0_i32, "Box"), Seg::new(1, "Cylinder"), Seg::new(2, "From model")];
+        kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline);
     });
     if state.stock_ui.shape != before && state.error_for(ErrorScope::Setup).is_some() {
         // A refusal describes the previous draft, including its status echo.
         if let Some((_, msg)) = state.feedback.take()
             && state.status == msg
         {
-            state.status = String::from("ready");
+            *state.status = String::from("ready");
         }
         state.feedback_ctx = None;
         state.feedback_at = None;

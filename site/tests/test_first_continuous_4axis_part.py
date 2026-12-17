@@ -67,7 +67,7 @@ UI_STRINGS = {
     "Spindle rpm": UI + "tool_settings_grid.rs",
     "Add tool": UI + "tool_settings.rs",
     "Rotary Parallel": "crates/app/src/operation/kinds.rs",
-    "Multi-axis": "crates/app/src/operation/kinds.rs",
+    "Multi-axis": "crates/app/src/operation/kinds/section.rs",
     "Tool": UI + "op_page/header.rs",
     "Source": UI + "op_page/header.rs",
     "Rename": UI + "op_page.rs",
@@ -180,7 +180,7 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
         table = {r[0]: r[1] for r in rows(["In the machine file", "Value", "What uses it"])}
         raw = MACHINE.read_text()
         self.assertRegex(raw, r'"name": "A", "type": "rotary"')
-        axes = machine["kinematics"]["default"]["parts"][0]["parts"]
+        axes = machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"]  # base, Y, X (#4124)
         rotary = next(p for p in axes if p["name"] == "A")
         self.assertNotIn("travel", rotary)
         self.assertEqual(rotary["axis"], [1.0, 0.0, 0.0])
@@ -290,18 +290,18 @@ class FirstContinuousFourAxisProgram(unittest.TestCase):
     def test_stated_lines_and_numbers_are_the_programs(self):
         text, lines = flat(page()), program()
         self.assertIn(f"({len(lines)} lines)", text)
-        self.assertEqual(lines[254 - 1], "G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347")
-        self.assertIn("Line 254, `G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347`", text)
-        self.assertEqual(next(i for i, l in enumerate(lines, 1) if "G93" in l.split()), 254,
-                         "line 254 is the first G93 line")
-        self.assertEqual(lines[2685 - 1], "G1 A180 F360")
-        self.assertEqual(lines[2682 - 1:2687], ["G1 X0.0625 Y0 Z-0.0322 A183.75 F154.109", "G94",
+        self.assertEqual(lines[255 - 1], "G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347")
+        self.assertIn("Line 255, `G93 G1 X-0.0005 Y0 Z0.3399 A8.194 F7.347`", text)
+        self.assertEqual(next(i for i, l in enumerate(lines, 1) if "G93" in l.split()), 255,
+                         "line 255 is the first G93 line")
+        self.assertEqual(lines[2686 - 1], "G1 A180 F360")
+        self.assertEqual(lines[2683 - 1:2688], ["G1 X0.0625 Y0 Z-0.0322 A183.75 F154.109", "G94",
                                                 "G1 A182.334 F360", "G1 A180 F360",
-                                                "G1 A178.581 F360", "G1 A176.25 F360"])
-        self.assertIn("At line 2685 the A position is 180", text)
+                                                "G1 A178.582 F360", "G1 A176.25 F360"])
+        self.assertIn("At line 2686 the A position is 180", text)
         words = a_words()
-        self.assertEqual((min(words), max(words)), (-85.708, 265.687))
-        self.assertEqual(text.count("between -85.708 and 265.687"), 3)
+        self.assertEqual((min(words), max(words)), (-85.741, 265.687))
+        self.assertEqual(text.count("between -85.741 and 265.687"), 3)
         self.assertEqual(words[0], 44.604)
         self.assertEqual(words[-1], 265.686)
         self.assertIn("A at its last angle, 265.686", text)

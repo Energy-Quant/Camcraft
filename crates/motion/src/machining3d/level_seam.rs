@@ -88,7 +88,7 @@ impl LevelSeam {
 /// The farthest a pick may sit from the point of the pass it seats:
 /// one and a half tool diameters, the Deburr's and the contour's slack
 /// for a click beside the cut.
-pub(super) fn reach(tool_diameter: f64) -> f64 {
+pub(crate) fn reach(tool_diameter: f64) -> f64 {
     tool_diameter * 1.5
 }
 
@@ -116,14 +116,14 @@ fn same(a: Point2, b: Point2) -> bool {
 /// of rings: each ring repeats its own start): the first later point on
 /// the pass's first point, at least three segments on. `None`: an open
 /// pass.
-fn first_ring_end(pass: &[Point2]) -> Option<usize> {
+pub(crate) fn first_ring_end(pass: &[Point2]) -> Option<usize> {
     let a = *pass.first()?;
     pass.iter().enumerate().skip(3).find(|(_, q)| same(**q, a)).map(|(k, _)| k)
 }
 
 /// The index that opens the last ring of a pass: the last earlier point
 /// on the pass's last point, at least three segments back.
-fn last_ring_start(pass: &[Point2]) -> Option<usize> {
+pub(crate) fn last_ring_start(pass: &[Point2]) -> Option<usize> {
     let b = *pass.last()?;
     let n = pass.len();
     (0..n.checked_sub(3)?).rev().find(|&j| same(pass[j], b))
@@ -186,7 +186,7 @@ fn run_on(ring: &[Point2], e: Point2) -> Option<Vec<Point2>> {
 /// pick moved: a new start, a new end, both ends of a reversed chain.
 /// The start's reach is the level's law (every level descends at it);
 /// the exit's is the operation's ([`LevelSeam::exit_at`]).
-pub(super) fn seat_level(sm: &LevelSeam, passes: &mut [Vec<Point2>], zigzag: bool, z: f64, d: f64) -> Result<Vec<Point2>, GenError> {
+pub(crate) fn seat_level(sm: &LevelSeam, passes: &mut [Vec<Point2>], zigzag: bool, z: f64, d: f64) -> Result<Vec<Point2>, GenError> {
     let mut moved = Vec::new();
     let n = passes.len();
     if n == 0 {

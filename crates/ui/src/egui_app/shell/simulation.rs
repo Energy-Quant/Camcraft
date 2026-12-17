@@ -44,7 +44,13 @@ pub(crate) fn sim_place(
             }
         }
     };
-    format!("{op} · {verb}{pose}")
+    // #6327: a pose a work-turning rotary cannot reach (a part along
+    // its line) is named, never passed off as the machine's motion.
+    let reach = match camcraft_app::sim_machine_view::play_turn(sc, t) {
+        Some(camcraft_app::sim_machine_view::PlayTurn::Unreachable) => " · POSE NOT REACHABLE by turning the work",
+        _ => "",
+    };
+    format!("{op} · {verb}{pose}{reach}")
 }
 
 /// The timeline for this document version: `sim_script` once per
@@ -66,11 +72,13 @@ pub(crate) fn cached_script(state: &mut State) -> std::sync::Arc<camcraft_app::s
 /// pose the tool body draws from, one display frame. `None` past the
 /// timeline (the caller draws no marker).
 pub(crate) fn sim_marker_pose(sc: &camcraft_app::sim::Script, t: f64) -> Option<([f64; 3], [f64; 3])> {
+    use camcraft_app::sim_machine_view::{PlayTurn, play_turn, turned_tool};
     let f = sc.at(t);
-    f.work
-        .as_ref()
-        .and_then(|w| camcraft_app::sim_machine_view::posed_tool([f.pos.x, f.pos.y, f.pos.z], f.axis, w))
-        .or(Some(([f.pos.x, f.pos.y, f.pos.z], f.axis)))
+    let tip = [f.pos.x, f.pos.y, f.pos.z];
+    match play_turn(sc, t) {
+        Some(PlayTurn::Turned { work, angle }) => Some(turned_tool(tip, &work, angle)),
+        _ => Some((tip, f.axis)),
+    }
 }
 
 /// Rebuild the timeline from the live world (`cached_script` is the

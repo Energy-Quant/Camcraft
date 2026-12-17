@@ -48,6 +48,27 @@ pub(super) fn plunge_contour(
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }
 
+/// A contour plunge that honors `approach.plunge_height` in `FeedStart::Auto`
+/// (capped at `hop_z`, matching `descent_dive::feed_down_over` on ring 1) as
+/// well as any stated `feed_start` (#6459).
+pub(super) fn plunge_contour_auto(
+    b: &mut PathBuilder,
+    p: &ContourParams,
+    xy: Point2,
+    z: f64,
+    hop_z: f64,
+    feed: f64,
+) {
+    let a = &p.links.approach;
+    rapid_to_feed_start(
+        b,
+        xy,
+        z,
+        a.feed_start.rapid_stop(a.plunge_height, p.entry_top(), hop_z),
+    );
+    b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
+}
+
 impl Motion {
     /// Level transitions and links for ladders outside 2D Contour and Pocket.
     pub(super) fn with_links(self, mut links: Links, helix_radius: f64) -> Self {

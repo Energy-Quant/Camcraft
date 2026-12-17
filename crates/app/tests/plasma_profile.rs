@@ -12,6 +12,7 @@
 //! family gate), app::commands (tool, operation create/edit/generate),
 //! app::machine, post::machine::plasma (cuts_plasma), app::project (plasma_dto, tool
 //! kind word), motion::plasma, cl torch records.
+//! The DXF-sketch plasma cuts (#1870) are in `plasma_post/dxf_sketch.rs`.
 
 use flecs_ecs::prelude::World;
 
@@ -85,6 +86,7 @@ fn plasma_op() -> PlasmaOp {
         rules: Default::default(),
         tabs: None,
         leads: Default::default(),
+        chain_overrides: Vec::new(),
         finish: Default::default(),
     }
 }
@@ -307,6 +309,9 @@ fn tabs_enter_the_stamp_only_when_set() {
     assert_ne!(with(over(None)), with(over(Some(AutoTabs::Count(2)))), "an override's own tabs are in the stamp");
     let off = JetTabsOp { suppress: vec![[20.0, 0.0]], ..auto(AutoTabs::Count(4)) };
     assert_ne!(four, with(off), "#5169: a suppressed tab is in the stamp");
+    let shifted = |o: f64| with(JetTabsOp { start_offset: o, ..auto(AutoTabs::Count(4)) });
+    assert_ne!(four, shifted(5.0), "#5318: a start offset is in the stamp");
+    assert_ne!(shifted(5.0), shifted(6.0), "#5318: the offset's length is in the stamp");
 }
 
 /// #4585: the tabs round-trip the project file's words, a file without
@@ -324,6 +329,7 @@ fn tabs_round_trip_the_file_words_and_old_files_read_unchanged() {
         auto: Some(AutoTabs::Spacing(60.0)),
         overrides: vec![TabOverrideOp { near: [5.0, 0.0], auto: None }, TabOverrideOp { near: [20.0, 0.0], auto: Some(AutoTabs::Count(2)) }],
         suppress: vec![[0.0, 20.0]],
+        start_offset: 12.5,
     };
     let op = OpParams::PlasmaProfile(PlasmaOp { tabs: Some(tabs), ..plasma_op() });
     let json = params_to_json(&op);
@@ -331,6 +337,7 @@ fn tabs_round_trip_the_file_words_and_old_files_read_unchanged() {
     assert_eq!(words["auto"], serde_json::json!({ "spacing": 60.0 }), "{json}");
     assert_eq!(words["overrides"], serde_json::json!([{ "near": [5.0, 0.0] }, { "near": [20.0, 0.0], "auto": { "count": 2 } }]), "{json}");
     assert_eq!(words["suppress"], serde_json::json!([[0.0, 20.0]]), "#5169: the suppressed tabs: {json}");
+    assert_eq!(words["start_offset"], serde_json::json!(12.5), "#5318: the start offset: {json}");
     assert_eq!(params_from_json(&json).expect("reads"), op);
     // No tabs: no key, so an untabbed op's file words do not change.
     let plain = params_to_json(&OpParams::PlasmaProfile(plasma_op()));
@@ -340,11 +347,14 @@ fn tabs_round_trip_the_file_words_and_old_files_read_unchanged() {
     let mut old = plain.clone();
     old["plasma_profile"]["tabs"] = serde_json::json!({ "count": 1, "width": 1.5, "at": [[20.0, 0.0]] });
     let OpParams::PlasmaProfile(read) = params_from_json(&old).expect("reads") else { panic!("plasma") };
-    let first = JetTabsOp { count: 1, width: 1.5, at: vec![[20.0, 0.0]], auto: None, overrides: Vec::new(), suppress: Vec::new() };
+    let first =
+        JetTabsOp { count: 1, width: 1.5, at: vec![[20.0, 0.0]], auto: None, overrides: Vec::new(), suppress: Vec::new(), start_offset: 0.0 };
     assert_eq!(read.tabs, Some(first.clone()));
     // #5169: no suppressed tab writes no key, so the file words stay.
     let back = params_to_json(&OpParams::PlasmaProfile(PlasmaOp { tabs: Some(first), ..plasma_op() }));
     assert!(back["plasma_profile"]["tabs"].get("suppress").is_none(), "{back}");
+    // #5318: an offset of 0 writes no key either.
+    assert!(back["plasma_profile"]["tabs"].get("start_offset").is_none(), "{back}");
 }
 
 /// #4584: the plasma cut takes corner loops and the contour overcut

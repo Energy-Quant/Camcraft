@@ -27,8 +27,10 @@
 //! chain's two far ends. An open mesh is refused by name. A seam that
 //! crosses a feature which is not turned (a D-flat, a keyway) is moved:
 //! the azimuth basis turns to a seam angle where the bar is turned
-//! ([`super::rotary_seam_angle`], #226), and only a feature all the way
-//! round is refused. The wrap is a
+//! ([`super::rotary_seam_angle`], #226); an unstructured mesh, where no
+//! azimuth holds two alike columns, has its seam cut straight through a
+//! plain band ([`super::rotary_seam_cut`], #5794); and only a feature
+//! all the way round is refused. The wrap is a
 //! closed solid exactly when the model was: a revolve's ring slices
 //! to a closed contour at every level the way block work expects,
 //! and a pass running most of a lap rewraps to a closed ring
@@ -74,8 +76,8 @@ use crate::machining3d::{self, Pocket3DParams};
 use super::axis;
 use super::radial::RadialHeights;
 use super::rotary_seam;
-use super::rotary_seam_angle;
-use super::rotary_sheet::{self, Basis, Sheet};
+use super::rotary_seam_cut;
+use super::rotary_sheet::{Basis, Sheet};
 use super::tilt::AxisControl;
 use super::wrap_exit;
 
@@ -146,7 +148,7 @@ pub fn rotary_offset_radial(
     // other strategies keep the sagitta-only chords they always had.
     let cap = (p.strategy == crate::machining2d::PocketStrategy::Adaptive)
         .then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians());
-    wrap_exit::wrap_exit(&base, &d.ax, &d.e1, &d.e2, d.rho_ref, d.r, c, cap)
+    super::rotary_uncut::exit(&base, &d, c, cap)
 }
 
 /// [`rotary_offset_in`] about an axis the caller STATES and has judged
@@ -167,7 +169,7 @@ pub fn rotary_offset_stated(
     let (base, d) = develop_about(facets, stock, ax, p, radial)?;
     let cap = (p.strategy == crate::machining2d::PocketStrategy::Adaptive)
         .then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians());
-    wrap_exit::wrap_exit(&base, &d.ax, &d.e1, &d.e2, d.rho_ref, d.r, c, cap)
+    super::rotary_uncut::exit(&base, &d, c, cap)
 }
 
 /// The DEVELOPED program [`rotary_offset_in`] wraps (issue #9): the
@@ -179,16 +181,8 @@ pub fn rotary_offset_developed(
     stock: Option<&[Triangle]>,
     p: &Pocket3DParams,
 ) -> Result<Toolpath, GenError> {
-    develop(facets, stock, p, RadialHeights::NONE).map(|(base, _)| base)
-}
-
-/// What the world exit needs of the development.
-struct Developed {
-    ax: axis::Axis,
-    e1: Point3,
-    e2: Point3,
-    rho_ref: f64,
-    r: f64,
+    develop(facets, stock, p, RadialHeights::NONE)
+        .and_then(|(base, d)| super::rotary_uncut::keep(base, d.uncut))
 }
 
 fn develop(
@@ -196,7 +190,7 @@ fn develop(
     stock: Option<&[Triangle]>,
     p: &Pocket3DParams,
     radial: RadialHeights,
-) -> Result<(Toolpath, Developed), GenError> {
+) -> Result<(Toolpath, super::rotary_uncut::Exit), GenError> {
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to wrap".into()));
     }
@@ -213,7 +207,7 @@ fn develop_about(
     ax: axis::Axis,
     p: &Pocket3DParams,
     radial: RadialHeights,
-) -> Result<(Toolpath, Developed), GenError> {
+) -> Result<(Toolpath, super::rotary_uncut::Exit), GenError> {
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to wrap".into()));
     }
@@ -310,22 +304,12 @@ fn develop_about(
     // `rotary_seam_angle`), and the turned sheet is judged again. The
     // world exit maps back through the same basis, so the seam's place
     // changes where the development splits, never where metal is cut.
+    // Where no angle is turned because the mesh is unstructured, the
+    // seam is cut straight through a plain band (#5794, `rotary_seam_cut`).
     let r = p.tool_diameter * 0.5;
     let period = TAU * rho_ref;
     let rho_eps = 1e-12 * rho_max;
-    let mut basis = Basis { e1, e2 };
-    let mut sheet = rotary_sheet::lay(facets, &ax, basis, rho_ref, rho_eps);
-    if rotary_seam::seam_columns(&sheet.seam_cols, rho_max).is_some() {
-        let Some(delta) = rotary_seam_angle::turned_seam(facets, &ax, basis, rho_eps, rho_max)? else {
-            let n = rotary_seam::seam_columns(&sheet.seam_cols, rho_max).unwrap_or(0);
-            return Err(rotary_seam::seam_refusal(n, true));
-        };
-        basis = basis.turned(u, delta);
-        sheet = rotary_sheet::lay(facets, &ax, basis, rho_ref, rho_eps);
-        if let Some(n) = rotary_seam::seam_columns(&sheet.seam_cols, rho_max) {
-            return Err(rotary_seam::seam_refusal(n, false));
-        }
-    }
+    let (sheet, basis) = rotary_seam_cut::sheet(facets, &ax, Basis { e1, e2 }, rho_ref, rho_eps, rho_max)?;
     let Sheet { mut wrap, edges, s_lo, s_hi, .. } = sheet;
     let Basis { e1, e2 } = basis;
 
@@ -384,12 +368,11 @@ fn develop_about(
     // phantom air-cut bands where the slice sees no material.
     let pad = r + q.stock_to_leave;
     let rect = wrap_rect(s_lo - pad, s_hi + pad, v_lo, v_hi);
-    // Air levels (M13.8): a plane above the part's skin plus its
-    // leave meets no wrapped facet, so its target is the whole cover -
-    // and the cover is two laps, the seam copy included. One lap plus
-    // the seam pad each side clears every azimuth once (the eroded
-    // centres reach both pads, the tool edge one radius past them),
-    // so those planes sweep one lap; every plane that can meet the
+    // Air levels (M13.8): a plane above the part's skin plus its leave meets no
+    // wrapped facet, so its target is the whole cover - and the cover is two laps,
+    // the seam copy included. One lap plus the seam pad each side clears every
+    // azimuth once (the eroded centres reach both pads, the tool edge one radius
+    // past them), so those planes sweep one lap; every plane that can meet the
     // part keeps both, the seam copy closing its rings.
     let one_lap = wrap_rect(s_lo - pad, (s_lo + period + pad).min(s_hi + pad), v_lo, v_hi);
     let air_above = rho_max + q.stock_to_leave.max(0.0);
@@ -399,8 +382,9 @@ fn develop_about(
     // part is - the refusal keeps its words and drops the moves.
     let mut base = machining3d::pocket3d_air_split(&wrap, &one_lap, &rect, air_above, Some((period, 2.0 * pad)), &q)
         .map_err(GenError::without_ghost)?;
+    machining3d::name_skips(&mut base.notes, "Rotary Offset", 'R'); // #4967, #6183
     base.notes.extend(laid_clip);
-    Ok((base, Developed { ax, e1, e2, rho_ref, r }))
+    super::rotary_uncut::pack(base, ax, e1, e2, rho_ref, r, rho_stock, rho_max, facets, v_lo, v_hi)
 }
 
 /// The ladder's lift over the stock skin (#4975): the radial leave less

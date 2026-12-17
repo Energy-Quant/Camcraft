@@ -46,6 +46,7 @@ pub struct Run {
     pub trips: Vec<Pt>,
     pub probe_tlos: Vec<f64>,
     pub debug_lines: Vec<String>,
+    pub vars: HashMap<u32, f64>,
 }
 
 struct Ctl<'a> {
@@ -170,6 +171,7 @@ impl Ctl<'_> {
             trips: self.trips.clone(),
             probe_tlos: self.probe_tlos.clone(),
             debug_lines: self.debug_lines.clone(),
+            vars: self.vars.clone(),
         }
     }
 

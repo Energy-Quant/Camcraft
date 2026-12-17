@@ -9,7 +9,7 @@ use crate::state::State;
 
 // #5232: the Help door is the application bar's Help menu (panes/app_bar.rs).
 
-fn entry(ui: &mut Ui, state: &State, tip: &Tip) {
+fn entry(ui: &mut Ui, state: &mut State, tip: &Tip) {
     let os = if ui.ctx().os().is_mac() {
         "macos"
     } else {
@@ -28,15 +28,18 @@ fn entry(ui: &mut Ui, state: &State, tip: &Tip) {
         }
         match browser_open::take_result(ui.ctx(), id) {
             Some(Err(why)) => {
+                state.fail("Tips", "Guide not opened", why.clone());
                 ui.ctx().data_mut(|d| d.insert_temp(id.with("error"), why));
             }
             Some(Ok(())) => {
+                state.clear_reason("Tips");
                 ui.ctx().data_mut(|d| d.remove::<String>(id.with("error")));
             }
             None => {}
         }
-        if let Some(why) = ui.ctx().data(|d| d.get_temp::<String>(id.with("error"))) {
-            layout::list_row(ui, format!("Guide not opened: {why}"));
+        if ui.ctx().data(|d| d.get_temp::<String>(id.with("error"))).is_some() {
+            // #6300: the word here; the reason is a row of the Issues card.
+            layout::list_row(ui, crate::status_reasons::word_line("Guide not opened"));
         }
     }
 }
@@ -48,42 +51,44 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     }
     let _span = crate::frame_cost::span("ui/tips");
-    let mut open = state.tips_open;
-    super::window_chrome::window(ctx, "Tips")
-        .open(&mut open)
-        .default_width(500.0)
-        .vscroll(true)
-        .show(ctx, |ui| {
-            match tips::all() {
-                Ok(tips) => {
-                    for tip in tips {
-                        ui.push_id(&tip.id, |ui| entry(ui, state, tip));
-                        ui.separator();
-                    }
-                }
-                Err(why) => {
-                    layout::list_row(ui, why);
+    // #5958: the kit's window; its body scrolls, its title row closes it.
+    let closed = super::kit_window::closable(ctx, egui::Id::unique("help-tips"), ("help", "Tips"), 500.0, |ui| {
+        match tips::all() {
+            Ok(tips) => {
+                for tip in tips {
+                    ui.push_id(&tip.id, |ui| entry(ui, state, tip));
+                    ui.separator();
                 }
             }
-            layout::list_row(
-                ui,
-                "This preference hides only the start-screen tip. Help > Tips stays available.",
-            );
-            preference(ui, state);
-        });
-    state.tips_open = open;
+            Err(why) => {
+                // The word here; the reason is a row of the Issues card.
+                if state.issues_view.reasons.get("Tips").is_none_or(|r| r != why) {
+                    state.fail("Tips", "Tips unavailable", why.to_string());
+                }
+                layout::list_row(ui, crate::status_reasons::word_line("Tips unavailable"));
+            }
+        }
+        layout::list_row(
+            ui,
+            "This preference hides only the start-screen tip. Help > Tips stays available.",
+        );
+        preference(ui, state);
+    });
+    if closed {
+        state.tips_open = false;
+    }
 }
 
 fn shortcuts_window(ctx: &egui::Context, state: &mut State) {
     if !state.shortcuts_open {
         return;
     }
-    let mut open = state.shortcuts_open;
-    super::window_chrome::window(ctx, "Keyboard shortcuts")
-        .open(&mut open)
-        .default_width(380.0)
-        .vscroll(true)
-        .show(ctx, |ui| {
+    let closed = super::kit_window::closable(
+        ctx,
+        egui::Id::unique("help-shortcuts"),
+        ("help", "Keyboard shortcuts"),
+        380.0,
+        |ui| {
             for row in super::panes::TABLE {
                 if let Some(key) = row.key {
                     let name = row.menu_label.unwrap_or(row.label);
@@ -95,8 +100,11 @@ fn shortcuts_window(ctx: &egui::Context, state: &mut State) {
                     });
                 }
             }
-        });
-    state.shortcuts_open = open;
+        },
+    );
+    if closed {
+        state.shortcuts_open = false;
+    }
 }
 
 fn preference(ui: &mut Ui, state: &mut State) {

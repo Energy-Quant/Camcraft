@@ -129,7 +129,7 @@ fn escape_mid_drag_cancels_with_no_history_step() {
 fn a_drag_that_ends_where_it_began_adds_nothing() {
     let mut h = moving_block();
     let (_, b) = x_ball(&h);
-    h.state_mut().state.status = "before".into();
+    *h.state_mut().state.status = "before".into();
     set_pos(&mut h, b);
     button_at(&mut h, egui::PointerButton::Primary, b, true);
     button_at(&mut h, egui::PointerButton::Primary, b, false);

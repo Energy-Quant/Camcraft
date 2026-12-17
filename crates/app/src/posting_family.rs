@@ -29,12 +29,8 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
             if let Some(Err(why)) = crate::part_in_spindle::door(world, op.setup.as_deref(), &op.params) {
                 return Err(format!("{name}: {why}"));
             }
-            if !crate::part_in_spindle::active(world, op.setup.as_deref()) && !op.params.kind().info().admits(machine) {
-                return Err(format!(
-                    "{name}: a {} operation cannot run on its setup's {} machine - mount a machine that runs it, or suppress the operation",
-                    op.params.kind(),
-                    machine.label()
-                ));
+            if let Some(why) = misfit_of(world, &op, machine) {
+                return Err(format!("{name}: {why} - mount a machine that runs it, or suppress the operation"));
             }
             // #1453 / #5137: a left-hand tap is not refused here. Its
             // records state `PARAM TapHand left` (`posting::op_streams_by`),
@@ -54,4 +50,23 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
         }
     }
     Ok(())
+}
+
+/// The family law for one operation (#5489): why its setup's machine
+/// cannot run it, or `None` when it fits. The same reading the post
+/// refuses on (`family_at_post`), so a surface that flags an op never
+/// disagrees with the post. A part-in-spindle setup answers through its
+/// own door and is not judged here.
+#[must_use]
+pub fn misfit(world: &World, entity: &Entity) -> Option<String> {
+    let op = model::operation_of(world, entity)?;
+    let machine = crate::machine::kind_of_setup(world, op.setup.as_deref());
+    misfit_of(world, &op, machine)
+}
+
+fn misfit_of(world: &World, op: &crate::schema::Operation, machine: crate::machine::Kind) -> Option<String> {
+    if crate::part_in_spindle::active(world, op.setup.as_deref()) || op.params.kind().info().admits(machine) {
+        return None;
+    }
+    Some(format!("a {} operation cannot run on its setup's {} machine", op.params.kind(), machine.label()))
 }

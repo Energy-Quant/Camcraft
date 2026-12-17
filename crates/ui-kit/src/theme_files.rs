@@ -244,7 +244,7 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
         Some(Value::String(b)) => return Err(format!("{origin}: unknown theme base \"{b}\"")),
         _ => return Err(format!("{origin}: missing \"base\" (\"dark\" or \"light\")")),
     };
-    let colors = read_map(&top, "colors", COLOR_NAMES, origin, &mut |k, v| match v {
+    let colors = read_map(&top, "colors", COLOR_NAMES, &mut notes, origin, &mut |k, v| match v {
         Value::String(s) => parse_hex(s)
             .ok_or_else(|| format!("{origin}: colors.{k} is not \"#rrggbb\"/\"#rrggbbaa\" (got \"{s}\")")),
         Value::Array(_) => Err(format!(
@@ -252,7 +252,7 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
         )),
         _ => Err(format!("{origin}: colors.{k} must be a colour string")),
     })?;
-    let geom = read_map(&top, "geometry", GEOM_NAMES, origin, &mut |k, v| match v {
+    let geom = read_map(&top, "geometry", GEOM_NAMES, &mut notes, origin, &mut |k, v| match v {
         Value::Number(n) => match n.as_f64() {
             Some(x) if x.is_finite() => Ok(x),
             _ => Err(format!("{origin}: geometry.{k} is not a finite number")),
@@ -280,6 +280,7 @@ fn read_map<T>(
     top: &serde_json::Map<String, Value>,
     field: &str,
     vocab: &[&str],
+    notes: &mut Vec<String>,
     origin: &str,
     check: &mut dyn FnMut(&str, &Value) -> Result<T, String>,
 ) -> Result<HashMap<String, T>, String> {
@@ -300,6 +301,10 @@ fn read_map<T>(
             return Err(format!("{origin}: {field} key of {} bytes, past the {MAX_KEY_LEN} cap", k.len()));
         }
         if !vocab.contains(&k.as_str()) {
+            if field == "geometry" && names::RETIRED_GEOM_NAMES.contains(&k.as_str()) {
+                notes.push(format!("{origin}: retired geometry token \"{k}\" ignored"));
+                continue;
+            }
             let mut msg = format!(
                 "{origin}: unknown token \"{k}\" under \"{field}\" - this format's {field} names are: {}",
                 vocab.join(", ")

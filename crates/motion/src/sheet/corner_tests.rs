@@ -45,6 +45,7 @@ fn jet(finish: ContourFinish) -> WaterjetParams {
         model_excess: 0.0,
         voice: Voice::WATERJET,
         finish,
+        leads: Default::default(),
     }
 }
 
@@ -268,6 +269,7 @@ fn the_overcut_runs_past_the_start_of_each_closed_contour() {
         cut_z: 0.0,
         model_excess: 0.0,
         finish,
+        leads: Default::default(),
     };
     let lit = |finish| laser_profile(&square(), &[], &part, &beam(finish)).unwrap();
     assert!((lit_len(&lit(over)) - lit_len(&lit(ContourFinish::default())) - 4.0).abs() < 1e-6);
@@ -327,7 +329,7 @@ fn the_door_refuses_each_bad_number_and_the_control_offset_by_name() {
 
 #[test]
 fn a_tabbed_contour_takes_no_loop_and_no_overcut_and_says_so() {
-    let tabs = Some(JetTabs { count: 1, width: 6.0, at: vec![Point2::new(50.0, 0.0)], auto: None, overrides: Vec::new(), suppress: Vec::new() });
+    let tabs = Some(JetTabs { count: 1, width: 6.0, at: vec![Point2::new(50.0, 0.0)], auto: None, overrides: Vec::new(), suppress: Vec::new(), start_offset: 0.0 });
     let finish = ContourFinish { overcut: 4.0, ..loops_of(5.0, 60.0, LoopShape::Triangle) };
     let (plain, asked) = (cut(&square(), &WaterjetParams { tabs: tabs.clone(), ..jet(ContourFinish::default()) }).unwrap(), cut(&square(), &WaterjetParams { tabs, ..jet(finish) }).unwrap());
     assert!((lit_len(&plain) - lit_len(&asked)).abs() < 1e-9, "the tabbed cut is the plain tabbed cut");

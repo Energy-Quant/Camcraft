@@ -188,7 +188,8 @@ pub fn pass_start_fallbacks(notes: &[String]) -> usize {
     notes
         .iter()
         .filter(|n| {
-            n.contains(PASS_START_NOTE)
+            !n.starts_with("adaptive: ")
+                && n.contains(PASS_START_NOTE)
                 && n.contains(&format!("{RINGS_FALLBACK}{PASS_START_FALLBACK_TAIL}"))
                 && n.ends_with(PASS_START_FALLBACK_TAIL)
         })
@@ -271,6 +272,11 @@ mod tests {
         let adaptive = "adaptive: Pass starts at Outside - the HSM plan failed - Offset rings cut the pocket in that order instead".to_owned();
         assert_eq!(rings_fallbacks(std::slice::from_ref(&adaptive)), 1, "{adaptive}");
         assert_eq!(pass_start_fallbacks(std::slice::from_ref(&adaptive)), 0, "{adaptive}");
+        let adaptive_this_area = format!(
+            "adaptive: Pass starts at Outside - the HSM plan failed{}this area in the Auto order instead",
+            super::RINGS_FALLBACK
+        );
+        assert_eq!(pass_start_fallbacks(std::slice::from_ref(&adaptive_this_area)), 0, "{adaptive_this_area}");
         let plain = "adaptive: the HSM plan failed - Offset rings cut level at Z 1.00 instead".to_owned();
         assert_eq!(pass_start_fallbacks(std::slice::from_ref(&plain)), 0, "{plain}");
         // The 3D pocket note carries its level first (`level_side`): still

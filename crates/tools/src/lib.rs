@@ -14,8 +14,11 @@ pub mod catalog_asset;
 #[cfg(test)]
 mod catalog_asset_tests;
 pub mod cutting;
+pub mod drill_data;
 #[cfg(test)]
 mod cutting_fz_tests;
+// #6889: Vc and fz from rpm and feed, the inverses of the formulas.
+pub mod cutting_inverse;
 // #3068: the router chip-load curve by cutter diameter.
 pub mod cutting_router;
 // #541: the sinker EDM electrode as a tool record.
@@ -43,12 +46,22 @@ pub mod lathe_insert_zone;
 // #630: the lathe tool orientation code and its control point.
 pub mod orientation;
 // #894: the thread mills - form constants, sanity and the pitch door.
+pub mod thread_form;
 pub mod thread_mill;
 pub mod thread_hand;
+// #6374 S1: the metric and inch thread tables, the minor band, the one tap-drill rule and the standard-name match.
+pub mod thread_table;
+pub mod thread_table_fit;
+#[cfg(test)]
+mod thread_table_fit_tests;
+pub mod thread_table_un;
+#[cfg(test)]
+mod thread_table_tests;
 // #4031: a rotating cutter's hand (right M3, left M4), separate from the tap's thread hand.
 pub mod cutter_hand;
 // #1444: the undercut cutters - T-slot, keyseat, dovetail, lollipop.
 pub mod undercut;
+mod fixture_geom;
 pub mod catalog_fields;
 // #890: a tool's cutting data per workpiece material.
 pub mod cutting_rows;
@@ -58,12 +71,17 @@ pub mod laser;
 pub mod plasma_cut;
 pub mod wire;
 pub mod tools;
+// The probe and the torch: tool records that cut no chip, re-exported by `tools`.
+mod noncutting;
 // #3368: a tapered mill's tip form (sharp, flat, ball) and its geometry.
 pub mod taper;
 // #3369: a form mill's outline, pilot bearing and router bit presets.
 pub mod form_mill;
+// #3372: the post's control compensation refusal and tip comment for them.
+pub mod tip_post;
 // #3573: the reamer and counterbore kinds.
 pub mod hole_kinds;
+pub mod spot_kinds;
 // #1186: the tool sanity law, said by name.
 pub mod tool_sanity;
 // #2566: machine controller tool tables (Tormach PathPilot CSV, Hurco WinMax TCM).
@@ -126,6 +144,10 @@ pub mod mesh_file;
 // #3646: multi-seat indexable face mills and end mills resolved to the
 // milling tool record, never smaller than the real cutter.
 pub mod milling_cutter;
+// #6120: built-in starter indexable milling cutter bodies and ISO inserts.
+pub mod indexable_catalog;
+#[cfg(test)]
+mod indexable_catalog_tests;
 #[cfg(test)]
 mod milling_cutter_tests;
 

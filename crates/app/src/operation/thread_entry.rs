@@ -63,7 +63,7 @@ pub(super) fn judge(holes: &[Hole], path: &Toolpath, tool_r: f64, prior: Option<
         };
         let r = tool_r.max(hole.radius - dex.cell);
         let top = if r.is_finite() && r >= 0.0 {
-            crate::verify::prior_surface(&Columns::of_grid(dex), hole.xy, r)
+            crate::verify::prior_material_top(&Columns::of_grid(dex), hole.xy, r, Z_SLACK)
         } else {
             None
         };

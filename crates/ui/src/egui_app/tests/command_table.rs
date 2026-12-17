@@ -171,7 +171,8 @@ fn operation_menu_creates_a_kind() {
 /// "…"; a row that acts at once does not.
 #[test]
 fn menu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
-    const DIALOG: [&str; 5] = ["file.model", "file.project", "file.save_as", "file.post", "file.settings"];
+    const DIALOG: [&str; 6] =
+        ["file.model", "file.project", "file.save_as", "file.post", "file.settings", "operation.apply_cut_recipe"];
     for m in panes::Menu::ALL {
         for r in panes::menu_rows(m) {
             let text = r.menu_label.unwrap_or(r.label);
@@ -229,7 +230,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         groups(panes::Menu::Operation),
         vec![
             vec!["setup.setups", "setup.stock", "setup.origin"],
-            vec!["operation.run"],
+            vec!["operation.run", "operation.regenerate_stale", "operation.regenerate_all", "operation.apply_cut_recipe"],
             vec!["inspect.simulate", "inspect.paths", "inspect.deviate"],
         ]
     );

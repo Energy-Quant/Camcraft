@@ -164,6 +164,15 @@ pub const ROWS: &[Row] = &[
         import: "agree",
         mesh: "off: volume",
     },
+    // #5794: the made-up D50 x 80 drum with one wrapped pocket (our own
+    // fixture), which Rotary Offset's seam cut pins in crates/motion.
+    Row {
+        file: "drum_pocket.step",
+        mm_per_unit: 1.0,
+        truck: Truck::NotRecorded,
+        import: "no truck reading; unit agrees",
+        mesh: "watertight, within tolerance",
+    },
     // #5175 (review of PR #5177): the made-up cylinder whose rim lies
     // 0.009 mm inside its wall. `step_edge_gap` pins its tolerance law; the
     // other edge_gap files stay in that bench alone.
@@ -434,5 +443,16 @@ pub const ROWS: &[Row] = &[
         // refuses the solid (was "#117 at read: pcurves failed on").
         import: "solidcore refuses: #117 at check: a vertex sits",
         mesh: "no exact solid to judge against",
+    },
+    // #4200: the synthetic twisted rotor that stands in for the reporter's
+    // 3.7 MB file (our own fixture): 8 degree-3 B-spline side faces with
+    // radial camber, top cap rotated 25 deg, R 100 mm, H 80 mm. Pinned by
+    // crates/kernel/tests/twisted_rotor.rs.
+    Row {
+        file: "twisted_rotor.step",
+        mm_per_unit: 1.0,
+        truck: Truck::NotRecorded,
+        import: "no truck reading; unit agrees",
+        mesh: "watertight, within tolerance",
     },
 ];

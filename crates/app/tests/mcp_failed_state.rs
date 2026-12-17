@@ -26,6 +26,7 @@ const WHY: &str = "Face1: the test refuses it";
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

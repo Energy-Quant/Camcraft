@@ -1,7 +1,7 @@
 //! Tests of the report and of rule `readable`: rule ids, the reader error split, the finding cap.
 
 use camcraft_gcode::readback::{machine_frame_words, RuleId, Status, REPORT_CAP};
-use camcraft_gcode::{parse_with, GcodeError};
+use camcraft_gcode::{parse_with, CutterRadii, GcodeError};
 
 use super::{fanuc_pocket, has, insert_line, mutate, status};
 
@@ -17,15 +17,16 @@ fn every_rule_id_round_trips() {
 #[test]
 fn a_word_with_no_value_fails_readable_on_its_line() {
     let case = fanuc_pocket();
-    let text = mutate(&case.text, 16, "Y4.01", "Y");
-    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::Syntax { line: 16, .. })));
+    let text = mutate(&case.text, 15, "Y4.01", "Y");
+    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::Syntax { line: 15, .. })));
     let r = case.with_text(text).run();
-    assert!(has(&r, RuleId::Readable, 16), "{:#?}", r.findings);
+    assert!(has(&r, RuleId::Readable, 15), "{:#?}", r.findings);
     assert_eq!(r.findings.len(), 1);
     assert!(r.findings[0].message.starts_with("\"G01 X4.01 Y Z-2. F400.\": "), "{}", r.findings[0].message);
     assert_eq!(status(&r, RuleId::Readable), Status::Fail);
-    for rule in RuleId::ALL.into_iter().filter(|r| *r != RuleId::Readable) {
-        assert!(matches!(status(&r, rule), Status::NotChecked(_)), "{rule:?}");
+    assert_eq!(r.checks.len(), RuleId::ALL.len() - 1, "no tolerance is stated: no path-tolerance rule");
+    for c in r.checks.iter().filter(|c| c.rule != RuleId::Readable) {
+        assert!(matches!(c.status, Status::NotChecked(_)), "{:?}", c.rule);
     }
     assert!(r.blocks_post());
 }
@@ -33,10 +34,10 @@ fn a_word_with_no_value_fails_readable_on_its_line() {
 #[test]
 fn a_refused_cutter_compensation_fails_readable_on_its_line() {
     let case = fanuc_pocket();
-    let text = insert_line(&case.text, 15, "G18 G41 X4. Y4.");
-    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::CutterComp { line: 15, .. })));
+    let text = insert_line(&case.text, 14, "G18 G41 X4. Y4.");
+    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::CutterComp { line: 14, .. })));
     let r = case.with_text(text).run();
-    assert!(has(&r, RuleId::Readable, 15), "{:#?}", r.findings);
+    assert!(has(&r, RuleId::Readable, 14), "{:#?}", r.findings);
     assert_eq!(r.findings.len(), 1);
     assert!(r.findings[0].message.contains("cutter radius compensation"), "{}", r.findings[0].message);
     assert_eq!(status(&r, RuleId::Readable), Status::Fail);
@@ -45,16 +46,29 @@ fn a_refused_cutter_compensation_fails_readable_on_its_line() {
 }
 
 #[test]
+fn a_cutter_comp_reader_error_fails_readable_on_its_line() {
+    let mut case = fanuc_pocket();
+    case.options.cutter_radii = CutterRadii { d_registers: vec![(1, 2.0)], tool_radii: Vec::new() };
+    let text = "G21 G90 G17\nG0 X20. Y0. Z0.\nG3 G41 X0. Y20. I-20. J0. D1 F300\nM30\n".to_string();
+    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::CutterComp { line: 3, .. })));
+    let r = case.with_text(text).run();
+    assert!(has(&r, RuleId::Readable, 3), "{:#?}", r.findings);
+    assert_eq!(status(&r, RuleId::Readable), Status::Fail);
+    assert!(r.blocks_post());
+}
+
+#[test]
 fn an_unread_word_makes_every_rule_not_checked_with_its_line() {
     let case = fanuc_pocket();
-    let text = insert_line(&case.text, 15, "G65 P9000");
-    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::UnsupportedCode { line: 15, .. })));
+    let text = insert_line(&case.text, 14, "G65 P9000");
+    assert!(matches!(parse_with(&text, &case.options), Err(GcodeError::UnsupportedCode { line: 14, .. })));
     let r = case.with_text(text).run();
     assert!(r.findings.is_empty());
-    for rule in RuleId::ALL {
-        match status(&r, rule) {
-            Status::NotChecked(why) => assert!(why.contains("line 15"), "{why}"),
-            other => panic!("{rule:?} is {other:?}"),
+    assert_eq!(r.checks.len(), RuleId::ALL.len() - 1, "no tolerance is stated: no path-tolerance rule");
+    for c in &r.checks {
+        match &c.status {
+            Status::NotChecked(why) => assert!(why.contains("line 14"), "{why}"),
+            other => panic!("{:?} is {other:?}", c.rule),
         }
     }
     assert!(r.passed());

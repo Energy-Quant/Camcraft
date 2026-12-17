@@ -19,6 +19,8 @@ mod avoid_adaptive;
 mod avoid_contour;
 mod avoid_engrave;
 mod avoid_pocket;
+mod fallback_feed;
+mod helix_entry_lap;
 mod optimal_load;
 mod radial_step;
 mod shape_masks;

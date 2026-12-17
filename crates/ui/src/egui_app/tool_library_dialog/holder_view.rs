@@ -18,6 +18,7 @@ use camcraft_app::tool_body;
 use camcraft_app::units::{self, Unit};
 
 use super::holders::{self, READ_ONLY};
+use crate::egui_app::layout::prop_row;
 use crate::state::State;
 
 #[cfg(test)]
@@ -139,13 +140,9 @@ fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
     for (head, rows) in sections {
         ui.add_space(4.0);
         ui.label(RichText::new(head).small().weak());
-        egui::Grid::new(("holder_facts", head)).num_columns(2).show(ui, |ui| {
-            for (k, v) in rows {
-                ui.label(k);
-                ui.label(v);
-                ui.end_row();
-            }
-        });
+        for (k, v) in rows {
+            prop_row(ui, k, |ui| ui.label(v));
+        }
     }
 }
 

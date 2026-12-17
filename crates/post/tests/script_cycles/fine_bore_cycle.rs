@@ -27,7 +27,7 @@ use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
 /// The posts that write the fine-bore cycle.
-const VOICED: [&str; 1] = ["haas"];
+const VOICED: [&str; 2] = ["haas", "centroid-mill"];
 
 const R: f64 = 2.0;
 const HOP: f64 = 10.0;

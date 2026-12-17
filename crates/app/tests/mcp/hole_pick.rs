@@ -12,6 +12,8 @@ use super::{tmp_dir, Client};
 use serde_json::{json, Value};
 
 const STEP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/models/Milling-test.step");
+/// #6098: a public STEP part with two round Z-axis holes.
+const FIG8: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/models/fig8.step");
 /// The committed hole-work example plate: seven round holes.
 const PLATE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/catalog/2d/hole-work/model/hole-work.obj");
 
@@ -91,10 +93,17 @@ fn a_detected_list_drops_one_picked_hole_and_takes_it_back_in_one_undo_step_each
 
 #[test]
 fn an_empty_drill_and_thread_list_takes_one_and_several_picked_holes() {
-    for (path, kind, key) in [(STEP, "drill", "drill"), (STEP, "thread", "thread"), (PLATE, "drill", "drill"), (PLATE, "thread", "thread")] {
+    for (path, kind, key) in [
+        (STEP, "drill", "drill"),
+        (STEP, "thread", "thread"),
+        (PLATE, "drill", "drill"),
+        (PLATE, "thread", "thread"),
+        (FIG8, "drill", "drill"),
+        (FIG8, "thread", "thread"),
+    ] {
         let (mut d, _) = part(path, "drill", true);
         let all = holes(&mut d, "drill");
-        assert!(path == STEP || all.len() > 1, "the plate has several holes");
+        assert!(path == STEP || all.len() > 1, "{path}: the part has several holes");
         let (mut c, model) = part(path, kind, false);
         assert!(holes(&mut c, key).is_empty(), "{kind}: no hole before a pick");
         for (i, h) in all.iter().enumerate() {

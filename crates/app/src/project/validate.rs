@@ -65,7 +65,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
         vouch.check(&dto.name, matches!(kind, EntityKind::Model), flagged).map_err(corrupt)?;
     }
     match kind {
-        EntityKind::Entry | EntityKind::Pattern | EntityKind::ModelGroup | EntityKind::Sketch => {}
+        EntityKind::Entry | EntityKind::Pattern | EntityKind::ModelGroup | EntityKind::Sketch | EntityKind::Geometry => {}
         EntityKind::Model => {
             if dto.stock.is_some()
                 || dto.tool.is_some()
@@ -299,7 +299,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                 )));
             }
             let params = op.params.to_params();
-            if let Some(why) = params.named_refusal() {
+            if let Some(why) = params.stored_refusal() {
                 return Err(corrupt(format!("'{}': {why}", dto.name)));
             }
             if !params.is_sane() {
@@ -316,7 +316,7 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                     params.kind()
                 )));
             }
-            if let Some(cache) = &op.cache {
+            if let Some(cache) = super::cache_codec::decode_cache(op, &dto.name)? {
                 let path = cl_path(&cache.moves, &cache.cycles);
                 if path.is_empty() {
                     return Err(corrupt(format!(

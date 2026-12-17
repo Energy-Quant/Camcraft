@@ -71,11 +71,22 @@ fn the_issue_hole_posts_a_few_hundred_moves_not_tens_of_thousands() {
 fn each_ring_level_is_two_half_turn_arcs_about_the_centre() {
     for climb in [true, false] {
         let t = path(&params(Entry3D::Plunge, climb));
-        let arcs: Vec<&Move> = t.moves.iter().filter(|m| m.arc.is_some()).collect();
+        let ring_arcs: Vec<&Move> = t
+            .moves
+            .iter()
+            .filter(|m| m.arc.is_some_and(|a| (a.center.x - C.x).hypot(a.center.y - C.y) < 1e-9))
+            .collect();
+        let link_arcs: Vec<&Move> = t
+            .moves
+            .iter()
+            .filter(|m| m.arc.is_some_and(|a| (a.center.x - C.x).hypot(a.center.y - C.y) >= 1e-9))
+            .collect();
         // 2 rings x 12 levels (-1.508 by 1 mm to -11.508, then -11.524;
         // #2004: no air level at Top Z -0.508) x 2 halves.
-        assert_eq!(arcs.len(), 48, "climb {climb}");
-        for m in &arcs {
+        assert_eq!(ring_arcs.len(), 48, "climb {climb}");
+        // #5872: one tangent half-circle link arc between the two rings on each of the 12 levels.
+        assert_eq!(link_arcs.len(), 12, "climb {climb}");
+        for m in &ring_arcs {
             let a = m.arc.expect("arc");
             assert_eq!(m.kind, MoveKind::Feed);
             assert!((a.center.x - C.x).abs() < 1e-9 && (a.center.y - C.y).abs() < 1e-9, "centre {:?}", a.center);
@@ -89,8 +100,14 @@ fn each_ring_level_is_two_half_turn_arcs_about_the_centre() {
             let d = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
             assert!((d - 2.0 * r0).abs() < 4e-6, "half turn: chord {d} on radius {r0}");
         }
+        for m in &link_arcs {
+            let a = m.arc.expect("link arc");
+            assert_eq!(m.kind, MoveKind::Feed);
+            assert_eq!(a.ccw, climb, "link direction");
+            assert!(m.from.z == m.to.z, "a ring link is planar");
+        }
         // The first ring starts where the polygon did: angle 0, the +X side.
-        let first = arcs[0];
+        let first = ring_arcs[0];
         assert!((first.from.x - (C.x + 1.0)).abs() < 2e-6 && (first.from.y - C.y).abs() < 2e-6, "{:?}", first.from);
     }
 }

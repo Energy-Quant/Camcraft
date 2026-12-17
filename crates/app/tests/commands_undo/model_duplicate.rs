@@ -300,3 +300,7 @@ fn duplicate_rebases_a_live_vouch_and_keeps_an_incomplete_hole() {
             .is_some_and(camcraft_app::model_fidelity::is_unknown)
     );
 }
+
+// #6594: the B-rep face table rides the model commands.
+#[path = "model_brep.rs"]
+mod model_brep;

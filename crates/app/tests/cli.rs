@@ -23,6 +23,9 @@ use std::process::{Command, Output};
 #[cfg(unix)]
 #[path = "cli/symlink_install.rs"]
 mod symlink_install;
+// #6462: Rotary Guided through the process lane.
+#[path = "cli/rotary_guided.rs"]
+mod rotary_guided;
 
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
@@ -42,7 +45,7 @@ fn fixture_proj() -> World {
     history.execute(&world, cmd.expect("box stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
-    let params = OpParams::Face { holes: Default::default(), blend_turns: false, blend_radius: None,
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -130,7 +133,7 @@ fn process_lane_loads_generates_and_posts_the_project() {
 
 #[test]
 fn process_lane_without_o_judges_rather_than_writes() {
-    let proj = tmp("judge", "camproj");
+    let proj = tmp("judge", "cc"); // #7166: the new name; "proc" keeps .camproj
     let world = fixture_proj();
     project::save(&world, &proj).expect("save fixture");
     let o = cli_str(&["process", proj.to_str().unwrap()]);

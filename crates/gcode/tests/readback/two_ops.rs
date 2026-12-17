@@ -6,7 +6,7 @@ use camcraft_gcode::Dialect;
 
 use super::{assert_clean, has, mutate, Case};
 
-const TWO_OPS: &str = "%
+pub const TWO_OPS: &str = "%
 O0002 (TWO OPS)
 G21
 G90 G17 G94 G54 G40 G49 G80
@@ -32,11 +32,11 @@ M30
 %
 ";
 
-fn mv(to: [f64; 3], kind: PlanKind) -> PlanMove {
+pub fn mv(to: [f64; 3], kind: PlanKind) -> PlanMove {
     PlanMove { to, arc: None, kind }
 }
 
-fn slot() -> OpPlan {
+pub fn slot() -> OpPlan {
     OpPlan {
         name: "Slot".to_string(),
         tool_number: 1,
@@ -57,7 +57,7 @@ fn slot() -> OpPlan {
     }
 }
 
-fn hole() -> OpPlan {
+pub fn hole() -> OpPlan {
     OpPlan {
         name: "Drill".to_string(),
         tool_number: 2,
@@ -76,7 +76,7 @@ fn hole() -> OpPlan {
     }
 }
 
-fn two_ops(plans: Vec<OpPlan>) -> Case {
+pub fn two_ops(plans: Vec<OpPlan>) -> Case {
     Case::new(TWO_OPS, Dialect::fanuc(), Unit::Millimeters, plans)
 }
 

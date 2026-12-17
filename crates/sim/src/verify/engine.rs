@@ -99,12 +99,55 @@ pub fn verify_bodies_with_prior<'a>(
     // (c) Shank/holder reach and (c3) the mid-turn sweep - [`reach`].
     // Keep this law's warnings separate: a prior height field cannot
     // acquit the solid or undercut laws' shank collisions.
-    let mut reach_warns = Vec::new();
-    reach::band_reach(path, cx, &rest, chord_tol, &mut reach_warns);
-    if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
-        && let Some(prior) = prior()
+    // On an upright, non-turning, non-rotary, non-cycle path whose wider bands
+    // dip below `cx.stock_top_z`, pass `global_prior_top + z_tol` (read from
+    // the exact same `prior` grid `acquit_reach_by_prior` uses) so `close_moves`
+    // skips the stock-only `hidden_in_annulus` backstop on moves that
+    // `acquit_reach_by_prior` unconditionally acquits anyway. `build_discs`
+    // and `scan_plane` keep the untouched `cx`.
+    let mut prior_fn = Some(prior);
+    let mut prior_cached: Option<Option<Columns<'_>>> = None;
+    let mut acquit_ceiling = None;
+    if !matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary)
+        && path.cycles.is_empty()
+        && z_tol.is_finite()
+        && z_tol >= 0.0
+        && path.moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| super::upright::is_upright(&a)))
+        && super::sweep::turning_moves(path).iter().all(|&t| !t)
     {
-        super::prior::acquit_reach_by_prior(path, cx, &prior, z_tol, &mut reach_warns);
+        let min_above = cutter
+            .shank_bands()
+            .into_iter()
+            .chain(cutter.holder_bands())
+            .filter(|b| b.2 > 0.0 && b.1 > cx.tool.radius)
+            .map(|b| b.0)
+            .fold(f64::INFINITY, f64::min);
+        if min_above.is_finite()
+            && path.moves.iter().any(|m| {
+                m.kind != crate::cl::MoveKind::Rapid
+                    && (m.arc.is_some() || m.from.z.min(m.to.z) + min_above < cx.stock_top_z)
+            })
+            && let Some(g) = prior_cached
+                .get_or_insert_with(|| prior_fn.take().and_then(|f| f()))
+                .as_ref()
+                .and_then(|p| p.grid())
+                .and_then(|d| crate::stock_sim::sure_top(d, None))
+            && g + z_tol < cx.stock_top_z
+        {
+            acquit_ceiling = Some(g + z_tol);
+        }
+    }
+    let mut reach_warns = Vec::new();
+    reach::band_reach(path, cx, &rest, chord_tol, acquit_ceiling, &mut reach_warns);
+    // (c4) The bands (c) excuses in the kerf, above the flutes (#5448) -
+    // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
+    // re-read below reads it too; a move another law already named is
+    // left to that law.
+    super::kerf_reach::kerf_reach(path, cx, &rest, chord_tol, &warns, &mut reach_warns);
+    if reach_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. }))
+        && let Some(prior) = prior_cached.get_or_insert_with(|| prior_fn.take().and_then(|f| f())).as_ref()
+    {
+        super::prior::acquit_reach_by_prior(path, cx, bodies, prior, z_tol, &mut reach_warns);
     }
     warns.extend(reach_warns);
 

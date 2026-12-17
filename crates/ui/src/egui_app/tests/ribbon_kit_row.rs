@@ -19,6 +19,7 @@ use super::*;
 
 #[path = "ribbon_kit_row/menus.rs"]
 mod menus;
+mod regenerate;
 
 /// The row the last frame drew.
 pub(super) fn drawn(h: &Harness<'static, ShellUi>) -> panes::RowDrawn {
@@ -40,6 +41,8 @@ fn shell_on(w: f32, h: f32, kind: Kind, tab: WorkTab) -> Harness<'static, ShellU
     hs.run();
     if kind != Kind::Mill {
         crate::machine_modes::set_machine_mode(&mut hs.state_mut().state, kind);
+        // #5489: the seed has operations, so the switch asks first.
+        crate::machine_modes::resolve_machine_mode(&mut hs.state_mut().state, true);
         hs.run_steps(3);
     }
     panes::select_tab(&mut hs.state_mut().state, tab);

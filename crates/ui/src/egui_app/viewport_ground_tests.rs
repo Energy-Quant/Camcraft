@@ -105,17 +105,11 @@ fn lum(c: Color32) -> f64 {
 fn the_light_cube_sits_a_step_under_the_viewport_with_darker_edges() {
     let k = cube_ink(true);
     let ground = Tokens::LIGHT.viewport;
-    assert!(lum(k.face_lit) < lum(ground), "faces darker than the ground");
-    assert_ne!(k.face_hover, k.face_lit, "a hovered face is not the lit face");
-    assert!(lum(k.face_shade) < lum(k.face_lit), "the shaded face darker than the lit one");
-    assert!(lum(k.edge) < lum(k.face_shade), "edges darker than the faces");
-    for (what, c) in [("label", k.label), ("hint", k.hint), ("glyph", k.glyph_off)] {
+    assert_eq!(k.rim, Tokens::LIGHT.border, "light rim uses border token");
+    assert_ne!(k.button_hover, k.button, "a hovered button is not the idle button");
+    for (what, c) in [("glyph_on", k.glyph_on), ("glyph_off", k.glyph_off)] {
         let r = contrast::ratio(c, k.button);
-        assert!(r >= GRAPHIC, "{what} on the light cube button reads {r:.2}:1");
-    }
-    for face in [k.face_shade, k.face_lit, k.face_hover] {
-        let r = contrast::ratio(k.label, face);
-        assert!(r >= GRAPHIC, "the label on a light face reads {r:.2}:1");
+        assert!(r >= GRAPHIC, "{what} on the light bar button reads {r:.2}:1");
     }
     let r = contrast::ratio(k.hint, ground);
     assert!(r >= contrast::BODY, "the corner hint reads {r:.2}:1 on the light viewport");
@@ -129,32 +123,22 @@ fn the_dark_cube_wears_the_kit_surfaces_and_keeps_its_inks() {
     // #5425: the surfaces are the kit's tokens; the inks stay the cube
     // keys of the token table, byte for byte.
     let (k, t) = (cube_ink(false), Tokens::DARK);
-    assert_eq!(k.disc, t.ink, "the kit's navigation card");
     assert_eq!(k.rim, super::theme::with_alpha(t.border, super::ground_ink::DARK_RIM_ALPHA), "a quiet rim");
-    assert_eq!((k.face_shade, k.face_lit, k.face_hover), (t.ink_alt, t.border, t.selection_bg));
     assert_eq!((k.button, k.button_hover), (t.field_bg, t.field_hover), "kit control fills");
-    assert_eq!(k.edge, Color32::from_white_alpha(170));
-    assert_eq!(k.label, Color32::from_white_alpha(230));
     assert_eq!(k.hint, Color32::from_white_alpha(200));
     assert_eq!(k.marker, [Color32::from_gray(225), Color32::from_gray(240), Color32::WHITE]);
     assert!(!k.outline_buttons);
-    for face in [k.face_shade, k.face_lit, k.face_hover] {
-        let r = contrast::ratio(k.label, face);
-        assert!(r >= GRAPHIC, "the label on a dark face reads {r:.2}:1");
-    }
-    assert!(lum(k.face_shade) < lum(k.face_lit), "the shaded face darker than the lit one");
-    assert_ne!(k.face_hover, k.face_lit, "a hovered face is not the lit face");
-    assert_ne!(k.face_hover, k.face_shade, "a hovered face is not the shaded face");
-    assert!(contrast::ratio(k.edge, k.face_lit) >= GRAPHIC, "dark edges read on the lit face");
-    assert!(contrast::ratio(k.edge, k.face_shade) >= GRAPHIC, "dark edges read on the shaded face");
+    assert!(contrast::ratio(k.glyph_on, k.button) >= GRAPHIC, "active glyph reads on dark button");
+    assert!(contrast::ratio(k.glyph_off, k.button) >= GRAPHIC, "idle glyph reads on dark button");
 }
 
 #[test]
 fn the_dark_disc_is_darker_than_the_viewport_ground() {
     let k = cube_ink(false);
-    assert!(lum(k.disc) < lum(Tokens::DARK.viewport), "the dark disc sits under the ground");
+    assert!(lum(k.bar) < lum(Tokens::DARK.viewport), "the dark bar sits under the ground");
     let l = cube_ink(true);
-    assert!(lum(l.disc) > lum(Tokens::LIGHT.viewport), "the light disc is paler than its ground");
+    assert_eq!(l.rim, Tokens::LIGHT.border, "the light rim uses the border token");
+    assert_ne!(k.bar, l.bar, "light and dark bars are distinct");
 }
 
 #[test]

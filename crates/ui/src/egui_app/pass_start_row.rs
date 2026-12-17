@@ -38,10 +38,11 @@ pub(crate) const FACE_NO_PASS_ORDER: &str =
 pub(crate) const SLOT_NO_PASS_ORDER: &str =
     "Slot has no pass order. Each depth has one continuous pass. A tool-width cut follows the centerline. A wider cut connects rows.";
 
-/// The line under the 3D Pocket row (#3361) when its strategy has no
-/// ring order: the value is kept, and it changes no move.
+/// The line under the 3D Pocket row (#3361, #5931) when its strategy has
+/// no ring order on its primary passes: Zigzag has none; Adaptive uses it
+/// only on levels that fall back to Offset rings.
 pub(crate) const POCKET3D_NO_RING_ORDER: &str =
-    "Not used with this strategy: Zigzag rows and the Adaptive spiral have no inside or outside order. Only Waterline and Offset rings use it";
+    "Zigzag has no inside or outside order. With Adaptive, this orders only the levels that fall back to Offset rings.";
 
 /// The line under the 3D Finish row (#3362) when its pattern has no
 /// inside or outside order: the value is kept, and it changes no move.

@@ -211,6 +211,12 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
     ),
     // #4498: "Generate", the word of the status "Needs regenerate" (#4245).
     row(Cmd::Run, "operation.run", "Generate", Some(MODIFY), Some(Menu::Operation), ctrl(Key::G, Some(false), "G")).group(1),
+    row(Cmd::RegenerateStale, "operation.regenerate_stale", "Regenerate stale", Some(MODIFY), Some(Menu::Operation), None).group(1),
+    row(Cmd::RegenerateAll, "operation.regenerate_all", "Regenerate all", Some(MODIFY), Some(Menu::Operation), None).group(1),
+    // #3393: a menu row that opens a dialog, after Generate.
+    row(Cmd::ApplyCutRecipe, "operation.apply_cut_recipe", "Apply Cut Recipe…", None, Some(Menu::Operation), None)
+        .group(1)
+        .order(1),
     // #4498: Edit groups Undo, Redo | Copy, Paste, Delete.
     row(Cmd::Copy, "edit.copy", "Copy", None, Some(Menu::Edit), ctrl(Key::C, None, "C")).group(1),
     row(Cmd::Paste, "edit.paste", "Paste", None, Some(Menu::Edit), ctrl(Key::V, None, "V")).group(1),

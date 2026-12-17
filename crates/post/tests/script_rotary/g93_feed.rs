@@ -106,6 +106,59 @@ fn rotary_and_linear_max_normal_speed_ceilings_clamp_dt_min_upward() {
 }
 
 #[test]
+fn a_turning_rapid_is_timed_by_the_axis_limits_only_when_asked() {
+    // #5313: A turns 30 deg at 1500 deg/min (0.02 min) while machine X moves
+    // 40 mm at 5000 mm/min (0.008 min): the slower axis sets the time, F50.
+    let limits = AxisSpeedLimits {
+        linear_mm_per_min: [Some(5000.0), Some(5000.0), Some(3000.0)],
+        rotary_deg_per_min: [Some(1500.0), None, Some(3000.0)],
+    };
+    let turn = G93SegmentInput {
+        kind: MoveKind::Rapid,
+        tip_from: [0.0, 0.0, 10.0],
+        tip_to: [2.0, 0.0, 10.0],
+        machine_xyz_from: [0.0, 0.0, 10.0],
+        machine_xyz_to: [40.0, 0.0, 10.0],
+        rotary_deg_from: [0.0, 0.0, 0.0],
+        rotary_deg_to: [30.0, 0.0, 0.0],
+        feed_mm_per_min: None,
+    };
+    let timed = G93Options { time_turning_rapids: true, ..G93Options::default() };
+    let solve = |seg: &G93SegmentInput, opts: &G93Options| solve_g93_segment(seg, &limits, opts).expect("solves");
+    assert_eq!(solve(&turn, &G93Options::default()), G93Decision::Rapid, "unasked, a rapid stays a G0");
+    let G93Decision::Feed(t) = solve(&turn, &timed) else { panic!("a turning rapid is timed") };
+    assert!((t.dt_min - 0.02).abs() < 1e-12 && t.dt_cut_min == 0.0, "{t:?}");
+    assert!((t.f_inv_min - 50.0).abs() < 1e-9, "{t:?}");
+    // One that holds every rotary, or turns B (no stated rate), stays a G0.
+    let held = G93SegmentInput { rotary_deg_to: [0.0; 3], ..turn };
+    assert_eq!(solve(&held, &timed), G93Decision::Rapid);
+    let unrated = G93SegmentInput { rotary_deg_to: [0.0, 30.0, 0.0], ..turn };
+    assert_eq!(solve(&unrated, &timed), G93Decision::Rapid);
+}
+
+#[test]
+fn a_timed_rapid_too_slow_for_the_least_f_is_refused() {
+    // Review of #5629: A turns 1 degree at a stated 0.0001 deg/min, a block of 10000 min. F0.001, the least F the
+    // word takes, would turn it in 1000 min: ten times its stated rate. At 1 deg/min it is a block of 1 min, F1.
+    let turn = G93SegmentInput {
+        kind: MoveKind::Rapid,
+        tip_from: [0.0, 0.0, 10.0],
+        tip_to: [0.0, 0.0, 10.0],
+        machine_xyz_from: [0.0, 0.0, 10.0],
+        machine_xyz_to: [0.0, 0.0, 10.0],
+        rotary_deg_from: [0.0; 3],
+        rotary_deg_to: [1.0, 0.0, 0.0],
+        feed_mm_per_min: None,
+    };
+    let timed = G93Options { time_turning_rapids: true, ..G93Options::default() };
+    let rate = |a: f64| AxisSpeedLimits { linear_mm_per_min: [None; 3], rotary_deg_per_min: [Some(a), None, None] };
+    let err = solve_g93_segment(&turn, &rate(0.0001), &timed).expect_err("too slow for F0.001");
+    assert!(matches!(err, G93Error::BlockTooSlow { .. }), "{err:?}");
+    let G93Decision::Feed(t) = solve_g93_segment(&turn, &rate(1.0), &timed).expect("solves") else { panic!("timed") };
+    assert!((t.dt_min - 1.0).abs() < 1e-12 && (t.f_inv_min - 1.0).abs() < 1e-12, "{t:?}");
+}
+
+#[test]
 fn rotary_only_reorientation_uses_limit_or_fallback_and_never_divides_by_zero() {
     // Pure rotary index on spot: tip does not move in part space (ds_tip == 0),
     // C rotates 90 deg, Z compensates by 0 here.
@@ -197,7 +250,8 @@ fn duplicate_zero_motion_skips_and_bounds_clamp_and_bad_inputs_refuse() {
     };
     assert!((clamped_hi.f_inv_min - opts.f_max).abs() < 1e-12);
 
-    // Very slow / huge move clamping to f_min (and word never truncates F0.001 to 0).
+    // A block too slow for the least F the word takes is refused: 5000 mm at 1 mm/min needs F0.0002, and F0.001
+    // would run it five times faster than its feed (review of #5629). The word never truncates F0.001 to 0.
     let huge = G93SegmentInput {
         kind: MoveKind::Feed,
         tip_from: [0.0, 0.0, 0.0],
@@ -208,13 +262,11 @@ fn duplicate_zero_motion_skips_and_bounds_clamp_and_bad_inputs_refuse() {
         rotary_deg_to: [0.0; 3],
         feed_mm_per_min: Some(1.0),
     };
-    let G93Decision::Feed(clamped_lo) = solve_g93_segment(&huge, &AxisSpeedLimits::default(), &opts)
-        .expect("very slow move clamps to f_min")
-    else {
-        panic!("expected Feed");
-    };
-    assert!((clamped_lo.f_inv_min - opts.f_min).abs() < 1e-12);
-    assert_eq!(format_g93_feed_word(clamped_lo.f_inv_min), "0.001");
+    assert!(matches!(
+        solve_g93_segment(&huge, &AxisSpeedLimits::default(), &opts),
+        Err(G93Error::BlockTooSlow { .. })
+    ));
+    assert_eq!(format_g93_feed_word(opts.f_min), "0.001");
 
     // Floor formatting never rounds upward into a speed violation.
     assert_eq!(format_g93_feed_word(12.34569), "12.3456");

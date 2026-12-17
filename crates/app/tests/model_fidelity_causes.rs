@@ -1,4 +1,6 @@
 //! Pin cause-specific STEP reduced-fidelity refusals (#4670: #1592, #2733).
+//! Gate map (#4670): covers app::model_fidelity, app::commands (import_model,
+//! update_model, duplicate_model, delete_entity, set_stock), app::project.
 
 use camcraft_app::commands::{
     AddTool, CreateOperation, DeleteEntity, DuplicateModel, History, ImportModel, SetStock,
@@ -37,6 +39,7 @@ fn setup_world(cause: CoarseCause) -> World {
             "T1",
             SrcRef::Entity("part".into()),
             OpParams::Contour {
+                floor_stock: 0.0,
                 tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
@@ -143,6 +146,7 @@ fn coarse_cause_rides_import_delete_undo_duplicate_stock_and_update() {
             "T1",
             SrcRef::Entity("part".into()),
             OpParams::Contour {
+                floor_stock: 0.0,
                 tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),

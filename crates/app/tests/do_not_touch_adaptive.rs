@@ -115,3 +115,48 @@ fn adaptive2d_with_no_room_clear_of_the_protection_is_refused_with_the_item_name
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn adaptive2d_do_not_touch_with_turned_wcs_keeps_full_tool_clear() {
+    for (tag, deg, origin) in [
+        ("adaptive2d_yaw_pos", 30.0_f64, [25.0, -15.0, 0.0]),
+        ("adaptive2d_yaw_neg", -30.0_f64, [-18.0, 14.0, 0.0]),
+    ] {
+        let (dir, mut c, plate_top, tower_top_face, tower_edge, _vert) =
+            setup_plate_and_tower_on(tag, [-2.0, -16.0, 30.0, 16.0]);
+        let half = (deg * 0.5).to_radians();
+        c.ok("set_wcs", json!({
+            "origin": origin,
+            "rotation": [0.0, 0.0, half.sin(), half.cos()]
+        }));
+        let op = add_adaptive(&mut c, &plate_top, "spiral", Some(0.4));
+        c.ok("set_operation_do_not_touch", json!({
+            "operation": op,
+            "clearance": 1.5,
+            "picks": [{ "model": "tower", "id": tower_top_face }, { "model": "tower", "id": tower_edge }]
+        }));
+        let generated = c.ok("generate", json!({ "name": op }));
+        assert_eq!(generated["generated"][0]["status"], json!("ok"), "{tag}: {generated}");
+        let ver = c.ok("verify", json!({}));
+        assert_eq!(ver["ok"], json!(true), "{tag}: {ver}");
+        assert!(
+            !ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| matches!(f["kind"].as_str(), Some("avoid_hit" | "gouge")))),
+            "{tag}: Adaptive under turned WCS must have zero avoid_hit or gouge findings: {ver}"
+        );
+        let nc = dir.join("adaptive_yaw.nc");
+        let posted = c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{tag}: {posted}");
+
+        // Trochoidal method under the same turned WCS clears a distant tower and refuses a covering one.
+        let troch = add_adaptive(&mut c, &plate_top, "trochoidal", Some(0.4));
+        c.ok("set_operation_do_not_touch", json!({
+            "operation": troch,
+            "clearance": 40.0,
+            "picks": [{ "model": "tower", "id": tower_top_face }]
+        }));
+        let refused = c.refused("generate", json!({ "name": troch }));
+        assert!(refused.contains("tower") && refused.contains("Do not touch"), "{tag}: {refused}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

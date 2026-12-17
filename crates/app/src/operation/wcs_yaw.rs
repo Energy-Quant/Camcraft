@@ -32,6 +32,7 @@ pub(super) struct SavedS {
     pub params: OpParams,
     pub keep_parts: Vec<Triangle>,
     pub neighbour_parts: Vec<Triangle>,
+    pub avoid_spec: Option<crate::verify::AvoidSpec>,
 }
 
 /// A turn this close to a quarter turn (radians) is that quarter turn.
@@ -184,6 +185,7 @@ impl Rot2 {
             probes: path.probes.clone(),
             breaks,
             plasma: path.plasma.clone(),
+            skipped: path.skipped,
         }
     }
 }
@@ -260,6 +262,7 @@ impl WcsYaw {
         keep_parts: &mut Vec<Triangle>,
         neighbour_parts: &mut Vec<Triangle>,
         area: &mut Option<Result<AreaCtx, GenError>>,
+        avoid_spec: &mut Option<crate::verify::AvoidSpec>,
         params: &mut OpParams,
     ) -> Result<SavedS, GenError> {
         let saved = SavedS {
@@ -268,6 +271,7 @@ impl WcsYaw {
             params: params.clone(),
             keep_parts: keep_parts.clone(),
             neighbour_parts: neighbour_parts.clone(),
+            avoid_spec: avoid_spec.clone(),
         };
         let r = Rot2::new(self.origin, -self.yaw_rad);
         let o2 = Point2::new(self.origin[0], self.origin[1]);
@@ -339,6 +343,9 @@ impl WcsYaw {
                 *l = r.region(l)?;
             }
         }
+        if let Some(spec) = avoid_spec {
+            super::avoid::transform_spec(spec, |p| r.p3(p));
+        }
         rotate_params(&r, params);
         Ok(saved)
     }
@@ -374,40 +381,11 @@ impl WcsYaw {
     }
 }
 
-fn rotate_params(r: &Rot2, params: &mut OpParams) {
-    match params {
-        OpParams::Circular { center, .. } => *center = r.p2(*center),
-        OpParams::Pocket { corner_relief, .. }
-        | OpParams::Adaptive2D { corner_relief, .. }
-        | OpParams::Offset2D { corner_relief, .. } => {
-            for ov in &mut corner_relief.overrides {
-                ov.at = r.p2(ov.at);
-            }
-        }
-        OpParams::Slot { a, b, .. } | OpParams::TrochoidalSlot { a, b, .. } => {
-            *a = r.p2(*a);
-            *b = r.p2(*b);
-        }
-        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
-            for h in holes {
-                h.xy = r.p2(h.xy);
-            }
-        }
-        _ => {}
-    }
-    // #3326 review: each start and exit pick is stated in Setup `S` and
-    // enters `W_gen` with the geometry that it names, for every kind. This is
-    // the one place that turns a pick (the Slot of #3325 included): a second
-    // loop in a kind's arm turns its picks two times. The stored picks stay in
-    // model coordinates; these are the temporary generation-frame points.
-    // #5781: the typed pre-drilled entry point is not turned here: it stays
-    // in `S` and enters `W_gen` at its one reader, `predrilled_typed::with_typed`.
-    if let Some(picks) = params.path_picks_mut() {
-        for k in picks.start.iter_mut().chain(&mut picks.exit) {
-            k.xy = r.p2(k.xy);
-        }
-    }
-}
+// #6509 review: the typed points each kind carries turn in their own
+// file (the 400-line law).
+#[path = "wcs_yaw_params.rs"]
+mod params;
+use params::rotate_params;
 
 #[cfg(test)]
 #[path = "wcs_yaw_tests.rs"]

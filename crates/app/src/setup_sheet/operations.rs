@@ -17,8 +17,8 @@ use crate::setup;
 pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mut String) {
     out.push_str("OPERATIONS (program order)\n");
     out.push_str(&format!(
-        "  {:>2}  {:<12} {:<10} {:<14} {:<12} {:>8} {:>8} {:>8} {:>8}\n",
-        "#", "NAME", "TYPE", "TOOL", "SOURCE", "CLR", "RET", "TOP", "BOT"
+        "  {:>2}  {:<12} {:<10} {:<14} {:>7} {:<12} {:>8} {:>8} {:>8} {:>8}\n",
+        "#", "NAME", "TYPE", "TOOL", "RPM", "SOURCE", "CLR", "RET", "TOP", "BOT"
     ));
     let mut count = 0usize;
     for (name, entity) in setup::operation_order(world) {
@@ -64,16 +64,20 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
             }
         }
         out.push_str(&format!(
-            "  {count:>2}  {:<12} {:<10} {:<14} {:<12} {:>8} {:>8} {:>8} {:>8}\n",
+            "  {count:>2}  {:<12} {:<10} {:<14} {:>7} {:<12} {:>8} {:>8} {:>8} {:>8}\n",
             model::operation_label(world, &name, &entity),
             op.params.kind(),
             tool_cell(&op.params, &op.tool),
+            rpm_cell(world, &op),
             src,
             cells[0],
             cells[1],
             cells[2],
             cells[3],
         ));
+        if let Some(stock) = op.params.floor_stock().filter(|stock| *stock != 0.0) {
+            out.push_str(&format!("      Floor stock {} mm\n", signed(stock)));
+        }
         for n in notes {
             out.push_str(&n);
             out.push('\n');
@@ -86,6 +90,22 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
         out.push_str("  (no operations in this setup)\n");
     }
     out.push('\n');
+}
+
+fn rpm_cell(world: &World, op: &crate::schema::Operation) -> String {
+    let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
+        return "-".to_string();
+    };
+    // A constant-surface-speed operation commands no fixed rpm (#5172).
+    if !crate::posting::is_g97(op, &tool) {
+        return "G96".to_string();
+    }
+    let rpm = crate::posting::posted_rpm_for(op, &tool);
+    if rpm.is_finite() && rpm > 0.0 {
+        format!("{rpm:.0}")
+    } else {
+        "-".to_string()
+    }
 }
 
 /// One line per hole of a Drill operation: the cycle kind, the XY, and
@@ -225,5 +245,6 @@ fn choice_label(c: CycleChoice) -> &'static str {
         CycleChoice::BackBore => "BackBore",
         CycleChoice::Ream => "Ream",
         CycleChoice::FineBore { .. } => "Fine bore",
+        CycleChoice::SpotTo { .. } => "Spot to diameter",
     }
 }

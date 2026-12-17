@@ -11,7 +11,7 @@ camcraft-sim check - judge a posted 3-axis G-code file (headless)
 USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X]
+                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
 
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
     <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30
@@ -36,6 +36,10 @@ USAGE:
                are judged on the stock in the part frame (--stock states the part at A0)
                and against the X, Y and Z travel at their program words; the fixtures and
                the machine model are not judged on them
+    --comp     what the D register of a G41/G42 program holds; D<n> belongs to T<n>:
+               radius (control: D<n> is the --tools radius of T<n>, the program is the
+               contour) or wear (the program is the cutter-centre path, D<n> is 0). Without
+               it a G41/G42 program is refused: the two readings cut a full radius apart
 
 EXIT:
     0  each check ran and passed (this needs --start)
@@ -76,6 +80,8 @@ pub struct Args {
     pub passive_m: Vec<u16>,
     /// `--indexed-a` (#5091): the machine's indexed A axis about X.
     pub indexed_a: Option<camcraft_gcode::IndexedA>,
+    /// `--comp` (#4784): what the program's D register holds.
+    pub comp: Option<camcraft_gcode::DReading>,
 }
 
 /// What the command line asks for: a run, or the help text.
@@ -127,6 +133,13 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 };
                 if a.indexed_a.replace(camcraft_gcode::IndexedA { reversed }).is_some() {
                     return Err("--indexed-a is given two times".into());
+                }
+            }
+            "--comp" => {
+                let v = value("--comp")?;
+                let reading = camcraft_gcode::DReading::from_name(&v).ok_or_else(|| format!("--comp needs radius or wear, not {v:?}"))?;
+                if a.comp.replace(reading).is_some() {
+                    return Err("--comp is given two times".into());
                 }
             }
             o if o.starts_with("--") => return Err(format!("unknown option {o:?} (try check --help)")),

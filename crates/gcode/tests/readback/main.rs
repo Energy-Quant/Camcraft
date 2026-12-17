@@ -1,13 +1,22 @@
 //! The read-back suite of `camcraft-gcode`: rules over a parsed program use both readers, so the plan and the rules share one binary.
 //! Provenance: RS-274/NGC (NISTIR 6556), ISO 6983, and the recorded CL and NC goldens of `crates/app/tests/golden` (CamCraft's own).
-//! Gate map: covers camcraft_gcode::readback::{plan, report, trace, flatten, space, matcher, matcher_holes, coverage, check}.
+//! Gate map: covers camcraft_gcode::readback::{plan, report, trace, flatten, space, matcher, matcher_holes, coverage, check, rapid_path, rules_motion, rules_travel, rules_tolerance}.
 
+mod clearance;
 mod coverage;
+mod every_rule;
 mod false_pass;
+mod golden_sweep;
+mod klartext;
 mod limits;
+mod motion_probes;
+mod path_tolerance;
 mod plan;
 mod plan_match;
+mod rapid_in_stock;
 mod report;
+mod stepped_plunge;
+mod travel_limits;
 mod two_ops;
 
 use std::sync::mpsc;
@@ -19,7 +28,7 @@ use camcraft_gcode::readback::{
     check, plan_op, CheckInput, ExpectedPlan, Limits, OpContext, OpFacts, OpPlan, PlanFrame, Report, RuleId, Status,
     StockBox, Unit,
 };
-use camcraft_gcode::{Dialect, ParseOptions, ReferencePositions};
+use camcraft_gcode::{Dialect, KlartextOptions, ParseOptions, ReferencePositions};
 
 const GOLDEN_POCKET_CL: &str = include_str!("../../../app/tests/golden/pocket_zigzag_plate_with_island.cl");
 const GOLDEN_DRILL_CL: &str = include_str!("../../../app/tests/golden/drill_plate.cl");
@@ -42,6 +51,11 @@ pub struct Case {
     pub unit: Unit,
     pub plan: ExpectedPlan,
     pub ops: Vec<OpContext>,
+    pub travel: [Option<(f64, f64)>; 3],
+    pub path_tolerance: Option<f64>,
+    pub blends: bool,
+    /// Some: the program is Klartext, read with these options.
+    pub klartext: Option<KlartextOptions>,
 }
 
 impl Case {
@@ -51,7 +65,30 @@ impl Case {
             .iter()
             .map(|p| OpContext { stock: Some(STOCK), tool_radius: 3.0, length_offset: Some(p.tool_number) })
             .collect();
-        Case { text: text.to_string(), options, unit, plan: ExpectedPlan { ops: plans }, ops }
+        Case {
+            text: text.to_string(),
+            options,
+            unit,
+            plan: ExpectedPlan { ops: plans },
+            ops,
+            travel: [None; 3],
+            path_tolerance: None,
+            blends: false,
+            klartext: None,
+        }
+    }
+
+    /// The same case, read as a Klartext program with `options`.
+    pub fn as_klartext(&self, options: KlartextOptions) -> Case {
+        Case { klartext: Some(options), ..self.clone() }
+    }
+
+    pub fn with_travel(&self, travel: [Option<(f64, f64)>; 3]) -> Case {
+        Case { travel, ..self.clone() }
+    }
+
+    pub fn with_tolerance(&self, required: Option<f64>, blends: bool) -> Case {
+        Case { path_tolerance: required, blends, ..self.clone() }
     }
 
     pub fn with_text(&self, text: String) -> Case {
@@ -65,9 +102,10 @@ impl Case {
             unit: self.unit,
             plan: &self.plan,
             ops: &self.ops,
-            travel: [None; 3],
-            path_tolerance: None,
-            blends: false,
+            travel: self.travel,
+            path_tolerance: self.path_tolerance,
+            blends: self.blends,
+            klartext: self.klartext.as_ref(),
             limits,
         }
     }
@@ -83,8 +121,13 @@ impl Case {
 
 /// The plan of one golden `.cl` in the identity frame, at offset G54.
 pub fn golden_plan(cl: &str, name: &str, tool: u32) -> OpPlan {
+    golden_plan_at(cl, name, tool, 5.0, 5.0)
+}
+
+/// [`golden_plan`] with its clearance and retract heights.
+pub fn golden_plan_at(cl: &str, name: &str, tool: u32, clearance_z: f64, retract_z: f64) -> OpPlan {
     let path = from_text(cl).expect("golden CL parses");
-    let facts = OpFacts { name, tool_number: tool, clearance_z: 5.0, retract_z: 5.0, work_offset: Some(1) };
+    let facts = OpFacts { name, tool_number: tool, clearance_z, retract_z, work_offset: Some(1) };
     plan_op(&path, &facts, &PlanFrame::IDENTITY).expect("golden plans")
 }
 
@@ -155,17 +198,29 @@ pub fn status(report: &Report, rule: RuleId) -> Status {
     report.status(rule).cloned().expect("every rule is in the report")
 }
 
-/// The three rules of this PR pass, there is no finding, and the others are not built yet.
+/// No finding; every rule that the default case judges passes. The default case states no travel
+/// (`travel-limits` is not checked) and no path tolerance (the report has no such rule).
 pub fn assert_clean(report: &Report) {
     assert!(report.findings.is_empty(), "findings: {:#?}", report.findings);
-    for rule in [RuleId::Readable, RuleId::PlanMatch, RuleId::Coverage] {
+    for rule in [RuleId::Readable, RuleId::RapidInStock, RuleId::Clearance, RuleId::PlanMatch, RuleId::Coverage] {
         assert_eq!(status(report, rule), Status::Pass, "{rule:?}");
     }
-    for rule in [RuleId::RapidInStock, RuleId::Clearance, RuleId::TravelLimits, RuleId::PathTolerance] {
-        assert_eq!(status(report, rule), Status::NotChecked("rule not built".to_string()), "{rule:?}");
+    assert_eq!(status(report, RuleId::TravelLimits), Status::NotChecked("the machine states no travel".to_string()));
+    assert!(report.status(RuleId::PathTolerance).is_none(), "no tolerance is stated");
+    assert!(report.passed() && report.unjudged().is_none());
+}
+
+/// No finding, and every rule in the report passes: none is not checked.
+pub fn assert_all_pass(report: &Report) {
+    assert!(report.findings.is_empty(), "findings: {:#?}", report.findings);
+    for c in &report.checks {
+        assert_eq!(c.status, Status::Pass, "{:?}", c.rule);
     }
     assert!(report.passed() && report.unjudged().is_none());
 }
+
+/// A wide stroke that holds every test program, mm.
+pub const WIDE: [Option<(f64, f64)>; 3] = [Some((-500.0, 500.0)), Some((-500.0, 500.0)), Some((-500.0, 500.0))];
 
 /// Run `f` on a worker; fail on a panic or when no answer comes in five seconds.
 pub fn in_time<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {

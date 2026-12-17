@@ -108,7 +108,11 @@ bevelled edge on the scrap. **Reversed** swaps both, and the path says so.
 
 **Leads.** Arcs on the scrap side. A lead with no room beside the part is
 shortened, and the path names it ("lead-in shortened to ... mm - the
-stated ... mm found no room beside the part").
+stated ... mm found no room beside the part"). The room is tested along
+the whole lead, chord by chord, so a thin neighbour part between two
+points of the lead is never crossed: the lead is shortened, or refused by
+name when no length fits. The same test holds for waterjet and laser
+leads, the small-hole lead-in and the pierce line.
 
 **Small holes.** A hole under **Small hole below** across, or under 1.5x
 the plate thickness, leads in from near its centre, takes no lead-out
@@ -140,6 +144,17 @@ that names no automatic tab, two points that name the same tab, a
 point that is not finite and a suppression on an operation with no
 automatic tabs are refused by name. MCP `edit_operation` sets the list with
 `{"tabs": {"suppress": [[x, y]]}}` and clears it with an empty list.
+
+**Moving the automatic tabs.** **Automatic tabs start offset** (Passes
+tab, shown while a contour has automatic tabs) moves the first automatic
+tab of each contour this far along its cut, counter-clockwise, from the
+middle of the contour's longest edge. The other tabs follow at the same
+pitch, and the count does not change. The offset wraps around the
+contour, and each tab still moves off a sharp corner or a manual tab as
+before. 0 (the default) lays the tabs where they always were. A value
+that is not a number, a negative value, a value over 100000 mm, and an
+offset with no automatic tabs are refused by name. MCP `edit_operation`
+sets it with `{"tabs": {"start_offset": 10}}`.
 
 **Corner loops and overcut.** Each outside corner that turns the cut by a
 stated angle or more can get a loop in the scrap, as a triangle or as an
@@ -256,4 +271,4 @@ head's offset applied. A mark that puts the torch outside the X or Y
 travel is refused by name. A marking head that the machine file does not
 state is refused by name too.
 
-Waterjet and laser setups do not have this operation yet (issue #5101).
+Waterjet and laser setups do not have this operation yet.

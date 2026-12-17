@@ -207,7 +207,7 @@ fn ra035_refuses_a_group_an_arc_punch_a_die_and_a_cutoff() {
 }
 
 /// The punch pair with both machine conditions and `first` / `second` on its two works.
-fn mixed_pair(first: &str, second: &str) -> String {
+pub(super) fn mixed_pair(first: &str, second: &str) -> String {
     let script = include_str!("../../../../examples/agie/punch-pair.camscript");
     let rows = "conditions: [{\n  id: \"AGIE_QN2\", role: \"rough\", gap: 0.005, wire_diameter: 0.25\n}, {\n  id: \"AGIE_BERCO_RA035\", role: \"rough\", gap: 0.005, wire_diameter: 0.25\n}]";
     let script = script.replacen(

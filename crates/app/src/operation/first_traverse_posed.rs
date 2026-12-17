@@ -184,7 +184,7 @@ const SEEN_MAX: usize = 32;
 
 /// The declaration of one script text, loaded once per text: the stamp
 /// asks for it on every read, and a script load runs the whole script.
-fn declares_first(text: &str) -> bool {
+pub(super) fn declares_first(text: &str) -> bool {
     use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
     use std::sync::{Mutex, OnceLock};

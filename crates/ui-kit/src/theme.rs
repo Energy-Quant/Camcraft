@@ -176,16 +176,6 @@ pub struct Tokens {
     pub ribbon_tab_stroke: f32,
     /// Minimum point size when shrinking an overflowing ribbon cell label.
     pub font_label_min: f32,
-    /// Operation tab strip (#2066): row height, inner horizontal pad, inter-tab gap, bottom gap.
-    pub op_tab_h: f32,
-    pub op_tab_pad_x: f32,
-    pub op_tab_gap: f32,
-    pub op_tab_bottom_gap: f32,
-    /// Operation tab icon edge, icon-to-label gap, top corner radius and font size.
-    pub op_tab_icon_px: f32,
-    pub op_tab_icon_gap: f32,
-    pub op_tab_radius: u8,
-    pub font_op_tab: f32,
     /// Browser tree & pane (#2066): glyph edge, root left inset, per-depth indent.
     pub tree_glyph_px: f32,
     pub tree_inset_x: f32,
@@ -198,11 +188,8 @@ pub struct Tokens {
     pub tree_header_boost: f32,
     /// Active rule / row highlight / drop-target stroke thickness (px).
     pub highlight_stroke_px: f32,
-    /// Dropdown width, recent-list width, trigger gap and row inset in points (#2065).
+    /// Dropdown width, trigger gap and row inset in points (#2065).
     pub menu_width: f32,
-    /// Accepted from theme files, has no effect since #5959: the
-    /// recent-files list is the SolidCraft kit's menu, which sizes itself.
-    pub recent_width: f32,
     pub menu_gap: f32,
     pub menu_pad_x: f32,
 }
@@ -268,12 +255,10 @@ impl Tokens {
             ribbon_caption_row_h: _, ribbon_bottom_gap: _,
             window_margin: _, status_h: _, ribbon_tab_pad_x: _,
             ribbon_tab_gap: _, ribbon_tab_stroke: _,
-            font_label_min: _, op_tab_h: _, op_tab_pad_x: _, op_tab_gap: _,
-            op_tab_bottom_gap: _, op_tab_icon_px: _, op_tab_icon_gap: _,
-            op_tab_radius: _, font_op_tab: _, tree_glyph_px: _, tree_inset_x: _,
+            font_label_min: _, tree_glyph_px: _, tree_inset_x: _,
             tree_indent: _, tree_eye_reserve: _, tree_pad_x: _, tree_pad_y: _,
             tree_suffix_gap: _, tree_header_boost: _, highlight_stroke_px: _,
-            menu_width: _, recent_width: _, menu_gap: _, menu_pad_x: _,
+            menu_width: _, menu_gap: _, menu_pad_x: _,
         } = *self;
         // #655: the SolidCraft skinning model - windows on the panel ground with a hairline, header
         // fills one step up, hover and pressed fills that keep the ink.

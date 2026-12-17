@@ -7,7 +7,10 @@ use super::probe::Cutter;
 use super::types::Warning;
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
-use crate::stock_sim::{check_ops, subtract_moves, Dexel, SimOp, StockError, POSED_REFUSAL};
+use crate::stock_sim::{check_ops, Dexel, SimOp, StockError, POSED_REFUSAL};
+#[path = "nc_cut.rs"]
+mod nc_cut;
+use nc_cut::cut;
 
 /// Maximum 3D stations sampled along one rapid segment before failing closed,
 /// matching `verify::rapids::MAX_STATIONS`.
@@ -15,6 +18,24 @@ const MAX_STATIONS: usize = 1 << 18;
 
 /// Smallest station spacing along a rapid segment, mm.
 const MIN_STEP: f64 = 0.01;
+
+/// Column-scan stations for one program (#6030). A cleared floor is
+/// proved from tile heights and spends none. One fine rapid beside
+/// standing stock is about 2000 stations (review of #5843); 8192 is a
+/// few of those, then the rest of the program is named not judged.
+const PROGRAM_STATIONS: usize = 8192;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RapidProbe {
+    Clear,
+    Hit,
+    NotJudged,
+}
+
+struct StationBudget {
+    left: usize,
+    spent: bool,
+}
 
 /// One section's cutting op and judged cutter geometry for [`simulate_and_check_rapids`].
 pub struct StockRapidSection<'a> {
@@ -34,6 +55,8 @@ pub struct StockRapidSection<'a> {
 /// Operates on column heights only (`Dexel` top array) and clears `dex.history`
 /// as subtractions lower columns (does not run side-on `carry_history`).
 /// Refuses any posed move (cutting moves and rapids alike) with [`POSED_REFUSAL`].
+/// A program that spends its column-scan budget names every later rapid
+/// [`Warning::RapidNotJudged`]: not clean, and not a stock hit.
 pub fn simulate_and_check_rapids(
     dex: &mut Dexel,
     sections: &[StockRapidSection<'_>],
@@ -49,6 +72,7 @@ pub fn simulate_and_check_rapids(
     }
 
     let chord_tol = (dex.cell * 0.25).max(1e-9);
+    let mut budget = StationBudget { left: PROGRAM_STATIONS, spent: false };
     let mut out = Vec::with_capacity(sections.len());
     for (sec_idx, section) in sections.iter().enumerate() {
         let moves = section.op.moves;
@@ -58,20 +82,29 @@ pub fn simulate_and_check_rapids(
             if m.kind != MoveKind::Rapid {
                 continue;
             }
-            let mut hit = rapid_hits_dex(dex, m, &section.cutter, tol, z_tol);
-            if hit && pending_start < i {
-                subtract_moves(dex, &section.op, &moves[pending_start..i], chord_tol);
+            if budget.spent {
+                warns.push(Warning::RapidNotJudged { at: i });
+                continue;
+            }
+            let mut probe = rapid_probe(dex, m, &section.cutter, tol, z_tol, &mut budget);
+            if probe == RapidProbe::Hit && pending_start < i {
+                cut(dex, section, &moves[pending_start..i], chord_tol);
                 pending_start = i + 1;
-                hit = rapid_hits_dex(dex, m, &section.cutter, tol, z_tol);
+                probe = rapid_probe(dex, m, &section.cutter, tol, z_tol, &mut budget);
             } else if pending_start == i {
                 pending_start = i + 1;
             }
-            if hit {
-                warns.push(Warning::RapidInStock { at: i });
+            match probe {
+                RapidProbe::Clear => {}
+                RapidProbe::Hit => warns.push(Warning::RapidInStock { at: i }),
+                RapidProbe::NotJudged => warns.push(Warning::RapidNotJudged { at: i }),
+            }
+            if budget.left == 0 || probe == RapidProbe::NotJudged {
+                budget.spent = true;
             }
         }
         if pending_start < moves.len() {
-            subtract_moves(dex, &section.op, &moves[pending_start..], chord_tol);
+            cut(dex, section, &moves[pending_start..], chord_tol);
         }
         if !warns.is_empty() {
             out.push((sec_idx, warns));
@@ -86,7 +119,7 @@ fn first_non_upright(moves: &[Move]) -> Option<usize> {
     })
 }
 
-fn rapid_hits_dex(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64) -> bool {
+fn rapid_probe(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64, budget: &mut StationBudget) -> RapidProbe {
     if !(m.from.is_finite()
         && m.to.is_finite()
         && cutter.radius.is_finite()
@@ -99,49 +132,87 @@ fn rapid_hits_dex(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64) 
         && z_tol.is_finite()
         && z_tol >= 0.0)
     {
-        return true;
+        return RapidProbe::Hit;
     }
     let d = (cutter.radius - tol.max(dex.cell * 0.25)).max(0.0);
+    let rr = d + dex.cell * 0.5;
     let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
     if m.arc.is_none() && dx * dx + dy * dy <= z_tol * z_tol {
-        if m.to.z >= m.from.z - z_tol {
-            return false;
+        if m.to.z >= m.from.z - z_tol || m.to.z >= dex.stock_z - z_tol {
+            return RapidProbe::Clear;
         }
-        return m.to.z < dex.stock_z - z_tol
-            && disc_hits_dex(dex, Point2::new(m.to.x, m.to.y), m.to.z, d, cutter, z_tol);
+        return probe_disc(dex, Point2::new(m.to.x, m.to.y), m.to.z, d, rr, cutter, z_tol, budget);
     }
 
     let seg_tol = tol.min(dex.cell * 0.25).max(1e-4);
     let step = (d / 8.0).min(dex.cell).max(MIN_STEP);
     for (p0, p1) in m.segments3(seg_tol) {
-        if p0.z.min(p1.z) >= dex.stock_z - z_tol {
+        let z_lo = p0.z.min(p1.z);
+        if z_lo >= dex.stock_z - z_tol {
+            continue;
+        }
+        if window_clear(dex, p0.x.min(p1.x), p0.y.min(p1.y), p0.x.max(p1.x), p0.y.max(p1.y), rr, z_lo, z_tol) {
             continue;
         }
         let sdx = p1.x - p0.x;
         let sdy = p1.y - p0.y;
         let sdz = p1.z - p0.z;
-        let len_xy = sdx.hypot(sdy);
-        let len_3d = len_xy.max(sdz.abs());
+        let len_3d = sdx.hypot(sdy).max(sdz.abs());
         if !len_3d.is_finite() {
-            return true;
+            return RapidProbe::Hit;
         }
         let n = (len_3d / step).ceil();
         if n > MAX_STATIONS as f64 {
-            return true;
+            return RapidProbe::NotJudged;
         }
         let n = (n as usize).max(1);
         for k in 0..=n {
             let t = k as f64 / n as f64;
             let z = p0.z + sdz * t;
-            if z < dex.stock_z - z_tol {
-                let c = Point2::new(p0.x + sdx * t, p0.y + sdy * t);
-                if disc_hits_dex(dex, c, z, d, cutter, z_tol) {
-                    return true;
-                }
+            if z >= dex.stock_z - z_tol {
+                continue;
+            }
+            let c = Point2::new(p0.x + sdx * t, p0.y + sdy * t);
+            match probe_disc(dex, c, z, d, rr, cutter, z_tol, budget) {
+                RapidProbe::Clear => {}
+                other => return other,
             }
         }
     }
-    false
+    RapidProbe::Clear
+}
+
+/// The tip is the low point (`Cutter::lift_at` is never negative). A
+/// window whose columns all stand at or below `z` is clear, with no
+/// per-column scan.
+#[allow(clippy::too_many_arguments)] // the disc window, the rapid height and the tolerance
+fn window_clear(dex: &Dexel, x0: f64, y0: f64, x1: f64, y1: f64, rr: f64, z: f64, z_tol: f64) -> bool {
+    let cell = dex.cell;
+    let lo = |v: f64, o: f64| ((v - rr - o) / cell).floor().max(0.0) as usize;
+    let hi = |v: f64, o: f64, n: usize| ((v + rr - o) / cell).ceil().min(n as f64) as usize;
+    let (max, non_finite) = dex.rect_top(lo(x0, dex.x0), hi(x1, dex.x0, dex.nx), lo(y0, dex.y0), hi(y1, dex.y0, dex.ny));
+    !non_finite && z + z_tol >= max
+}
+
+#[allow(clippy::too_many_arguments)] // the station, the cutter and the program budget
+fn probe_disc(
+    dex: &Dexel,
+    q: Point2,
+    z: f64,
+    d: f64,
+    rr: f64,
+    cutter: &Cutter,
+    z_tol: f64,
+    budget: &mut StationBudget,
+) -> RapidProbe {
+    if window_clear(dex, q.x, q.y, q.x, q.y, rr, z, z_tol) {
+        return RapidProbe::Clear;
+    }
+    if budget.left == 0 {
+        return RapidProbe::NotJudged;
+    }
+    budget.left -= 1;
+    if disc_hits_dex(dex, q, z, d, cutter, z_tol) { RapidProbe::Hit } else { RapidProbe::Clear }
 }
 
 fn disc_hits_dex(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, z_tol: f64) -> bool {

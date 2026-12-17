@@ -37,6 +37,7 @@ UI_STRINGS = {
     "Simulate": UI + "panes/table.rs",
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "browser_tree.rs",
+    "This setup states its WCS origin from the rotary pivot": UI + "setup_rotary_pivot.rs",
     "Library": UI + "machine_page.rs",
     "Units": UI + "stock_page.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",
@@ -185,8 +186,8 @@ class FirstFourAxisPart(unittest.TestCase):
         self.assertEqual(project()["machine"]["machine"]["model"], name)
         self.assertEqual(project()["post"], {"named": "Tormach PathPilot"})
         self.assertEqual(project()["units"], "in")
-        rotary = [p for p in machine["kinematics"]["default"]["parts"][0]["parts"]
-                  if p.get("type") == "rotary"]
+        rotary = [p for p in machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"]
+                  if p.get("type") == "rotary"]  # base, Y, X (#4124)
         self.assertEqual(len(rotary), 1)
         self.assertEqual((rotary[0]["name"], rotary[0]["axis"]), ("A", [1.0, 0.0, 0.0]))
         self.assertNotIn("travel", rotary[0])
@@ -313,7 +314,7 @@ class FirstFourAxisPart(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertTrue(path.is_file())
                 self.assertIn(f"`{path.relative_to(ROOT).as_posix()}`", text)
-        self.assertIn("camcraft-cli process  <job.camproj> [-o <out.nc>]",
+        self.assertIn("camcraft-cli process  <job.cc> [-o <out.nc>]",
                       (ROOT / "crates/app/src/cli.rs").read_text())
 
     def test_page_is_linked_from_getting_started_first_run_and_multi_axis(self):
@@ -352,6 +353,28 @@ class FirstFourAxisPart(unittest.TestCase):
         self.assertIn("`haas.cps` uses the same time law for an A about X", feed)
         self.assertIn("Inverse-time feed for arbitrary rotary configurations", missing)
         self.assertIn("The Tormach and Haas continuous modes cover an A table about X", missing)
+
+    def test_right_side_section_names_the_shipped_file_and_its_pin(self):
+        text = flat((ROOT / "site/content/guide/multi-axis/continuous-4-axis.md")
+                    .read_text())
+        right = text.split("## A rotary on the right side of the table")[1].split("## Recipe:")[0]
+        right_file = ROOT / "assets/machines/tormach-770mx-microarc4-right.mch"
+        machine = json.loads(right_file.read_text())
+        self.assertIn(f"**{machine['general']['model']}**", right)
+        self.assertIn(f"(`{right_file.name}`)", right)
+        rotary = machine["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["parts"][0]  # base, Y, X (#4124)
+        self.assertEqual((rotary["name"], rotary["axis"]), ("A", [-1.0, 0.0, 0.0]))
+        self.assertIn('`"axis": [-1.0, 0.0, 0.0]`', right)
+        # Each A word that the section names is an index of the left-side program.
+        indexes = [l for l in PROGRAM.read_text().splitlines() if l.startswith("G0 A")]
+        self.assertIn(", ".join(f"`{a}`" for a in indexes), right)
+        self.assertIn("G0 A180", indexes)
+        self.assertIn("the face under the bar posts `G0 A-180`", right)
+        suite = ROOT / "crates/app/tests/first_4axis_part_right_side.rs"
+        self.assertIn(f"(`{suite.relative_to(ROOT).as_posix()}`)", right)
+        name = "the_first_4axis_part_on_the_right_side_posts_the_turned_program"
+        self.assertIn(f"`{name}`", right)
+        self.assertIn(f"fn {name}()", suite.read_text())
 
 
 if __name__ == "__main__":

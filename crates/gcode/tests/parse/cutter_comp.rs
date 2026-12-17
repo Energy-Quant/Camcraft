@@ -41,13 +41,11 @@ fn near(a: (f64, f64), b: Point3) -> bool {
     (a.0 - b.x).abs() <= TOL && (a.1 - b.y).abs() <= TOL
 }
 
-/// The moves of section 0 on lines `first..=last`, in order, with their lines.
+/// The moves on lines `first..=last`, in order, with their lines, from every section.
 fn moves_between(p: &ParsedProgram, first: usize, last: usize) -> Vec<(usize, Move)> {
-    let s = &p.sections[0];
-    s.toolpath
-        .moves
+    p.sections
         .iter()
-        .zip(&s.move_lines)
+        .flat_map(|s| s.toolpath.moves.iter().zip(&s.move_lines))
         .filter(|(_, l)| (first..=last).contains(*l))
         .map(|(m, l)| (*l, *m))
         .collect()
@@ -270,7 +268,7 @@ fn the_contour_control_comp_golden_expands_to_the_cutter_centre() {
     let nc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/golden/nc/contour_control_comp.nc"));
     let opts = ParseOptions { references: ReferencePositions::zero(), ..with_d(&[(1, 3.0)]) };
     let p = parse_in_time(nc, &opts).expect("the golden parses under compensation");
-    for (engage, z) in [(15, 2.5), (25, 0.0)] {
+    for (engage, z) in [(14, 2.5), (24, 0.0)] {
         let path = &[
             line(engage, (5.0, -9.0), (5.0, -3.0)),
             line(engage + 1, (5.0, -3.0), (0.0, -3.0)),
@@ -288,11 +286,162 @@ fn the_contour_control_comp_golden_expands_to_the_cutter_centre() {
         let level = moves_between(&p, engage, engage + 6);
         assert!(level.iter().all(|(_, m)| (m.from.z - z).abs() <= TOL && (m.to.z - z).abs() <= TOL));
     }
-    let comps = &p.sections[0].toolpath.comps;
+    // #6320: the G43 block's rapid comes before the spindle start, in a section of its own.
+    let cut = p.sections.iter().find(|s| s.move_lines.contains(&14)).expect("the cut's section");
+    let comps = &cut.toolpath.comps;
     assert_eq!(comps.len(), 2, "one span per level");
     for c in comps {
         assert_eq!((c.side, c.radius), (CompSide::Left, 3.0));
-        assert!(c.is_sane(&p.sections[0].toolpath.moves));
+        assert!(c.is_sane(&cut.toolpath.moves));
         assert!(c.programmed.iter().any(|m| near((10.0, 10.0), m.to)), "the part corner rides the span");
     }
+}
+
+#[test]
+fn g40_z_retract_followed_by_m30_retracts_at_offset_xy_and_ends_cleanly() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25.
+M30";
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract before M30 must succeed");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+    ]);
+    let retract = moves_between(&p, 6, 6);
+    assert_eq!(retract.len(), 1);
+    assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    let tp = &p.sections[0].toolpath;
+    assert!(tp.comps.is_empty(), "Z-only retract before M30 has no XY cancel, so no CompSpan is recorded");
+    assert_eq!(
+        tp.notes,
+        vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
+    );
+}
+
+#[test]
+fn g40_z_retract_followed_by_xy_move_retracts_at_offset_xy_then_cancels() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25.
+G0 X15. Y15.
+M30";
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract then XY cancel");
+    assert_centre_path(&p, 3, 7, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+        line(7, (9.0, 10.0), (15.0, 15.0)),
+    ]);
+    let retract = moves_between(&p, 6, 6);
+    assert_eq!(retract.len(), 1);
+    assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    let tp = &p.sections[0].toolpath;
+    assert_eq!(tp.comps.len(), 1, "XY cancel after G40 Z retract records the CompSpan");
+    assert!(tp.comps[0].is_sane(&tp.moves));
+    assert!(tp.notes.is_empty(), "unexpected notes: {:?}", tp.notes);
+}
+
+#[test]
+fn g40_z_retract_followed_by_arc_is_refused_by_line() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25.
+G3 X15. Y15. I0. J5.
+M30";
+    let err = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect_err("arc cancel after G40 Z retract must be refused");
+    assert_eq!(err.line(), 7, "{err}");
+}
+
+#[test]
+fn g40_z_retract_same_block_m30_retracts_at_offset_xy() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25. M30";
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("same-block G40 Z retract + M30 must succeed");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+    ]);
+    let retract = moves_between(&p, 6, 6);
+    assert_eq!(retract.len(), 1);
+    assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+    let tp = &p.sections[0].toolpath;
+    assert!(tp.comps.is_empty());
+    assert_eq!(
+        tp.notes,
+        vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
+    );
+}
+
+#[test]
+fn g40_z_retract_followed_by_m2_or_eof_retracts_at_offset_xy() {
+    let body = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 Z25.";
+    for nc in [format!("{body}\nM2"), body.to_string()] {
+        let p = parse_in_time(&nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract before M2/EOF");
+        assert_centre_path(&p, 3, 6, &[
+            line(3, (0.0, -5.0), (0.0, 1.0)),
+            line(4, (0.0, 1.0), (9.0, 1.0)),
+            line(5, (9.0, 1.0), (9.0, 10.0)),
+            line(6, (9.0, 10.0), (9.0, 10.0)),
+        ]);
+        let retract = moves_between(&p, 6, 6);
+        assert_eq!(retract.len(), 1);
+        assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
+        let tp = &p.sections[0].toolpath;
+        assert!(tp.comps.is_empty(), "Z-only retract before M2/EOF omits CompSpan");
+        assert_eq!(
+            tp.notes,
+            vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
+        );
+    }
+}
+
+#[test]
+fn g40_xy_cancel_same_block_m30_records_cancel_move_in_span() {
+    let nc = "\
+G21 G90 G17
+G0 X0. Y-5. Z0.
+G1 G41 X0. Y0. D1 F300
+G1 X10.
+G1 Y10.
+G40 G0 X15. Y15. M30";
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("same-block G40 XY + M30");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (15.0, 15.0)),
+    ]);
+    let tp = &p.sections[0].toolpath;
+    assert_eq!(tp.comps.len(), 1, "same-block G40 XY + M30 records CompSpan");
+    assert!(tp.comps[0].is_sane(&tp.moves));
+    assert!(tp.notes.is_empty(), "unexpected notes: {:?}", tp.notes);
 }

@@ -35,6 +35,8 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         Cmd::Undo => state.history.can_undo(),
         Cmd::Redo => state.history.can_redo(),
         Cmd::Run => state.selected_operation().is_some(),
+        Cmd::RegenerateStale => state.gen_jobs.counts.stale != 0,
+        Cmd::RegenerateAll => state.gen_jobs.counts.any,
         Cmd::Delete => state.has_selection(),
         // The family gate by pairing (M3.2 E, M5.2 A) is the command
         // door's law; since M6.2 the ribbon's plan already hides
@@ -42,7 +44,7 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         // in depth - the live gate is the tool list: a kind with no
         // tool cannot cut whatever its section says.
         Cmd::Create(i) => {
-            let machine = camcraft_app::machine::kind_of(&state.world);
+            let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
             let kind_admits = camcraft_app::operation::KindInfo::ALL
                 .get(i)
                 .is_none_or(|k| k.admits(machine));
@@ -77,6 +79,8 @@ pub(in crate::egui_app) fn disabled_reason(c: Cmd, state: &State) -> Option<&'st
         Cmd::Undo => Some("Nothing to undo"),
         Cmd::Redo => Some("Nothing to redo"),
         Cmd::Run | Cmd::Copy => Some("Select an operation first"),
+        Cmd::RegenerateStale => Some("No stale operations"),
+        Cmd::RegenerateAll => Some("No operations to regenerate"),
         Cmd::Delete => Some("Select something first"),
         Cmd::Simulate | Cmd::Deviate => Some("Generate a toolpath first"),
         Cmd::Paste => Some("Copy an operation first"),
@@ -104,7 +108,7 @@ fn gate_note(c: Cmd, state: &State) -> Option<String> {
             "cannot add an operation: no tool in the document - add one (Setup > Tools)",
         ));
     }
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     let dark = camcraft_app::operation::KindInfo::ALL
         .get(i)
         .filter(|k| !k.admits(machine));
@@ -163,7 +167,7 @@ pub(in crate::egui_app) fn gate_route(c: Cmd, state: &State) -> Option<GateRoute
     if no_tool_for(i, state) {
         return Some(GateRoute::Tools);
     }
-    let machine = camcraft_app::machine::kind_of(&state.world);
+    let machine = camcraft_app::part_in_spindle::work_kind(&state.world, None);
     if camcraft_app::operation::KindInfo::ALL.get(i).is_some_and(|k| !k.admits(machine)) {
         return Some(GateRoute::Machine);
     }
@@ -181,11 +185,11 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
     match gate_route(c, state) {
         Some(GateRoute::Tools) => {
             actions::target(state, UiTarget::Tool(String::new()));
-            state.status = format!("{why} - opened the tool library");
+            *state.status = format!("{why} - opened the tool library");
         }
         Some(GateRoute::Stock) => {
             actions::target(state, UiTarget::Stock);
-            state.status = format!("{why} - opened the Stock page");
+            *state.status = format!("{why} - opened the Stock page");
         }
         Some(GateRoute::Machine) => {
             state.ribbon_more = None;
@@ -193,10 +197,11 @@ pub(in crate::egui_app) fn follow_gate(c: Cmd, state: &mut State) {
             state.ribbon_theme_open = false;
             state.ribbon_recent_open = None;
             let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
+            // #6570: the Machine node opens the Machines window.
             actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine));
-            state.status = format!("{why} - opened the Machine page");
+            *state.status = format!("{why} - opened the Machines window");
         }
-        None => state.status = why,
+        None => *state.status = why,
     }
 }
 
@@ -271,6 +276,8 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
             operation::Section::Mill2D => Icon::Pocket,
             operation::Section::Mill3D => Icon::Finish3D,
             operation::Section::Drilling => Icon::Drill,
+            // #6648: the probe's own glyph (a stylus, never a spindle).
+            operation::Section::Probing => Icon::Probe,
             operation::Section::MultiAxis => Icon::MultiAxisRough,
             // #661: turning has glyphs of its own now - the facing cut.
             operation::Section::Turning => Icon::Facing,
@@ -289,6 +296,8 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         Cmd::Undo => Some(Icon::Undo),
         Cmd::Redo => Some(Icon::Redo),
         Cmd::Run => Some(Icon::Generate),
+        Cmd::RegenerateStale => Some(Icon::BadgeStale),
+        Cmd::RegenerateAll => Some(Icon::OpGroup),
         Cmd::Delete => Some(Icon::Delete),
         Cmd::Frame => Some(Icon::FrameAll),
         Cmd::Paths => Some(Icon::Toolpaths),
@@ -300,6 +309,6 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         // its own word (no fitting glyph in the bundled set).
         Cmd::View | Cmd::Theme => None,
         // Menu and keyboard only (#4484): no ribbon cell, no glyph.
-        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings | Cmd::Nav(_) => None,
+        Cmd::Copy | Cmd::Paste | Cmd::Quit | Cmd::Projection | Cmd::Settings | Cmd::ApplyCutRecipe | Cmd::Nav(_) => None,
     }
 }

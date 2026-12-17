@@ -239,7 +239,7 @@ fn preview_3d(ui: &mut Ui, state: &mut State) {
         let (o, dir) = view.ray(at);
         match tool_body_view::pick(&state.tool_body_ui.facets, o, dir) {
             Some(hit) => state.apply_body_pick(hit),
-            None => state.status = "pick: no facet under the cursor".into(),
+            None => *state.status = "pick: no facet under the cursor".into(),
         }
     }
 }

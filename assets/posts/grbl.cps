@@ -8,6 +8,8 @@
 // M0, with the tool named in a comment), and an 80-character line
 // buffer. No vendor or CAM post script text and no other CAM's output
 // used; original work. The goldens lock this file's decisions.
+// #7321: the Carbide Motion refusals cite Carbide 3D's public guide
+// "Supported G-codes" (behaviour only).
 description = "Grbl 1.1 (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
@@ -178,6 +180,19 @@ function arcWord(k, v) { return wo(k, v, k === "X" ? orgX : (k === "Y" ? orgY : 
 function msg(s) {  // counted warning where the host offers message()
   if (typeof message === "function") message(s); else writeln("(" + s + ")");
 }
+// #7321: the machine file states that Carbide Motion runs the program
+// (`controller.grbl_control`). Carbide 3D's guide "Supported G-codes"
+// lists M6 as its tool change and M0 as "Program Pause and End", so an
+// M0 stop of this post is not known to resume there: each one is refused
+// by name. A one-tool program with no stop posts as before.
+function carbideMotion() {
+  return typeof machine !== "undefined" && machine && machine.grblControl === "carbide-motion";
+}
+function carbideStopRefuse(what, fix) {
+  msg(what + " is refused on " + clean(String(machine.name || "this machine")) +
+      ": Carbide Motion lists M6 as its tool change and M0 as program pause and end," +
+      " and the Grbl 1.1 post would write M0 - " + fix);
+}
 
 // #1359 (from #1357): a cut needs a turning spindle. spindleOn is true
 // from the preamble's spindle start (S.. M3) to the next M5 (every
@@ -307,7 +322,7 @@ function centerWords(p) {
 // included (#5421: Grbl v1.1 wiki, "Commands"), so all become spaces;
 // printable ASCII only, capped at 40 characters (a bounded line buffer).
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 // Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
 // each byte from 0x80 up (the extended real-time commands) out of the
 // serial stream at any position, also inside a comment (Grbl v1.1 wiki,
@@ -343,6 +358,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -353,9 +371,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -489,6 +509,12 @@ function startPreamble() {
   opNotes();
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move. Grbl writes no tool-change word, so the stop comes first: before
+  // the Z lift and before the operator loads the probe.
+  if (touchProbe) block(["M5"]);
   if (toolWait) {
     toolNote();
     retract();
@@ -498,6 +524,7 @@ function startPreamble() {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       if (toolsLoaded > 0) {
+        if (carbideMotion()) carbideStopRefuse("the change to T" + ni(tNo), "post each tool as its own program");
         note("TOOL CHANGE - LOAD T" + ni(tNo) + " - SET Z ZERO - RESUME");
         block(["M0"]);
       } else {
@@ -509,8 +536,6 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
   if (spindleWait && sRpm > 0 && reverseOk()) { block(["S" + ni(sRpm), spinRev ? "M4" : "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;
@@ -536,7 +561,10 @@ function afterOp() {
   }
   // The operator may take the tool out at either stop (#3445).
   if (ask === "optional-stop") { block(["M1"]); loadedTool = null; return; }
-  if (ask === "stop") { block(["M0"]); loadedTool = null; return; }
+  if (ask === "stop") {
+    if (carbideMotion()) carbideStopRefuse(coolantWho() + "the program stop after the operation", "post the operations after the stop as their own program");
+    block(["M0"]); loadedTool = null; return;
+  }
   if (ask === "home") {
     msg(coolantWho() + "going home after an operation is not posted by the Grbl 1.1 post - the G28/G30 positions are controller settings it cannot see; pick Optional stop or Program stop");
     return;

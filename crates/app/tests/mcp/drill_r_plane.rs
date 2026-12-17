@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 /// holes, 15 mm deep (`z = 5..20`), in the top face. Under corner G54 at
 /// `(-50, -30, 20)` the top face sits at program `Z0.` and the first hole
 /// stands at `X20. Y15.`.
-fn write_four_hole_block_stl(path: &std::path::Path) {
+pub(super) fn write_four_hole_block_stl(path: &std::path::Path) {
     let mut f: Vec<Triangle> = Vec::new();
     let outer = rect(-50.0, -30.0, 50.0, 30.0);
     cap(&outer, None, 0.0, false, &mut f);

@@ -49,7 +49,7 @@ fn add_button(ui: &mut Ui, state: &mut State) {
     if let Some(m) = picked(&r, items).and_then(|k| offers.get(k))
         && add_material(&mut state.tool_ui, *m)
     {
-        state.status = format!("{} row added - Apply writes it to the tool", m.label());
+        *state.status = format!("{} row added - Apply writes it to the tool", m.label());
     }
 }
 
@@ -110,9 +110,11 @@ fn suggest_button(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
     let Some(m) = pick else {
         return;
     };
-    let machine = camcraft_app::machine::of_setup(&state.world, None).1;
-    state.status = match suggest(&mut state.tool_ui, m, machine.as_ref()) {
-        Ok(()) => format!("{} row suggested - Apply writes it to the tool", m.label()),
+    // #6889: the same judged machine the MCP suggestion reads - the
+    // mounted machine, or the default machine file with none mounted.
+    let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&state.world, None);
+    *state.status = match suggest(&mut state.tool_ui, m, machine.as_ref()) {
+        Ok(()) => format!("{} row suggested (rpm and feed set) - Apply writes it to the tool", m.label()),
         Err(why) => format!("No suggestion: {why}"),
     };
 }
@@ -144,6 +146,6 @@ fn copy_button(ui: &mut Ui, state: &mut State) {
     let pick = Menu::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
     if let Some((n, rows)) = pick.and_then(|k| others.get(k).zip(rows.get(k))) {
         let count = copy_rows(&mut state.tool_ui, rows);
-        state.status = format!("{count} rows copied from tool {n} - Apply writes them to the tool");
+        *state.status = format!("{count} rows copied from tool {n} - Apply writes them to the tool");
     }
 }

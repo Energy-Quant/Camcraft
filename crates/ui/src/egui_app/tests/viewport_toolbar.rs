@@ -1,7 +1,7 @@
 //! #5892: the floating viewport toolbar carries the view and orientation
 //! controls by default, the person adds, removes and reorders its buttons
 //! (Settings > Viewport toolbar, or a right-click on the bar), the choice
-//! survives a restart, "Reset to defaults" brings the default set back, and
+//! survives a restart, "Restore page defaults" brings the default set back, and
 //! each button runs its command-table command.
 //! Provenance: our own tests over our own toolbar; no vendor material.
 //! Gate map: covers ui::egui_app::viewport_toolbar, ui::egui_app::settings_toolbar,
@@ -278,10 +278,11 @@ fn the_settings_page_edits_and_resets_the_bar() {
     h.run_steps(3);
     let items = bar::items(&h.state().state);
     assert_eq!((items[0], items[1]), (Nav::Right, Nav::Top), "Top moved one place to the right");
+    super::settings_window::apply(&mut h);
     assert_eq!(prefs::load(&dir.join(FILE_NAME)).0.viewport_toolbar.map(|l| l.len()), Some(items.len()));
-    h.get_by_role_and_label(Role::Button, settings_window::RESET).click();
-    h.run_steps(3);
-    assert!(bar::is_default(&h.state().state), "Reset to defaults brings the default set back");
+    super::settings_window::press(&mut h, settings_window::RESET);
+    assert!(bar::is_default(&h.state().state), "Restore page defaults brings the default set back");
+    super::settings_window::apply(&mut h);
     assert!(prefs::load(&dir.join(FILE_NAME)).0.viewport_toolbar.is_none());
 }
 
@@ -295,6 +296,6 @@ fn a_right_click_on_the_bar_opens_the_page() {
     button_at(&mut h, egui::PointerButton::Secondary, p, true);
     button_at(&mut h, egui::PointerButton::Secondary, p, false);
     h.run_steps(2);
-    assert!(h.state().state.settings_open);
-    assert_eq!(h.state().state.settings_section, Section::Toolbar);
+    assert!(h.state().state.settings.open);
+    assert_eq!(h.state().state.settings.section, Section::Toolbar as usize);
 }

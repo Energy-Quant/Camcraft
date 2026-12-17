@@ -70,7 +70,10 @@ fn cutter(ui: &mut Ui, state: &mut State) {
     grid::flute_row(ui, state);
     grid::corner_row(ui, state);
     if super::recipes_fill::rotating(state.tool_ui.tool_kind()) {
-        super::recipes_tab::flutes_row(ui, &mut state.tool_ui);
+        let u = state.units();
+        // #6889: the stated machine limits the held edit is judged by.
+        let lim = super::recipes_held::limits_of(&state.world);
+        super::recipes_tab::flutes_row(ui, &mut state.tool_ui, u, lim);
         super::super::tool_catalog_rows::helix_row(ui, &mut state.tool_ui);
         super::recipes_tab::tool_material_row(ui, &mut state.tool_ui);
     }

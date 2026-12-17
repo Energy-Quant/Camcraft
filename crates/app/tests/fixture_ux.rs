@@ -71,8 +71,8 @@ fn a_closed_jaw_is_judged_by_mesh_and_an_open_or_nan_one_by_box() {
     assert_eq!(state_of(&world, "NaN"), Some(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite))));
     // The row and page wording.
     assert_eq!(MeshState::Mesh.label(), "mesh");
-    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).label(), "box only: open mesh");
-    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)).label(), "box only: non-finite");
+    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).label(), "box only");
+    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)).label(), "box only");
     assert!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).detail().contains("not closed"));
     // A plain model is no fixture: no row.
     let e = model::spawn(&world, "Part");
@@ -87,7 +87,7 @@ fn two_fixtures_on_one_box_are_both_box_only() {
     plant(&world, &mut history, "A", cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)));
     plant(&world, &mut history, "B", cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)));
     assert_eq!(state_of(&world, "A"), Some(MeshState::BoxOnly(BoxReason::SharedBox)));
-    assert_eq!(state_of(&world, "B").map(|s| s.label()), Some("box only: shared box".to_owned()));
+    assert_eq!(state_of(&world, "B").map(|s| s.label()), Some("box only".to_owned()));
 }
 
 #[test]
@@ -171,6 +171,7 @@ fn face_world() -> (World, History) {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -252,6 +253,7 @@ fn housing(d: f64) -> Machine {
 
 fn face_params() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -337,6 +339,18 @@ fn tooled_world() -> (World, History) {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     (world, history)
+}
+
+/// #7037: workholding clear of the pass on a machine with no stated
+/// spindle housing. The dry post hold of the Post dialog lets the program
+/// through, with the not-checked line: never a plain pass.
+#[test]
+fn the_dry_post_hold_lets_an_unchecked_housing_through_with_its_line() {
+    let (world, mut history) = face_world();
+    plant(&world, &mut history, "Far", cube(p(200.0, 200.0, -5.0), p(220.0, 220.0, 5.0)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    let hold = posting::post_hold(&world, false).expect("the post lets it through");
+    assert!(hold.is_some_and(|l| l.contains("spindle housing") && l.contains("Face1")), "not every check ran");
 }
 
 #[test]

@@ -75,7 +75,7 @@ fn block_with_hole(floor: Option<f64>) -> Mesh {
 }
 
 fn contour_op(stepdown: f64, leave: f64) -> OpParams {
-    OpParams::Contour {
+    OpParams::Contour { floor_stock: 0.0,
         stock_to_leave: leave,
         clearance_z: Height::fixed(30.0),
         retract_z: Height::fixed(25.0),
@@ -390,16 +390,16 @@ fn the_gouge_clause_speaks_the_document_s_units() {
     let clause = sim_clause(&world);
     let problem = clause.problem.expect("a located gouge is a problem");
     assert!(problem.starts_with("gouge: program cuts below the model in "), "{problem}");
-    assert!(problem.contains("worst") && problem.contains(" in at ("), "the inch clause: {problem}");
+    assert!(problem.contains("worst") && problem.contains(" in into the part at ("), "the inch clause: {problem}");
     assert!(!problem.contains("mm"), "no millimeters in an inch document: {problem}");
     units::set(&world, Unit::Millimeters);
     let mm = sim_clause(&world).problem.expect("the same gouge");
-    assert!(mm.contains(" mm at ("), "mm mode keeps its sentence: {mm}");
+    assert!(mm.contains(" mm into the part at ("), "mm mode keeps its sentence: {mm}");
 }
 
 #[test]
 fn a_face_cut_into_the_part_is_a_gouge() {
-    let face = |cut: f64| OpParams::Face { holes: Default::default(),
+    let face = |cut: f64| OpParams::Face { floor_stock: 0.0, holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 4.0,

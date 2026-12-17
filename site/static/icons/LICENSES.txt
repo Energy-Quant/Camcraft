@@ -55,6 +55,8 @@ the Tabler set below. (The exclusion lists here are the only record of
 which pixels are ours, so both headings name the same files.) The
 Rotary Flow glyph (`op-rotary-flow`, #2827) joins the same set: drawn
 original for #2826's flow band, on the same 24-unit grid, no vendor
+material. The Rotary Guided glyph (`op-rotary-guided`, #6463) joins it
+too: drawn original for the guided passes, on the same grid, no vendor
 material.
 
 ## Tabler Icons (file-plus, folder-open, file-import, device-floppy, arrow-back-up, arrow-forward-up, trash, tools PNGs, act-report PNG and assets/ui/svg/act-report.svg - loaded by crates/ui/src/egui_app/icons.rs; the chevron-down and chevron-right geometry, as SVG source in crates/ui/src/egui_app/layout/kit_icons.rs)
@@ -200,9 +202,13 @@ the SMLib and SM_API components of NVIDIA's USD BRep, Apache-2.0. Linked as a
 dependency of camcraft-kernel only; no source copied into this repo. Since
 #916 it is taken as a git dependency at one commit of the owner's fork,
 https://github.com/NeoTech/solidcore, rev
-fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the fork's main, fast-forwarded
-to upstream tangency-labs/solidcore main on 2026-11-24, #3767); before that
-it was the crates.io release 1.0.1.
+57944e68a47dea39fda65a0e7fb295746a907436 (#7290). That commit is the fork's
+main, fast-forwarded to upstream tangency-labs/solidcore main on 2026-12-16;
+the fork's URL serves it. From #6304 to #7290 the rev was
+3e0426aadbdd391394c86ea70d4c80a27c1cd22c (upstream main of 2026-12-08, the
+solidcore tree of SolidCraft 0.59.0). Before #6304 the rev was fa67b3f560b7a8d59e99cb728f72f85e91dee2da (the
+fork's main, fast-forwarded to upstream main on 2026-11-24, #3767); before
+that it was the crates.io release 1.0.1.
 
 The same commit supplies the other crates of that workspace camcraft-kernel
 links: `solidcore-step` (the STEP reader, written from ISO 10303-21 and
@@ -214,14 +220,23 @@ NOTICE file. `solidcore-step` and the Part 21 parser in `solidcore-record`
 say in their sources that they came from the SolidCraft project (MIT OR
 Apache-2.0) with their history, and `solidcore-tess` that its mesher was
 moved from SolidCraft; all are taken here under Apache-2.0, as the
-workspace licenses them.
+workspace licenses them. From #6304 `solidcore` links more crates of the
+same workspace, each Apache-2.0 by the workspace's licence and covered by
+the same LICENSE and NOTICE: `solidcore-kernel`, `solidcore-numerics`,
+`solidcore-sweep`, `solidcore-blend`, `solidcore-offset`,
+`solidcore-deform`, `solidcore-forms`, `solidcore-failure`, `cad-values`,
+`cad-geom`, `cad-mesh` and `cad-refusals`. From #7290 it also links
+`solidcore-nurbs` (the former `cad-nurbs`), `solidcore-develop`,
+`solidcore-faceted`, `solidcore-hlr`, `solidcore-local`, `solidcore-meshfit`,
+`solidcore-par`, `solidcore-threads` and `solidcore-weld-values`, same
+workspace, same LICENSE and NOTICE.
 
 Apache-2.0 section 4 asks that redistributions carry the License and
 the NOTICE file's attribution text: both follow, verbatim. The NOTICE and
 LICENSE files at the pinned commit are byte-identical to those of the
 published 1.0.1 crate (checked with `git diff solidcore-v1.0.1 55d0e763 --
-NOTICE LICENSE`: no difference; the blobs at fa67b3f5 are the same as at
-55d0e763).
+NOTICE LICENSE`: no difference; the blobs at fa67b3f5, 3e0426aa and 57944e68 are
+the same as at 55d0e763).
 
 NOTICE (verbatim):
 
@@ -467,8 +482,9 @@ LICENSE (verbatim):
 `solidcraft-ui-kit`, `solidcraft-theme` and `solidcraft-look` come from
 SolidCraft (https://github.com/tangency-labs/solidcraft), rev
 feb7a6ceaafe7c436fd439ac3932cfeb60b3b636, unchanged, as a git dependency
-(the same rev as the egui family above, #658). No source is copied into this
-repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the SolidCraft UI kit from a pinned git revision".
+(the same rev as the egui family above, #658). Those dependency crates are not
+copied into this repository. Decision: `RECOMMENDED.md`, entry "#655 - Use the
+SolidCraft UI kit from a pinned git revision".
 
 Licence. At this rev the SolidCraft workspace `Cargo.toml` states
 `license = "MIT OR Apache-2.0"`, and each SolidCraft crate below takes it from
@@ -485,6 +501,28 @@ Recorded fact: the SolidCraft maintainers also gave CamCraft written
 permission to use the kit (request: tangency-labs/solidcraft#15340; grant
 reported by the NeoTech/Camcraft maintainer on 2026-11-29). The licence above
 does not depend on it.
+
+Starting with #7030, CamCraft also contains a selective adaptation of the
+platform-independent title-bar data in SolidCraft's
+`crates/ui-kit/src/window_chrome.rs` and
+`crates/ui-kit/src/window_chrome/caption.rs`, plus its main-window Win32 frame
+in `apps/solidcraft/src/native_frame.rs`, from commit
+`f6c96216790db2919f160f531981975550bf5c6c`. Copyright (c) 2026 the
+SolidCraft maintainers. CamCraft takes the Apache-2.0 option for these copied
+primitives; the Apache-2.0 text is reproduced in the solidcore section.
+SolidCraft records the original implementation as VectorCraft's
+`crates/ui-egui/src/titlebar.rs` (MIT OR Apache-2.0). The adapted files are
+`crates/ui-kit/src/window_chrome.rs` and
+`crates/ui-kit/src/window_chrome/caption.rs`, plus
+`crates/ui/src/egui_app/shell_window/native_frame.rs` and its `frame`,
+`helpers`, and `hit` modules. CamCraft kept the pure metrics, layout, actions,
+hit geometry, DPI calculation, main-window procedure, resize hits, caption
+messages, title-bar geometry, and taskbar adjustment. It removed pop-out
+registration, class-icon handling, smooth-drag preference, recovery machinery,
+painting, and the application UI, and added checked egui-point and physical-
+pixel conversion. The recorded permission for this UI reuse applies as
+stated above. No SolidCraft branding, artwork, theme, icons, or complete
+application-bar UI enters CamCraft through this adaptation.
 
 Packages that this kit adds to `Cargo.lock`, with the `license` value that
 each `Cargo.toml` states at the locked version:

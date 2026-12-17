@@ -100,6 +100,9 @@ impl SetOperationDoNotTouch {
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let op = model::operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        if let Some(why) = op.params.face_floor_stock_refusal() {
+            return Err(CommandError::Invalid(why.into()));
+        }
         validate_do_not_touch(world, op.params.kind(), &dnt, Some(&op.src), &op.area)?;
         if op.area.do_not_touch == dnt {
             return Ok(None);

@@ -2,7 +2,8 @@
 //! `state.save_guard.held`, because the project file on disk changed after
 //! the window opened or saved it. The three
 //! buttons answer through `actions::resolve_overwrite`; Escape or the
-//! close button is Cancel.
+//! close button is Cancel. Enter answers nothing: a decision prompt has no
+//! default answer (#6176).
 //!
 //! Provenance: our own layout, the unsaved-changes prompt's shape; the kit's
 //! `Confirm`. No HSMWorks material.
@@ -19,9 +20,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         return;
     };
     let name = file_name(path);
-    // Enter answers Save As: the answer that keeps the file on disk is the
-    // primary one, and Overwrite is the secondary left action (Prime Directive).
-    let labels = super::kit_prompt::Labels { ok: "Save As", left: "Overwrite", cancel: "Cancel", enter: true };
+    // Save As, the answer that keeps the file on disk, is the primary one;
+    // Overwrite is the secondary left action. Only a click answers.
+    let labels = super::kit_prompt::Labels { ok: "Save As", left: Some("Overwrite"), cancel: "Cancel" };
     let title = format!("{name}: the file on disk changed");
     let answer = super::kit_prompt::ask(ctx, Id::unique("overwrite-prompt"), ("status_warning", &title, Tone::Warning), &labels, super::kit_prompt::takes_keys(state, super::kit_prompt::Prompt::Overwrite), |ui| {
         super::kit_prompt::message(ui, format!(

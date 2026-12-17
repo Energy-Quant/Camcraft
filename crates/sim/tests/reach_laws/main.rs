@@ -3,8 +3,12 @@
 //! module keeps its own provenance and Gate map.
 
 mod axis_door;
+mod leaning_holder;
 mod envelope_lateral_rapid;
+mod envelope_rapid_depth;
 mod flute_reach;
+mod kerf_helix;
+mod kerf_reach;
 mod midmove_pose;
 mod midturn_hidden_backstop;
 mod midturn_swept_band;
@@ -15,6 +19,7 @@ mod radial_rapids;
 mod ramp_rest;
 mod real_tip;
 mod sideways_rapids;
+mod stepped_holder;
 mod straight_move_reach;
 mod thin_stock;
 mod tilt_tolerance;

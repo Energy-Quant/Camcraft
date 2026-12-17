@@ -253,14 +253,15 @@ mod gizmo_tests {
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
         let labels = overlay_labels(&state, 1.0);
-        for want in ["G54", "Setup2/WCS"] {
-            let label = labels
-                .iter()
-                .find(|(_, _, text)| text == want)
-                .unwrap_or_else(|| panic!("{want} labels its own origin: {labels:?}"));
+        // #7015: each triad carries its setup's post's offset name, so two
+        // Fanuc setups both read G54; the entity name no longer shows.
+        let g54: Vec<_> = labels.iter().filter(|(_, _, text)| text == "G54").collect();
+        assert_eq!(g54.len(), 2, "one name for each triad: {labels:?}");
+        assert!(!labels.iter().any(|(_, _, text)| text == "Setup2/WCS"), "{labels:?}");
+        for label in g54 {
             assert!(
                 label.1.iter().copied().fold(0.0f32, f32::max) > 0.85,
-                "offset names read bright against the letters: {want} {:?}",
+                "offset names read bright against the letters: {:?}",
                 label.1
             );
         }
@@ -293,12 +294,11 @@ mod gizmo_tests {
         state.drain_actions();
         set_origin(&mut state, [50.0, 0.0, 0.0], 0.0);
         state.toggle_setup_display("Setup1"); // #1494: another setup's triad needs its eye on
-        assert!(overlay_labels(&state, 1.0).iter().any(|(_, _, text)| text == "G54"));
+        // #7015: both triads read G54 now (each setup's own post names it).
+        let count = |state: &State| overlay_labels(state, 1.0).iter().filter(|(_, _, text)| text == "G54").count();
+        assert_eq!(count(&state), 2);
         State::toggle_visibility(&mut state.hidden_offsets, "G54");
-        let texts: Vec<String> =
-            overlay_labels(&state, 1.0).into_iter().map(|(_, _, text)| text).collect();
-        assert!(!texts.iter().any(|t| t == "G54"), "the pane's eye and the label agree: {texts:?}");
-        assert!(texts.iter().any(|t| t == "Setup2/WCS"), "the other offset keeps its name: {texts:?}");
+        assert_eq!(count(&state), 1, "the pane's eye and the label agree: the hidden triad drops its name");
     }
 
     #[test]
@@ -520,7 +520,7 @@ mod path_tests {
                 "Face1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -568,7 +568,7 @@ mod path_tests {
         // colour, in their own list - none rides on the path lines.
         let arrows = crate::path_overlay::toolpath_overlay(&state).arrows.flat();
         assert!(!arrows.is_empty(), "the feeds show their direction");
-        let ink = crate::egui_app::colorvision::palette_of(&state.world).arrow;
+        let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
         assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
         assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
@@ -690,7 +690,7 @@ mod path_tests {
                 "Skin1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Contour { tilt: None,
+                OpParams::Contour { floor_stock: 0.0, tilt: None,
                     stock_to_leave: 0.0,
                     clearance_z: Height::fixed(20.0),
                     retract_z: Height::fixed(15.0),
@@ -848,7 +848,7 @@ mod preview_tests {
                 name: "Face1".into(),
                 tool: "EM-0400-2FL".into(),
                 src: SrcRef::Stock,
-                params: OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(19.5),
@@ -887,7 +887,7 @@ mod preview_tests {
         // read, never a leftover from the last generation.
         state.pending.push_back(CommandKind::EditOperationParams {
             name: "Face1".into(),
-            params: OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(10.0),
@@ -1190,7 +1190,7 @@ mod feature_pick_tests {
                 "G1",
                 "EM-0400-2FL",
                 SrcRef::Stock,
-                OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+                OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                     stepover: 3.0,
                     clearance_z: Height::fixed(25.0),
                     cut_z: Height::fixed(4.5),
@@ -1423,7 +1423,7 @@ mod height_plane_tests {
     use camcraft_app::tools::catalog;
 
     fn contour(clearance_z: Height) -> OpParams {
-        OpParams::Contour { tilt: None,
+        OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z,
             retract_z: Height::fixed(15.0),
@@ -1451,7 +1451,7 @@ mod height_plane_tests {
     }
 
     fn pocket() -> OpParams {
-        OpParams::Pocket { pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
+        OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, tilt: None, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             stepover: 3.0,
             stock_to_leave: 0.0,
@@ -1558,7 +1558,7 @@ mod height_plane_tests {
     fn height_planes_stand_in_only_when_the_level_is_undrawn() {
         let staged = state_with(
             "F1",
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1584,7 +1584,7 @@ mod height_plane_tests {
         // Unstaged: region_z IS the cut, one outline at one level.
         let flat = state_with(
             "F2",
-            OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(18.0),
@@ -1721,7 +1721,7 @@ mod height_plane_tests {
         // level it will never cut. Staged, Top appears at the first level,
         // and editing the draft walks it live, the same honesty rule the
         // depth kinds follow.
-        let face_at = |top_z: Option<Height>| OpParams::Face { holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
+        let face_at = |top_z: Option<Height>| OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 8.0,
             clearance_z: Height::fixed(15.0),
             cut_z: Height::fixed(2.0),
@@ -1769,7 +1769,7 @@ mod height_plane_tests {
     fn the_heights_key_values_follow_referenced_planes() {
         // The key shows resolved heights, and the value follows a change
         // to the reference without requiring an edit to the operation.
-        let params = OpParams::Contour { tilt: None,
+        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::of(HeightReference::TopOfStock, 5.0),
             retract_z: Height::fixed(15.0),
@@ -1824,7 +1824,7 @@ mod height_plane_tests {
         // The same reference with G54 never placed: no rectangle at a
         // guessed z, no chip claiming a number. The planes that DO
         // resolve keep theirs - an honest mixed state, drawn as one.
-        let params = OpParams::Contour { tilt: None,
+        let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(25.0),
             retract_z: Height::fixed(15.0),

@@ -198,6 +198,20 @@ pub fn overlap_issue(
     None
 }
 
+/// Transform every protected triangle and edge endpoint in place (for `WcsYaw` frame entry).
+pub(super) fn transform_spec(spec: &mut AvoidSpec, mut map: impl FnMut(Point3) -> Point3) {
+    for item in &mut spec.items {
+        for tri in &mut item.tris {
+            *tri = Triangle::new(map(tri.a), map(tri.b), map(tri.c));
+        }
+        for (a, b) in &mut item.edges {
+            let [pa, pb] = [*a, *b].map(|p| map(Point3::new(p[0], p[1], p[2])));
+            *a = [pa.x, pa.y, pa.z];
+            *b = [pb.x, pb.y, pb.z];
+        }
+    }
+}
+
 #[must_use]
 pub(super) fn spec_of(
     items: Vec<AvoidItem>,
@@ -252,7 +266,6 @@ pub(super) fn finish_centre_area(
     region: &Region,
     spec: Option<&AvoidSpec>,
     fp: &Finish3DParams,
-    yaw: Option<super::wcs_yaw::WcsYaw>,
 ) -> Result<Option<Region>, GenError> {
     let Some(spec) = spec.filter(|s| !s.is_empty()) else { return Ok(clip) };
     let keepout = spec.keepout_region(fp.bottom_z, fp.clearance_z, AVOID_PAD)
@@ -260,12 +273,7 @@ pub(super) fn finish_centre_area(
     if keepout.is_empty() {
         return Ok(clip);
     }
-    // Material and the centre area already use the WCS generation frame.
-    // The independent final check keeps the original setup-frame spec.
-    let keepout = match yaw {
-        Some(yaw) => super::wcs_yaw::WcsYaw { origin: yaw.origin, yaw_rad: -yaw.yaw_rad }.exit_region(&keepout)?,
-        None => keepout,
-    };
+    // Material, centre area, and `spec` share `W_gen`; `SavedS` restores `avoid_spec` before `protect_path`.
     let allowed = match &clip {
         Some(c) => c.clone(),
         None => region.offset(fp.tool_diameter * 0.5)?,
@@ -320,6 +328,24 @@ fn clearance_problems(path: &Toolpath, spec: &AvoidSpec) -> Vec<String> {
 /// Live post/verify check over every active cached operation with "Do not touch" configured.
 #[must_use]
 pub fn live_avoid_problems(world: &World) -> Vec<String> {
+    avoid_problems(world, None)
+}
+
+/// PR #5824 review (#760, #1174): the opening-traverse problems for the
+/// script that actually posts, where `script` gives the text of the
+/// script each operation's setup posts through (an explicit script: the
+/// same for every op). Only an operation whose mounted post declares
+/// `rotariesBeforeTraverse` while its script does not is read again,
+/// through every pose; the poster adds these to the live gate's.
+#[must_use]
+pub fn script_avoid_problems(world: &World, script: &ScriptOf<'_>) -> Vec<String> {
+    avoid_problems(world, Some(script))
+}
+
+/// The text of the script an operation's declared setup posts through.
+pub type ScriptOf<'a> = dyn Fn(Option<&str>) -> Option<String> + 'a;
+
+fn avoid_problems(world: &World, script: Option<&ScriptOf<'_>>) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else {
@@ -330,6 +356,13 @@ pub fn live_avoid_problems(world: &World) -> Vec<String> {
         }
         let Some(cache) = model::toolpath_of(world, &e) else {
             continue;
+        };
+        // A script read only re-reads what the mount skipped; an
+        // unresolved script is the poster's own refusal.
+        let text = match script.map(|f| f(op.setup.as_deref())) {
+            None => None,
+            Some(Some(t)) if super::avoid_approach::skipped_by_mount(world, op.setup.as_deref(), &op.params, &t) => Some(t),
+            Some(_) => continue,
         };
         if let Some(why) = do_not_touch_unsupported(op.params.kind()) {
             problems.push(format!("{name}: {why}"));
@@ -357,7 +390,11 @@ pub fn live_avoid_problems(world: &World) -> Vec<String> {
         let holder = crate::tool_body::stack(&geom, body.as_ref()).with_neck(neck);
         let cutter = Cutter::of(&tool).with_body(&geom, &holder);
         let spec = spec_of(items, op.area.do_not_touch.clearance, &op.params, cutter);
-        problems.extend(clearance_problems(&cache.path, &spec).into_iter().map(|why| format!("{name}: {why}")));
+        if text.is_none() {
+            problems.extend(clearance_problems(&cache.path, &spec).into_iter().map(|why| format!("{name}: {why}")));
+        }
+        let approach = super::avoid_approach::live_problems(world, op.setup.as_deref(), &op.params, &cache.path, &spec, text.as_deref());
+        problems.extend(approach.into_iter().map(|why| format!("{name}: {why}")));
     }
     problems
 }
