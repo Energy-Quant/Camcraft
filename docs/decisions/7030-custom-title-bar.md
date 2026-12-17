@@ -52,6 +52,17 @@ auto-hide taskbar adjustment. Explicit OpenGL startup and hook failure keep
 the system title bar. The UI-kit caption registry forwards the native
 pointer, press, and right-click input back into egui.
 
+The isolated native-frame stage keeps the decorated Windows frame by default.
+It still installs the hook on supported Windows backends; without published
+caption geometry it leaves native maximize and title-bar menu messages to
+Windows. The in-app bar state stays off until a later stage draws and answers
+the caption and can remove those decorations. An automatic OpenGL fallback
+uninstalls the hook. If another
+subclass is current, the hook leaves it in place and retains its saved
+procedure for forwarding until destruction. Non-Windows viewport commands
+remain with egui-winit; only Windows minimize uses the direct Win32 path,
+with egui-winit as the fallback if the native handle is unavailable.
+
 The multi-document commit parks a complete inactive `State` in a move-only
 slot behind a stable document ID. Switching exchanges the states and moves
 only application-wide settings back into the newly active state. This keeps

@@ -1125,6 +1125,7 @@ dependencies = [
  "image",
  "objc2 0.5.3",
  "pollster 0.4.0",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
@@ -1138,6 +1139,7 @@ dependencies = [
  "tracing-subscriber",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "windows-sys 0.61.2",
  "winit",
  "winresource",
 ]

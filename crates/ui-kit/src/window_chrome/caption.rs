@@ -9,7 +9,8 @@
 //! (SolidCraft is MIT OR Apache-2.0). CamCraft removes SolidCraft's window
 //! registry and platform hooks, and adds checked point/pixel conversions.
 
-use egui::{Pos2, Rect};
+use egui::{Context, Pos2, Rect, ViewportId};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// A rectangle in client-area physical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,6 +106,218 @@ impl CaptionLayout {
             CaptionHit::Drag
         }
     }
+}
+
+const MAX_PENDING_CLICKS: usize = 4;
+
+struct Window {
+    id: u64,
+    ui: Option<(Context, ViewportId)>,
+    layout: Option<CaptionLayout>,
+    pixels_per_point: f32,
+    hooked: bool,
+    maximize_pressed: bool,
+    pointer: Option<(i32, i32)>,
+    told: Option<(i32, i32)>,
+    presses: Vec<(i32, i32)>,
+    secondary_clicks: Vec<(i32, i32)>,
+}
+
+impl Window {
+    fn new(id: u64) -> Self {
+        Self {
+            id,
+            ui: None,
+            layout: None,
+            pixels_per_point: 1.0,
+            hooked: false,
+            maximize_pressed: false,
+            pointer: None,
+            told: None,
+            presses: Vec::new(),
+            secondary_clicks: Vec::new(),
+        }
+    }
+}
+
+static WINDOWS: Mutex<Vec<Window>> = Mutex::new(Vec::new());
+
+fn windows() -> MutexGuard<'static, Vec<Window>> {
+    WINDOWS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn report(window: u64, change: impl FnOnce(&mut Window) -> bool) {
+    let ui = {
+        let mut windows = windows();
+        let Some(entry) = windows.iter_mut().find(|entry| entry.id == window) else {
+            return;
+        };
+        if !change(entry) {
+            return;
+        }
+        entry.ui.clone()
+    };
+    if let Some((ctx, viewport)) = ui {
+        ctx.request_repaint_of(viewport);
+    }
+}
+
+/// Publish the title bar laid out for `window` in this pass.
+///
+/// `None` means that this pass has no caption, for example in full-screen mode.
+pub fn publish(
+    window: u64,
+    ctx: &Context,
+    viewport: ViewportId,
+    pixels_per_point: f32,
+    layout: Option<CaptionLayout>,
+) {
+    let mut windows = windows();
+    let entry = if let Some(entry) = windows.iter_mut().find(|entry| entry.id == window) {
+        entry
+    } else if layout.is_some() {
+        windows.push(Window::new(window));
+        let Some(entry) = windows.last_mut() else {
+            return;
+        };
+        entry
+    } else {
+        return;
+    };
+    entry.ui = Some((ctx.clone(), viewport));
+    if positive_scale(pixels_per_point) {
+        entry.pixels_per_point = pixels_per_point;
+    }
+    entry.layout = layout;
+}
+
+/// Mark `window` as one whose native hit test is answered by the platform.
+pub fn hooked(window: u64) {
+    let mut windows = windows();
+    if let Some(entry) = windows.iter_mut().find(|entry| entry.id == window) {
+        entry.hooked = true;
+    } else {
+        let mut entry = Window::new(window);
+        entry.hooked = true;
+        windows.push(entry);
+    }
+}
+
+#[must_use]
+pub fn is_hooked(window: u64) -> bool {
+    windows()
+        .iter()
+        .any(|entry| entry.id == window && entry.hooked)
+}
+
+/// The maximize button of `window` is pressed by the native system.
+#[must_use]
+pub fn maximize_pressed(window: u64) -> bool {
+    windows()
+        .iter()
+        .any(|entry| entry.id == window && entry.maximize_pressed)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PointerChange {
+    Same,
+    Moved((i32, i32)),
+    Left,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Reported {
+    pub pointer: PointerChange,
+    pub pointer_at: Option<(i32, i32)>,
+    pub presses: Vec<(i32, i32)>,
+    pub secondary_clicks: Vec<(i32, i32)>,
+    pub pixels_per_point: f32,
+}
+
+pub(super) fn take_reported(window: u64) -> Option<Reported> {
+    let mut windows = windows();
+    let entry = windows.iter_mut().find(|entry| entry.id == window)?;
+    let pointer = match (entry.pointer, entry.told) {
+        (now, told) if now == told => PointerChange::Same,
+        (Some(at), _) => PointerChange::Moved(at),
+        (None, _) => PointerChange::Left,
+    };
+    entry.told = entry.pointer;
+    let reported = Reported {
+        pointer,
+        pointer_at: entry.pointer,
+        presses: std::mem::take(&mut entry.presses),
+        secondary_clicks: std::mem::take(&mut entry.secondary_clicks),
+        pixels_per_point: entry.pixels_per_point,
+    };
+    let changed = reported.pointer != PointerChange::Same
+        || !reported.presses.is_empty()
+        || !reported.secondary_clicks.is_empty();
+    (changed || reported.pointer_at.is_some()).then_some(reported)
+}
+
+/// The native hit at client pixel `(x, y)`.
+#[must_use]
+pub fn hit(window: u64, x: i32, y: i32) -> CaptionHit {
+    windows()
+        .iter()
+        .find(|entry| entry.id == window)
+        .and_then(|entry| entry.layout.as_ref())
+        .map_or(CaptionHit::Outside, |layout| layout.hit(x, y))
+}
+
+/// The bar and maximize rectangle for the system title-bar query.
+#[must_use]
+pub fn title_bar(window: u64) -> Option<(PxRect, Option<PxRect>)> {
+    windows()
+        .iter()
+        .find(|entry| entry.id == window)
+        .and_then(|entry| entry.layout.as_ref())
+        .map(|layout| (layout.bar, layout.maximize))
+}
+
+pub fn pointer(window: u64, at: Option<(i32, i32)>) {
+    report(window, |entry| {
+        let changed = entry.ui.is_some() && entry.pointer != at;
+        if changed {
+            entry.pointer = at;
+        }
+        changed
+    });
+}
+
+pub fn set_maximize_pressed(window: u64, pressed: bool) -> bool {
+    let mut was = false;
+    report(window, |entry| {
+        was = entry.maximize_pressed;
+        entry.maximize_pressed = pressed;
+        was != pressed
+    });
+    was
+}
+
+pub fn pressed(window: u64, x: i32, y: i32) {
+    report(window, |entry| {
+        let kept = entry.ui.is_some() && entry.presses.len() < MAX_PENDING_CLICKS;
+        if kept {
+            entry.presses.push((x, y));
+        }
+        kept
+    });
+}
+
+pub fn secondary_click(window: u64, x: i32, y: i32) {
+    report(window, |entry| {
+        let kept = entry.ui.is_some() && entry.secondary_clicks.len() < MAX_PENDING_CLICKS;
+        if kept {
+            entry.secondary_clicks.push((x, y));
+        }
+        kept
+    });
+}
+
+pub fn closed(window: u64) {
+    windows().retain(|entry| entry.id != window);
 }
 
 fn positive_scale(value: f32) -> bool {

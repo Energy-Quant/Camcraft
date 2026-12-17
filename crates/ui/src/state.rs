@@ -2091,6 +2091,9 @@ pub struct State {
     /// #157: the GPU the window came up on (`gpu::describe`'s line),
     /// set once by the windowed shell; `None` headless.
     pub gpu_line: Option<String>,
+    /// The native window uses the in-app application bar as its title bar.
+    /// A failed Windows hook or the OpenGL fallback keeps the system frame.
+    pub custom_titlebar: bool,
     /// M2.3 program material sim: None while the Deviate cell is dark,
     /// `Some` while its sheet paints the stock's place. Frozen evidence
     /// of one program state, exactly like [`PostView`]'s text - never a
@@ -2625,6 +2628,7 @@ impl State {
             report_title: String::new(),
             frame_rate: crate::egui_app::frame_rate::FrameRate::default(),
             gpu_line: None,
+            custom_titlebar: false,
             spindle_as_vc: false,
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),

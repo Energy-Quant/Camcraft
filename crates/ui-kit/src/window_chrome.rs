@@ -28,6 +28,88 @@ pub const WIDTH: f32 = 3.0 * BUTTON_WIDTH;
 /// Room used by the macOS traffic lights when the bar integrates with them.
 pub const TRAFFIC_LIGHTS: f32 = 76.0;
 
+/// Install the caption input bridge once for an egui context.
+pub fn install(ctx: &egui::Context) {
+    let key = egui::Id::NULL.with("camcraft-system-caption-installed");
+    if !ctx.data(|data| data.get_temp::<bool>(key).unwrap_or(false)) {
+        ctx.add_plugin(SystemCaption);
+        ctx.data_mut(|data| data.insert_temp(key, true));
+    }
+}
+
+struct SystemCaption;
+
+impl egui::Plugin for SystemCaption {
+    fn debug_name(&self) -> &'static str {
+        "camcraft_system_caption"
+    }
+
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let Some(window) = input
+            .viewports
+            .get(&input.viewport_id)
+            .and_then(|viewport| viewport.native_window)
+        else {
+            return;
+        };
+        if let Some(reported) = caption::take_reported(window) {
+            give_reported(ctx, input, &reported);
+        }
+    }
+}
+
+fn click(
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+    modifiers: egui::Modifiers,
+) -> [egui::Event; 3] {
+    let button_event = |pressed| egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    };
+    [
+        egui::Event::PointerMoved(pos),
+        button_event(true),
+        button_event(false),
+    ]
+}
+
+fn give_reported(ctx: &egui::Context, input: &mut egui::RawInput, reported: &caption::Reported) {
+    let at = |(x, y): (i32, i32)| {
+        pos2(
+            x as f32 / reported.pixels_per_point,
+            y as f32 / reported.pixels_per_point,
+        )
+    };
+    let modifiers = ctx.input(|input| input.modifiers);
+    let mut first = Vec::new();
+    for press in &reported.presses {
+        first.extend(click(at(*press), egui::PointerButton::Primary, modifiers));
+    }
+    for press in &reported.secondary_clicks {
+        first.extend(click(at(*press), egui::PointerButton::Secondary, modifiers));
+    }
+    match reported.pointer {
+        caption::PointerChange::Left => first.push(egui::Event::PointerGone),
+        caption::PointerChange::Moved(pointer) => {
+            input.events.push(egui::Event::PointerMoved(at(pointer)));
+        }
+        caption::PointerChange::Same => {
+            if let Some(pointer) = reported.pointer_at
+                && input
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::PointerGone))
+            {
+                input.events.push(egui::Event::PointerMoved(at(pointer)));
+            }
+        }
+    }
+    input.events.splice(0..0, first);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Caption {
     Minimize,

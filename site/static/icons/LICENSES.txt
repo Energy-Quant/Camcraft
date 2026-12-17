@@ -500,19 +500,24 @@ does not depend on it.
 Starting with #7030, CamCraft also contains a selective adaptation of the
 platform-independent title-bar data in SolidCraft's
 `crates/ui-kit/src/window_chrome.rs` and
-`crates/ui-kit/src/window_chrome/caption.rs`, from commit
+`crates/ui-kit/src/window_chrome/caption.rs`, plus its main-window Win32 frame
+in `apps/solidcraft/src/native_frame.rs`, from commit
 `f6c96216790db2919f160f531981975550bf5c6c`. Copyright (c) 2026 the
 SolidCraft maintainers. CamCraft takes the Apache-2.0 option for these copied
 primitives; the Apache-2.0 text is reproduced in the solidcore section.
 SolidCraft records the original implementation as VectorCraft's
 `crates/ui-egui/src/titlebar.rs` (MIT OR Apache-2.0). The adapted files are
 `crates/ui-kit/src/window_chrome.rs` and
-`crates/ui-kit/src/window_chrome/caption.rs`. CamCraft kept the pure metrics,
-layout, actions, hit geometry, and DPI calculation. It removed the window
-registry, hooks, painting, native frame, and application UI, and added checked
-egui-point and physical-pixel conversion. The recorded permission for this
-UI reuse applies as stated above. No SolidCraft branding, artwork, theme,
-icons, or native implementation enters CamCraft through this adaptation.
+`crates/ui-kit/src/window_chrome/caption.rs`, plus
+`crates/ui/src/egui_app/shell_window/native_frame.rs` and its `frame`,
+`helpers`, and `hit` modules. CamCraft kept the pure metrics, layout, actions,
+hit geometry, DPI calculation, main-window procedure, resize hits, caption
+messages, title-bar geometry, and taskbar adjustment. It removed pop-out
+registration, class-icon handling, smooth-drag preference, recovery machinery,
+painting, and the application UI, and added checked egui-point and physical-
+pixel conversion. The recorded permission for this UI reuse applies as
+stated above. No SolidCraft branding, artwork, theme, icons, or complete
+application-bar UI enters CamCraft through this adaptation.
 
 Packages that this kit adds to `Cargo.lock`, with the `license` value that
 each `Cargo.toml` states at the locked version:
