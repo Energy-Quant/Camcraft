@@ -105,3 +105,17 @@ fn dpi_change_refuses_zero_or_negative_inputs() {
     assert_eq!(dpi_scaled_size((0, 777), 96, 144), None);
     assert_eq!(dpi_scaled_size((1001, -1), 96, 144), None);
 }
+
+#[test]
+fn caption_input_plugin_installs_once_per_context() {
+    let ctx = egui::Context::default();
+    let other = egui::Context::default();
+    let key = egui::Id::NULL.with("camcraft-system-caption-installed");
+    assert!(!ctx.data(|data| data.get_temp::<bool>(key).unwrap_or(false)));
+    install(&ctx);
+    install(&ctx);
+    assert!(ctx.data(|data| data.get_temp::<bool>(key).unwrap_or(false)));
+    assert!(!other.data(|data| data.get_temp::<bool>(key).unwrap_or(false)));
+    install(&other);
+    assert!(other.data(|data| data.get_temp::<bool>(key).unwrap_or(false)));
+}

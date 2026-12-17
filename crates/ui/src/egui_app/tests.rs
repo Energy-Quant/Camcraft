@@ -98,6 +98,7 @@ mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
 mod op_page_names;
+mod op_pane_width;
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -147,6 +148,8 @@ mod structural;
 mod rotary_stated_axis;
 // #2827: the Rotary Flow band's Passes tab - axis group, band rows, guide hint.
 mod rotary_flow_page;
+// #7342: Rotary Flow's lean or shift - each disables the other.
+mod rotary_flow_lean_page;
 // #6463: the Rotary Guided page - rows, window, two guides, generate.
 mod rotary_guided_page;
 // #2181: the transport row of the calculation before playback.

@@ -48,24 +48,38 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
     let r = ui
-        .allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown(ui, id, selected, names))
+        .allocate_ui(Vec2::new(width, h), |ui| {
+            // A long shown name is cut to the column; in a row's left to
+            // right layout it would widen the button past the pane (#5962).
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            solidcraft_ui_kit::dropdown(ui, id, selected, names)
+        })
         .inner;
     clear_empty_name(&r);
-    r
+    // A name that the column cuts shows in full on hover.
+    match names.get(*selected) {
+        Some(name) if text_want(ui, &[name]) > r.rect.width() + 0.5 => r.on_hover_text(*name),
+        _ => r,
+    }
 }
 
 /// The width a dropdown needs for `texts`: `min` at least, grown to the
 /// widest text plus the arrow and padding, never past the room left (#6302:
 /// a long shown value is not cut).
 fn fit_width(ui: &Ui, min: f32, texts: &[&str]) -> f32 {
+    text_want(ui, texts).max(min).min(ui.available_width().max(min))
+}
+
+/// The width that a button shows `texts` in full: the widest text plus the
+/// arrow and the padding.
+fn text_want(ui: &Ui, texts: &[&str]) -> f32 {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let ink = ui.visuals().text_color();
     let widest = texts
         .iter()
         .map(|t| ui.painter().layout_no_wrap((*t).to_owned(), font.clone(), ink).size().x)
         .fold(0.0_f32, f32::max);
-    let want = widest + 2.0 * ui.spacing().button_padding.x + ui.spacing().icon_width + 16.0;
-    want.max(min).min(ui.available_width().max(min))
+    widest + 2.0 * ui.spacing().button_padding.x + ui.spacing().icon_width + 16.0
 }
 
 /// The kit's dropdown menu (#6302) with caller-drawn rows (built only

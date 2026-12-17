@@ -75,3 +75,46 @@ fn point_and_pixel_conversion_refuses_bad_scales_and_rectangles() {
     }
     assert_eq!(PxRect::from_points(Rect::NOTHING, 1.0), None);
 }
+
+#[test]
+fn the_platform_reads_the_published_bar_and_queued_input() {
+    const WINDOW: u64 = 0xCA70_0001;
+    let ctx = egui::Context::default();
+    let layout = layout();
+    hooked(WINDOW);
+    publish(
+        WINDOW,
+        &ctx,
+        egui::ViewportId::ROOT,
+        1.5,
+        Some(layout.clone()),
+    );
+    assert!(is_hooked(WINDOW));
+    assert_eq!(hit(WINDOW, 930, 20), CaptionHit::MaximizeButton);
+    assert_eq!(
+        title_bar(WINDOW),
+        Some((layout.bar, layout.maximize)),
+        "the system reads the same caption geometry"
+    );
+    pointer(WINDOW, Some((930, 20)));
+    pressed(WINDOW, 500, 20);
+    secondary_click(WINDOW, 500, 20);
+    set_maximize_pressed(WINDOW, true);
+    let reported = take_reported(WINDOW).expect("native events are waiting");
+    assert_eq!(reported.pointer, PointerChange::Moved((930, 20)));
+    assert_eq!(reported.pointer_at, Some((930, 20)));
+    assert_eq!(reported.presses, [(500, 20)]);
+    assert_eq!(reported.secondary_clicks, [(500, 20)]);
+    assert_eq!(reported.pixels_per_point, 1.5);
+    assert!(maximize_pressed(WINDOW));
+    pointer(WINDOW, None);
+    assert_eq!(
+        take_reported(WINDOW).expect("the pointer left").pointer,
+        PointerChange::Left
+    );
+    publish(WINDOW, &ctx, egui::ViewportId::ROOT, 1.5, None);
+    assert_eq!(hit(WINDOW, 500, 20), CaptionHit::Outside);
+    assert!(title_bar(WINDOW).is_none());
+    closed(WINDOW);
+    assert!(!is_hooked(WINDOW));
+}

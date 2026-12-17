@@ -114,6 +114,13 @@ pub struct Action<'a> {
 /// the secondaries plain, the destructive ones pushed to the far right
 /// in the danger ink. Returns the index of the clicked action.
 pub fn action_bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
+    // The bar keeps to the visible pane, so the destructive verb at the far
+    // right stays on screen when a wider row widened the page (#5962).
+    let room = super::pane_cut(ui);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| bar(ui, actions)).inner
+}
+
+fn bar(ui: &mut Ui, actions: &[Action<'_>]) -> Option<usize> {
     let mut clicked = None;
     ui.separator();
     let draw = |ui: &mut Ui, i: usize, a: &Action<'_>, clicked: &mut Option<usize>| {

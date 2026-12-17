@@ -40,6 +40,8 @@ mod rotary_flow_spiral;
 mod rotary_guided;
 #[path = "operations/rotary_flow_no_arc_on_a.rs"]
 mod rotary_flow_no_arc_on_a;
+#[path = "operations/rotary_flow_lean.rs"]
+mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
