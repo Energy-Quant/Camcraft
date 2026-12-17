@@ -1,7 +1,8 @@
 //! #3898: the built-in ER collets. Pinned: each series of the holder
 //! library's ER table has one collet for each whole millimetre of its
 //! range; a built-in ER chuck takes only the collets of its own series;
-//! a collet takes only the straight shanks of its bore; and a built-in
+//! a collet clamps a straight shank from its nominal bore down by one
+//! millimetre, and not below the series minimum (#6939); and a built-in
 //! chuck, collet and solid tool resolve to a tool with the gauge length
 //! of the chuck plus the stick-out. Provenance: our own tests over our
 //! own catalogue.
@@ -11,6 +12,7 @@ use camcraft_app::component_library::{self as lib, LibraryComponent};
 use camcraft_app::schema::{AssemblyLink, DocumentComponent};
 use camcraft_app::tool_assembly::{Mount, derive};
 use camcraft_tools::component::{ComponentKind, CuttingItem, ToolComponent};
+use camcraft_tools::holder_library::{BORE_SLACK, ER32};
 
 const CHUCK: &str = "builtin:holder:BT40 ER32";
 const COLLET: &str = "builtin:collet:ER32 12";
@@ -52,16 +54,29 @@ fn a_built_in_er_chuck_takes_its_collets_and_a_collet_takes_its_shank() {
 
     let held: Vec<&str> = compatible_children(&get(&all, COLLET).component, comps.iter().copied()).into_iter().map(|f| f.component.id()).collect();
     assert!(held.contains(&TOOL), "{held:?}");
+    // The 12 mm collet's band is [11, 12]. 11 mm is in it; 10 mm is not.
+    assert!(held.contains(&"builtin:tool:DR-1100"), "11 mm is inside the band: {held:?}");
+    assert!(!held.contains(&"builtin:tool:DR-1000"), "10 mm is below the band: {held:?}");
+    let lower = 12.0 - ER32.collapse;
     for id in &held {
         let ComponentKind::CuttingItem(CuttingItem::Solid { tool, .. }) = get(&all, id).component.kind() else { panic!("{id} is not a solid tool") };
-        assert!((tool.shank_d - 12.0).abs() < 1e-9, "{id}: shank {}", tool.shank_d);
+        assert!(
+            tool.shank_d + BORE_SLACK >= lower && tool.shank_d <= 12.0 + BORE_SLACK,
+            "{id}: shank {} is outside the 12 mm collet band",
+            tool.shank_d
+        );
     }
 
     // "Show compatible parts" on a built-in tool now finds its collets.
     let parents: Vec<&str> = compatible_parents(&get(&all, TOOL).component, comps.iter().copied()).into_iter().map(|f| f.component.id()).collect();
     for series in ["ER20", "ER25", "ER32", "ER40"] {
         assert!(parents.contains(&format!("builtin:collet:{series} 12").as_str()), "{series}: {parents:?}");
+        assert!(
+            parents.contains(&format!("builtin:collet:{series} 13").as_str()),
+            "{series} 13 mm collet also clamps 12 mm: {parents:?}"
+        );
     }
+    assert!(!parents.iter().any(|id| id.ends_with(" 11")), "12 mm is above the 11 mm collet: {parents:?}");
     assert!(!parents.iter().any(|id| id.starts_with("builtin:collet:ER11 ") || id.starts_with("builtin:collet:ER16 ")), "{parents:?}");
 }
 
