@@ -243,6 +243,7 @@ fn a_patch_pick_names_all_its_faces_and_a_missing_pick_names_none() {
             GeoSel { entity: "post".into(), feature: FeatureSel::Face(1) },
         ],
         active_operation: None,
+        selected_entities: Vec::new(),
     };
     let options = LiveOptions { selection: Some(selection), ..LiveOptions::default() };
     let answer = answer_live_with(&world, &mut h, None, &line(2, "get_selection", json!({})), &options);

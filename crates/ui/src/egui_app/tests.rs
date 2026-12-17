@@ -1731,10 +1731,10 @@ fn click_in_viewport_selects_model() {
         "the queued command outlived the drain"
     );
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    assert!(model::is_selected(&st.world, &block), "click did not select the model");
+    assert!(st.selection.is_selected(&st.world, &block), "click did not select the model");
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
     assert!(
-        !model::is_selected(&st.world, &op),
+        !st.selection.is_selected(&st.world, &op),
         "a model click must move the highlight off the operation"
     );
 }

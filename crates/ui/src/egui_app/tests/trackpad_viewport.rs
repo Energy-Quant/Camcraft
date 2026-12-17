@@ -35,7 +35,7 @@ fn precision_trackpad_scroll_pans_without_selection_or_history() {
         h.state().state.cam.pitch,
         h.state().state.cam.dist,
     );
-    let selected = camcraft_app::model::selected_names(&h.state().state.world);
+    let selected = h.state().state.selected_names();
     h.state_mut().state.history.mark_clean();
 
     wheel(
@@ -53,7 +53,7 @@ fn precision_trackpad_scroll_pans_without_selection_or_history() {
     assert!(state.trackpad_navigation);
     assert!(!state.history.is_dirty());
     assert!(state.pending.is_empty());
-    assert_eq!(camcraft_app::model::selected_names(&state.world), selected);
+    assert_eq!(state.selected_names(), selected);
     assert!(
         painted(&h)
             .iter()

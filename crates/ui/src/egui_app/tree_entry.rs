@@ -41,7 +41,7 @@ pub(super) fn entry_row(
     if entry.as_ref().is_some_and(|e| e.suppressed) {
         suffix.push_str("  SUPPRESSED");
     }
-    let selected = camcraft_app::model::is_selected(&state.world, entity);
+    let selected = state.selection.is_selected(&state.world, entity);
     push_row(rows, leaves, name.to_owned(), suffix, tree_rows::Kind::Section, Some(Icon::Post), selected, false, depth, Leaf::Entry(name.to_owned()));
 }
 

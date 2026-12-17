@@ -217,7 +217,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
             let classes =
                 if struck.contains(&name) { vec![crate::viewport::STRUCK_CLASS; verts.len()] } else { Vec::new() };
             let source = camcraft_app::pick::source_partition(&state.world, &entity); // #6582: the wire's source faces
-            GpuPart { source, verts, selected: model::is_selected(&state.world, &entity), stock: false, fill: false, classes }
+            GpuPart { source, verts, selected: state.selection.is_selected(&state.world, &entity), stock: false, fill: false, classes }
         })
         .collect();
     drop(models);
@@ -283,7 +283,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                     parts.push(GpuPart {
                         source: None,
                         verts,
-                        selected: model::is_selected(&state.world, &entity),
+                        selected: state.selection.is_selected(&state.world, &entity),
                         stock: true,
                         fill: false,
                         classes: Vec::new(),

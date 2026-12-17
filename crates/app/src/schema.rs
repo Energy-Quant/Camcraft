@@ -204,11 +204,6 @@ pub struct SourceFaces {
 #[derive(Component, Debug, Clone)]
 pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces> }
 
-/// Selection marker (tag). Only `SelectEntity` writes it (AGENTS.md: changes
-/// go through commands); the tree and viewport read it to highlight.
-#[derive(Component, Debug)]
-pub struct Selected;
-
 /// The setup's raw material, stored as parameters (`stock` module). Only
 /// `SetStock` writes it, and it always sits on the entity named `STOCK_NAME`,
 /// whose `Facets` mirror the meshed shape (render and pick need no special
@@ -1170,7 +1165,6 @@ pub fn register_schema(world: &World) {
     world.component::<SolidRanges>();
     world.component::<SourceFaces>();
     world.component::<BrepFaces>();
-    world.component::<Selected>();
     world.component::<StockDef>();
     world.component::<StockSourceOnly>();
     world.component::<StockMaterial>();

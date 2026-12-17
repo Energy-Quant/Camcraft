@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
-    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
 };
@@ -1906,6 +1906,8 @@ pub struct State {
     /// Bumped whenever selection changed; re-sends the vertex stream (the
     /// selection tint is baked per vertex) without re-uploading geometry.
     pub selection_version: u64,
+    /// The picked entities: view state, never saved, never a step (#6894).
+    pub selection: camcraft_app::selection::Selection,
     /// Viewport image rect in logical screen coords; the shell publishes it
     /// each frame, `interact` hit-tests pointer events against it.
     pub viewport_rect: ([f32; 2], [f32; 2]),
@@ -2626,7 +2628,7 @@ impl State {
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),
             doc_version: 0,
-            selection_version: 0,
+            selection_version: 0, selection: Default::default(),
             viewport_rect: ([0.0, 0.0], [0.0, 0.0]),
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),
@@ -3433,16 +3435,6 @@ impl State {
         }
     }
 
-    /// Name of the selected entity if it is an operation (single selection
-    /// in practice; the first one wins).
-    #[must_use]
-    pub fn selected_operation(&self) -> Option<String> {
-        model::selected_names(&self.world).into_iter().find(|name| {
-            model::find_by_name(&self.world, name)
-                .is_some_and(|e| model::is_operation(&self.world, &e))
-        })
-    }
-
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
@@ -3569,6 +3561,7 @@ impl State {
             pick_mode: Some(pick_mode),
             geometry_picks: self.op_ui.geo.clone(),
             active_operation: (!self.op_ui.name.is_empty()).then(|| self.op_ui.name.clone()),
+            selected_entities: self.selected_names(),
         }
     }
 
@@ -3590,7 +3583,7 @@ impl State {
         };
         self.ai_chat.submit(
             &self.world,
-            self.selected_operation(),
+            (self.selected_names(), self.selected_operation()),
             &self.history,
             &self.ai_mcp_tx,
             None,
@@ -3778,7 +3771,7 @@ impl State {
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
-                let names = model::selected_names(&self.world);
+                let names = self.selected_names();
                 let mut done = 0usize;
                 for name in names {
                     match DeleteEntity::new(&self.world, &name) {
@@ -3790,17 +3783,11 @@ impl State {
                     }
                 }
                 if done > 0 {
-                    self.doc_version += 1;
+                    self.doc_version += 1; self.drop_gone_picks();
                     *self.status = format!("deleted {done} model(s)");
                 }
             }
-            CommandKind::Select(name) => {
-                History::execute_ephemeral(
-                    &self.world,
-                    SelectEntity::new(&self.world, name.as_deref()),
-                );
-                self.selection_version = self.selection_version.wrapping_add(1);
-            }
+            CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
             CommandKind::Quit => self.request_quit = true,
@@ -4063,8 +4050,7 @@ impl State {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
-                        History::execute_ephemeral(&self.world, SelectEntity::new(&self.world, Some(name.as_str())));
-                        self.selection_version = self.selection_version.wrapping_add(1);
+                        self.select(Some(name.as_str()));
                         self.ui_target = UiTarget::Operation(name.clone());
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");
@@ -4548,11 +4534,6 @@ impl State {
         }
     }
 
-    #[must_use]
-    pub fn has_selection(&self) -> bool {
-        !model::selected_names(&self.world).is_empty()
-    }
-
     /// Is there anything to simulate: an operation carrying a cached
     /// path. The walk mirrors the post gate's exactly
     /// (`posting::stream_records`: `named_entities` filtered by
@@ -4807,6 +4788,7 @@ impl State {
         self.post_dialog = None;
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();

@@ -506,23 +506,21 @@ fn a_trickling_client_is_dropped_on_the_idle_schedule() {
     }
 }
 
+/// #6894: the selection is the window's session state, so a headless
+/// session (no window) has none, whatever the document holds.
 #[test]
-fn get_selection_returns_selected_entities_and_empty_picks_headless() {
+fn get_selection_headless_has_no_window_selection_and_empty_picks() {
     let world = new_world();
     let mut history = History::default();
     face_job(&world, &mut history);
-    History::execute_ephemeral(
-        &world,
-        camcraft_app::commands::SelectEntity::new(&world, Some("Face1")),
-    );
 
     let answer = answer_live(&world, &mut history, None, &call(10, "get_selection", json!({})));
     assert_eq!(answer.tool.as_deref(), Some("get_selection"));
     let reply: Value = serde_json::from_str(&answer.reply.expect("reply")).expect("json");
     assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
     let sc = &reply["result"]["structuredContent"];
-    assert_eq!(sc["selected_entities"], json!(["Face1"]));
-    assert_eq!(sc["selected_operation"], json!("Face1"));
+    assert_eq!(sc["selected_entities"], json!([]));
+    assert!(sc["selected_operation"].is_null());
     assert_eq!(sc["geometry_picks"], json!([]));
     assert!(sc["pick_mode"].is_null());
 }
@@ -605,10 +603,6 @@ fn get_selection_reads_live_ui_selection_context_and_prompt_json_treats_it_read_
     let world = new_world();
     let mut history = History::default();
     face_job(&world, &mut history);
-    History::execute_ephemeral(
-        &world,
-        camcraft_app::commands::SelectEntity::new(&world, Some("Face1")),
-    );
 
     let options = LiveOptions {
         gate: LiveGate::default(),
@@ -619,6 +613,8 @@ fn get_selection_reads_live_ui_selection_context_and_prompt_json_treats_it_read_
                 feature: FeatureSel::Chain(0xABCD),
             }],
             active_operation: Some("Face1".to_owned()),
+            // #6894: a name the document no longer has is dropped, not echoed.
+            selected_entities: vec!["Face1".to_owned(), "Gone".to_owned()],
         }),
         read_only: false,
         doc_stamp: None,

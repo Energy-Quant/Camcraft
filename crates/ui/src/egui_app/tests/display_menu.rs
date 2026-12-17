@@ -178,7 +178,7 @@ fn look_at_turns_the_view_to_face_the_clicked_face() {
     assert_eq!(st.status, crate::look_at::DONE);
     assert!(st.pending.is_empty(), "Look at is view state, never a command");
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    assert!(!model::is_selected(&st.world, &block), "the armed click selects nothing");
+    assert!(!st.selection.is_selected(&st.world, &block), "the armed click selects nothing");
 }
 
 #[test]

@@ -120,7 +120,7 @@ fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     // The other way in: a model already imported - select its row in the
     // browser and mark it. Offered only for exactly one selected model,
     // so the button never guesses its target.
-    let sel: Vec<String> = model::selected_names(&state.world)
+    let sel: Vec<String> = state.selected_names()
         .into_iter()
         .filter(|n| model::find_by_name(&state.world, n).is_some_and(|e| model::is_model(&state.world, &e)))
         .collect();

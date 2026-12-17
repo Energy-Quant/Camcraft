@@ -159,6 +159,7 @@ pub mod setup_trunnion;
 pub mod rotary_stated;
 pub mod schema;
 pub mod script;
+pub mod selection;
 // #6892: the document session (world, history, path, stamp, revision).
 pub mod session;
 // #1862: DXF profiles placed on a setup's stock, and the virtual model reference.

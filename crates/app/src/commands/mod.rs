@@ -379,8 +379,8 @@ impl History {
         self.top_id() == Some(id) && self.undo(world)
     }
 
-    /// Run a command without touching either stack. Selection is a command
-    /// (AGENTS.md) but is deliberately not on the undo timeline.
+    /// Run a command without touching either stack. The selection no longer
+    /// goes through here: it is session view state (#6894, `SelectEntity`).
     pub fn execute_ephemeral(world: &World, command: impl Command) {
         command.apply(world);
     }

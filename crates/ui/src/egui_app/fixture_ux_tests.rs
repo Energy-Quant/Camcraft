@@ -166,7 +166,7 @@ fn duplicate_model_menu_selects_a_visible_ungrouped_copy_and_undo_removes_it() {
     state.drain_actions();
 
     assert_eq!(state.status, "duplicated model Part as Part (2)");
-    assert_eq!(model::selected_names(&state.world), vec!["Part (2)".to_string()]);
+    assert_eq!(state.selected_names(), vec!["Part (2)".to_string()]);
     assert!(matches!(
         state.pane_target(),
         crate::state::UiTarget::Model(name) if name == "Part (2)"

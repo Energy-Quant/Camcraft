@@ -52,7 +52,7 @@ fn hits_slab((o, d): ([f64; 3], [f64; 3])) -> bool {
 
 fn slab_selected(h: &Harness<'static, ShellUi>) -> bool {
     let st = &h.state().state;
-    model::find_by_name(&st.world, "slab").is_some_and(|e| model::is_selected(&st.world, &e))
+    model::find_by_name(&st.world, "slab").is_some_and(|e| st.selection.is_selected(&st.world, &e))
 }
 
 /// A point in the Properties card's body, low in it, as the live layout
