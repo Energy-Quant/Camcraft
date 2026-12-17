@@ -231,6 +231,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);
+        super::settings_planner::set_debug_v2_paths(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);

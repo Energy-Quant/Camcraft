@@ -6,7 +6,7 @@
 //! Preferences window: a choice shows at once, Apply and OK write it to
 //! the per-user file, "Restore page defaults" restores the page shown.
 //! Gate map: covers ui::egui_app::settings_window, ui::egui_app::settings_drop,
-//! ui::egui_app::settings_moved, ui::egui_app::settings_about, ui::state_prefs, ui::state_view.
+//! ui::egui_app::settings_moved, ui::egui_app::settings_planner, ui::egui_app::settings_about, ui::state_prefs, ui::state_view.
 //! Provenance: our own tests over our own window; no vendor material.
 
 use std::path::PathBuf;
@@ -388,5 +388,7 @@ mod search;
 mod failures;
 #[path = "settings_window/kit_pages.rs"]
 mod kit_pages;
+#[path = "settings_window/planner_row.rs"]
+mod planner_row;
 #[path = "settings_window/toolbar_page.rs"]
 mod toolbar_page;
