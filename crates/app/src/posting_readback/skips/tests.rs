@@ -88,3 +88,12 @@ fn explaining_keeps_verdict_and_blocking() {
     explain(&mut v, JobData { stock: true, travel: true });
     assert_eq!((v.verdict, v.blocks_post, v.more), (verdict, blocks, 0));
 }
+
+// #7070: one operation in a setup without stock makes the stock fact false; no operation gives no fact.
+#[test]
+fn the_stock_fact_needs_stock_for_every_operation() {
+    assert!(every(&[true, true]));
+    assert!(!every(&[true, false]));
+    assert!(!every(&[false, true]));
+    assert!(!every(&[]));
+}
