@@ -74,6 +74,10 @@ pub struct MachineEntry {
     /// The built-in posts that serve this machine's kind
     /// (`posting::post_serves`); empty when the kind is unknown.
     pub posts: Vec<&'static str>,
+    /// The post that the file itself names (`controller.post`, #2374), by
+    /// its name today; `None` when the file names none. Not a check: a
+    /// mount still judges the name (`post_source::named_by`).
+    pub named_post: Option<String>,
     /// The read-only property sheet, grouped.
     pub groups: Vec<PropGroup>,
     /// Empty = the file validates clean.
@@ -121,11 +125,12 @@ impl MachineEntry {
         let posts: Vec<&'static str> = kind.map_or_else(Vec::new, |k| {
             posting::BUILTINS.iter().map(|(n, _)| *n).filter(|n| posting::post_serves(n, k)).collect()
         });
+        let named_post = parsed.as_ref().and_then(|m| m.post.as_deref()).map(|p| posting::aliases::current_name(p).to_owned());
         let groups = match (&raw, &parsed) {
             (Some(v), Some(m)) => super::sheet::groups(v, m, kind, &posts),
             _ => Vec::new(),
         };
-        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, groups, refusals }
+        Self { name: name.to_owned(), source, kind, axes, rotaries, units, posts, named_post, groups, refusals }
     }
 
     /// Read an entry from a `.mch` file. An unreadable file is an

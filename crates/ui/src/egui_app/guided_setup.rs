@@ -26,7 +26,7 @@ pub(super) fn entry(ui: &mut Ui, state: &mut State) {
             .machines_pane
             .list
             .as_deref()
-            .unwrap_or_default()
+            .map_or(&[][..], Vec::as_slice)
             .iter()
             .filter(|entry| entry.is_valid())
             .map(|entry| {

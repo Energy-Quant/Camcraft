@@ -22,13 +22,15 @@ class Release027Batch5(unittest.TestCase):
             with self.subTest(fact=fact):
                 self.assertIn(fact, text)
 
-    def test_3797_machines_pane_keeps_assignment_visible_and_assigns_on_double_click(self):
+    def test_3797_machines_window_assigns_the_active_setup_on_button_and_double_click(self):
         text = section("set-up/setups.md", "Machines")
         self.facts(
             text,
             "stays visible while you scroll",
-            "**Use for this setup**",
-            "not yet this setup's machine",
+            "**Use for <setup>**",
+            "**Library**",
+            "is not the active setup",
+            "`Cannot assign - fails validation`",
             "Cannot assign:",
             "double-click",
             "one undo step",

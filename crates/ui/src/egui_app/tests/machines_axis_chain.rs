@@ -5,7 +5,7 @@
 //! Provenance: our own tests, specced from issue #2756.
 //! Structural only: no golden PNG.
 
-use super::machines_edit::{draft_at, pick_kind, press, prompt, type_into, user_dir};
+use super::machines_edit::{draft_at, new_blank, press, prompt, type_into, user_dir};
 use super::machines_pane::{assert_no_commands, harness_with_user_dir, open_machines};
 use super::*;
 use crate::egui_app::machine_file_editor::Prompt;
@@ -47,8 +47,7 @@ pub(super) fn blank_mill(tag: &str) -> (Harness<'static, ShellUi>, std::path::Pa
     let mut h = harness_with_user_dir(Some(dir.clone()));
     h.run();
     open_machines(&mut h);
-    pick_kind(&mut h, "All", "mill");
-    press(&mut h, "New blank");
+    new_blank(&mut h, "Mill");
     (h, dir)
 }
 

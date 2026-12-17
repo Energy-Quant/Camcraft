@@ -211,8 +211,8 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
 
 The interface uses SolidCraft's palette, the IBM Plex faces and its contrast
 rule: body text reads at least 4.5:1 and secondary labels at least 3:1 on the
-built-in themes. The open operation tab and the enabled **New blank**
-button use a darker accent fill so that their labels meet that rule. The
+built-in themes. The open operation tab and the enabled primary
+buttons use a darker accent fill so that their labels meet that rule. The
 **Donate** pill is a plain application bar control, in the bar's own shade,
 so that **Generate** stays the one primary action. Warnings, errors and success keep their own colours. Windows, dialogs
 and menus have a hairline border, rounder corners and a shadow, and the
