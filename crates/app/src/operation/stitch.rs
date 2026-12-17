@@ -65,7 +65,7 @@ pub(super) fn gather_runs(
     world: &World,
     setup: Option<&str>,
     items: &[GeoSel],
-    frame: Option<&crate::cl::TiltedFrame>,
+    frame: Option<&crate::cl::TiltedFrame>, exact: &super::exact_loop::ExactChains,
 ) -> Vec<Run> {
     let opframe = OpFrame::new(setup.map(str::to_owned), None);
     let mut runs: Vec<Run> = Vec::new();
@@ -90,7 +90,7 @@ pub(super) fn gather_runs(
             continue;
         }
         let loc = opframe.pose_in_setup(world, &entity).unwrap_or_default();
-        let local: Vec<Point3> = feature::chain_points(&features, &c)
+        let local: Vec<Point3> = exact.points(&g.entity, &features, &c)
             .iter()
             .map(|p| plane_local(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), frame))
             .collect();
@@ -146,9 +146,9 @@ pub(super) fn stitch_open_runs(
     world: &World,
     setup: Option<&str>,
     items: &[GeoSel],
-    frame: Option<&crate::cl::TiltedFrame>,
+    frame: Option<&crate::cl::TiltedFrame>, exact: &super::exact_loop::ExactChains,
 ) -> Result<Stitched, GenError> {
-    let runs = gather_runs(world, setup, items, frame);
+    let runs = gather_runs(world, setup, items, frame, exact);
     // Each committed ring carries the count of runs that spelled it, so
     // `selection_notes` can say what the stitching did.
     let mut rings: Rings = Vec::new();

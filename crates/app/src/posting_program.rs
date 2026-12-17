@@ -121,8 +121,14 @@ pub fn document_program_id_for_setups(
     index: usize,
     setups: &[String],
 ) -> Result<ProgramId, String> {
+    document_program_id_for_op(world, index, setups, None)
+}
+
+/// [`document_program_id_for_setups`] of a file that holds only `op`.
+pub fn document_program_id_for_op(world: &World, index: usize, setups: &[String], op: Option<&str>) -> Result<ProgramId, String> {
     let mut id = program_id(&program_info(world), index)?;
     id.notes = crate::fidelity_note::program_notes(world);
+    id.notes.extend(crate::operation::exact_ride::program_notes(world, setups, op));
     id.notes.extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, setups));
     Ok(id)
 }

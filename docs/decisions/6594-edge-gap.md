@@ -1,5 +1,7 @@
 ## #6594 - the measured gap of each B-rep edge (the slice before S3a)
 
+**Changed later.** The floor and the bound at the file's tolerance are replaced: see "The measured gap" in `6594-s3a-exact-ride.md`.
+
 **Decided.** The STEP import measures each edge of each solid, and the face table keeps the result as `BrepEdge::gap_mm` (owner decision O4, plan item M5).
 - The import calls `step_edge_gap::measured_edge_gaps` once for each solid that it built (`kernel/src/solidcore_step.rs`, the build loop), with the import's own `stop`.
 - The gap of an edge is the kernel's proved bound on its trims (`edge_trim_gap_bound`, the bound that `proved_raised_edge_gap` already uses). It is never under the widest gap that the trims pass measured. A use of an edge without a trim gets a bound of 0 from the kernel, and the trims pass holds the gap of that use.

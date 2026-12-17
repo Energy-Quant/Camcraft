@@ -251,7 +251,7 @@ fn post_per_op_with(
     for (k, ((name, records), (setup, cps))) in streams.iter().zip(resolved).enumerate() {
         let index = k + 1;
         let setups = [setup.clone().unwrap_or_default()];
-        let id = super::document_program_id_for_setups(world, index, &setups)?;
+        let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {e}"))?;
         let ext = sanitise(&ext, "nc");
         // #2319: a missing or malformed default machine file refuses by name.

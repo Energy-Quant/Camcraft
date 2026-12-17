@@ -99,7 +99,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
-mod stamp_7117;
+mod stamp_7117; mod stamp_6594;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -351,7 +351,7 @@ mod air_stock;
 pub mod kept_rejudge;
 // #864: what a kind's gouge laws need of its model's fidelity.
 pub(crate) mod fidelity_law;
-mod clearance_stock;
+mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #6594 S3a
 // #6260: the dive, plunge and undercut re-reads on the sure prior grid.
 mod prior_reread;
 mod first_traverse;

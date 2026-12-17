@@ -45,7 +45,7 @@ use crate::machine::{Kind, Machine};
 use crate::post::dialect::{declared_serves, work_voice, WorkVoice};
 
 /// The registry name of a script text, when it is a shipped post's.
-fn registry_name(cps: &str) -> Option<&'static str> {
+pub(crate) fn registry_name(cps: &str) -> Option<&'static str> {
     // #2282: the shipped text is the cached disk read, not a compiled-in copy.
     super::BUILTINS
         .iter()

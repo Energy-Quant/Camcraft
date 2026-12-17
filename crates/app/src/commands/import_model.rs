@@ -320,7 +320,7 @@ impl Command for ImportModel {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         crate::model_source::set(world, &entity, self.source.as_ref());
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
-        crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
+        crate::brep_faces::set_read(world, &entity, self.brep_faces.as_ref());
         crate::modeled_threads::set(world, &entity, self.threads.as_ref());
     }
 

@@ -140,7 +140,7 @@ fn plane_ring(world: &World, setup: Option<&str>, items: &[GeoSel], here: Vec<(u
     }
     let subset: Vec<GeoSel> = here.iter().filter_map(|(i, _)| items.get(*i).cloned()).collect();
     let n = subset.len();
-    let (rings, consumed) = super::stitch_open_runs(world, setup, &subset, None)?;
+    let (rings, consumed) = super::stitch_open_runs(world, setup, &subset, None, &Default::default())?;
     match rings.as_slice() {
         [(_, ring, _)] if consumed.len() == n => Ok(Picked {
             z,

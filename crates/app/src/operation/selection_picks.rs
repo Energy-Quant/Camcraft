@@ -18,6 +18,8 @@ pub(super) struct Route<'a> {
     pub(super) envelope: Option<&'a Region>,
     pub(super) material_sil: Option<&'a Region>,
     pub(super) opframe: &'a OpFrame,
+    /// #6594 S3a: the exact points of the picked chains, if any.
+    pub(super) exact: &'a super::exact_loop::ExactChains,
     pub(super) frame: Option<&'a crate::cl::TiltedFrame>,
 }
 
@@ -111,7 +113,9 @@ pub(super) fn route_picks(
                         "{label} is no longer in the model: re-pick it"
                     )));
                 };
-                let xy: Vec<Point2> = feature::chain_points(&features, &c)
+                let xy: Vec<Point2> = route
+                    .exact
+                    .points(&g.entity, &features, &c)
                     .iter()
                     .map(|p| plane_xy(transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot), route.frame))
                     .collect();
