@@ -4,12 +4,16 @@
 //! station read for its contact side, every run read for radius
 //! jumps, and the run oriented by the #6288 cut-sense law.
 //!
-//! Two guards keep the radial-pose argument true (the ball centre is
-//! proved, the shank rides the radial above it):
-//! - a pass never jumps in radius by more than the ball radius
-//!   between neighbouring stations, nor within half a ball radius of
-//!   axial travel: such a pass crosses a flight or drops into a flute,
-//!   and would feed down a wall. It is refused by name at the station.
+//! Two guards (the gouge proof itself is the push-out, the contact
+//! guard below and `prove_path`):
+//! - the jump law catches a guide that does not follow the flutes
+//!   (#6461; it is no gouge guard): a pass never makes a steep step between neighbouring stations,
+//!   nor within half a ball radius of axial travel: a radius change of
+//!   more than the ball radius and more than twice the travel along
+//!   the cylinder (`rotary_guided_stop::steep`, #7340 - a twisting
+//!   pass travels mostly around the part). Such a pass crosses a
+//!   flight or drops into a flute, and would feed down a wall. It is
+//!   refused by name at the station.
 //!   A step the pass never comes back from (a steep end face or a
 //!   shoulder, #7176) is no flight: the pass stops before it and the
 //!   step and all past it are left uncut, named in the notes - the
@@ -22,7 +26,13 @@
 //!   side (#7176): the pass stops before it, named in the notes, as it
 //!   stops before a step (`rotary_guided_stop`). The walk of an end
 //!   span refused on the flank or by the jump law is the same face
-//!   between grid stations: the pass ends one station earlier.
+//!   between grid stations: the pass ends one station earlier. So
+//!   does a walk refused inside the row at a shoulder the pass never
+//!   comes back from (#7340: the travel law can spread a shoulder's
+//!   rise over two grid pairs, each under the law, so only the walk
+//!   meets its wall).
+//! - the contact guard keeps the radial-pose argument true (the ball
+//!   centre is proved, the shank rides the radial above it).
 //!
 //! Provenance: the chord walk and the radial push-out are the Rotary
 //! Flow kernel's own (#2824); the equator and jump guards are
@@ -37,7 +47,7 @@ use super::rotary_flow_frame::station_radial;
 use super::rotary_flow_pass::{PassOut, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_guided_family::{Field, Row};
-use super::rotary_guided_stop::{Stop, Why};
+use super::rotary_guided_stop::{Stop, Why, steep, travel};
 use super::rotary_guided_twist::KIND;
 
 /// The least cosine, from the tool tip, a contact may stand at: below
@@ -65,8 +75,8 @@ fn jump(f: &Field<'_>, k: usize, h: f64, c: Point3) -> GenError {
     GenError::invalid_at(
         format!(
             "{KIND}: pass {k} jumps {h:.3} mm in radius between neighbouring stations at axial \
-             station {:.3} mm, more than the {:.3} mm ball radius - the pass crosses a flight or \
-             drops into a flute; pick a guide that follows the flutes",
+             station {:.3} mm, more than the {:.3} mm ball radius and more than twice its travel \
+             along the part - the pass crosses a flight or drops into a flute; pick a guide that follows the flutes",
             along(f, c),
             f.r
         ),
@@ -138,14 +148,17 @@ pub(super) fn contact(f: &Field<'_>, c: Point3, k: usize) -> Result<(), GenError
     Ok(())
 }
 
-/// The guards over pass `k`'s grid `row`: no radius jump between
+/// The guards over pass `k`'s grid `row`: no [`steep`] step between
 /// neighbouring solid stations, no contact at or above the equator.
 pub(super) fn guard_row(f: &Field<'_>, row: &Row, k: usize) -> Result<(), GenError> {
-    for w in row.windows(2) {
+    let phi = f.phis();
+    for (j, w) in row.windows(2).enumerate() {
         if let (Some(a), Some(b)) = (w[0], w[1]) {
-            let h = (f.rho(b) - f.rho(a)).abs();
+            let (ra, rb) = (f.rho(a), f.rho(b));
+            let s = travel(f.grid[j + 1] - f.grid[j], phi[j + 1] - phi[j], ra, rb);
             // A NaN height is no proof: it fails closed, refused.
-            if h.is_nan() || h > f.r {
+            let h = (rb - ra).abs();
+            if steep(f.r, h, s) {
                 return Err(jump(f, k, h, b));
             }
         }
@@ -159,7 +172,11 @@ pub(super) fn guard_row(f: &Field<'_>, row: &Row, k: usize) -> Result<(), GenErr
 /// the walk between the last two stations a pass keeps (or the first
 /// two) meets the flank or a jump, nothing past it is kept: that is the
 /// end face between grid stations (#7176), and the pass stops one
-/// station earlier, named as a flank stop.
+/// station earlier, named as a flank stop. A walk refused inside the
+/// row stops the pass there too when the whole row past the failure
+/// (or before it, for a rise) stays more than a ball radius under the
+/// other side's top - a shoulder the pass never comes back from
+/// (#7340); nothing on its low side is cut.
 pub(super) fn walk_pass(
     f: &Field<'_>,
     off: f64,
@@ -174,6 +191,8 @@ pub(super) fn walk_pass(
     let head = row.iter().position(Option::is_some);
     let tail = row.iter().rposition(Option::is_some);
     let mut j = 0;
+    // Whether the row past the current run is still cut.
+    let mut rest = true;
     while j < row.len() {
         if row[j].is_none() {
             j += 1;
@@ -203,15 +222,13 @@ pub(super) fn walk_pass(
             if j1 - j0 < 2 {
                 return Err(e);
             }
-            // The highest radius over the stations `a..b` of the run.
+            // The highest radius over the stations `a..b` of the row.
             let top = |a: usize, b: usize| {
                 (a..b).filter_map(|i| row[i].map(|c| f.rho(c))).fold(f64::NEG_INFINITY, f64::max)
             };
-            // The wall's own top on its high side: the stations within
-            // the touch band of the failing span, before it for a fall
-            // (`down`) or past it for a rise - never a distant thicker
-            // feature of the run (a taper before a lobe the pass climbs
-            // back out of is no end face).
+            // The wall's own top: the failing span and the touch band on
+            // its high side (before it for a fall, `down`) - never a
+            // distant thicker feature of the row (#7176, #7340).
             let reach = touch_reach(f.r, f.margin);
             let wall = |down: bool| {
                 if down {
@@ -226,13 +243,28 @@ pub(super) fn walk_pass(
             // part falls away there, it is not the area's own end.
             if Some(j1) == tail && j1 + 1 < row.len() && (span.1 == j1 || top(span.0 + 1, j1 + 1) < wall(true) - f.r) {
                 // The end span, or a descent past which the pass never
-                // comes back within a ball radius of the wall's top: an
-                // end.
+                // comes back within `r` of the wall's top: an end.
                 j1 = if span.1 == j1 { j1 - 1 } else { span.0.max(j0 + 1) };
                 out.stops.retain(|t| t.v < f.grid[j1]);
                 out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
             } else if Some(j0) == head && j0 > 0 && (span.0 == j0 || top(j0, span.1) < wall(false) - f.r) {
                 j0 = if span.0 == j0 { j0 + 1 } else { span.1.min(j1 - 1) };
+                out.stops.retain(|t| t.v > f.grid[j0]);
+                out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
+            } else if top(span.0 + 1, row.len()) < wall(true) - f.r {
+                // A shoulder inside the row (#7340): past the span the
+                // row stays more than `r` under the wall's own top (the
+                // #7176 end law). The pass stops before it, nothing past
+                // it is cut; a lobe or flute it comes back from stays
+                // refused.
+                j1 = span.0.max(j0 + 1);
+                rest = false;
+                out.stops.retain(|t| t.v < f.grid[j1]);
+                out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
+            } else if top(0, span.1) < wall(false) - f.r {
+                // The same shoulder met rising: nothing before it is cut.
+                j0 = span.1.min(j1 - 1);
+                out.runs.clear();
                 out.stops.retain(|t| t.v > f.grid[j0]);
                 out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
             } else {
@@ -241,6 +273,9 @@ pub(super) fn walk_pass(
         };
         out.capped |= po.depth_capped;
         out.runs.push(po.centers);
+        if !rest {
+            break;
+        }
     }
     Ok(out)
 }
@@ -305,18 +340,27 @@ fn walk_run(
     Ok(po)
 }
 
-/// The jump law over the walked centres: no two within half a ball
-/// radius of axial travel differ in radius by more than the ball radius.
-/// A refusal names the two centres (indices) it read.
+/// The jump law over the walked centres (#7340): no two within half a
+/// ball radius of axial travel make a [`steep`] step over their travel
+/// along the cylinder. A refusal names the two centres (indices) it
+/// read.
 fn refuse_window_jump(f: &Field<'_>, k: usize, cs: &[Point3]) -> Result<(), (GenError, usize, usize)> {
-    let read: Vec<(f64, f64)> = cs.iter().map(|&c| (along(f, c), f.rho(c))).collect();
-    for (i, &(v0, r0)) in read.iter().enumerate() {
-        for (j, &(v1, r1)) in read.iter().enumerate().skip(i + 1) {
+    let read: Vec<(f64, f64, f64)> = cs
+        .iter()
+        .map(|&c| {
+            let v = along(f, c);
+            (v, f.rho(c), f.twist.phi(v))
+        })
+        .collect();
+    for (i, &(v0, r0, p0)) in read.iter().enumerate() {
+        for (j, &(v1, r1, p1)) in read.iter().enumerate().skip(i + 1) {
+            // Travel along the cylinder is never less than along the
+            // axis: no pair past here is within the window.
             if (v1 - v0).abs() > 0.5 * f.r {
                 break;
             }
             let h = (r1 - r0).abs();
-            if h.is_nan() || h > f.r {
+            if steep(f.r, h, travel(v1 - v0, p1 - p0, r0, r1)) {
                 return Err((jump(f, k, h, cs[j]), i, j));
             }
         }

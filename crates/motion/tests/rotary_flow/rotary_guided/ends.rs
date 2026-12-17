@@ -196,29 +196,55 @@ fn an_angled_end_beside_the_ball_stops_the_passes_that_meet_it_on_the_flank() {
 }
 
 #[test]
-fn a_slanted_end_the_pass_rides_down_stops_it_where_the_fall_breaks_the_jump_law() {
+fn a_slanted_end_the_pass_rides_down_is_followed_while_its_fall_is_not_steep() {
     // A stadium bar (flats 14 mm apart, 30 mm across) with a 27-degree
-    // end under a quarter-inch ball and a 400 mm helix: a pass rides
-    // down the slanted face just inside the jump law at the grid
-    // stations (3.1 mm a station), but the walked centres between them
-    // fall more than the ball radius within half a ball radius. Past
-    // that the pass never comes back. On the #7176 jump stop alone the
-    // window guard refused the whole program ("pass 37 jumps 3.181 mm
-    // ... at axial station 27.344 mm ... a flight or a flute").
+    // end under a quarter-inch ball and a 200 mm helix: a pass rides
+    // down the slanted face, and its walked centres fall about 3.2 mm
+    // within half a ball radius of axial travel, past the ball radius.
+    // On the axial law (#7176) the pass stopped there, beside the face.
+    // Along the cylinder that fall spans about 1.7 mm of travel, under
+    // the law's twice (#7340). The pass follows it and stops at the
+    // steep step past it, named in the notes.
     let facets = stadium_bar(8.0, 7.0, 30.0, 0.5, 30, 96);
     let tool = ball(6.35);
     let r = 3.175;
     let mut p = params(&tool, None);
     p.clearance = 40.0;
-    let path = match plan(&[helix(30.0, 400.0, -1.0, 45.0)], &facets, &p) {
+    let path = match plan(&[helix(30.0, 200.0, -1.0, 45.0)], &facets, &p) {
+        Ok(path) => path,
+        Err(e) => panic!("the slanted end refuses the program: {e}"),
+    };
+    let notes = path.notes.join("\n");
+    assert!(notes.contains("pass end(s) stop before a steep end face or wall"), "{notes}");
+    assert!(!notes.contains("stop beside an end face"), "{notes}");
+    assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
+    let w = worst_climb(&path, r);
+    assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
+    no_swept_gouge(&path, &facets, r);
+}
+
+#[test]
+fn a_slanted_end_whose_walk_falls_steeply_stops_the_pass_beside_it() {
+    // The stadium bar with a 22-degree end under a quarter-inch ball and
+    // a 150 mm helix: at the grid stations the pass rides down the end
+    // inside the jump law, but its walked centres between them fall
+    // more than the ball radius and more than twice their travel along
+    // the cylinder, and never come back. The pass stops before that
+    // span, beside the face (#7176), as the window jump law reads it.
+    let facets = stadium_bar(8.0, 7.0, 30.0, 0.4, 30, 96);
+    let tool = ball(6.35);
+    let r = 3.175;
+    let mut p = params(&tool, None);
+    p.clearance = 60.0;
+    let path = match plan(&[helix(55.0, 150.0, -1.0, 75.0)], &facets, &p) {
         Ok(path) => path,
         Err(e) => panic!("the slanted end refuses the program: {e}"),
     };
     let notes = path.notes.join("\n");
     assert!(notes.contains("pass end(s) stop beside an end face"), "{notes}");
     assert!(!notes.contains("flight") && !notes.contains("flute"), "{notes}");
-    let w = worst_jump(&path, r);
-    assert!(w <= r + 1e-9, "a cut run changes {w} mm in radius within half a ball radius");
+    let w = worst_climb(&path, r);
+    assert!(w <= 1.0 + 1e-9, "a cut run climbs {w} times the law");
     no_swept_gouge(&path, &facets, r);
 }
 
@@ -278,11 +304,13 @@ fn a_lobe_past_a_taper_with_air_past_the_part_is_refused_not_stopped_as_an_end()
             }
             Err(e) => {
                 // The refusal names the first flank the pass meets past
-                // the neck (stations 4 to 5 rising, 9 to 10 falling),
-                // not one past a stop taken at it.
+                // the neck that breaks the jump law (stations 5 to 6
+                // rising - the travel law of #7340 passes the one at
+                // 4.25 -, 9 to 10 falling), not one past a stop taken
+                // at it.
                 let e = e.to_string();
                 let at: f64 = e.split("axial station ").nth(1).and_then(|t| t.split(' ').next()?.parse().ok()).unwrap_or(f64::NAN);
-                let first = if mirror { 4.0..5.0 } else { 9.0..10.0 };
+                let first = if mirror { 5.0..6.0 } else { 9.0..10.0 };
                 if !first.contains(&at) {
                     wrong.push(format!("mirror {mirror}: refused past the first flank: {e}"));
                 }
