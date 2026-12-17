@@ -429,8 +429,10 @@ G-code dialects. PICOMAX Klartext is outside this tool's scope.
 The response includes section and move counts, sampled stock, and
 deviation when the setup has a target. Findings carry source line numbers
 when available. Program-wide problems and notes describe checks that have
-no source line or could not be made. The report leaves the document and
-its generated operations untouched.
+no source line or could not be made. Fixtures are judged by their closed
+meshes, as in `verify`, so a tool can pass through the gap in a vise. A
+fixture without a closed mesh is judged by its bounding box. The report
+leaves the document and its generated operations untouched.
 
 ### Post scripts
 

@@ -51,7 +51,7 @@ pub struct NcSimOptions {
     pub wcs_origins: [Option<[f64; 3]>; 6],
     /// The target model's world facets (`Some(empty)`: no target).
     pub target: Option<Vec<Triangle>>,
-    /// The fixture boxes (`Some(empty)`: no fixtures).
+    /// The fixture boxes, judged as boxes (`Some(empty)`: no fixtures).
     pub fixtures: Option<Vec<FixtureBox>>,
     /// The machine, overriding the setup's mounted `.mch`.
     pub machine: Option<Machine>,
@@ -345,7 +345,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
             flip: s.frame.flip,
         })
         .collect();
-    let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol);
+    // #7191: the caller's own boxes have no mesh, so they stay boxes.
+    let meshes = if opts.fixtures.is_some() { Vec::new() } else { crate::fixture::meshes_for(world, setup) };
+    let mut findings = checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol);
     for (sec_idx, warns) in stock_warns {
         if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }
