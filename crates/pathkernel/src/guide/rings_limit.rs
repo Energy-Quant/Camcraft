@@ -71,8 +71,8 @@ impl RingsInput {
 /// radius of S (the entry stage; the guide reads the circle only).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Opening {
-    at: Point2,
-    radius: f64,
+    pub(super) at: Point2,
+    pub(super) radius: f64,
 }
 
 impl Opening {
@@ -239,7 +239,7 @@ fn levels(center: &Region, step: f64) -> Result<Vec<Vec<Vec<Point2>>>, Refusal> 
 }
 
 /// The circle of the opening on the grown tool-centre area, or [`OPENING_OUTSIDE`].
-fn opening_fits(center: &Region, o: &Opening, tol: f64) -> Result<(), Refusal> {
+pub(super) fn opening_fits(center: &Region, o: &Opening, tol: f64) -> Result<(), Refusal> {
     let room = geo(center.offset(tol))?;
     let bad = |q: Point2| Refusal::new(Stage::Guide, OPENING_OUTSIDE).at(q).fix("pick S inside the area, with a helix that fits");
     if !in_area(&room, o.at) {
@@ -267,7 +267,7 @@ fn circle(o: &Opening) -> Vec<Point2> {
 /// What the opening cleared, as paths for the sweep: concentric circles a
 /// tool radius apart inside the circle of the helix, and a point at S (the
 /// stock within the tool radius of the circle, and the flat circle inside).
-fn opening_cuts(o: &Opening, rad: f64) -> Vec<Raw> {
+pub(super) fn opening_cuts(o: &Opening, rad: f64) -> Vec<Raw> {
     let mut out = vec![Raw { pts: vec![o.at, Point2::new(o.at.x + 2.0 * KERNEL_TOL, o.at.y)], closed: false, k: 0 }];
     let mut r = o.radius;
     while r > KERNEL_TOL && out.len() < 1000 {

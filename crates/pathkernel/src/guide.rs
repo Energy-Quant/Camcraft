@@ -25,6 +25,7 @@ pub mod parts;
 pub mod rings;
 pub mod rings_limit;
 pub mod rows;
+pub mod rows_limit;
 pub mod spiral;
 pub mod trace;
 
