@@ -160,6 +160,6 @@ fn tormach_extended_work_offset_still_allows_z_only_and_measure_only() {
     let bore = recorded::input("probe_t99_bore_none.cnc").replace("PARAM WorkOffset 1.000000\n", "PARAM WorkOffset 11.000000\n");
     let bore = post_stream(TORMACH, &Value::Null, &bore);
     assert!(bore.contains("G90 G54.1 P11 G40"), "{bore}");
-    assert!(bore.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"), "{bore}");
+    assert!(bore.contains("(DEBUG, PROBE X ERROR #190 MM)\n"), "{bore}");
     assert!(!bore.contains("G10 L20") && !bore.contains("ROTATION"), "{bore}");
 }

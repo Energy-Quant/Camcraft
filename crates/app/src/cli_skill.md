@@ -7,7 +7,7 @@ commands to a CamCraft window that is open on this machine.
 
 ## Pick the lane
 
-- A whole project, start to end: `camcraft-cli process <job.camproj> -o <out.nc>`
+- A whole project, start to end: `camcraft-cli process <job.cc> -o <out.nc>`
   loads the project, generates every toolpath, posts the program and checks
   the result. Without `-o` it only generates and verifies.
 - A scripted job: `camcraft-cli script <job.js>` runs a job script through the
@@ -51,10 +51,10 @@ Do not work around it, and never edit a posted program by hand to hide it.
 ```sh
 # Bring a project current and post it with a post processor that you name
 # (a built-in post name, or the path of a .cps file).
-camcraft-cli process part.camproj -o part.nc --cps my-post.cps
+camcraft-cli process part.cc -o part.nc --cps my-post.cps
 
 # Check a project without posting it: the exit code says if it is clean.
-camcraft-cli process part.camproj
+camcraft-cli process part.cc
 
 # Ask which MCP tools exist, then call one of them in the open window.
 camcraft-cli mcp reference

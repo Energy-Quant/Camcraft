@@ -50,6 +50,7 @@ fn waterjet_recipe(tabs: Option<JetTabsOp>) -> CutRecipe {
         name: "Jet recipe".into(),
         tool: NOZZLE.into(),
         material: None,
+        spindle_rpm: None,
         params: OpParams::WaterjetProfile(WaterjetOp {
             clearance_z: Height::fixed(25.0),
             top_z: Height::fixed(5.0),

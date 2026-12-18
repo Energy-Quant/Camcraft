@@ -66,6 +66,8 @@ mod backend_build;
 mod backend_edit;
 mod carried;
 mod carried_boundary_scan;
+// #7147: one shared work budget for the carried-stock boundary scans.
+mod carried_scan_work;
 mod carried_read;
 mod carry;
 mod carry_boundary;
@@ -163,7 +165,10 @@ pub use backend_edit::SET_TOPS_FIELD_REFUSAL;
 pub use carried::{clip_columns_under, lattice_of_grid, CarriedStock, FieldBody};
 pub use carry::{Body, LatticeTurn, CARRY_TURN_REFUSAL};
 pub use carry_boundary::RegionStock;
-pub use carried_boundary_scan::{boundary_box_penetration, boundary_mesh_penetration};
+pub use carried_boundary_scan::{
+    boundary_box_penetration, boundary_box_penetration_within, boundary_mesh_penetration, boundary_mesh_penetration_within,
+};
+pub use carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 pub use carry_side::{CarryTurn, SideTurn, FIELD_SIDE_CARRY_REFUSAL};
 pub use at_start::{first_level_top, region_top, ProgramAhead, StockAtStart};
 pub use columns::Columns;

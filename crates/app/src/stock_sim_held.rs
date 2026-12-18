@@ -267,39 +267,48 @@ impl Held {
         }
     }
 
-    /// Credit the top before combining it with the underside, while retaining
-    /// the stock for the next setup. Read a field body once, without copying it.
+    /// Credit top and carried underside cuts before combining them, while
+    /// retaining the stock for the next setup.
     pub(crate) fn verdict_snapshot(
         &self,
         facets: &[Triangle],
         tol: f64,
-        credit: impl FnOnce(&mut Deviation, &Dexel),
+        credit_top: impl FnOnce(&mut Deviation, &Dexel),
+        credit_bot: impl FnOnce(&mut Deviation, &Dexel, &[Triangle]),
     ) -> Result<Deviation, String> {
         let body = match self {
             Held::Plain(Stock::Column(d)) => {
                 let mut dev = crate::stock_sim::deviate(d, facets, tol).map_err(|e| e.to_string())?;
-                credit(&mut dev, d);
+                credit_top(&mut dev, d);
                 return Ok(dev);
             }
             Held::Plain(Stock::Field(_)) => return Err(PLAIN_FIELD_REFUSAL.into()),
             Held::Carried(CarriedStock::Column(b)) => std::borrow::Cow::Borrowed(b),
             Held::Carried(CarriedStock::Field(f)) => std::borrow::Cow::Owned(f.body()?),
         };
-        body.deviate_with_top_credit(facets, tol, credit).map_err(|e| e.to_string())
+        body.deviate_with_credits(facets, tol, credit_top, credit_bot).map_err(|e| e.to_string())
     }
 
-    /// The verdict and the tops the viewer draws (a carried body's
-    /// `display`: a column cut through is air, not a sheet).
-    pub(crate) fn verdict(self, facets: &[Triangle], tol: f64) -> Result<(Deviation, Dexel), String> {
+    /// The verdict (with top and carried underside credits applied before
+    /// merging) and the tops the viewer draws (a carried body's `display`:
+    /// a column cut through is air, not a sheet).
+    pub(crate) fn verdict_with_credits(
+        self,
+        facets: &[Triangle],
+        tol: f64,
+        credit_top: impl FnOnce(&mut Deviation, &Dexel),
+        credit_bot: impl FnOnce(&mut Deviation, &Dexel, &[Triangle]),
+    ) -> Result<(Deviation, Dexel), String> {
         match self {
             Held::Plain(Stock::Column(d)) => {
-                let dev = crate::stock_sim::deviate(&d, facets, tol).map_err(|e| e.to_string())?;
+                let mut dev = crate::stock_sim::deviate(&d, facets, tol).map_err(|e| e.to_string())?;
+                credit_top(&mut dev, &d);
                 Ok((dev, d))
             }
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
             Held::Carried(c) => {
                 let body = c.into_body()?;
-                let dev = body.deviate(facets, tol).map_err(|e| e.to_string())?;
+                let dev = body.deviate_with_credits(facets, tol, credit_top, credit_bot).map_err(|e| e.to_string())?;
                 Ok((dev, body.display()))
             }
         }

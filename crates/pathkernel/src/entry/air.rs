@@ -82,7 +82,9 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
     for _ in 0..RADIUS_TRIES {
         for ccw in [true, false] {
             let (a, c, pts) = arc_onto(s, u, radius, arc.sweep(), ccw, tol)?;
-            if !ctx.holds(&pts)? || !ctx.clear_of_level(EntryKind::ArcLead, &pts) {
+            // Both checks (#4895 sync 4): the room and keep-out gap of #4895
+            // a1 (`clears`, which includes `holds`) and the level of #4300.
+            if !ctx.clears(&pts, tol)? || !ctx.clear_of_level(EntryKind::ArcLead, &pts) {
                 continue;
             }
             if zone.contains(a) {
@@ -92,7 +94,7 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
                 continue;
             }
             let Some(q) = tangent(a, c, ccw).and_then(|t| march(&zone, a, t, reach)) else { continue };
-            if ctx.holds(&[q, a])? && !into_center(q, a)? && ctx.clear_of_level(EntryKind::ArcLead, &[q, a]) {
+            if ctx.clears(&[q, a], 0.0)? && !into_center(q, a)? && ctx.clear_of_level(EntryKind::ArcLead, &[q, a]) {
                 let mut lead = vec![q];
                 lead.extend(pts);
                 with_line = Some((q, lead, radius));

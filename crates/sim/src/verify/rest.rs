@@ -307,30 +307,17 @@ impl<'c, 'a> Rest<'c, 'a> {
         cleared.min(self.cx.stock_top_z)
     }
 
-    /// Surface after completed moves plus the current straight prefix.
+    /// `before` (q's surface after the completed moves, [`Steps::before`]
+    /// or [`Self::surface_before`]) less the current straight prefix.
     /// Material ahead of the sampled tip must still stand (#4696). The
     /// prefix holds up to two cuts (#5074): its span at the shallower Z
     /// and the tip's own position at its own Z, both from [`reach_cut`]
     /// in [`super::reach_points`]; each column reads the deepest one
     /// that reaches it, so a verdict can gain a conviction, never lose
     /// one.
-    pub(super) fn surface_before_partial(
-        &self,
-        q: Point2,
-        upto: usize,
-        partial: Option<&[Cut]>,
-    ) -> f64 {
-        let previous = self.surface_before(q, upto);
-        match partial {
-            Some(cuts) => cuts.iter().fold(previous, |acc, c| {
-                if self.clears(c, q) {
-                    acc.min(c.2)
-                } else {
-                    acc
-                }
-            }),
-            None => previous,
-        }
+    pub(super) fn less_partial(&self, q: Point2, before: f64, partial: Option<&[Cut]>) -> f64 {
+        let cuts = partial.unwrap_or_default().iter();
+        cuts.fold(before, |acc, c| if self.clears(c, q) { acc.min(c.2) } else { acc })
     }
 
     /// q's whole cut-order staircase (see [`Steps`]), for a reader that

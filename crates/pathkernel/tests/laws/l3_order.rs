@@ -30,8 +30,30 @@ fn order_curves_of(r: &Run) -> Vec<&Curve> {
 
 /// L3 over the planners `p` on the case `c`.
 pub fn check_l3(p: &Planners, c: &Case) -> LawVerdict {
-    let runs: Vec<(StartSide, Result<Run, Refusal>)> = SIDES.iter().map(|&s| (s, run(p, c, s))).collect();
+    check_l3_listing(p, c, &[])
+}
+
+/// L3 with the start sides that the kind lists as refused on this case
+/// (sync 4 of `side/path-kernel`, #4881; #7494 takes the list away): a
+/// listed side that is refused with exactly its listed reason is a
+/// refused leg (not measured, never held), and the other sides are
+/// compared as before. A listed side that plans, or that is refused with
+/// another reason, breaks the law: the list is wrong.
+pub fn check_l3_listing(p: &Planners, c: &Case, listed: &[(StartSide, &str)]) -> LawVerdict {
     let mut m = Vec::new();
+    let mut runs: Vec<(StartSide, Result<Run, Refusal>)> = Vec::new();
+    for &s in &SIDES {
+        let r = run(p, c, s);
+        let Some(&(_, want)) = listed.iter().find(|(l, _)| *l == s) else {
+            runs.push((s, r));
+            continue;
+        };
+        match &r {
+            Err(e) if e.reason() == want => m.push(Measure::refusal(format!("start side {s:?}, listed as refused"), e)),
+            Err(e) => m.push(Measure::count(1, format!("start side {s:?} is listed as refused ({want}) but is refused with: {}", e.reason()), e.place())),
+            Ok(_) => m.push(Measure::count(1, format!("start side {s:?} is listed as refused ({want}) but plans: take it off the list"), None)),
+        }
+    }
     let ok: Vec<&Run> = runs.iter().filter_map(|(_, r)| r.as_ref().ok()).collect();
     if ok.is_empty() {
         for (s, r) in &runs {
@@ -98,6 +120,13 @@ impl OrderPlanner for SideMoves {
 #[test]
 fn l3_holds_for_an_order_that_only_permutes_restarts_and_reverses() {
     assert_held(&check_l3(&good(), &square_case().unwrap()));
+}
+
+/// A side listed as refused that plans breaks L3 (the list is wrong).
+#[test]
+fn l3_breaks_for_a_side_listed_as_refused_that_plans() {
+    let v = check_l3_listing(&good(), &square_case().unwrap(), &[(StartSide::Outside, "a listed reason")]);
+    assert_broken(&v, Law::L3, "Outside is listed as refused");
 }
 
 #[test]

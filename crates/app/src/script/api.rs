@@ -153,15 +153,8 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    use crate::tool_table::ToolTableFormat;
-    let format = explicit_format
-        .or_else(|| crate::tool_table::detect_format(path, None))
-        .unwrap_or(ToolTableFormat::CamTools);
-    let unit = explicit_unit.unwrap_or_else(|| match format {
-        ToolTableFormat::CamTools => crate::units::Unit::Millimeters,
-        ToolTableFormat::PathPilot | ToolTableFormat::Hurco => crate::units::of(&env.world),
-    });
-    let text = crate::tool_table::export(&env.world, format, unit)?;
+    let (format, text) =
+        crate::tool_table::export_for_path(&env.world, path, explicit_format, explicit_unit)?;
     let count = model::named_entities(&env.world)
         .iter()
         .filter(|(_, e)| model::tool_of(&env.world, e).is_some())
@@ -210,13 +203,12 @@ pub(crate) fn import_tools(
 ) -> Result<Value, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let unit = explicit_unit.unwrap_or_else(|| crate::units::of(&env.world));
-    let (format, library) = crate::tool_table::parse_import(
+    let (format, library) = crate::tool_table::parse_import_for(
+        &env.world,
         &text,
-        explicit_format,
         path,
-        unit,
-        explicit_unit.is_some(),
+        explicit_format,
+        explicit_unit,
     )?;
     let cmd = ImportTools::with_options(&env.world, library, mode, holders)
         .map_err(|e| e.to_string())?;

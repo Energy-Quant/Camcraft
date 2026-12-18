@@ -1,6 +1,6 @@
 //! Rebuild a whole program as one command, following CamCraft's staged generation and history model (#6827).
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::{Command, CommandError, GenerateOperation, RecordGenerationFailure, StagedGeneration};
 use crate::schema::Operation;
@@ -70,9 +70,12 @@ pub struct ProgramBatch {
 
 /// What a round read when it was staged: the operation as it was, the
 /// failure record on it and the stamp of its inputs. `None` for the
-/// operation means that no such operation existed.
+/// operation means that no such operation existed. #6997: also the entity
+/// that it read (#4444 S2): a deleted and restored operation of the same
+/// name is a different target, so a refusal for the old one is stale.
 #[derive(Clone, PartialEq)]
 struct Seen {
+    entity: Option<Entity>,
     operation: Option<Operation>,
     failure: Option<operation::GenFailure>,
     inputs: Option<operation::GenStamp>,
@@ -81,6 +84,7 @@ struct Seen {
 fn seen(world: &World, name: &str, inputs: Option<operation::GenStamp>) -> Seen {
     let entity = model::find_by_name(world, name).filter(|e| model::is_operation(world, e));
     Seen {
+        entity,
         operation: entity.as_ref().and_then(|e| model::operation_of(world, e)),
         failure: entity.as_ref().and_then(|e| operation::failure_of(world, e)),
         inputs,

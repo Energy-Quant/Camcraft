@@ -21,7 +21,11 @@ use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::CARRY_TURN_REFUSAL;
 
-use crate::state::State;
+use crate::egui_app::issues_card::rows::{Fix, Level, collect};
+use crate::state::{SetupPage, State, UiTarget};
+
+#[path = "setup_stock_reasons_tests.rs"]
+mod reasons;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -52,7 +56,7 @@ fn add_face(state: &mut State, name: &str) {
 
 /// A 60 x 60 x 16 part in a stock Z -2..18, Setup1 facing the top, and
 /// Setup2 (from Setup1's datum, holding the part alike) facing too.
-fn two_setups() -> State {
+pub(super) fn two_setups() -> State {
     let mut state = State::new();
     let w = &state.world;
     let part = ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0)));
@@ -90,7 +94,7 @@ fn key(h: &mut Harness<'static, State>, k: Key) {
     h.run_steps(2);
 }
 
-fn harness(state: State) -> Harness<'static, State> {
+pub(super) fn harness(state: State) -> Harness<'static, State> {
     Harness::builder().with_size(Vec2::new(900.0, 400.0)).build_ui_state(frame, state)
 }
 
@@ -146,14 +150,30 @@ fn a_refused_carry_disables_the_option_with_its_reason() {
     let carried =
         h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some("What Setup1 leaves behind"));
     assert!(carried.accesskit_node().is_disabled(), "a turn the lattice cannot carry cannot be picked");
-    assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_some(), "the reason is named on the page");
-    // #866: the page says which turn and what to do about it.
-    assert!(h.query_by_label_contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it").is_some());
-    assert!(h.query_by_label_contains("To go on, choose \"Its own stock\" for this setup").is_some(), "what to do");
+    carried.hover();
+    h.run_steps(4);
+    assert!(h.query_by_label("Refused - see Issues").is_some(), "the disabled radio says only the state word");
+    // #6300: the page keeps a state word; the reason and the way out are an Issues row.
+    assert!(h.query_by_label_contains(CARRY_TURN_REFUSAL).is_none(), "no reason sentence on the page");
+    assert!(h.query_by_label_contains("Cannot carry what Setup1 leaves behind - see Issues").is_some());
+    let rows = collect(h.state());
+    let row = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the stock row");
+    assert_eq!(row.level, Level::Failed);
+    assert!(row.cause.contains(CARRY_TURN_REFUSAL), "{}", row.cause);
+    // #866: the row says which turn and what to do about it.
+    assert!(row.cause.contains("'Setup2' holds the part turned X 0°, Y 0°, Z 30° from how 'Setup1' holds it"), "{}", row.cause);
+    assert!(row.cause.contains("To go on, choose \"Its own stock\" for this setup"), "what to do");
     h.get_by_label("Its own stock (the Stock node)").click();
     h.run();
     assert_eq!(setup_stock::stored(&h.state().world, "Setup2"), Some(StockSource::Own), "a new block can still be picked");
-    assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind").is_some());
+    assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind - see Issues").is_some());
+    // An own-stock setup keeps its reason as a Note while its Settings page is open.
+    assert!(collect(h.state()).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
+    crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
+    let rows = collect(h.state());
+    let note = rows.iter().find(|r| r.fix == Fix::ShowStockSource("Setup2".into())).expect("the note");
+    assert_eq!(note.level, Level::Note);
+    assert!(note.cause.contains(CARRY_TURN_REFUSAL), "{}", note.cause);
 }
 
 /// #866: the setup's Settings page speaks the user's words - the
@@ -169,4 +189,20 @@ fn the_settings_page_has_no_in_code_jargon() {
     let radio = h.get_by(|n| n.role() == Role::RadioButton && n.label().as_deref() == Some(super::setup_pages::ACTIVE_SETUP_LABEL));
     assert!(!radio.accesskit_node().is_disabled(), "the active-setup radio is live");
     assert!(h.query_by_label_contains("furniture").is_none(), "no in-code jargon on the page");
+}
+
+/// #6300: the Issues row of a setup opens the Settings page of that setup,
+/// not the page of the active one.
+#[test]
+fn the_stock_row_fix_opens_the_settings_page_of_the_named_setup() {
+    let mut state = two_setups();
+    let skew = AlignPartToSetup::angles(&state.world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
+    state.history.execute(&state.world, skew);
+    let act = camcraft_app::commands::ActivateSetup::new(&state.world, Some("Setup1")).expect("Setup1");
+    state.history.execute(&state.world, act);
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "another setup is active");
+    let row = collect(&state).into_iter().find(|r| matches!(r.fix, Fix::ShowStockSource(_))).expect("the stock row");
+    assert_eq!(row.fix, Fix::ShowStockSource("Setup2".into()));
+    crate::egui_app::issues_card::apply(&mut state, row.fix);
+    assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
 }

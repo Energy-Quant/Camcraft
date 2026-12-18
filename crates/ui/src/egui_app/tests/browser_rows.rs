@@ -128,6 +128,13 @@ fn a_missing_machine_shows_not_set_with_a_warning() {
     assert_eq!(status_of(st.tone), Some(Status::Warning), "the row wears the warning mark");
     assert!(row.suffix.is_empty(), "no second 'no machine' text: {}", row.suffix);
     assert_eq!(h.get_by_label("Browser: Machine").value().as_deref(), Some("not set"));
+    // #6300: the hover is short; the reason is a row of the Issues card.
+    assert_eq!(st.hover, "Not set - see Issues");
+    let issues = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    assert!(
+        issues.iter().any(|r| r.cause.starts_with("No machine: travel and fixture checks did not run")),
+        "{issues:?}"
+    );
 }
 
 #[test]

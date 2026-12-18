@@ -45,7 +45,7 @@ This area makes correct, gouge-free toolpaths for everyday 2D and 2.5D jobs. The
 - [ ] Every pocket entry that has no room for a ramp or helix is refused or pre-drilled; no axial plunge into solid posts with only a note.
 - [ ] The fig8 and lobe pockets with Inside, Outside and Auto start generate a complete path on the kernel with no crossing warnings.
 - [ ] The path kernel side branch is merged to main behind the planner setting and the post-merge gate stays under its time limit.
-- [ ] Each 2D operation (Offset, Face, Contour, Circular, Bore, Thread, Trace, Engrave, Chamfer, Drill) can be planned on the kernel behind the setting and matches its legacy golden or has a recorded difference.
+- [ ] Each 2D operation (Offset, Face, Contour, Circular, Bore, Thread, Trace, Engrave, Chamfer, Drill) can be planned on the kernel behind the setting and the four controls of #4895 pass as law tests on the kernel.
 
 ### In review: land kernel and 2D fixes
 
@@ -67,9 +67,9 @@ Issues: #5811, #4324, #2734, #5621, #2108, #3702, #2884, #2912, #987
 
 ### 2D operations on the path kernel
 
-Goal: Kernel foundation green on main, then each 2D operation planned on the kernel behind the setting.
+Goal: First #5332 (side branch sync to main), then the K0 revision 3 design PR (boundary field, distance field, hairpin turns), then #4895 milestone a (helix, flat circle, morphing spiral, finish: controls 1 and 2), milestone b (edge-walking fronts, #7378: control 3) and milestone c (offset rings and zigzag rows), each in its own PR; then each 2D operation planned on the kernel behind the setting. The old-planner defects #7374 to #7376 close as fixed by the core; #7377 stays P1; #7382 is the v1/v2 planner switch.
 
-Issues: #4023, #4880, #4743, #4883, #4574, #4610, #5356, #4558, #4241, #4260, #4236, #4760, #3750, #3752, #3754, #3756, #4884, #4885, #4886, #4888, #4889, #4890, #4891, #4892, #4893, #4894, #4895, #4896, #4897, #4898, #4946, #4947, #4948, #4949, #4950
+Issues: #5332, #4895, #7378, #7382, #7377, #7374, #7375, #7376, #4023, #4880, #4743, #4883, #4574, #4610, #5356, #4558, #4241, #4260, #4236, #4760, #3750, #3752, #3754, #3756, #4884, #4885, #4886, #4888, #4889, #4890, #4891, #4892, #4893, #4894, #4896, #4897, #4898, #4946, #4947, #4948, #4949, #4950
 
 ### 2D quality and owed polish
 

@@ -121,7 +121,7 @@ fn the_trochoidal_slot_enters_and_exits_at_the_picked_ends() {
     let OpParams::TrochoidalSlot { picks, .. } = &mut picked else {
         panic!("expected a Trochoidal Slot");
     };
-    *picks = PathPicks {
+    picks.path = PathPicks {
         start: vec![PathPick::xy(Point2::new(15.0, 0.0))],
         exit: vec![PathPick::xy(Point2::new(-15.0, 0.0))],
     };

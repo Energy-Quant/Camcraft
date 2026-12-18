@@ -3,7 +3,7 @@
 
 use std::path::{Component, Path};
 
-use camcraft_gcode::{Dialect, MAX_ABS_MM, ParseOptions};
+use camcraft_gcode::{Dialect, GcodeError, MAX_ABS_MM, ParseOptions, ReferencePositions, WorkOffset};
 use camcraft_post::data_dir::{RegularFileReadError, read_bounded_regular_file};
 use serde_json::{Map, Value, json};
 
@@ -16,10 +16,13 @@ use crate::script::Env;
 pub(super) const HEADLESS_ONLY: &str = "simulate_gcode is available only in headless MCP";
 const MAX_NC_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_NC_MOVES: usize = 100_000;
+const ORIGIN_PARAM: &str = "work_origin_machine_mm";
+const G28_PARAM: &str = "g28_machine_mm";
+const G30_PARAM: &str = "g30_machine_mm";
 
 pub(super) const TOOL: Tool = Tool {
     name: "simulate_gcode",
-    description: "Simulate a trusted local milling NC file against the document's stock. Available through headless MCP over local stdio. Supply a regular UTF-8 file under the server's working directory, up to 16 MiB, with a 100,000-move parser budget that includes estimated cycle expansion. Give the actual initial tool tip position as initial_position_mm [X, Y, Z] in the work frame of the first motion. dialect defaults to rs274. tool_map binds decimal T numbers to document tool names, and setup defaults to the active setup. Returns section and move counts, a sampled stock summary, deviation when a target is available, line-numbered findings where available, and program-wide problems and notes.",
+    description: "Simulate a trusted local milling NC file against the document's stock. Available through headless MCP over local stdio. Supply a regular UTF-8 file under the server's working directory, up to 16 MiB, with a 100,000-move parser budget that includes estimated cycle expansion. Give the actual initial tool tip position as initial_position_mm [X, Y, Z] in the work frame of the first motion. dialect defaults to rs274. tool_map binds decimal T numbers to document tool names, and setup defaults to the active setup. A program with G53, G28 or G30 needs the machine positions that the control holds: work_origin_machine_mm (the zero of the setup's work offset only), g28_machine_mm and g30_machine_mm; without the one it needs, it is refused by that name. The machine travel check does not prove these values. Returns section and move counts, a sampled stock summary, deviation when a target is available, line-numbered findings where available, and program-wide problems and notes.",
     schema,
     run,
 };
@@ -43,10 +46,21 @@ fn schema() -> Value {
                     "type": "array", "minItems": 3, "maxItems": 3,
                     "items": { "type": "number", "minimum": -MAX_ABS_MM, "maximum": MAX_ABS_MM },
                     "description": "Actual initial tool tip [X, Y, Z] in millimetres, in the work frame of the first motion."
-                }
+                },
+                "work_origin_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the zero of the setup's work offset (the offset the setup posts at, for example G54), as set on the control. It is for that offset only: each other offset stays unknown, and a program that uses one is refused unless the program states its zero (G10 L2). Needed by G53 moves (for example a G53 G0 Z0 retract), G28, G30 and a work offset change after motion. The machine travel check measures from the work zero, so it does not prove this value."),
+                "g28_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the G28 home, as set on the control. Needed by G28. The machine travel check does not prove this value."),
+                "g30_machine_mm": machine_point("Machine position [X, Y, Z] in millimetres of the G30 reference, as set on the control. Needed by G30. The machine travel check does not prove this value.")
         }),
         &["path", "initial_position_mm"],
     )
+}
+
+fn machine_point(description: &str) -> Value {
+    json!({
+        "type": ["array", "null"], "minItems": 3, "maxItems": 3,
+        "items": { "type": "number", "minimum": -MAX_ABS_MM, "maximum": MAX_ABS_MM },
+        "description": description
+    })
 }
 
 fn dialect(name: Option<&str>) -> Result<Dialect, String> {
@@ -63,15 +77,83 @@ fn dialect(name: Option<&str>) -> Result<Dialect, String> {
     })
 }
 
-fn initial_position(args: &Map<String, Value>) -> Result<Point3, String> {
-    let coords = opt_nums::<3>(args, "initial_position_mm")?
-        .ok_or("initial_position_mm is required: give the actual initial tool position")?;
+fn opt_position(args: &Map<String, Value>, key: &str) -> Result<Option<Point3>, String> {
+    let Some(coords) = opt_nums::<3>(args, key)? else {
+        return Ok(None);
+    };
     if coords.iter().any(|n| n.abs() > MAX_ABS_MM) {
-        return Err(format!(
-            "initial_position_mm must be within +/-{MAX_ABS_MM} mm"
-        ));
+        return Err(format!("{key} must be within +/-{MAX_ABS_MM} mm"));
     }
-    Ok(point(coords))
+    Ok(Some(point(coords)))
+}
+
+fn initial_position(args: &Map<String, Value>) -> Result<Point3, String> {
+    opt_position(args, "initial_position_mm")?
+        .ok_or_else(|| "initial_position_mm is required: give the actual initial tool position".into())
+}
+
+/// Machine positions that `G53`, `G28`, `G30` and frame changes need (#7190).
+/// Neither the document nor the machine file holds them, so each stays unknown
+/// until the caller states it, and a program that needs it is refused by name.
+///
+/// `work_origin_machine_mm` is the zero of one offset: the setup's (`wcs`).
+/// It goes in that offset's slot, never in the parser's shared default
+/// (`g53_origin`): a shared default would give each other offset the same
+/// zero, so a program that changes offset would move by nothing and could
+/// hide a collision. Each other offset stays unknown and is refused by name.
+fn references(args: &Map<String, Value>, wcs: Option<WorkOffset>) -> Result<ReferencePositions, String> {
+    let mut refs = ReferencePositions {
+        g28: opt_position(args, G28_PARAM)?,
+        g30: opt_position(args, G30_PARAM)?,
+        ..ReferencePositions::default()
+    };
+    if let Some(origin) = opt_position(args, ORIGIN_PARAM)? {
+        let wcs = wcs.ok_or_else(|| {
+            format!("{ORIGIN_PARAM} cannot be placed: the setup posts at a work offset outside G54..G59")
+        })?;
+        refs.wcs_origins[wcs.index()] = Some(origin);
+    }
+    Ok(refs)
+}
+
+/// The setup's work offset (`G54`..`G59`), or `None` for an offset outside them.
+fn setup_offset(env: &Env, setup: Option<&str>) -> Option<WorkOffset> {
+    WorkOffset::ALL.get(crate::setup::wcs_slot(&env.world, setup)).copied()
+}
+
+/// The work offsets (`G54`..`G59`) that a refusal's code names.
+fn offsets_named(code: &str) -> impl Iterator<Item = WorkOffset> + '_ {
+    code.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter_map(|w| w.strip_prefix('G')?.parse::<u8>().ok())
+        .filter_map(|n| WorkOffset::ALL.into_iter().find(|o| o.g_code() == n))
+}
+
+/// A parse refusal, naming the parameter that supplies a missing machine
+/// position. `work_origin_machine_mm` covers only the setup's offset (`wcs`),
+/// so a refusal for any other offset does not point at it.
+fn parse_refusal(err: &GcodeError, wcs: Option<WorkOffset>) -> String {
+    let refused = NcSimError::Parse(err.to_string()).to_string();
+    let GcodeError::MissingReferencePosition { code, .. } = err else {
+        return refused;
+    };
+    let (param, what) = match code.as_str() {
+        "G28" => (G28_PARAM, "the machine position of the G28 home"),
+        "G30" => (G30_PARAM, "the machine position of the G30 reference"),
+        _ => {
+            if let Some(other) = offsets_named(code).find(|o| Some(*o) != wcs) {
+                let ours = wcs.map_or_else(|| "an offset outside G54..G59".to_owned(), |w| format!("G{}", w.g_code()));
+                return format!(
+                    "{refused}; the machine zero of G{} is unknown: {ORIGIN_PARAM} gives only the zero of the setup's work offset ({ours}); \
+                     state the zero of G{} in the program (G10 L2 P{}) or simulate under the setup that posts at it",
+                    other.g_code(),
+                    other.g_code(),
+                    other.number()
+                );
+            }
+            (ORIGIN_PARAM, "the machine position of the zero of the setup's work offset")
+        }
+    };
+    format!("{refused}; give {param}: {what}, as set on the control")
 }
 
 fn tool_map(args: &Map<String, Value>) -> Result<Vec<(u32, String)>, String> {
@@ -135,19 +217,22 @@ fn run(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let path = req_str(args, "path")?;
     let mut dialect = dialect(opt_str(args, "dialect")?)?;
     dialect.initial_position = initial_position(args)?;
+    let setup = setup_or_active(env, args)?;
+    let wcs = setup_offset(env, setup.as_deref());
     let parse = ParseOptions {
         dialect,
+        references: references(args, wcs)?,
         ..Default::default()
     };
     let opts = NcSimOptions {
-        setup: setup_or_active(env, args)?,
+        setup,
         initial_position_known: true,
         tool_map: tool_map(args)?,
         ..Default::default()
     };
     let text = read_nc(Path::new(path))?;
     let program = camcraft_gcode::parse_with_move_limit(&text, &parse, MAX_NC_MOVES)
-        .map_err(|e| NcSimError::Parse(e.to_string()).to_string())?;
+        .map_err(|e| parse_refusal(&e, wcs))?;
     let report = nc_sim::simulate_nc(&env.world, &program, &opts).map_err(|err| {
         if let NcSimError::UnmappedTools { numbers, .. } = &err
             // The simulator lists unmapped numbers in first-use order.

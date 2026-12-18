@@ -1,5 +1,5 @@
 {
-  "general": { "model": "Tormach 1300PL", "vendor": "Camcraft", "kind": "plasma" },
+  "general": { "model": "Tormach 1300PL", "vendor": "Camcraft", "kind": "plasma", "description": "Travel: X 48.5, Y 50, Z 3.9 in, from the Tormach 1300PL specification sheet (02/25). No stroke is stated: the plasma table check judges each position against the travel and judges no span, so a stroke would not be read (#7250)." },
   "kinematics": { "default": {
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [

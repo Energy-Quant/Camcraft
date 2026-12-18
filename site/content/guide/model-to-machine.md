@@ -16,7 +16,7 @@ A part passes through five steps. Each step hands one thing to the next.
 | Step | What it does | Examples | Hands on |
 |---|---|---|---|
 | 1. **CAD** | Draws the shape. It knows nothing about tools or machines. | SolidCraft, Fusion, SolidWorks, Onshape, FreeCAD | STEP, `.sc`, DXF (2D) |
-| 2. **CAM** | Sets stock, workholding, tools and operations. Generates the toolpath, then checks it for gouges and collisions. | CamCraft | CL data (inside the project), saved as `.camproj` |
+| 2. **CAM** | Sets stock, workholding, tools and operations. Generates the toolpath, then checks it for gouges and collisions. | CamCraft | CL data (inside the project), saved as `.cc` |
 | 3. **Post** | Turns the neutral toolpath into the G-code dialect of one control: words, number format, header, tool change, coolant. | The `.cps` posts that CamCraft ships | G-code (`.nc` and other extensions) |
 | 4. **Control** | Reads the G-code line by line and drives the motors. Each brand speaks its own dialect and refuses what it does not know. | PathPilot, Mach3 and Mach4, LinuxCNC, grblHAL, Fanuc, Haas, Heidenhain, Siemens, Sodick | The running program, with the operator's offsets |
 | 5. **Machine** | Axes, spindle or wire, tool changer, rotary table. Its size and limits decide what is possible. | Tormach, Sienci AltMill, Haas | Chips (or sparks) |
@@ -187,7 +187,7 @@ for the steps, the import modes and the limits.
 | **Machine** | `.mch` machine files | Edited and saved in the project |
 | **Fixtures** | Vise and fixture models. See [Workholding](@/guide/set-up/workholding.md). | |
 | **Program** | | G-code through the chosen post, and setup sheets |
-| **Project** | `.camproj` | `.camproj` (everything above in one file) |
+| **Project** | `.cc` (older files: `.camproj`) | `.cc` (everything above in one file; a `.camproj` file still opens) |
 
 ## Machine and post pairs
 

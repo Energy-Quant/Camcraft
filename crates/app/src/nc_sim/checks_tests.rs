@@ -44,7 +44,7 @@ fn move_against(kind: MoveKind, lo: [f64; 2], hi: [f64; 2]) -> Vec<NcFinding> {
         flip: [false; 3],
     };
     let clamp = FixtureBox { min: Point3::new(lo[0], lo[1], 20.0), max: Point3::new(hi[0], hi[1], 24.0) };
-    verify_sections(&[section], &[], &[clamp], None, 0.01)
+    verify_sections(&[section], &[], (&[clamp], &[]), None, 0.01)
 }
 
 #[test]

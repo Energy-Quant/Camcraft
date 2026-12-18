@@ -18,7 +18,7 @@ use super::kind_pocket::pocket_kind;
 use super::kit::{Case, Law, LawVerdict, NO_OUTPUT, Outcome, Planners, refused, run};
 use super::l1_guide::check_l1;
 use super::l2_sides::check_l2;
-use super::l3_order::check_l3;
+use super::l3_order::check_l3_listing;
 use super::l4_fallback::check_l4;
 use super::l5_entry::check_l5;
 use super::l6_load::check_l6;
@@ -43,11 +43,24 @@ pub struct ExpectedRefusal {
     pub reason: &'static str,
 }
 
-/// The planners of a kind, its cases, and the refusals that it must give.
+/// A start side that a kind must refuse on one of its cases, with the
+/// exact refusal reason: L3 reads it as a refused leg, listed by name, and
+/// compares the other sides (sync 4 of `side/path-kernel`, #4881). A listed
+/// side that plans breaks L3.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefusedSide {
+    pub case: &'static str,
+    pub side: StartSide,
+    pub reason: &'static str,
+}
+
+/// The planners of a kind, its cases, the refusals that it must give, and
+/// the start sides that it must refuse.
 pub struct KindRecipe {
     pub planners: Planners,
     pub cases: Vec<Case>,
     pub refusals: Vec<ExpectedRefusal>,
+    pub refused_sides: Vec<RefusedSide>,
 }
 
 pub struct Kind {
@@ -97,6 +110,12 @@ pub fn gaps(kinds: &[Kind]) -> Vec<String> {
 
 /// Every law check on one case of a kind.
 pub fn check_all(p: &Planners, c: &Case) -> Vec<LawVerdict> {
+    check_all_listing(p, c, &[])
+}
+
+/// Every law check on one case, with the start sides that the kind lists
+/// as refused on it (L3, [`RefusedSide`]).
+pub fn check_all_listing(p: &Planners, c: &Case, listed: &[(StartSide, &str)]) -> Vec<LawVerdict> {
     let mut v = Vec::new();
     match (c.region)(c.material) {
         Ok(r) => v.push(check_l1(p.guide.as_ref(), &r, &c.recipe.guide(), &[])),
@@ -110,7 +129,7 @@ pub fn check_all(p: &Planners, c: &Case) -> Vec<LawVerdict> {
         },
         Err(e) => v.push(refused(Law::L2, e)),
     }
-    v.push(check_l3(p, c));
+    v.push(check_l3_listing(p, c, listed));
     match &auto {
         Ok(r) => v.push(check_l4(r, &c.recipe)),
         Err(e) => v.push(refused(Law::L4, e)),
@@ -128,12 +147,17 @@ pub fn check_all(p: &Planners, c: &Case) -> Vec<LawVerdict> {
 pub fn law_failures(kind: &str, kr: &KindRecipe) -> Vec<String> {
     let mut out = Vec::new();
     for c in &kr.cases {
-        let v = check_all(&kr.planners, c);
+        let listed: Vec<(StartSide, &str)> = kr.refused_sides.iter().filter(|r| r.case == c.name).map(|r| (r.side, r.reason)).collect();
+        let v = check_all_listing(&kr.planners, c, &listed);
         if v.len() != 8 {
             out.push(format!("{kind} / {}: {} verdicts, not one for each law and the link rule", c.name, v.len()));
         }
         for x in &v {
-            let expected = |r: &str| kr.refusals.iter().any(|e| e.case == c.name && e.reason == r);
+            // A listed refused side is a registered refusal of L3 only.
+            let expected = |r: &str| {
+                kr.refusals.iter().any(|e| e.case == c.name && e.reason == r)
+                    || (x.law == Law::L3 && listed.iter().any(|(_, l)| *l == r))
+            };
             match &x.outcome {
                 Outcome::Held => {}
                 Outcome::Refused(r) if expected(r) => {}
@@ -190,7 +214,7 @@ pub fn stand_in_kind() -> KindRecipe {
     for (c, file) in cases.iter_mut().zip(["square_pocket.txt", "pocket_with_an_island.txt"]) {
         c.recorded = Some(recorded(file).expect("the record file of the stand-in case"));
     }
-    KindRecipe { planners: good(), cases, refusals: vec![] }
+    KindRecipe { planners: good(), cases, refusals: vec![], refused_sides: vec![] }
 }
 
 #[test]

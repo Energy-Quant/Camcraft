@@ -58,6 +58,8 @@ mod settings_about;
 mod settings_drop;
 pub(crate) mod settings_graphics;
 pub(crate) mod settings_moved;
+// #7382: the DEBUGGING V2 PATHS row (planner v1 / v2).
+pub(crate) mod settings_planner;
 // #5957: a Settings row as the kit's settings search sees it.
 mod settings_rows;
 pub(crate) mod settings_toolbar;
@@ -289,6 +291,8 @@ mod params_page;
 mod rotary_page;
 // #6463: Rotary Guided's fields (multiaxis_page.rs is at the line law).
 mod rotary_guided_page;
+// #7342: Rotary Flow's lean or shift, one or the other.
+mod rotary_flow_lean;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;

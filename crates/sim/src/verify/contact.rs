@@ -143,6 +143,7 @@ pub fn posed_contact(
         at,
         gouge_mm: 0.0,
         rest_mm: g.clamp(0.0, 1e9),
+        over: None,
     })
 }
 

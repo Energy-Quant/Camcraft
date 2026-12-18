@@ -15,11 +15,13 @@ pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod edit_words;
 pub(crate) mod edm_reasons;
+pub(crate) mod fixture_box_rows;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod page_reasons;
 pub(crate) mod prefs_reasons;
 pub(crate) mod status_reasons;
+pub(crate) mod stock_reasons;
 pub(crate) mod rows;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
@@ -212,6 +214,7 @@ fn hover(fix: &Fix) -> String {
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
         Fix::Dismiss(_) => "Remove this row; the failure stays in the log".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
+        Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
     }
 }
 
@@ -225,6 +228,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
+        Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
         // #6385: the WCS page belongs to the active setup, so it becomes active first.
         Fix::ChooseOffset(setup) => {
             state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));

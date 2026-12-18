@@ -178,6 +178,154 @@ fn refuses_out_of_scope_non_regular_oversized_and_non_utf8_paths() {
     assert!(why.contains("valid UTF-8"), "{why}");
 }
 
+/// #7190: the built-in Tormach PathPilot post retracts with `G53 G0 Z0` and
+/// parks with `G30` around each tool change. The simulator reads that program
+/// unmodified once the caller states the machine positions, and refuses it by
+/// parameter name while they are unknown: it never places a machine move at a
+/// guessed spot.
+#[test]
+fn simulates_an_unmodified_tormach_pathpilot_program_given_its_machine_positions() {
+    let dir = tempfile::tempdir_in(".").expect("temporary directory in server scope");
+    let block = dir.path().join("block.stl");
+    super::write_box_stl(&block);
+    let mut client = Client::new();
+    client.ok("import_model", json!({ "path": block }));
+    client.ok("set_stock", json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }));
+    client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    client.ok("edit_tool", json!({ "name": "EM-0400-2FL", "patch": { "rpm": 6000.0 } }));
+    client.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
+    let generated = client.ok("generate", json!({}));
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
+    client.ok("load_machine", json!({ "builtin": "Tormach 770MX" }));
+    client.ok("select_post", json!({ "post": "Tormach PathPilot" }));
+    let path = dir.path().join("tormach.nc");
+    client.ok("post", json!({ "output": path }));
+    let posted = fs::read_to_string(&path).expect("posted program");
+    assert!(posted.contains("G53 G0 Z0") && posted.contains("G30"), "{posted}");
+
+    let mut input = args(&path);
+    input["dialect"] = json!("tormach");
+    let why = client.refused(TOOL, input.clone());
+    assert!(
+        why.contains("G53") && why.contains("work_origin_machine_mm"),
+        "a G53 move without a known work origin is refused by parameter name: {why}"
+    );
+    input["work_origin_machine_mm"] = json!([-100, -50, -250]);
+    let why = client.refused(TOOL, input.clone());
+    assert!(
+        why.contains("G30") && why.contains("g30_machine_mm"),
+        "a G30 without a known G30 position is refused by parameter name: {why}"
+    );
+    input["g30_machine_mm"] = json!([0, 0, 0]);
+    let report = client.ok(TOOL, input.clone());
+    assert!(
+        report["move_count"].as_u64().is_some_and(|n| n > 0),
+        "{report}"
+    );
+    let gouges = report["findings"]
+        .as_array()
+        .map_or(0, |f| f.iter().filter(|f| f["kind"] == "gouge").count());
+    assert_eq!(gouges, 0, "{report}");
+    let retract = posted
+        .lines()
+        .position(|l| l.contains("G53 G0 Z0"))
+        .map(|i| i + 1)
+        .expect("retract line");
+    assert!(
+        report["findings"].as_array().is_some_and(|f| f
+            .iter()
+            .any(|f| f["kind"] == "rapid_not_judged" && f["line"] == retract)),
+        "the toolless retract on line {retract} is reported, not hidden: {report}"
+    );
+    // The stroke does not depend on the tool: a toolless rapid out of the
+    // 770MX's X travel is a machine finding on its own line.
+    let call = posted
+        .lines()
+        .find(|l| l.contains("M6"))
+        .expect("tool call line");
+    let stroke = dir.path().join("stroke.nc");
+    fs::write(
+        &stroke,
+        format!("G21 G90 G54\nG0 X5000 Y0 Z9\nG0 X0 Y0 Z9\n{call}\nG0 X0 Y0 Z8\nM30\n"),
+    )
+    .expect("toolless stroke fixture");
+    let mut out_of_stroke = input.clone();
+    out_of_stroke["path"] = json!(stroke);
+    let report = client.ok(TOOL, out_of_stroke);
+    assert!(
+        report["findings"]
+            .as_array()
+            .is_some_and(|f| f.iter().any(|f| f["kind"] == "machine" && f["line"] == 2)),
+        "the toolless rapid out of the X stroke on line 2 is a machine finding: {report}"
+    );
+
+    let mut far = input.clone();
+    far["g30_machine_mm"] = json!([0, 0, 1.0e9]);
+    let why = client.refused(TOOL, far);
+    assert!(why.contains("g30_machine_mm must be within"), "{why}");
+    let home = dir.path().join("home.nc");
+    fs::write(&home, "G21 G90 G54\nT7 M6\nG28\nM30\n").expect("G28 fixture");
+    input["path"] = json!(home);
+    let why = client.refused(TOOL, input.clone());
+    assert!(
+        why.contains("line 3: G28") && why.contains("g28_machine_mm"),
+        "{why}"
+    );
+    // Only rapids may come before the first tool call: a feed there still refuses.
+    fs::write(&home, "G21 G90 G54\nG53 G0 Z0\nG1 X5 F100\nT7 M6\nG0 Z9\nM30\n")
+        .expect("toolless feed fixture");
+    let why = client.refused(TOOL, input);
+    assert!(why.contains("line 2: the program moves before any tool call"), "{why}");
+}
+
+/// Review 6370189315 of #7190: `work_origin_machine_mm` is the zero of the
+/// setup's work offset (G54) only. A program that rapids in G55 before its
+/// tool call and then changes to G54 must not move by zero, as if both
+/// offsets shared that zero: with no machine mounted it is refused by name
+/// (the zero of G55 is unknown), never a clean report on line 4. With both
+/// zeros stated by `G10 L2`, the same moves give a finding on that rapid.
+#[test]
+fn refuses_an_offset_change_whose_other_zero_is_unknown_without_a_machine() {
+    let dir = tempfile::tempdir_in(".").expect("temporary directory in server scope");
+    let block = dir.path().join("block.stl");
+    super::write_box_stl(&block);
+    let mut client = Client::new();
+    client.ok("import_model", json!({ "path": block }));
+    client.ok("set_stock", json!({ "box": { "dx": 50, "dy": 50, "dz": 20 } }));
+    client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    let path = dir.path().join("offsets.nc");
+    fs::write(
+        &path,
+        "G21 G90 G55\nG0 X0 Y0 Z40\nG54 T1 M6\nG0 X10 Y10\nG0 Z45\nM30\n",
+    )
+    .expect("offset change fixture");
+    let mut input = args(&path);
+    input["work_origin_machine_mm"] = json!([-100, -50, -250]);
+    let why = client.refused(TOOL, input.clone());
+    assert!(
+        why.contains("line 3") && why.contains("zero of G55 is unknown"),
+        "the change from G55 is refused by the unknown offset's name: {why}"
+    );
+    assert!(
+        !why.contains("give work_origin_machine_mm"),
+        "the refusal does not ask for a parameter that does not cover G55: {why}"
+    );
+
+    // Control: both zeros stated, the G55 rapid lands 35 mm under the G54
+    // Z40, and the next rapid is judged on its own line.
+    fs::write(
+        &path,
+        "G21 G90 G10 L2 P1 X-100 Y-50 Z-250\nG10 L2 P2 X-100 Y-50 Z-285\nG55\nG0 X0 Y0 Z40\nG54 T1 M6\nG0 X10 Y10\nG0 Z45\nM30\n",
+    )
+    .expect("stated offsets fixture");
+    let report = client.ok(TOOL, input);
+    assert!(
+        report["findings"].as_array().is_some_and(|f| f.iter().any(|f| f["line"] == 6
+            && (f["kind"] == "rapid_in_part" || f["kind"] == "rapid_in_stock"))),
+        "with both zeros known the rapid on line 6 is a finding: {report}"
+    );
+}
+
 #[test]
 fn discovers_the_tool_only_in_headless_mcp() {
     use camcraft_app::commands::History;
@@ -252,4 +400,15 @@ fn even_an_approved_live_call_is_refused_before_dispatch() {
             .is_some_and(|s| s.contains("only in headless MCP")),
         "{reply}"
     );
+}
+
+#[test]
+fn leaked_temp_dirs_in_the_server_cwd_are_git_ignored() {
+    // A killed run leaves `.tmpXXXX` here; it must not void the gate's tree check (#7327).
+    let git = std::process::Command::new("git")
+        .args(["check-ignore", "-q", "--no-index", ".tmpAbC123/program.nc"])
+        .status();
+    if let Ok(status) = git {
+        assert!(status.success(), "a leaked .tmp* directory is not ignored");
+    }
 }

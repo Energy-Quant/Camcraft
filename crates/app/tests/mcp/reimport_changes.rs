@@ -6,6 +6,7 @@
 //! the test.
 //!
 //! Gate map: covers app::mcp (reimport_changes, tools import_model),
+//! app::model_source (linked_models_at), app::script::model_import,
 //! camcraft_geometry::geometry::revision.
 
 use super::{Client, tmp_dir};
@@ -87,6 +88,29 @@ fn an_update_counts_what_moved_in_each_domain() {
     // The rest of the answer is as before.
     assert_eq!(out["model"], json!("part"), "{out}");
     assert!(out["facets"].as_u64().is_some_and(|n| n > 0), "{out}");
+}
+
+/// #7193: the old linked file is gone (the mesh is in the project). An
+/// update by name from a new, existing file relinks the model to that file,
+/// and `changes` compares against the mesh in the project.
+#[test]
+fn an_update_by_name_relinks_when_the_old_source_file_is_gone() {
+    let dir = tmp_dir("reimport-old-source-gone");
+    let mut c = Client::new();
+    let old = dir.join("part.stl");
+    c.ok("import_model", json!({ "path": write_box(&old, 15.0), "name": "part" }));
+    let (old_faces, _) = totals(&mut c);
+    std::fs::remove_file(&old).expect("remove the old linked source");
+    let tall = write_box(&dir.join("tall.stl"), 25.0);
+    let out = c.ok("import_model", json!({ "path": tall, "name": "part" }));
+    assert_eq!(out["model"], json!("part"), "{out}");
+    let ch = &out["changes"];
+    assert_eq!(count(ch, "faces", "carried") + count(ch, "faces", "missing"), old_faces, "{ch}");
+    assert!(count(ch, "faces", "added") > 0, "the top face moved: {ch}");
+    let job = c.ok("get_job", json!({}));
+    let rows = job["models"].as_array().expect("models");
+    assert_eq!(rows.len(), 1, "an update, not a new model: {job}");
+    assert_eq!(rows[0]["source"]["path"], json!(tall), "relinked to the new file: {job}");
 }
 
 #[test]

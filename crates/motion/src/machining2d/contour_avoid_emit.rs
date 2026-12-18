@@ -256,7 +256,7 @@ pub(super) fn emit_band_avoid(
             let enter_ring = ring_in.is_some();
             let keep = ring_to_ring && p.links.pass == Link::KeepDown;
             let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
-            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry };
+            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
 
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
                 wall_arc_hop(b, p, hop_z);

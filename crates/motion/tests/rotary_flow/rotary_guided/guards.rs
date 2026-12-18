@@ -44,13 +44,21 @@ fn a_link_the_retract_cylinder_barely_clears_is_refused_by_the_final_proof() {
 
 #[test]
 fn a_radius_jump_between_grid_stations_is_refused_by_the_walk() {
-    // A two-lobed cam (radius 10 to 13 twice a turn) under a 2 mm lead:
-    // the grid stations, 1 mm apart, stand half a turn apart, so every
-    // pass meets the cam at one height on all of them and the grid
-    // rows hold. Between them the pass climbs a lobe: the walked
-    // centres differ by about 3 mm in radius within a quarter turn
-    // (0.5 mm of axial travel), more than the 2 mm ball radius.
-    let cam = body(|_, th| 10.0 + 1.5 * (1.0 - (2.0 * th).cos()), 0.0, 10.0, 4, 360);
+    // A two-lobed cam (radius 10 to 14 twice a turn, each lobe's flank
+    // a plane ramp over 3.8 degrees, about 79 degrees steep) under a
+    // 2 mm lead: the grid stations, 1 mm apart, stand half a turn
+    // apart, so every pass meets the cam at one height on all of them
+    // and the grid rows hold. Between them the pass climbs a flank:
+    // the walked centres differ by more than the 2 mm ball radius over
+    // less than a millimetre of travel along the cylinder, more than
+    // twice that travel (#7340: a lobe the pass climbs gently over its
+    // quarter turn is no flight, and stays planned).
+    let a = 2.0 * 3.8f64.to_radians();
+    let lobe = move |_: f64, th: f64| {
+        let u = (2.0 * th).rem_euclid(TAU);
+        10.0 + 4.0 * (u / a).min((TAU / 2.0 + a - u) / a).clamp(0.0, 1.0)
+    };
+    let cam = body(lobe, 0.0, 10.0, 4, 720);
     let tool = ball(4.0);
     let g = curve(14.0, |v| TAU * v / 2.0, 0.0, 10.0, 1000);
     let mut p = params(&tool, Some(0.5));

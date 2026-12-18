@@ -86,7 +86,8 @@ struct Case {
 const CASES: [Case; 3] = [
     Case { input: "probe_t99_bore_g55.cnc", inside: true, stop: |s| *s == Stop::M30 },
     Case { input: "probe_t99_boss_g55.cnc", inside: false, stop: |s| *s == Stop::M30 },
-    Case { input: "probe_t99_bore_none.cnc", inside: true, stop: |s| matches!(s, Stop::Halt(_)) },
+    // #7106: a measure-only result in tolerance runs on to the end.
+    Case { input: "probe_t99_bore_none.cnc", inside: true, stop: |s| *s == Stop::M30 },
 ];
 
 #[test]

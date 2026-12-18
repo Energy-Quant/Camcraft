@@ -45,6 +45,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::SetSeparation(_)
         | Fix::OpenSettings
         | Fix::Dismiss(_)
+        | Fix::ShowStockSource(_)
         | Fix::ToolLibrary(_) => None,
         Fix::Reselect(n) => Some(n.clone()),
     }

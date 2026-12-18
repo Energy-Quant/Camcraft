@@ -1,13 +1,13 @@
 {
-  "general": { "model": "Tormach PCNC 440", "vendor": "Camcraft", "kind": "mill" },
+  "general": { "model": "Tormach PCNC 440", "vendor": "Camcraft", "kind": "mill", "description": "Travel and stroke: X 10, Y 6.25, Z 10 in, from Tormach UM10372 (PCNC 440 operator's manual, version 1124A, pages 28-29). Each slide is that long (stroke), so a program may span no more than it in one set-up." },
   "kinematics": { "default": {
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -6.25, "max": 6.25 }, "parts": [
-          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -10.0, "max": 10.0 } }
+        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -6.25, "max": 6.25 }, "stroke": 6.25, "parts": [
+          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -10.0, "max": 10.0 }, "stroke": 10.0 }
         ] },
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -10.0, "max": 10.0 }, "safe_retract": 0.0, "parts": [
+        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -10.0, "max": 10.0 }, "stroke": 10.0, "safe_retract": 0.0, "parts": [
           { "id": "head", "name": "head", "type": "head",
             "spindle": { "min_speed": 300.0, "max_speed": 10000.0, "power": 0.56,
               "ranges": [{ "min_speed": 300.0, "max_speed": 4500.0 }, { "min_speed": 650.0, "max_speed": 10000.0 }],

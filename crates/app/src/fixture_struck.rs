@@ -262,17 +262,31 @@ fn hit_message(hit: &Warning, names: &[String], can_be_joint: bool, saw_move: bo
 #[must_use]
 pub fn path_hits(
     path: &ClPath,
-    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    tool: (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     wh: &crate::verify::Workholding<'_>,
     spindle: Option<(f64, f64)>,
     meshes: &[MeshedFixture],
 ) -> Vec<Warning> {
+    path_hits_at(path, tool, wh, spindle, meshes, operation::GOUGE_TOL)
+}
+
+/// [`path_hits`] with the chord tolerance of an arc stated: the NC
+/// simulation (#7191) judges a program at its caller's tolerance.
+#[must_use]
+pub fn path_hits_at(
+    path: &ClPath,
+    (geom, holder): (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
+    wh: &crate::verify::Workholding<'_>,
+    spindle: Option<(f64, f64)>,
+    meshes: &[MeshedFixture],
+    chord_tol: f64,
+) -> Vec<Warning> {
     // #339: each law's hits on a meshed fixture re-read against its
     // closed mesh - the mesh only ever acquits.
     let stack = crate::verify::steel_stack(geom, holder, spindle);
-    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol: operation::GOUGE_TOL };
+    let steel = crate::verify::MeshSteel { fixtures: meshes, stack: &stack, chord_tol };
     let mut hits = crate::verify::mesh_refined(path, wh, &steel, false, |w| {
-        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, operation::GOUGE_TOL)
+        crate::verify::bands_vs_workholding_held(path, geom, holder, w, spindle, chord_tol)
     });
     // The spindle housing rides posed rapids too (M13.8 (1)).
     hits.extend(crate::verify::mesh_refined(path, wh, &steel, true, |w| {

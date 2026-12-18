@@ -204,3 +204,26 @@ pub fn widest(runs: &[Vec<Point3>], lo: f64, hi: f64) -> f64 {
 pub fn says(path: &Toolpath, what: &str) -> bool {
     path.notes.iter().any(|n| n.contains(what))
 }
+
+/// The jump law over the travel along the cylinder, read from the
+/// posted moves alone: the largest ratio, over two centres of one run
+/// within half a ball radius `r` along the axis, of their radius change
+/// to the larger of `r` and twice their travel along the cylinder. At
+/// most 1 when no emitted step is steep.
+pub fn worst_climb(path: &Toolpath, r: f64) -> f64 {
+    let mut worst = 0.0f64;
+    for run in runs(path, r) {
+        for (i, a) in run.iter().enumerate() {
+            for b in &run[i + 1..] {
+                if (b.z - a.z).abs() > 0.5 * r {
+                    continue;
+                }
+                let ((ta, ra), (tb, rb)) = (cyl(*a), cyl(*b));
+                let turn = (tb - ta + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0;
+                let s = (b.z - a.z).hypot(0.5 * (ra + rb) * turn);
+                worst = worst.max((rb - ra).abs() / r.max(2.0 * s));
+            }
+        }
+    }
+    worst
+}

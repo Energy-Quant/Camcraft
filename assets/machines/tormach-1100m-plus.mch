@@ -1,13 +1,13 @@
 {
-  "general": { "model": "Tormach 1100M+", "vendor": "Camcraft", "kind": "mill" },
+  "general": { "model": "Tormach 1100M+", "vendor": "Camcraft", "kind": "mill", "description": "Travel and stroke: X 18, Y 11, Z 16.25 in, from Tormach UM10540 (1100M operator's manual, version 0626A, pages 32-33). The M+ is an upgrade kit of the M and keeps its travel. Each slide is that long (stroke), so a program may span no more than it in one set-up." },
   "kinematics": { "default": {
     "units": { "length": "inch", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -11.0, "max": 11.0 }, "parts": [
-          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -18.0, "max": 18.0 } }
+        { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -11.0, "max": 11.0 }, "stroke": 11.0, "parts": [
+          { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -18.0, "max": 18.0 }, "stroke": 18.0 }
         ] },
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -16.25, "max": 16.25 }, "safe_retract": 0.0, "parts": [
+        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -16.25, "max": 16.25 }, "stroke": 16.25, "safe_retract": 0.0, "parts": [
           { "id": "head", "name": "head", "type": "head",
             "spindle": { "min_speed": 70.0, "max_speed": 7500.0, "power": 1.5,
               "ranges": [{ "min_speed": 70.0, "max_speed": 2000.0 }, { "min_speed": 250.0, "max_speed": 7500.0 }],

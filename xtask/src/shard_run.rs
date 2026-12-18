@@ -72,7 +72,7 @@ impl Run {
     /// has one, else cargo), output in the log `NN-<step>_list.log`. The step's `--ignored` and `--skip`
     /// args stay, so the list is exactly what the step runs.
     fn list(&self, n: usize, s: &Step) -> Result<Vec<String>, String> {
-        let mut args = budget::scale(&s.args, self.budget);
+        let mut args = crate::roots::rewrite(&self.root, &budget::scale(&s.args, self.budget))?;
         args.push("--list".into());
         let log = self.log_dir.join(log_name(n, &format!("{} list", s.name)));
         let limit = watchdog::limit_for(&args, watchdog::from_env().0);

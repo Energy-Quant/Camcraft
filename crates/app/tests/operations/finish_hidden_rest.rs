@@ -20,7 +20,7 @@ use camcraft_app::operation::{self, GenStamp, Height, OpParams, OpStatus, SrcRef
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, ToolKind, catalog};
-use camcraft_app::verify::Warning;
+use camcraft_app::verify::{EnvelopeOver, Warning};
 use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 
@@ -181,6 +181,22 @@ fn finish3d_overhang_with_block_stock_under_flange_still_blocks_post() {
 }
 
 #[test]
+fn finish3d_rest_under_overhang_reads_as_rest_at_its_point_not_a_move() {
+    // #7088: the gouge is inside tolerance, the rest under the flange is
+    // over it. The text leads with the rest and names its point, not the
+    // cutting move nearest in XY (which runs on the flange far above).
+    let warns = run_finish(ibar_block_stock());
+    let Some(env) = warns.iter().find(|w| matches!(w, Warning::Envelope { rest_mm, .. } if *rest_mm > 10.0)) else {
+        panic!("expected the hidden-rest envelope verdict, got: {warns:?}");
+    };
+    assert!(matches!(env, Warning::Envelope { over: Some(EnvelopeOver::Rest { .. }), .. }), "{env:?}");
+    let text = env.to_string();
+    assert!(text.starts_with("finish envelope: ") && text.contains(" mm rest left at X"), "{text}");
+    assert!(!text.contains("move"), "the rest names no unrelated move: {text}");
+    assert!(env.blocks_post(), "the rest verdict still holds the post");
+}
+
+#[test]
 fn finish3d_overhang_with_thin_residual_stock_on_base_still_blocks_post() {
     let warns = run_finish(ibar_base_residual_stock());
     let env = warns
@@ -270,7 +286,7 @@ fn finish3d_saved_pre_fix_cache_reads_stale_on_reopen_and_clears_on_regenerate()
     let current = model::operation_of(&world, &entity).expect("op").stamp.expect("stamp").0;
     let legacy = current.wrapping_sub(1);
     let mut cached_tp = model::toolpath_of(&world, &entity).expect("toolpath");
-    cached_tp.warnings.push(Warning::Envelope { at: 0, gouge_mm: 0.0, rest_mm: 34.9576 });
+    cached_tp.warnings.push(Warning::Envelope { at: 0, gouge_mm: 0.0, rest_mm: 34.9576, over: None });
     entity.entity_view(&world).set(cached_tp);
     let mut legacy_op = model::operation_of(&world, &entity).expect("op");
     legacy_op.stamp = Some(GenStamp(legacy));

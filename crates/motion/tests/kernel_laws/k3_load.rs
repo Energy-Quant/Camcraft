@@ -40,12 +40,55 @@ use camcraft_pathkernel::Verdict;
 /// (#4636), and each link is proved clear of the first entry's lead
 /// (#4300): the rows with constant engagement read over 350 on the disc
 /// Outside and 681 on the dog bone Outside (`main` reads 344 and 683).
+///
+/// Sync 4 of `side/path-kernel` (#4881), read on the merge against the side
+/// at d06faa0f0. Main's exact helix (a1, #7437) cuts a flat circle on the
+/// floor after the first helix, and the level's link proof (#4300) reads
+/// it as a cut of the plane:
+/// - Inside (each part, both controls): one over move less (3507 to 3506,
+///   833 to 832, 2587 to 2586, 581 to 580). The link from the first ring
+///   to the second would cross the flat circle, so it is a named lift
+///   ("the in-plane link would cross a cut planned on that plane"); on the
+///   side it was one feed at depth over the limit. The test puts that feed
+///   back in place of the lift and reads the side's count again
+///   (`SIDE_INSIDE_OVER`).
+/// - dog bone Outside with constant engagement: two over moves more (681 to
+///   683, main's reading). The first entry is a helix at (2.397, -24.999);
+///   the straight link of the side from the end of the first cut along the
+///   stock edge would cross its flat circle, so the link runs back along
+///   the first cut (18 more feeds), and the meter reads two of them over.
+///
+/// #7494 (the a2 seed pick of the 2D Pocket kind) reads these again.
 const READ: [(&str, &str, [u32; 3], [u32; 3]); 4] = [
-    ("disc", "Inside", [3507, 173, 0], [833, 173, 0]),
+    ("disc", "Inside", [3506, 173, 0], [832, 173, 0]),
     ("disc", "Outside", [415, 145, 0], [350, 122, 0]),
-    ("dog bone", "Inside", [2587, 173, 0], [581, 173, 0]),
-    ("dog bone", "Outside", [739, 180, 0], [681, 143, 0]),
+    ("dog bone", "Inside", [2586, 173, 0], [580, 173, 0]),
+    ("dog bone", "Outside", [739, 180, 0], [683, 143, 0]),
 ];
+
+/// The over counts of the Inside rows on the side before sync 4 (None,
+/// constant engagement): the merged path with its one named lift put back
+/// as the feed at depth of the side reads them.
+const SIDE_INSIDE_OVER: [(&str, [u32; 2]); 2] = [("disc", [3507, 833]), ("dog bone", [2587, 581])];
+
+/// `path` with its one lift (a rapid up from the cut depth, a rapid over
+/// and a plunge back down) put back as one feed at depth.
+fn lift_as_feed(path: &camcraft_motion::cl::Toolpath) -> camcraft_motion::cl::Toolpath {
+    use camcraft_motion::cl::MoveKind;
+    let m = &path.moves;
+    let ups: Vec<usize> = (1..m.len().saturating_sub(2))
+        .filter(|&i| m[i].kind == MoveKind::Rapid && m[i].to.z > m[i].from.z && m[i - 1].kind == MoveKind::Feed && m[i + 2].kind == MoveKind::Plunge)
+        .collect();
+    assert_eq!(ups.len(), 1, "one lift at depth: {ups:?}");
+    let i = ups[0];
+    let mut feed = m[i - 1];
+    feed.from = m[i].from;
+    feed.to = m[i + 2].to;
+    feed.arc = None;
+    let mut out = path.clone();
+    out.moves = m[..i].iter().copied().chain(std::iter::once(feed)).chain(m[i + 3..].iter().copied()).collect();
+    out
+}
 
 #[test]
 fn kernel_load_control_round_the_disc_and_the_dog_bone() {
@@ -62,6 +105,14 @@ fn kernel_load_control_round_the_disc_and_the_dog_bone() {
                 let load_arg: Load = Some((&stage, lc, &reader));
                 let (path, plan, _, v) = cuts_path_and_plan_with(&part, side, load_arg);
                 let r = measure(&path, &spec).unwrap();
+                if sname == "Inside" {
+                    // Sync 4 (#4881): the one named lift of a1's flat circle;
+                    // as the side's feed at depth it reads the side's count.
+                    let side = measure(&lift_as_feed(&path), &spec).unwrap();
+                    let want = SIDE_INSIDE_OVER.iter().find(|(n, _)| *n == pname).map(|(_, o)| o[rows.len()]);
+                    assert_eq!(Some(side.over.count as u32), want, "{pname} Inside {lc:?}: the lift as the side's feed");
+                    assert_eq!(side.over.count, r.over.count + 1, "{pname} Inside {lc:?}: the lift takes one over feed away");
+                }
                 let ctl = v.as_ref().and_then(|v| v.out()).unwrap();
                 let Verdict::Done { out: links, .. } = stage.read_links(&plan, &kernel_region(&part), &reader, R).unwrap() else {
                     panic!("the link read is done");

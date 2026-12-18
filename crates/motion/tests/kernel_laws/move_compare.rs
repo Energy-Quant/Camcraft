@@ -220,6 +220,9 @@ pub struct Case {
 
 /// The old pocket and the kernel's, by name, for each case of #3752 whose
 /// name `keep` takes (a case that the old planner refuses is left out).
+/// Sync 4 (#4881): a closed pocket with the Outside start is refused by
+/// the helix rule of a1 (`k6_pocket::closed_helix_refused`); it is checked
+/// to be refused by name and left out, until #7494 puts its cut back.
 /// An OffsetRings case compares the old rings with the kernel's rings
 /// without its load stage (`docs/decisions/4648-kernel-pocket-arcs.md`):
 /// the kernel Waterline at the ring step of OffsetRings. The load stage
@@ -245,7 +248,7 @@ pub fn ring_cases(keep: impl Fn(&str) -> bool, climb: bool) -> Vec<Case> {
 /// the kernel Waterline at the OffsetRings ring step (load x diameter).
 fn built(keep: impl Fn(&str) -> bool, climb: bool, rings_only: bool) -> Vec<Case> {
     use super::fixture::{band, parts, pocket_params, side, stock};
-    use super::k6_pocket::{closed, island_pocket, square_pocket};
+    use super::k6_pocket::{closed, closed_helix_refused, island_pocket, refused_by_the_helix, square_pocket};
     use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel, pocket_started_on};
     use camcraft_motion::pathkernel::plan::Step;
     let starts = [("Inside", PassStart::Inside), ("Outside", PassStart::Outside), ("Auto", PassStart::Auto)];
@@ -270,6 +273,10 @@ fn built(keep: impl Fn(&str) -> bool, climb: bool, rings_only: bool) -> Vec<Case
                 if rings_only && strategy == PocketStrategy::OffsetRings {
                     k.strategy = PocketStrategy::Waterline;
                     k.stepover = p.optimal_load * p.tool_diameter;
+                }
+                if s(start).stock.is_none() && closed_helix_refused(start) {
+                    refused_by_the_helix(&n, pocket_on_kernel(area, &k, &[], &s(start)));
+                    continue;
                 }
                 let new = pocket_on_kernel(area, &k, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
                 let Ok(old) = pocket_started_on(area, &p, &[], &CornerRelief::default(), &s(start)) else { continue };
@@ -301,6 +308,11 @@ pub fn read(cases: Vec<(String, Toolpath, Toolpath)>) -> Vec<String> {
     let kinds = ["closed flag", "exact circle", "direction", "chords", "no ring", "ring(s) that", "the place"];
     let mut bad = Vec::new();
     for (n, old, new) in cases {
+        // Sync 4 (#4881): main's exact helix (a1, #7437) cuts a flat circle
+        // on the floor after each helix entry; it is an entry move, not a
+        // ring, and the old planner has none. It is read off here, and the
+        // count of helices is printed (#7494 reads the entries again).
+        let (new, helices) = super::k6_pocket::without_flat_circles(&n, &new);
         let (o, k) = (pieces(&old).0.len(), pieces(&new).0.len());
         let all = breaches(&old, &new);
         let (g, at) = move_gap(&old, &new);
@@ -310,7 +322,7 @@ pub fn read(cases: Vec<(String, Toolpath, Toolpath)>) -> Vec<String> {
             .filter(|(_, c)| *c > 0)
             .map(|(w, c)| format!("{w} {c}"))
             .collect();
-        eprintln!("{n}: rings old {o} kernel {k}, worst {g:.4} at {at}; {}", count.join(", "));
+        eprintln!("{n}: rings old {o} kernel {k} (flat circles of {helices} helices read off), worst {g:.4} at {at}; {}", count.join(", "));
         if g > TOL {
             bad.push(format!("{n}: {g:.4} at {at}"));
         }
@@ -356,7 +368,9 @@ fn a_chorded_arc_breaks_the_move_comparison() {
 #[test]
 fn the_kernel_square_pocket_cuts_the_moves_of_the_old_planner() {
     let c = cases(holds);
-    assert_eq!(c.len(), 6, "Waterline and OffsetRings, each Inside, Outside and Auto");
+    // Sync 4 (#4881): Outside is refused by the helix rule of a1, by name
+    // (`built`); #7494 puts it back (6 cases).
+    assert_eq!(c.len(), 4, "Waterline and OffsetRings, each Inside and Auto; Outside is refused by the helix");
     let bad = read(c);
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }
@@ -370,7 +384,11 @@ fn the_kernel_pocket_cuts_the_arcs_of_the_old_planner() {
     let c = cases(|n| n == "pocket with an island Waterline Auto");
     assert_eq!(c.len(), 1);
     for (n, old, new) in c {
+        // Sync 4 (#4881): the flat circle of a1 is one more closed run of
+        // arcs (kernel 9 rings, old 8): an entry move, read off (`read`).
+        let (with_flat, (new, helices)) = (pieces(&new).0.len(), super::k6_pocket::without_flat_circles(&n, &new));
         let (o, k) = (pieces(&old).0, pieces(&new).0);
+        assert_eq!(with_flat, k.len() + helices, "{n}: each flat circle of a1 reads as one ring");
         assert_eq!(o.len(), k.len(), "{n}: the same ring count");
         assert!(o.iter().any(|r| r.arcs > 0), "{n}: the old pocket cuts arcs");
         let arcs: Vec<String> =

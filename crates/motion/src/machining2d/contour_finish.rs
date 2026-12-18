@@ -208,6 +208,7 @@ fn rings_and_runs(
     let mut path = Toolpath::new(Vec::new());
     for (k, ((mut pl, room), (notes, bp))) in planned.into_iter().zip(rooms).zip(said.into_iter().zip(&params)).enumerate() {
         pl.band.room = room;
+        pl.band.prior.clone_from(&path.moves); // #7158: a later band's helix keeps off these
         let next = emit_planned(&pl, bp, notes).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
         append_band(&mut path, next, p.clearance_z);
         if let Some(cut) = cut_runs.as_deref_mut() {

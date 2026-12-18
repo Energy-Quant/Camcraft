@@ -290,3 +290,49 @@ fn a_flip_about_a_centre_off_the_grid_carries_whole_cells() {
     let sim = simulate_document(&world).expect("judged");
     assert!(sim.dev.max_gouge <= DEV_TOL, "no material shifted into the part: {}", sim.dev.max_gouge);
 }
+
+#[test]
+fn a_mark_cut_before_a_flip_keeps_its_credit_after_the_flip() {
+    let (world, mut h) = document(15.0, 12.0, -2.0, 20.0, 16.0);
+    // Shallow engrave on Setup1's top face (Z = 16.0 -> 15.7, 0.3 mm deep <= 2.0 mm tool radius).
+    let engrave = OpParams::Engrave {
+        clearance_z: Height::fixed(30.0),
+        top_z: Height::fixed(16.0),
+        bottom_z: Height::fixed(15.7),
+        stepdown: 1.0,
+        feed: 800.0,
+        plunge_feed: 250.0,
+        climb: true,
+        retract_z: None,
+        tilt: None,
+        picks: Default::default(),
+    };
+    let op = CreateOperation::new(&world, "Mark1", TOOL, SrcRef::Entity("part".into()), engrave).expect("engrave");
+    h.execute(&world, op);
+    h.execute(&world, GenerateOperation::new(&world, "Mark1").expect("gen Mark1"));
+
+    // Flip 180 deg about X in Setup2 (from_previous) and face the former bottom (now Z = 16.0).
+    second_setup(&world, &mut h);
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    add_face(&world, &mut h, "Face2", 16.0);
+
+    let sim = simulate_document(&world).expect("judged across flip");
+    assert_eq!(
+        sim.dev.gouge_cells, 0,
+        "Op1's declared Engrave mark must remain credited on the flipped floor (worst {:.3} mm at {:?})",
+        sim.dev.max_gouge, sim.dev.max_gouge_at
+    );
+
+    // Upright carry (quarter turn about Z in Setup3) also keeps both top and underside credits.
+    let s3 = CreateSetup::new(&world, Some("Setup3"), Some("Setup2")).expect("Setup3");
+    h.execute(&world, s3);
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::FromPrevious).expect("from prev"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup3", AlignPreset::TurnZ90).expect("turn z 90"));
+    add_face(&world, &mut h, "Face3", 16.0);
+    let sim3 = simulate_document(&world).expect("judged across flip + upright turn");
+    assert_eq!(
+        sim3.dev.gouge_cells, 0,
+        "Op1's mark must stay credited after flip + Z90 carry (worst {:.3} mm at {:?})",
+        sim3.dev.max_gouge, sim3.dev.max_gouge_at
+    );
+}

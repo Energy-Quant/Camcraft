@@ -15,7 +15,7 @@
 //! Provenance: our own design record (RECOMMENDED.md "#4024 - Path kernel
 //! K0", "Map of the present operations"); offset pocketing as in Held (1991).
 
-use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice};
+use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryStage, HELIX_NO_ROOM, Heights, MaterialChoice};
 use camcraft_pathkernel::guide::{GuideChoice, Guides, RingRef, RingsChoice};
 use camcraft_pathkernel::link::{LinkPolicy, LinkStage};
 use camcraft_pathkernel::load::{LoadControl, LoadStage};
@@ -23,7 +23,7 @@ use camcraft_pathkernel::order::{OrderChoice, OrderStage, StartSide};
 use camcraft_pathkernel::{AxisControl, Bounds, KernelRegion, MaterialSide, Point2, Recipe, Refusal, Region, Selection, ToolShape, WorkPlane, region};
 
 use super::kit::{Case, Planners, plan_cuts, run};
-use super::registry::KindRecipe;
+use super::registry::{KindRecipe, RefusedSide};
 use super::standins::ShapeReader;
 
 /// The tool radius of the cases (mm).
@@ -101,6 +101,15 @@ pub fn pocket_kind() -> KindRecipe {
         let r = run(&p, c, StartSide::Auto).unwrap_or_else(|e| panic!("{}: the kernel plans the pocket: {e}", c.name));
         c.recorded = Some(plan_cuts(&r.plan).into_iter().cloned().collect());
     }
-    // #4406: no refusal is expected; a refused law fails the pocket.
-    KindRecipe { planners: p, cases, refusals: vec![] }
+    // #4406: no refusal is expected; a refused law fails the pocket. Sync 4
+    // of `side/path-kernel` (#4881): main's exact helix (a1, #7437) refuses
+    // the 2 mm helix where it does not fit at the start of the cut, and the
+    // 2D Pocket kind has no seed pick yet (#7494). Each start side that it
+    // refuses is listed here by name and reason; #7494 takes the list away.
+    let refused_sides = vec![
+        RefusedSide { case: "2D Pocket, square", side: StartSide::Outside, reason: HELIX_NO_ROOM },
+        RefusedSide { case: "2D Pocket, round island", side: StartSide::Inside, reason: HELIX_NO_ROOM },
+        RefusedSide { case: "2D Pocket, round island", side: StartSide::Outside, reason: HELIX_NO_ROOM },
+    ];
+    KindRecipe { planners: p, cases, refusals: vec![], refused_sides }
 }

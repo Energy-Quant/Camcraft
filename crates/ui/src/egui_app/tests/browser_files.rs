@@ -93,19 +93,37 @@ fn save_downloads_the_project_text_and_marks_the_document_clean() {
     let offered = browser_files::take_offered();
     assert_eq!(offered.len(), 1, "one download (status: {})", st.status);
     let (name, bytes, mime) = &offered[0];
-    assert_eq!(name, "untitled.camproj");
+    assert_eq!(name, "untitled.cc");
     assert_eq!(mime, "application/json");
     assert_eq!(String::from_utf8_lossy(bytes), want, "the download is what Save writes on the desktop");
     assert!(!st.history.is_dirty(), "the downloaded document is clean");
-    assert_eq!(st.status, "saved untitled.camproj (downloaded)");
-    assert_eq!(st.window_title(), "CamCraft - untitled.camproj");
+    assert_eq!(st.status, "saved untitled.cc (downloaded)");
+    assert_eq!(st.window_title(), "CamCraft - untitled.cc");
 
     // Save As asks for the name (the native stand-in answers the default).
     h.state_mut().state.pending.push_back(CommandKind::SaveProjectAsDialog);
     h.run();
     let again = browser_files::take_offered();
     assert_eq!(again.len(), 1);
-    assert_eq!(again[0].0, "untitled.camproj");
+    assert_eq!(again[0].0, "untitled.cc");
+}
+
+#[test]
+fn an_opened_camproj_saves_under_its_name_and_save_as_offers_cc() {
+    // #7166: a plain Save keeps the old name the user opened; Save As
+    // offers the `.cc` name (the native stand-in answers the default).
+    let mut h = browser_harness();
+    h.state_mut().state.project_path = Some(std::path::PathBuf::from("job.camproj"));
+    h.state_mut().state.pending.push_back(CommandKind::SaveProjectDialog);
+    h.run();
+    let saved = browser_files::take_offered();
+    assert_eq!(saved.len(), 1, "one download (status: {})", h.state().state.status);
+    assert_eq!(saved[0].0, "job.camproj");
+    h.state_mut().state.pending.push_back(CommandKind::SaveProjectAsDialog);
+    h.run();
+    let again = browser_files::take_offered();
+    assert_eq!(again.len(), 1, "one download (status: {})", h.state().state.status);
+    assert_eq!(again[0].0, "job.cc");
 }
 
 #[test]

@@ -21,7 +21,7 @@ use camcraft_motion::machining2d::{
     CornerRelief, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, KERNEL_RETRACT_AT_CLEARANCE, PassStart, PocketParams, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel,
     pocket_started_on,
 };
-use camcraft_motion::pathkernel::entry::{EntryKind, NO_SAFE_ENTRY};
+use camcraft_motion::pathkernel::entry::{EntryKind, HELIX_NO_ROOM, NO_SAFE_ENTRY};
 use camcraft_motion::pathkernel::guide::Curve;
 use camcraft_motion::pathkernel::plan::{Plan, Step};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
@@ -61,6 +61,49 @@ pub(super) fn closed(start: PassStart) -> StartSide {
 
 fn waterline() -> PocketParams {
     pocket_params(PocketStrategy::Waterline)
+}
+
+/// Sync 4 of `side/path-kernel` (#4881): main's exact helix (a1, #7437)
+/// never makes a typed helix smaller and never flies a ramp in its place.
+/// On a closed pocket of these laws the Outside start begins at the outer
+/// ring, where the helix of `pocket_params` does not fit in the
+/// cutter-centre area, and the 2D Pocket kind has no seed pick yet that
+/// moves the start to where it fits (#7494). Each such case is refused by
+/// name; #7494 puts its cut back. True for the start sides of a closed
+/// pocket that are refused.
+pub(super) fn closed_helix_refused(start: PassStart) -> bool {
+    start == PassStart::Outside
+}
+
+/// The case `name` is refused by the a1 rule of the entry stage
+/// (`HELIX_NO_ROOM`). A case that plans breaks the pin: #7494 puts its
+/// cut back and takes it off the list.
+pub(super) fn refused_by_the_helix<T, E: std::fmt::Display>(name: &str, r: Result<T, E>) {
+    match r {
+        Ok(_) => panic!("{name}: the kernel plans a case that sync 4 lists as refused by the helix: put its cut back (#7494)"),
+        Err(e) => {
+            let t = e.to_string();
+            assert!(t.contains("2D Pocket on the path kernel: Entry: ") && t.contains(HELIX_NO_ROOM), "{name}: refused by the helix rule (a1): {t}");
+        }
+    }
+}
+
+/// The indices of the moves of the flat circles of `path`
+/// (`law_measure::flat_circle::flat_circles`).
+pub(super) fn flat_circle_moves(path: &Toolpath) -> Vec<usize> {
+    super::common::law_measure::flat_circle::flat_circles(path).into_iter().flatten().collect()
+}
+
+/// `path` without the flat circles of a1 (each closes on its start point,
+/// so the moves round it stay a chain), and the count of helices; panics
+/// when a helix has no flat circle.
+pub(super) fn without_flat_circles(name: &str, path: &Toolpath) -> (Toolpath, usize) {
+    let circles = super::common::law_measure::flat_circle::flat_circles(path);
+    assert!(circles.iter().all(|r| !r.is_empty()), "{name}: each helix of a1 ends in its flat circle: {circles:?}");
+    let drop: Vec<usize> = circles.iter().cloned().flatten().collect();
+    let mut out = path.clone();
+    out.moves = path.moves.iter().enumerate().filter(|(i, _)| !drop.contains(i)).map(|(_, m)| *m).collect();
+    (out, circles.len())
 }
 
 /// The cut curves of the plans, in order.
@@ -109,14 +152,24 @@ fn pocket_inside_and_outside_cut_the_same_rings() {
     // #4648: on a pocket with an island, Inside and Outside cut the rings
     // of the distance from the island or from the outer wall (the old
     // planner's set, `ring_set.rs`); Auto keeps the rings of all walls.
+    // Sync 4 (#4881): Outside is refused by the helix rule of a1 on both
+    // pockets, by name (`closed_helix_refused`, #7494 puts it back).
     let (plans, _, _, _) = plans_of(&island_pocket(), &waterline(), &closed(PassStart::Auto));
     let auto = cuts(&plans.iter().collect::<Vec<_>>());
     for s in [PassStart::Inside, PassStart::Outside] {
+        if closed_helix_refused(s) {
+            refused_by_the_helix(&format!("pocket with an island {s:?}"), pocket_kernel_plans(&island_pocket(), &waterline(), &[], &closed(s)));
+            continue;
+        }
         let (plans, _, _, _) = plans_of(&island_pocket(), &waterline(), &closed(s));
         assert!(!same_rings(&auto, &cuts(&plans.iter().collect::<Vec<_>>())), "pocket with an island: {s:?} cuts the rings of Auto");
     }
     let mut sets = Vec::new();
     for (sname, start) in SIDES {
+        if closed_helix_refused(start) {
+            refused_by_the_helix(&format!("square pocket {sname}"), pocket_kernel_plans(&square_pocket(), &waterline(), &[], &closed(start)));
+            continue;
+        }
         let (plans, _, _, _) = plans_of(&square_pocket(), &waterline(), &closed(start));
         let c = cuts(&plans.iter().collect::<Vec<_>>());
         eprintln!("square pocket {sname}: {} rings", c.len());
@@ -137,6 +190,12 @@ fn pocket_rings_do_not_lift() {
         ("pocket with an island", island_pocket(), closed(PassStart::Auto)),
         ("pocket with an island, Outside", island_pocket(), closed(PassStart::Outside)),
     ] {
+        // Sync 4 (#4881): the Outside start is refused by the helix rule of
+        // a1, by name; #7494 puts its lifts back under this pin.
+        if closed_helix_refused(s.start) {
+            refused_by_the_helix(name, pocket_kernel_plans(&area, &waterline(), &[], &s));
+            continue;
+        }
         let (_, _, lifts, why) = plans_of(&area, &waterline(), &s);
         let named: u32 = why.iter().map(|(_, n)| n).sum();
         eprintln!("{name}: {lifts} lift(s) {why:?}");
@@ -225,12 +284,31 @@ fn verified(name: &str, path: &Toolpath, area: &Region, st: &Region) {
     assert!(bad.is_empty(), "{name}: the verifier finds {bad:?}");
 }
 
-/// The count of the verifier's `Crossing` findings on `path`.
-fn crossings(path: &Toolpath, area: &Region, st: &Region) -> usize {
+/// The move pairs of the verifier's `Crossing` findings on `path`.
+fn crossings(path: &Toolpath, area: &Region, st: &Region) -> Vec<[usize; 2]> {
     let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 30.0, shank_radius: R, shank_len: 10.0, holder_radius: 15.0, holder_len: 30.0 };
     let cx = VerifyContext { region: area, stock: Some(st), tool: &tool, mode: Mode::Area, stock_top_z: TOP, clearance_z: 10.0, gouge_tol: 0.01, z_tol: 0.05, ..VerifyContext::default() };
-    verify(path, &cx).iter().filter(|w| matches!(w, Warning::Crossing { .. })).count()
+    verify(path, &cx).iter().filter_map(|w| if let Warning::Crossing { moves } = w { Some(*moves) } else { None }).collect()
 }
+
+/// Sync 4 of `side/path-kernel` (#4881): the verifier's `Crossing` count on
+/// each closed kernel pocket that plans. The old planner reads 0 on each.
+/// Before the merge the kernel read 0 too. Main's exact helix (a1, #7437)
+/// cuts a full flat circle of the helix radius on the floor after each
+/// helix, and the rings cut later run through that circle: each crossing
+/// is one move of a flat circle against a later cut (`flat_circle_moves`).
+/// The post of a kernel path stays held (experimental, and the verifier
+/// blocks a `Crossing`); #7494 (the a2 seed pick) reads these again.
+const KERNEL_CROSSINGS: [(&str, usize); 8] = [
+    ("square pocket Waterline Auto", 1),
+    ("square pocket Waterline Inside", 1),
+    ("square pocket OffsetRings Auto", 1),
+    ("square pocket OffsetRings Inside", 1),
+    ("pocket with an island Waterline Auto", 0),
+    ("pocket with an island Waterline Inside", 2),
+    ("pocket with an island OffsetRings Auto", 29),
+    ("pocket with an island OffsetRings Inside", 4),
+];
 
 #[test]
 fn the_verifier_passes_each_kernel_pocket() {
@@ -238,17 +316,26 @@ fn the_verifier_passes_each_kernel_pocket() {
     for (name, area) in [("square pocket", square_pocket()), ("pocket with an island", island_pocket())] {
         for strategy in strategies {
             for (sname, start) in SIDES {
-                let path = pocket_on_kernel(&area, &pocket_params(strategy), &[], &closed(start))
-                    .unwrap_or_else(|e| panic!("{name} {strategy:?} {sname}: {e}"));
+                let case = format!("{name} {strategy:?} {sname}");
+                if closed_helix_refused(start) {
+                    refused_by_the_helix(&case, pocket_on_kernel(&area, &pocket_params(strategy), &[], &closed(start)));
+                    continue;
+                }
+                let path = pocket_on_kernel(&area, &pocket_params(strategy), &[], &closed(start)).unwrap_or_else(|e| panic!("{case}: {e}"));
                 assert!(path.notes.iter().any(|n| n == KERNEL_POCKET_NOTE), "the status line names the kernel");
                 let st = region(vec![square(40.0)]);
-                verified(&format!("{name} {strategy:?} {sname}"), &path, &area, &st);
+                verified(&case, &path, &area, &st);
                 let old = pocket_started_on(&area, &pocket_params(strategy), &[], &CornerRelief::default(), &closed(start));
                 if let Ok(old) = old {
-                    let n = |t: &Toolpath| crossings(t, &area, &st);
-                    let (o, k) = (n(&old), n(&path));
-                    eprintln!("  crossings: old {o} kernel {k}");
-                    assert!(k <= o, "{name} {strategy:?} {sname}: the kernel crosses more feeds than the old planner");
+                    let (o, k) = (crossings(&old, &area, &st), crossings(&path, &area, &st));
+                    eprintln!("  crossings: old {} kernel {}", o.len(), k.len());
+                    let pinned = KERNEL_CROSSINGS.iter().find(|(n, _)| *n == case).map(|(_, c)| *c);
+                    assert_eq!(Some(k.len()), pinned, "{case}: the crossings of the kernel (sync 4, a1 flat circle)");
+                    if k.len() > o.len() {
+                        let flat = flat_circle_moves(&path);
+                        let off: Vec<_> = k.iter().filter(|p| !p.iter().any(|i| flat.contains(i))).collect();
+                        assert!(!flat.is_empty() && off.is_empty(), "{case}: each crossing over the old planner's is a move of a1's flat circle: {off:?}");
+                    }
                 }
             }
         }
@@ -258,6 +345,12 @@ fn the_verifier_passes_each_kernel_pocket() {
             let path = pocket_on_kernel(&band(&part), &waterline(), &[], &side(start)).expect("planned");
             let area = stock().offset(4.0 * R).unwrap().difference(&part).unwrap();
             verified(&format!("{pname} {sname}"), &path, &area, &stock());
+            // Sync 4 (#4881): Inside reads 2 crossings round each part, each
+            // a move of a1's flat circle against a later cut (#7494).
+            let k = crossings(&path, &area, &stock());
+            let flat = flat_circle_moves(&path);
+            assert_eq!(k.len(), if start == PassStart::Inside { 2 } else { 0 }, "{pname} {sname}: the crossings of the kernel");
+            assert!(k.iter().all(|p| p.iter().any(|i| flat.contains(i))), "{pname} {sname}: each crossing is a move of a1's flat circle: {k:?}");
         }
     }
 }
@@ -310,18 +403,33 @@ fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
 /// 3507 / 422 / 2587 / 748; the worst angle of the dog bone Inside is read
 /// on the arc, 170, was 173 on its chords). A cut whose
 /// arc a link runs along keeps its chords (cross 0).
+///
+/// Sync 4 of `side/path-kernel` (#4881), read on the merge against the side
+/// at d06faa0f0: on Inside (each part) main's exact helix (a1, #7437)
+/// enters at another place and cuts a flat circle on the floor after the
+/// helix, at full width (full 2, worst 180; 28 chords, 16 over). The ring
+/// that runs through that circle keeps its chords: the arc crossing law
+/// (`arc_cross`) refuses each fitted arc that crosses another feed, and its
+/// arcs cross the flat circle (disc 513 chords, 378 over, where the side
+/// cut 2 arcs and 5 lines; dog bone 837 chords, 568 over). Over 1510 to 1993
+/// on the disc and 190 to 904 on the dog bone. The link from that ring to
+/// the next would cross the flat circle: a named lift (lifts 1), and the
+/// next ring enters down its cleared column (col 1). The verifier reads 2
+/// crossings, each of the flat circle with a later cut, so the link law
+/// breaks too (`link L6`, was `L6`). Outside is as on the side. #7494 (the
+/// a2 seed pick of the 2D Pocket kind) reads these again.
 #[test]
 fn pocket_2d_readings_of_the_kernel() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Inside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 1510 worst 173 full 0 | fallback 2",
-         "L6"),
+         "lifts 1 named 1 re 1 | cross 2 leave 0 | entry air 0 hole 0 col 1 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 1993 worst 180 full 2 | fallback 2",
+         "link L6"),
         ("disc Outside",
          "lifts 0 named 0 re 0 | cross 0 leave 5 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 199 worst 145 full 0 | fallback 2",
          "link L6"),
         ("dog bone Inside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 190 worst 170 full 0 | fallback 2",
-         "L6"),
+         "lifts 1 named 1 re 1 | cross 2 leave 0 | entry air 0 hole 0 col 1 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 904 worst 180 full 2 | fallback 2",
+         "link L6"),
         ("dog bone Outside",
          "lifts 0 named 0 re 0 | cross 0 leave 4 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 82 worst 180 full 1 | fallback 2",
          "link L6"),

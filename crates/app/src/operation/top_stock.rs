@@ -106,14 +106,29 @@ pub(super) fn dives_into(
             Some(Ok(None)) => continue,
             _ => m,
         };
+        // #7212: the rapid and plunge laws read the column that holds
+        // each sample of the disc, so a wall or an island whose cells
+        // stand within half a cell diagonal of the disc convicts the
+        // dive. Read the prior over the same reach, never a narrower one.
         let under = prior
-            .and_then(|d| crate::verify::prior_surface(&Columns::of_grid(d), q, tool_r))
+            .and_then(|d| {
+                let cols = Columns::of_grid(d);
+                let reach = tool_r + law_pad(cols.cell());
+                crate::verify::prior_surface(&cols, q, reach)
+            })
             .map_or(raw, |p| p.min(raw));
         if mv.to.z < under - Z_TOL {
             return true;
         }
     }
     false
+}
+
+/// #7212: half a cell diagonal of the prior grid - how far past the
+/// tool's disc a column centre can be and still answer for a sample in
+/// the disc. A cell size that no number can read pads by nothing.
+fn law_pad(cell: f64) -> f64 {
+    if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
 }
 
 /// The tool's disc at `q` as a region (32 chords, circumscribed so it
@@ -149,6 +164,29 @@ pub(super) fn contour_reach(region: &Region, inside: bool, tool_d: f64) -> Regio
         .ok()
         .filter(|band| !band.is_empty())
         .unwrap_or_else(|| region.clone())
+}
+
+/// #7276: where a Contour that rides chains travels (open runs, sketch
+/// chains, an open boundary's tool-centre run), for [`remaining`]: each
+/// chain swept by `reach` on both sides, so a sided pass reads no less
+/// than its own band (a higher reading, never a lower one). A closed chain
+/// is walked back to its start. `None` when no sweep can be built: the
+/// generator then keeps the declared top.
+pub(super) fn chains_reach<'a>(chains: impl IntoIterator<Item = (&'a [Point2], bool)>, reach: f64) -> Option<Region> {
+    let paths: Vec<Vec<Point2>> = chains
+        .into_iter()
+        .filter_map(|(pts, closed)| {
+            let mut path = pts.to_vec();
+            if closed {
+                path.push(*pts.first()?);
+            }
+            (!path.is_empty()).then_some(path)
+        })
+        .collect();
+    if paths.is_empty() {
+        return None;
+    }
+    Region::sweep(&paths, reach).ok().filter(|r| !r.is_empty())
 }
 
 /// The note a 2D ladder carries when its first descent fed through the

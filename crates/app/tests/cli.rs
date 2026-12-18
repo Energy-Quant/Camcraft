@@ -133,7 +133,7 @@ fn process_lane_loads_generates_and_posts_the_project() {
 
 #[test]
 fn process_lane_without_o_judges_rather_than_writes() {
-    let proj = tmp("judge", "camproj");
+    let proj = tmp("judge", "cc"); // #7166: the new name; "proc" keeps .camproj
     let world = fixture_proj();
     project::save(&world, &proj).expect("save fixture");
     let o = cli_str(&["process", proj.to_str().unwrap()]);

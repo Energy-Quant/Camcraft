@@ -34,9 +34,9 @@ pub mod held;
 pub mod breaks;
 #[path = "stock_sim_bores.rs"]
 mod bores;
-// #1595: the marks an Engrave or Trace on the part declares.
-#[path = "stock_sim_marks.rs"]
-mod marks;
+// Carried declared-cut credits across setup transforms.
+#[path = "stock_sim_carry_credits.rs"]
+mod carry_credits;
 // The wire clause (#1110): a wire cut stays out of the plan, by name.
 #[path = "stock_sim_wire.rs"]
 pub mod wire;
@@ -118,17 +118,19 @@ fn simulate_program(
     } else {
         part_facets(world)?
     };
-    let (mut dev, display) = walked.held.verdict(&model_facets, tol)?;
-    // #303: the op owns its break - a chamfer's or deburr's declared
-    // bevel is part of the finished part, judged by its own depth.
-    let breaks = breaks::program_breaks(world, &planned, walked.spanned, &walked.frame, &model_facets, tol);
-    credit_breaks(&mut dev, &display, &model_facets, &breaks);
-    // #1595: and its mark - an Engrave's or Trace's own sweep, within
-    // the budget the operation's own law holds it to.
-    credit_marks(&mut dev, &display, &model_facets, &marks::program_marks(world, &planned, walked.spanned, &walked.frame));
-    // #2400: declared pocket/slot corner reliefs, bounded by cutter radius and cut floor.
-    let reliefs = program_corner_reliefs(world, &planned, walked.spanned, &walked.frame);
-    credit_corner_reliefs(&mut dev, &display, &model_facets, &reliefs);
+    let scope = carry_credits::CreditScope {
+        world,
+        ops: &planned[walked.block_start..],
+        spanned: walked.spanned,
+        frame: &walked.frame,
+        tol,
+    };
+    let (mut dev, display) = walked.held.verdict_with_credits(
+        &model_facets,
+        tol,
+        |d, dex| carry_credits::credit_face(&scope, false, d, dex, &model_facets),
+        |d, dex, flipped| carry_credits::credit_face(&scope, true, d, dex, flipped),
+    )?;
     // #7091: a column in a through bore's chord band is air, though the
     // mesh's chord of the bore's wall stands in it - named, not judged.
     let credited = if dev.gouge_cells > 0 {
@@ -182,19 +184,6 @@ pub(crate) fn refuse_unjudged(planned: &[Planned]) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-pub(super) fn program_corner_reliefs(
-    world: &flecs_ecs::prelude::World,
-    planned: &[Planned],
-    spanned: bool,
-    frame: &Option<String>,
-) -> Vec<crate::verify::CornerReliefZone> {
-    planned
-        .iter()
-        .filter(|p| !spanned || crate::setup::effective(world, p.setup.as_deref()) == *frame)
-        .flat_map(|p| p.corner_reliefs.iter().copied())
-        .collect()
 }
 
 /// The field eye's refusal of a sinker electrode (#541), said once.

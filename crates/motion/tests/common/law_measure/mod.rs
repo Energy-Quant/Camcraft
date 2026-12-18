@@ -10,6 +10,7 @@
 //! they run the same on an old planner and on the new kernel.
 
 pub mod engage;
+pub mod flat_circle;
 mod entries;
 mod feeds;
 mod lifts;

@@ -9,7 +9,7 @@ use super::midpose;
 use super::probe::{Cutter, Frame};
 use super::solid_index::SolidIndex;
 use super::types::{Mode, VerifyContext, Warning};
-use super::warning::EnvelopeUnjudgedWhy;
+use super::warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 use super::upright::is_upright;
 
 use crate::cl::{MoveKind, Toolpath};
@@ -149,11 +149,27 @@ pub(super) fn finish_envelope(
                     // ball centres, so no lattice term stands in its gate
                     // - a wide part must not buy a deeper gouge.
                     let gouge_gate = cx.tightened(tol) + 1e-9;
-                    if rep.gouge_mm > gouge_gate || rep.rest_mm > sampled_gate {
+                    let gouge_over = rep.gouge_mm > gouge_gate;
+                    if gouge_over || rep.rest_mm > sampled_gate {
+                        // #7088: the half over its gate leads the text. With
+                        // the gouge inside its gate (<= tol <= sampled_gate
+                        // < rest) the rest is the larger reading, so `rep.at`
+                        // is the rest point - named as such, not as a move.
+                        // A turned scan's X/Y lie across the spindle and drop
+                        // the Z station, so a lathe cannot find that point: it
+                        // keeps the text that names the move.
+                        let over = if gouge_over {
+                            Some(EnvelopeOver::Gouge)
+                        } else if nose_centers {
+                            None
+                        } else {
+                            Some(EnvelopeOver::Rest { x: rep.at.x, y: rep.at.y })
+                        };
                         Some(Warning::Envelope {
                             at: nearest(rep.at),
                             gouge_mm: rep.gouge_mm.clamp(0.0, 1e9),
                             rest_mm: rep.rest_mm.clamp(0.0, 1e9),
+                            over,
                         })
                     } else {
                         None

@@ -45,6 +45,9 @@ mod drill_deep;
 // #5613: default Drill R plane clearance, MCP R-plane schema and on-face note.
 #[path = "mcp/drill_r_plane.rs"]
 mod drill_r_plane;
+// #7189: the spot cycle's depth beside the drill cycle's, on the same holes.
+#[path = "mcp/spot_depth.rs"]
+mod spot_depth;
 // #5802: add_program_entry, edit_program_entry, and `after` on operations.
 #[path = "mcp/program_entry.rs"]
 mod program_entry;
@@ -172,6 +175,9 @@ mod area_sketch;
 mod set_stock_placement;
 #[path = "mcp/nc_sim.rs"]
 mod nc_sim;
+// #7191: simulate_gcode judges fixtures by their meshes.
+#[path = "mcp/nc_fixture_mesh.rs"]
+mod nc_fixture_mesh;
 // #6108: get_job carries each operation's estimated time.
 #[path = "mcp/op_time.rs"]
 mod op_time;
@@ -184,8 +190,12 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn tmp_dir(tag: &str) -> PathBuf {
+    // A per-call counter: tests of one process run in parallel threads and
+    // may share a tag, so the pid alone would give them one folder (#7353).
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut p = std::env::temp_dir();
-    p.push(format!("camcraft-mcp-{tag}-{}", std::process::id()));
+    p.push(format!("camcraft-mcp-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p

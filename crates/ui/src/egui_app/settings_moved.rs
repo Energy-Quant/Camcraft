@@ -71,6 +71,7 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
         set_regenerate_linked(state, on);
     }
+    super::settings_planner::row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
     cadmpeg::row(ui, state);
 }

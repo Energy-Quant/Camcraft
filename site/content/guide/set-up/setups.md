@@ -56,7 +56,7 @@ model's own eye, so a model that you had hidden stays hidden when the group
 is shown again. Deleting a group keeps its models, and undoing the delete
 of a model puts it back at its place in its group.
 
-Groups are saved in the `.camproj` file, and a file without groups is
+Groups are saved in the project file, and a file without groups is
 unchanged. The MCP tools `create_model_group`, `rename_model_group`,
 `set_model_group_members`, `delete_model_group`, `move_model_to_group` and
 `remove_model_from_group` do the same as the browser, each as one undo step.
