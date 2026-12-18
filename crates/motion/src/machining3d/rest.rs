@@ -69,6 +69,18 @@ pub(super) fn level_target(facets: &[Triangle], footprint: &Region, z: f64) -> R
     Ok(target.difference(&hang)?)
 }
 
+/// The level law on rest terms: only columns the simulated state still
+/// has standing above `z`. The islands subtraction already ran, and the
+/// nesting law keeps the intersection honest: a part column above z is
+/// an island, so the sim's coarser top cannot smuggle part material into
+/// a rest target. Without a rest state the level keeps `full`.
+pub(super) fn rest_target(full: &Region, rest: Option<&Columns<'_>>, z: f64) -> Result<Region, GenError> {
+    match rest {
+        None => Ok(full.clone()),
+        Some(dex) => Ok(full.intersect(&dex.above(z)?)?),
+    }
+}
+
 /// Half the width, in lattice cells, of the narrowest standing strip
 /// the re-machining mask still sends the cutter to (#1749): a strip
 /// one cell wide along a wall is the lattice's sampling, not stock.

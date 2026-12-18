@@ -60,6 +60,7 @@ close button are **Cancel**.
 |---|---|---|
 | Frame the whole scene | F | F |
 | Switch perspective and orthographic | P | P |
+| Measure features: arm or close (outside a text field) | I | I |
 | Increase interface scale | Ctrl+Plus or Ctrl+Equals | Cmd+Plus or Cmd+Equals |
 | Decrease interface scale | Ctrl+Minus | Cmd+Minus |
 | Reset interface scale | Ctrl+0 | Cmd+0 |

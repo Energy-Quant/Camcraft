@@ -110,6 +110,7 @@ pub(super) fn refusal(params: &OpParams, path: &Toolpath, warnings: &[Warning], 
             | Warning::RapidInPart { .. }
             | Warning::Gouge { .. }
             | Warning::ShankHit { .. }
+            | Warning::ShankEnclosure { .. }
             | Warning::SweepHit { .. }
             | Warning::FixtureHit { .. }
             | Warning::HolderHit { .. }
@@ -125,4 +126,61 @@ pub(super) fn refusal(params: &OpParams, path: &Toolpath, warnings: &[Warning], 
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refusal;
+    use crate::cl::{MoveKind, PathBuilder};
+    use crate::geometry::{Point3, Triangle};
+    use crate::operation::{Height, OpParams};
+    use crate::path_picks::{PathPick, PathPicks, PickRole};
+    use crate::turning::profile::Frame;
+    use crate::verify::Warning;
+
+    /// A 32-gon bar of radius 10 about Z, from -50 to 50.
+    fn bar() -> Vec<Triangle> {
+        let v = |j: usize, z: f64| {
+            let th = std::f64::consts::TAU * j as f64 / 32.0;
+            Point3::new(10.0 * th.cos(), 10.0 * th.sin(), z)
+        };
+        let mut f = Vec::new();
+        for j in 0..32 {
+            let (a, b, c, d) = (v(j, -50.0), v(j + 1, -50.0), v(j, 50.0), v(j + 1, 50.0));
+            f.extend([Triangle::new(a, b, d), Triangle::new(a, d, c)]);
+            f.extend([Triangle::new(Point3::new(0.0, 0.0, -50.0), b, a), Triangle::new(Point3::new(0.0, 0.0, 50.0), c, d)]);
+        }
+        f
+    }
+
+    /// #5645 review: a shank enclosure on a picked link is a finding of
+    /// the body, and it refuses the pick by name as a shank hit does. On
+    /// a native cut between the links it names no pick.
+    #[test]
+    fn a_shank_enclosure_on_a_picked_link_refuses_the_pick_by_name() {
+        let part = bar();
+        let f = Frame::about(&part).expect("a bar has an axis");
+        let mut picks = PathPicks::default();
+        let point = |r, z| PathPick { xy: crate::geo2d::Point2::new(r, 0.0), z: Some(z) };
+        picks.start.push(point(5.0, -10.0));
+        picks.exit.push(point(5.1, 40.0));
+        let params = OpParams::BoringTurning {
+            tolerance: 0.05, clearance_z: Height::fixed(60.0), top_z: Height::fixed(40.0),
+            bottom_z: Height::fixed(-10.0), feed: 120.0, plunge_feed: 40.0, picks,
+        };
+        let p = |r, z| f.point(r, f.station_of(z));
+        let mut b = PathBuilder::new(p(4.8, -10.0));
+        b.push(MoveKind::Rapid, p(5.0, -10.0), None);
+        b.push(MoveKind::Feed, p(5.6, -10.0), Some(40.0));
+        b.push(MoveKind::Feed, p(5.6, 40.0), Some(120.0));
+        b.push(MoveKind::Feed, p(5.1, 40.0), Some(120.0));
+        b.push(MoveKind::Rapid, p(4.8, 40.0), None);
+        let path = b.finish();
+        let enclosed = |at| refusal(&params, &path, &[Warning::ShankEnclosure { at, part: false, over_mm: 0.4 }], &part);
+        let (start, exit) = (enclosed(1).expect("the start link"), enclosed(3).expect("the exit link"));
+        for (why, role) in [(&start, PickRole::Start), (&exit, PickRole::Exit)] {
+            assert!(why.contains(&format!("the {} point has no clear tool path", role.word())), "{why}");
+        }
+        assert!(enclosed(2).is_none(), "the native wall cut is no picked link");
+    }
 }

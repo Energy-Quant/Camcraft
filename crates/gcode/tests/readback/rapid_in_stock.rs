@@ -1,5 +1,5 @@
 //! Tests of rule `rapid-in-stock`. Stock is the box (-5, -5, -10)..(45, 30, 0) and the tool radius 3 mm.
-//! Lines: pocket 15 `G01 X4.51 Y4.61 Z-2. F80.`; drilling 22 the second `G81` (R0., bottom Z-3.);
+//! Lines: pocket 14 `G01 X4.51 Y4.61 Z-2. F80.`; drilling 21 the second `G81` (R0., bottom Z-3.);
 //! two operations 11 `G01 Z-1. F100.`, 20 `G81 X30. Y5. Z-6. R1. F80.`.
 
 use camcraft_cl::cl::CycleKind;
@@ -125,9 +125,9 @@ fn a_planned_leg_run_backwards_is_off_the_plan() {
 #[test]
 fn a_plunge_written_as_a_rapid_fails_rapid_in_stock() {
     let case = fanuc_pocket();
-    let text = mutate(&mutate(&case.text, 15, "G01", "G00"), 15, " F80.", "");
+    let text = mutate(&mutate(&case.text, 14, "G01", "G00"), 14, " F80.", "");
     let r = case.with_text(text).run();
-    assert!(has(&r, RuleId::RapidInStock, 15), "{:#?}", r.findings);
+    assert!(has(&r, RuleId::RapidInStock, 14), "{:#?}", r.findings);
     assert!(r.blocks_post());
 }
 
@@ -149,8 +149,8 @@ fn a_rapid_below_the_drilled_depth_fails() {
 fn a_cycle_r_plane_lowered_into_the_stock_fails() {
     // The second hole: the R plane at Z-2.9 is reached by a rapid before any cut in that hole.
     let case = fanuc_drill();
-    let r = case.with_text(mutate(&case.text, 22, "R0.", "R-2.9")).run();
-    assert!(has(&r, RuleId::RapidInStock, 22), "{:#?}", r.findings);
+    let r = case.with_text(mutate(&case.text, 21, "R0.", "R-2.9")).run();
+    assert!(has(&r, RuleId::RapidInStock, 21), "{:#?}", r.findings);
     assert!(r.blocks_post());
 }
 

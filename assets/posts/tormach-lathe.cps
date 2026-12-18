@@ -282,7 +282,7 @@ function coolantFor(ask) {
 // the comment, ; opens an end-of-line comment and % is a file fence,
 // so all become spaces; printable ASCII only, capped.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolQ = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "", toolQ = 0;
 function clean(s, cap) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -308,6 +308,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") toolKind = clean(value).toUpperCase();
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
   else if (name === "ToolOrientation" && has(value)) toolQ = Math.round(Number(value));
 }
 function opNotes() {
@@ -323,10 +326,12 @@ function toolNote() {
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0 && BLADE_KINDS.indexOf(toolKind) < 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   if (toolQ > 0) desc.push("ORIENTATION " + toolQ);  // #630: the tip the program's points are for
   note(joinDash([tWord() + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0; toolQ = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = ""; toolQ = 0;
 }
 // A WARN record (only a gate-refused program carries one) is voiced as
 // a cleaned comment - never a bare line, never a nested parenthesis.

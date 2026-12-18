@@ -46,9 +46,11 @@ impl TurnView {
 pub(crate) const NO_TURN: [u64; 8] = [0; 8];
 
 /// The playhead's work turn, when the transport is up on this document's
-/// timeline and the pose will stand upright under it: the same read
-/// every work-side element makes, so the whole display frame shares one
-/// transform. `None` is the fallback draw (no turn at all).
+/// timeline and the machine turns the work there: the same read every
+/// work-side element makes, so the whole display frame shares one
+/// transform - the machine's A at the frame (`play_turn`, #6327), not
+/// the frame's lerped axis. `None` is the fallback draw (no turn at
+/// all; an unreachable pose is named by the playback place).
 #[must_use]
 pub(crate) fn play_view(state: &State) -> Option<TurnView> {
     let sim = state.sim.as_ref()?;
@@ -56,10 +58,10 @@ pub(crate) fn play_view(state: &State) -> Option<TurnView> {
     if *version != state.doc_version || sc.is_empty() {
         return None;
     }
-    let f = sc.at(sim.t);
-    let w = f.work.as_ref()?;
-    let t = camcraft_app::sim_machine_view::frame_turn(w, f.axis)?;
-    Some(TurnView::key(w.origin, w.dir, t))
+    match camcraft_app::sim_machine_view::play_turn(sc, sim.t)? {
+        camcraft_app::sim_machine_view::PlayTurn::Turned { work: w, angle } => Some(TurnView::key(w.origin, w.dir, angle)),
+        camcraft_app::sim_machine_view::PlayTurn::Unreachable => None,
+    }
 }
 
 /// Whether this model's steel turns with the work: not a fixture, or a
@@ -69,6 +71,32 @@ pub(crate) fn play_view(state: &State) -> Option<TurnView> {
 #[must_use]
 pub(crate) fn turns_with_work(state: &State, entity: &flecs_ecs::prelude::Entity) -> bool {
     !camcraft_app::fixture::def_of(&state.world, entity).is_some_and(|d| d.fixed)
+}
+
+/// Whether the picks of model `name` ride the work turn (#6290): its
+/// steel turns with the work ([`turns_with_work`], the mesh's rule). A
+/// DXF sketch's chains stay unturned, as `sketch_overlay` draws them.
+#[must_use]
+pub(crate) fn pick_turns(state: &State, name: &str) -> bool {
+    if camcraft_app::sketch::find(&state.world, name).is_some() {
+        return false;
+    }
+    camcraft_app::model::find_by_name(&state.world, name).is_none_or(|e| turns_with_work(state, &e))
+}
+
+/// One pick's resolved highlight (`pick_highlight`: its outlines and
+/// points, world frame) turned in place when the pick's steel rides
+/// `view` (#6290). `view: None` or fixed steel leaves it as it is.
+pub(crate) fn turn_pick_outline(
+    state: &State,
+    view: Option<&TurnView>,
+    name: &str,
+    polylines: &mut [crate::pick_highlight::WorldPolyline],
+    points: &mut [[f64; 3]],
+) {
+    let Some(v) = view.filter(|_| pick_turns(state, name)) else { return };
+    let turn = |p: &mut [f64; 3]| *p = camcraft_app::sim_machine_view::turn_point(v.origin, v.dir, *p, v.angle);
+    polylines.iter_mut().flat_map(|l| l.pts.iter_mut()).chain(points.iter_mut()).for_each(turn);
 }
 
 /// The work-side vertices turned in place. `view: None` (no playhead

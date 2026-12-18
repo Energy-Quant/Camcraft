@@ -357,3 +357,14 @@ fn each_disabled_quarter_turn_states_why() {
         assert!(why.is_none(), "{label} is live and needs no reason: {why:?}");
     }
 }
+
+/// #6302: each Z level option writes its own level (0 bottom, 1 middle,
+/// 2 top), and no pick changes the other levels' meaning.
+#[test]
+fn each_z_level_option_writes_its_own_level() {
+    let mut h = page(with_stock());
+    for (label, level) in [("Top", 2_usize), ("Bottom", 0), ("Middle", 1), ("Top", 2)] {
+        h.pick_choice("Z level", label);
+        assert_eq!(h.state().wcs_ui.anchor_z, level, "{label}");
+    }
+}

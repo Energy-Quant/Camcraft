@@ -10,40 +10,41 @@
 //! what they answer - it reads no file itself.
 //!
 //! View state only: which row is selected and the cached catalogue are
-//! ephemeral like the dock (never a command, never saved). #383 adds
-//! the file editor (`machine_file_editor`): New blank, New from
-//! template and Edit open a machine FILE for editing, saved with its
-//! own confirmation - still no command, no history. The one document
-//! change the pane makes is "Use for this setup" (#384): it only queues
-//! `CommandKind::UseCatalogueMachine`, routed like every machine verb
-//! (#343): the undoable `SetSetupMachine` when the active setup owns its
-//! machine, else `LoadMachine`; a refused or already-mounted machine
-//! leaves the button disabled with the reason beside it.
+//! ephemeral like the dock (never a command, never saved). Since #6570 the
+//! list, its detail and the actions are the Library page of the Machines
+//! window (`machines_window::library`); this file keeps the state, the
+//! catalogue's refresh and the words, and the dock's Machines tab draws that
+//! same page until it retires.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use egui::{RichText, ScrollArea, Ui};
+use egui::Ui;
 
-use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
 use camcraft_app::machine::{store, Kind};
+use camcraft_app::setup_mount::MachineUse;
 
-use super::machine_file_editor::{self as file_editor, MachineFileEditor};
-
-use super::colorvision::text_inks;
-use super::layout::{button, button_enabled, button_enabled_fill, group_open, list_row, list_row_wrapped, prop_grid};
-use super::theme::Tokens;
-use crate::state::{CommandKind, State};
-use crate::shortcut_keys::chord;
+use super::library_view::{self, Browse};
+use super::machine_file_editor::MachineFileEditor;
+use super::machines_window::{self, Page, library as page, rows};
+use crate::state::State;
 
 /// The pane's view state.
 #[derive(Default)]
 pub struct MachinesPane {
     /// The catalogue as last read; `None` = read it on the next draw.
-    pub list: Option<Vec<MachineEntry>>,
+    /// Shared with the list's cached rows, so a new catalogue is a new `Arc`.
+    pub list: Option<Arc<Vec<MachineEntry>>>,
+    /// The catalogue of the last read: what `selected` points into when
+    /// `list` is dropped for a new read.
+    last: Option<Arc<Vec<MachineEntry>>>,
     /// The document's machine path the catalogue was read for - a new
     /// mount re-reads it (the document's file is one of the entries).
     pub listed_for: String,
+    /// #6570: the machines that the document uses, as last read: a new `Arc`
+    /// when one of them changes.
+    pub used: Arc<MachineUse>,
     /// The selected row, an index into `list`.
     pub selected: Option<usize>,
     /// The user machines folder: `None` = not resolved yet (resolved
@@ -52,36 +53,38 @@ pub struct MachinesPane {
     pub user_dir: Option<Option<PathBuf>>,
     /// The machine file open in the editor, if any.
     pub editor: Option<MachineFileEditor>,
-    /// The kind filter (#816): `None` = "All", else an index into
-    /// `KINDS`. Filters the list and picks the kind New blank starts;
-    /// under "All" New blank is disabled.
-    pub kind_filter: Option<usize>,
+    /// #6570: the search, the source filter, the order and the open groups.
+    pub browse: Browse,
+    /// #6570: the list's rows, built when an input changes.
+    pub rows: rows::Cache,
+    /// #6570: the machine whose row the next frame scrolls into view.
+    pub reveal: Option<usize>,
+    /// #6570: the page that the Machines window shows.
+    pub page: Page,
     /// The last machine file that did not open (#6300): its name and the
     /// reason. The pane says only "Cannot open"; the reason is a row of
     /// the Issues card. Dropped on a new pick, a good open and a re-read,
     /// so it holds one entry at most.
     pub open_error: Option<(String, String)>,
+    /// #6570: the Machines window - `None` closed, `Some(setup)` open for
+    /// that setup (`""` - the implicit context). View state: never a
+    /// command, never saved. What the window starts is a command.
+    pub window: Option<String>,
 }
 
-/// The kinds New blank offers, in the combo's order.
-const KINDS: [Kind; 8] = [
+impl MachinesPane {
+    /// Take a catalogue that was just read.
+    pub(crate) fn set_list(&mut self, list: Arc<Vec<MachineEntry>>) {
+        self.last = Some(Arc::clone(&list));
+        self.list = Some(list);
+    }
+}
+
+/// The kinds "New..." offers, in the menu's order.
+pub(crate) const KINDS: [Kind; 8] = [
     Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma,
     Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm,
 ];
-
-mod order;
-pub(crate) use order::display_order;
-#[cfg(test)]
-pub(crate) use order::natural_cmp;
-
-/// The dropdown's first entry: no filter, New blank shut.
-pub(crate) const ALL_KINDS: &str = "All";
-
-/// Does the entry show under the kind filter? A machine whose file
-/// states no kind shows only under "All".
-pub(crate) fn matches_filter(e: &MachineEntry, want: Option<Kind>) -> bool {
-    want.is_none_or(|k| e.kind == Some(k))
-}
 
 /// A list row's words: name, then kind, axes and units - unique per
 /// entry in practice, and what a test finds the row by.
@@ -107,7 +110,7 @@ pub(super) fn session_suffix(source: &MachineSource) -> &'static str {
 /// The validation heading for an entry.
 pub(crate) fn verdict(e: &MachineEntry) -> String {
     match e.refusals.len() {
-        0 => "Validation: passes".to_owned(),
+        0 => "Valid machine".to_owned(),
         1 => "Validation: 1 refusal".to_owned(),
         n => format!("Validation: {n} refusals"),
     }
@@ -130,18 +133,32 @@ pub(crate) fn user_dir(state: &mut State) -> Option<PathBuf> {
 /// document mounts a different machine. The Setup page's library list
 /// reads the same catalogue (#2358).
 pub(crate) fn refresh(state: &mut State) {
-    let (path, _) = camcraft_app::machine::of(&state.world);
-    let dir = user_dir(state);
     let p = &mut state.machines_pane;
-    if p.list.is_none() || p.listed_for != path {
-        let list = library::enumerate_with(&state.world, dir.as_deref());
-        if p.selected.is_some_and(|i| i >= list.len()) {
-            p.selected = None;
-        }
-        p.list = Some(list);
-        p.listed_for = path;
+    if !p.used.holds(&state.world) {
+        p.used = Arc::new(MachineUse::read(&state.world));
+    }
+    if p.list.is_none() || p.listed_for != p.used.mounted {
+        let dir = user_dir(state);
+        let list = Arc::new(library::enumerate_with(&state.world, dir.as_deref()));
+        let p = &mut state.machines_pane;
+        let old = p.list.take().or_else(|| p.last.take());
+        p.selected = p.selected.zip(old).and_then(|(i, old)| followed(&old, i, &list));
+        p.set_list(list);
+        p.listed_for.clone_from(&p.used.mounted);
         p.open_error = None;
     }
+}
+
+/// Where entry `i` of `old` stands in the new catalogue `new`, which can hold
+/// its machines at other places. Two entries can name one file (the user
+/// folder and the session): the selection stays on the same one of them, and
+/// is dropped when their number changed, for then it is not known which.
+fn followed(old: &[MachineEntry], i: usize, new: &[MachineEntry]) -> Option<usize> {
+    let source = &old.get(i)?.source;
+    let places = |list: &[MachineEntry]| -> Vec<usize> { (0..list.len()).filter(|&n| list[n].source == *source).collect() };
+    let (before, after) = (places(old), places(new));
+    let nth = before.iter().position(|&n| n == i)?;
+    if before.len() == after.len() { after.get(nth).copied() } else { None }
 }
 
 /// The one word the pane keeps for a machine file that did not open (#6300);
@@ -154,217 +171,46 @@ pub(crate) const CANNOT_ASSIGN: &str = "Cannot assign - fails validation";
 /// Under a refused machine that is only viewed: its refusals open in the editor.
 pub(crate) const VIEWED_HINT: &str = "Edit machine shows each refusal in Issues";
 
-/// The pane's assign button label (a test finds it by these words).
+/// The primary action's label in a document without setups.
 pub(crate) const USE_FOR_SETUP: &str = "Use for this setup";
 
-pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
-    refresh(state);
-    let inks = text_inks(ui, &state.world);
-    let mounted = camcraft_app::machine::of(&state.world).0;
-    let mut assign = None;
-    let p = &mut state.machines_pane;
-    let Some(list) = p.list.as_ref() else { return };
-    let mut reread = false;
-    let want = p.kind_filter.and_then(|i| KINDS.get(i)).copied();
-    let shown = list.iter().filter(|e| matches_filter(e, want)).count();
-    ui.horizontal(|ui| {
-        let count = if want.is_some() {
-            format!("{shown} of {} machines", list.len())
-        } else {
-            format!("{} machines", list.len())
-        };
-        list_row(ui, RichText::new(count).color(pal.text_dim));
-        if button(ui, "Refresh")
-            .on_hover_text("Read the machine files again")
-            .clicked()
-        {
-            // #2380: read the shipped folders again, then the catalogue.
-            camcraft_app::posting::rescan();
-            reread = true;
-        }
-    });
-    let picked = p.selected.and_then(|i| list.get(i)).map(|e| e.source.clone());
-    let mut open: Option<Result<MachineDraft, String>> = None;
-    if p.editor.is_none() {
-        ui.horizontal_wrapped(|ui| {
-            let cb = egui::ComboBox::from_id_salt("machines-new-kind")
-                .selected_text(want.map_or(ALL_KINDS, |k| k.word()))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut p.kind_filter, None, ALL_KINDS);
-                    for (i, k) in KINDS.iter().enumerate() {
-                        ui.selectable_value(&mut p.kind_filter, Some(i), k.word());
-                    }
-                });
-            super::fields::named(cb.response, "Filter machines by kind");
-            // A blank file needs a kind: shut under "All", accent-filled
-            // once a kind is picked, its label then in the on-accent ink
-            // (#5546: 4.5:1 on the accent fill; disabled stays plain).
-            let label = RichText::new("New blank");
-            let label = if want.is_some() { label.color(super::theme::on_accent(pal)) } else { label };
-            if button_enabled_fill(ui, want.is_some(), label, want.is_some().then_some(pal.accent_fill()))
-                .on_hover_text("A new machine file with the keys its kind requires")
-                .on_disabled_hover_text("Pick a kind first")
-                .clicked()
-                && let Some(kind) = want
-            {
-                open = Some(Ok(MachineDraft::blank(kind)));
-            }
-            let has = picked.is_some();
-            if button_enabled(ui, has, "New from template")
-                .on_hover_text("A new machine file copied from the selected machine")
-                .on_disabled_hover_text("Select a machine to copy")
-                .clicked()
-                && let Some(src) = &picked
-            {
-                open = Some(MachineDraft::from_template(src).map_err(|r| r.to_string()));
-            }
-            if button_enabled(ui, has, "Edit machine")
-                .on_hover_text("Edit the selected machine file (a shipped one saves as a copy)")
-                .on_disabled_hover_text("Select a machine to edit")
-                .clicked()
-                && let Some(src) = &picked
-            {
-                open = Some(MachineDraft::open(src).map_err(|r| r.to_string()));
+/// The dock tab's line while the Machines window is open, and its button.
+pub(crate) const IN_WINDOW: &str = "The Machines window is open.";
+pub(crate) const SHOW_WINDOW: &str = "Show window";
+
+/// The dock's Machines tab: the window's Library page, with its actions in
+/// rows under it (the window has them in its footer). While the window is
+/// open the machines are there, and the tab only leads to it.
+pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
+    if state.machines_pane.window.is_some() {
+        solidcraft_ui_kit::scope(ui, |ui| {
+            solidcraft_ui_kit::text(ui, IN_WINDOW, solidcraft_ui_kit::Text::Note("machines-in-window"));
+            if super::layout::button(ui, SHOW_WINDOW).clicked() {
+                machines_window::to_front(ui.ctx());
             }
         });
+        return;
     }
-    match open {
-        Some(Ok(d)) => {
-            p.open_error = None;
-            p.editor = Some(MachineFileEditor::new(d));
-        }
-        Some(Err(e)) => {
-            let name = picked.as_ref().map_or_else(String::new, |s| s.label());
-            p.open_error = Some((name, e));
-        }
-        None => {}
-    }
-    if p.open_error.is_some() {
-        list_row(ui, RichText::new(OPEN_FAILED).color(inks.error));
-    }
-    ui.separator();
-    let mut chose = None;
-    ScrollArea::vertical()
-        .id_salt("machines-list")
-        .max_height((ui.available_height() * 0.4).max(80.0))
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            if shown == 0 {
-                list_row(ui, RichText::new("No machines of this kind.").color(pal.text_dim));
+    let host = "machines-dock";
+    let editing = state.machines_pane.editor.is_some();
+    let t = solidcraft_theme::Tokens::get();
+    let line = t.control_height + t.form_gap_y;
+    // Two lines of file actions (a narrow pane wraps them), then the primary.
+    let foot = t.space_8 + if editing { line } else { 3.0 * line };
+    let room = ui.available_rect_before_wrap();
+    page::page(ui, state, host, foot);
+    let foot = egui::Rect::from_min_max(egui::pos2(room.left(), (room.bottom() - foot + t.space_8).max(room.top())), room.max);
+    library_view::place(ui, "machines-actions", foot, |ui| {
+        solidcraft_ui_kit::scope(ui, |ui| {
+            if !editing {
+                ui.horizontal_wrapped(|ui| page::file_actions(ui, state, host));
             }
-            for i in display_order(list, want) {
-                let Some(e) = list.get(i) else { continue };
-                let r = ui
-                    .selectable_label(p.selected == Some(i), row_label(e))
-                    .on_hover_text(e.source.label());
-                if r.clicked() {
-                    chose = Some(i);
-                }
-                if r.double_clicked() && e.assign_block(&state.world).is_none() {
-                    assign = Some(e.source.clone());
-                }
+            let gate = page::gate(state);
+            let r = super::layout::button_next_step(ui, gate.ready(), true, &gate.label);
+            let hint = |ui: &mut Ui| super::kit_window::hover_words(ui, &gate.hint());
+            if r.on_hover_ui(hint).on_disabled_hover_ui(hint).clicked() {
+                page::assign(state);
             }
         });
-    if let Some(i) = chose {
-        p.selected = Some(i);
-        p.open_error = None;
-    }
-    // A selection the filter hides is dropped, so no hidden row stays
-    // the target of Edit / Use for this setup.
-    if p.selected
-        .and_then(|i| list.get(i))
-        .is_some_and(|e| !matches_filter(e, want))
-    {
-        p.selected = None;
-    }
-    // Assignment stays outside both scroll areas. Read the current pick,
-    // including a row selected during this frame, for its refusal reason.
-    if let Some(e) = p.selected.and_then(|i| list.get(i)) {
-        if e.source.mount_path() != mounted {
-            list_row_wrapped(ui, RichText::new(format!(
-                "Selected: {} - not yet this setup's machine", e.name
-            )).color(pal.text_dim));
-        }
-        let why = e.assign_block(&state.world);
-        let r = button_enabled(ui, why.is_none(), USE_FOR_SETUP);
-        match &why {
-            None => {
-                if r.on_hover_text(format!("Make this the setup's machine ({} undoes it)", chord("Z"))).clicked() {
-                    assign = Some(e.source.clone());
-                }
-            }
-            Some(why) => {
-                // A refused machine says only that (#6300): its refusals are
-                // rows of the Issues card. "Already the setup's machine" is a
-                // state, not a refusal, and stays in words.
-                let words =
-                    if e.refusals.is_empty() { format!("Cannot assign: {why}") } else { CANNOT_ASSIGN.to_owned() };
-                r.on_disabled_hover_text(&words);
-                list_row_wrapped(ui, RichText::new(words).color(pal.text_dim));
-            }
-        }
-    }
-    if let Some(source) = assign {
-        state.pending.push_back(CommandKind::UseCatalogueMachine(source));
-    }
-    ui.separator();
-    if let Some(ed) = p.editor.as_mut() {
-        let dir = p.user_dir.clone().flatten();
-        // Full width like the list: shrunk to its content, the editor
-        // kept last frame's width and clipped the axis chain's rows.
-        let out = ScrollArea::vertical()
-            .id_salt("machines-editor")
-            .auto_shrink([false, true])
-            .show(ui, |ui| file_editor::draw(ui, ed, dir.as_deref(), pal, inks.error))
-            .inner;
-        if out.close {
-            p.editor = None;
-        }
-        if let Some(saved) = out.saved {
-            // Re-read the catalogue and select the file just written.
-            let world_list = library::enumerate_with(&state.world, dir.as_deref());
-            let p = &mut state.machines_pane;
-            p.selected = world_list
-                .iter()
-                .position(|e| matches!(&e.source, MachineSource::File(f) if *f == saved));
-            p.list = Some(world_list);
-        } else if reread {
-            p.list = None;
-        }
-        return;
-    }
-    let Some(e) = p.selected.and_then(|i| list.get(i)) else {
-        list_row(ui, RichText::new("Select a machine to see its properties.").color(pal.text_dim));
-        if reread {
-            p.list = None;
-        }
-        return;
-    };
-    ScrollArea::vertical().id_salt("machines-detail").auto_shrink([false, true]).show(ui, |ui| {
-        list_row_wrapped(ui, RichText::new(&e.name).strong());
-        list_row_wrapped(ui, RichText::new(e.source.label()).small().color(pal.text_dim));
-        let ink = if e.is_valid() { pal.accent } else { inks.error };
-        list_row(ui, RichText::new(verdict(e)).color(ink).strong());
-        // The refusals are rows of the Issues card only for the machine in use
-        // or open in the editor (#6300); a machine only viewed raises no issue.
-        if !e.refusals.is_empty() {
-            let hint = if e.source.mount_path() == mounted { "See Issues" } else { VIEWED_HINT };
-            list_row(ui, RichText::new(hint).color(pal.text_dim));
-        }
-        ui.add_space(4.0);
-        for g in &e.groups {
-            group_open(ui, &g.title, None, true, |ui| {
-                prop_grid(ui, &format!("machine-{}", g.title), |ui| {
-                    for (label, value) in &g.rows {
-                        list_row(ui, label);
-                        list_row_wrapped(ui, value);
-                        ui.end_row();
-                    }
-                });
-            });
-        }
     });
-    if reread {
-        p.list = None;
-    }
 }

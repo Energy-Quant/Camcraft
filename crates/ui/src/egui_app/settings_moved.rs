@@ -10,8 +10,6 @@
 
 use egui::Ui;
 
-use super::layout;
-use super::settings_rows::row;
 use super::settings_window::{self, Section};
 use crate::state::State;
 
@@ -24,6 +22,8 @@ mod cadmpeg;
 pub(crate) const SHOW_ORIGIN_NAMES: &str = "Show origin names";
 /// The Tools and import row (it was in the Import… menu, #889).
 pub(crate) const IMPORT_HOLDERS: &str = "Import tool holders";
+/// #6721: the Tools and import row that regenerates after a linked change.
+pub(crate) const REGENERATE_LINKED: &str = "Regenerate toolpaths when a linked model changes";
 /// The AI row (it was in the AI Chat, #1945).
 pub(crate) const OFFLINE_ONLY: &str = "Offline only";
 
@@ -47,9 +47,7 @@ pub(crate) fn link(ui: &mut Ui, state: &mut State, text: &str, section: Section)
 pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
     let help = "Show the name of each origin (for example G54) beside its axes in the view.";
     let mut on = state.show_gizmo_names;
-    let changed = row(ui, SHOW_ORIGIN_NAMES, Some(help), |ui| {
-        layout::check_row(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed()
-    });
+    let changed = solidcraft_ui_kit::checkbox(ui, SHOW_ORIGIN_NAMES, &mut on).on_hover_text(help).changed();
     if changed {
         state.set_gizmo_names(on);
     }
@@ -57,9 +55,10 @@ pub(crate) fn origin_names_row(ui: &mut Ui, state: &mut State) {
 
 /// The Tools and import section: the holders choice of a tool library
 /// import (`ImportTools`' `holders` parameter, kept in `prefs.json`), and
-/// on the desktop the cadmpeg program of a native CAD import (#1876).
-/// Restore page defaults imports the holders; an empty cadmpeg field is
-/// its default.
+/// on the desktop the cadmpeg program of a native CAD import (#1876), and
+/// #6721's regenerate after a linked model's change. Restore page defaults
+/// imports the holders and turns the regenerate off; an empty cadmpeg
+/// field is its default.
 pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     let help = "Take the holder body of each tool from the library file. When clear, tools arrive with their holder cylinder only.";
     let mut on = state.import_tool_holders;
@@ -67,8 +66,22 @@ pub(crate) fn tools(ui: &mut Ui, state: &mut State) {
     if changed {
         state.set_import_tool_holders(on);
     }
+    let help = "When a linked model's file changes and is imported again, regenerate the operations that the change left Stale. It never posts or saves.";
+    let mut on = state.regenerate_linked;
+    if solidcraft_ui_kit::checkbox(ui, REGENERATE_LINKED, &mut on).on_hover_text(help).changed() {
+        set_regenerate_linked(state, on);
+    }
+    super::settings_planner::row(ui, state);
     #[cfg(not(target_arch = "wasm32"))]
     cadmpeg::row(ui, state);
+}
+
+/// #6721: keep the regenerate-after-a-linked-change choice (`prefs.json`).
+pub(crate) fn set_regenerate_linked(state: &mut State, on: bool) {
+    if state.regenerate_linked != on {
+        state.regenerate_linked = on;
+        state.persist_prefs();
+    }
 }
 
 /// The AI section: the AI Chat's offline policy (kept in `prefs.json`).

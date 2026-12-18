@@ -173,7 +173,7 @@ fn find(name: &str) -> Option<&'static Opt> {
 }
 
 /// The `--help` lines for the file argument (#2462).
-pub const FILE_HELP: &str = "File:\n  A model file (.stl, .obj, .step, .stp, or a Solidcraft .sc) is imported into a new project.\n  A project file (.camproj) is opened.\n  Give one file at most. A file that cannot be read is refused on the status line.\n";
+pub const FILE_HELP: &str = "File:\n  A model file (.stl, .obj, .step, .stp, or a Solidcraft .sc) is imported into a new project.\n  A project file (.cc, or the old name .camproj) is opened.\n  Give one file at most. A file that cannot be read is refused on the status line.\n";
 
 /// What one walk over the arguments found.
 struct Scan {

@@ -13,36 +13,9 @@ use super::boundary::{AreaCtx, Family, Native, OpenGeom};
 use super::boundary_picks::picks_geom;
 use super::*;
 
-/// Whether `material` is a finished PART rather than the setup's stock -
-/// the depth-aware verify's own test, shared with the job collector.
-pub(super) fn part_solid_of(world: &World, setup: Option<&str>, src: &SrcRef, material: &Material) -> bool {
-    let stock_name = crate::setup::stock_entity_name(world, setup);
-    !material.facets.is_empty()
-        && match src {
-            SrcRef::Stock => false,
-            SrcRef::Entity(n) => *n != stock_name,
-            SrcRef::Selection(items) => !items.is_empty() && items.iter().all(|g| g.entity != stock_name),
-        }
-}
-
-/// [`area_ctx`] for a caller holding only the operation (the preview):
-/// tool and material read here, the same reads generation makes.
-pub(super) fn area_ctx_of(world: &World, op: &Operation) -> Option<Result<AreaCtx, GenError>> {
-    if !op.area.has_boundary_edits() {
-        return None;
-    }
-    let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e));
-    let Some(tool) = tool else {
-        return Some(Err(GenError::Invalid(format!("no tool named '{}'", op.tool))));
-    };
-    let setup = op.setup.as_deref();
-    let material = match material_of(world, setup, &op.src) {
-        Ok(m) => m,
-        Err(e) => return Some(Err(e)),
-    };
-    let part_solid = part_solid_of(world, setup, &op.src, &material);
-    area_ctx(world, op, tool.diameter * 0.5, &material, part_solid)
-}
+#[path = "boundary_ctx_entry.rs"]
+mod entry;
+pub(super) use entry::{area_ctx_of, part_solid_of};
 
 /// Resolve the operation's area controls against the world, or `None`
 /// for the identity. Refusals are named here, at the door of the region.
@@ -144,7 +117,7 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
         | OpParams::Offset2D { top_z, bottom_z, stepdown, .. } => {
             let planes_for = |parts: &[Triangle], init_top: f64| -> Option<Vec<f64>> {
                 let t = fold_height(world, setup, Some(&op.src), frame.as_ref(), *top_z)?;
-                let b = fold_height(world, setup, Some(&op.src), frame.as_ref(), *bottom_z)?;
+                let b = super::floor_stock::shift_bottom(&op.params, fold_height(world, setup, Some(&op.src), frame.as_ref(), *bottom_z)?)?;
                 let mt = super::area::stock_top(world, setup, parts, init_top, frame.as_ref());
                 Some(super::area::ladder_planes(t - oz, mt, b - oz, op.params.ladder_stepdown(t, b, *stepdown)))
             };
@@ -241,6 +214,10 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
     })
 }
 
+// #6387: the program-ahead term of a stamp, for the edit state.
+#[path = "rest_term.rs"]
+pub(super) mod rest_term;
+
 /// The digest an operation's cached path answers to: [`current_stamp`],
 /// plus - only when the area controls are not the identity - the
 /// controls and every world input they read (picked entities' placement
@@ -248,7 +225,10 @@ fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_s
 /// exact bytes it always did.
 #[must_use]
 pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
-    op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION)
+    rest_term::begin();
+    let stamp = op_stamp_at(world, op, op_name, GENERATOR_OUTPUT_VERSION);
+    rest_term::note(stamp); // #6387
+    stamp
 }
 
 /// [`op_stamp`] at an explicit generator-output version (#3704's test

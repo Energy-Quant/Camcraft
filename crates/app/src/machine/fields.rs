@@ -186,6 +186,7 @@ pub fn groups(raw: &Value) -> Vec<FieldGroup> {
     if let Some(f) = g.group.fields.last_mut() {
         f.choices = post_choices(raw, &f.value);
     }
+    g.add(s("Path tolerance"), s("controller.path_tolerance (mm, empty removes)"), s("/controller/path_tolerance"), N, &[s("controller.path_tolerance")]);
     out.push(g.group);
 
     let axes = axes_with_pointers(raw);

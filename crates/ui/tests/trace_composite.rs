@@ -65,11 +65,11 @@ fn verts(lo: Point3, hi: Point3) -> Vec<[f32; 3]> {
 /// (counter-clockwise from above: the camera sees its front face).
 fn plate(z: f32) -> GpuPart {
     let q = [[-20.0, -20.0, z], [30.0, -20.0, z], [30.0, 30.0, z], [-20.0, -20.0, z], [30.0, 30.0, z], [-20.0, 30.0, z]];
-    GpuPart { verts: q.to_vec(), selected: false, stock: false, fill: false, classes: Vec::new() }
+    GpuPart { source: None, verts: q.to_vec(), selected: false, stock: false, fill: false, classes: Vec::new() }
 }
 
 fn stock_part() -> GpuPart {
-    GpuPart { verts: verts(p(0.0, 0.0, 0.0), p(10.0, 10.0, 5.0)), selected: false, stock: true, fill: false, classes: Vec::new() }
+    GpuPart { source: None, verts: verts(p(0.0, 0.0, 0.0), p(10.0, 10.0, 5.0)), selected: false, stock: true, fill: false, classes: Vec::new() }
 }
 
 /// Render `parts` with or without the traced stock; the centre pixel.
@@ -347,6 +347,7 @@ fn centre_turned(
 fn stock_turned() -> GpuPart {
     let t = |v: [f32; 3]| [v[0], -v[2], v[1]];
     GpuPart {
+        source: None,
         verts: verts(p(0.0, 0.0, 0.0), p(10.0, 10.0, 5.0)).into_iter().map(t).collect(),
         selected: false,
         stock: true,

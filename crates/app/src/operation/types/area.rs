@@ -278,6 +278,11 @@ pub fn area_unsupported(kind: OpType) -> Option<String> {
         OpType::RotaryFlow => {
             format!("a {kind} machines the helical band its picked guide chains span - there is no boundary to edit")
         }
+        // #6462: the guides steer and never bound; the area is the
+        // model's axial extent, clipped by the op's own axial window.
+        OpType::RotaryGuided => {
+            format!("a {kind} machines the model's whole axial extent all the way around - set its axial window instead of a boundary")
+        }
         // The turning family: the limit is the turned silhouette.
         OpType::Facing
         | OpType::ProfileRough

@@ -215,7 +215,7 @@ fn walk_open_chain_avoid(
     }
     let hop = p.retract_z.min(p.clearance_z);
     let lift_z = match p.links.level {
-        Link::Clearance => p.clearance_z,
+        Link::Clearance | Link::Auto => p.clearance_z,
         Link::Retract => hop,
         Link::KeepDown => {
             if zs.len() > 1 {
@@ -354,8 +354,10 @@ pub fn contour_open_run_avoid(
     }
     let r = open_run_ride(pts, p, section)?;
     let mut path = contour_along_sided_chain_avoid(&r.ride, r.wall.as_deref(), p, avoid)?;
-    if !path.notes.contains(&r.note) {
-        path.notes.push(r.note);
+    for n in r.notes {
+        if !path.notes.contains(&n) {
+            path.notes.push(n);
+        }
     }
     Ok(path)
 }
@@ -374,8 +376,10 @@ pub fn contour_open_run_sided_avoid(
     }
     let r = sided_run_ride(pts, p, side, stock, part)?;
     let mut path = contour_along_sided_chain_avoid(&r.ride, r.wall.as_deref(), p, avoid)?;
-    if !path.notes.contains(&r.note) {
-        path.notes.push(r.note);
+    for n in r.notes {
+        if !path.notes.contains(&n) {
+            path.notes.push(n);
+        }
     }
     Ok(path)
 }

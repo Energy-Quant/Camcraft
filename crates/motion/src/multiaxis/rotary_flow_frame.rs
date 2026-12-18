@@ -22,16 +22,20 @@
 
 use crate::cl::normalize_axis;
 use crate::geometry::Point3;
+use crate::machining2d::GenError;
 
 use super::axis::Axis;
 use super::retip::radial_at;
+use super::rotary_flow_guard_sweep::axis_drift;
+use super::rotary_flow_pass::{PassOut, Walk};
 use super::rotary_flow_unwrap::Basis;
 
 /// The world point of a cylindrical station about the axis: the
 /// radial component `rho` along `u(th)`, the frame's lateral shift
-/// along `n(th)`, the station `v` along the axis.
+/// along `n(th)`, the station `v` along the axis. The turn is read by
+/// `det_trig` (#6919), so a station has the same bits on every host.
 pub(super) fn station(ax: &Axis, b: &Basis, th: f64, v: f64, rho: f64) -> Point3 {
-    let (s, c) = th.sin_cos();
+    let (s, c) = crate::det_trig::sin_cos(th);
     let rad = Point3::new(
         b.e1.x * c + b.e2.x * s,
         b.e1.y * c + b.e2.y * s,
@@ -57,12 +61,13 @@ pub(super) fn station(ax: &Axis, b: &Basis, th: f64, v: f64, rho: f64) -> Point3
 /// the axis - the inverse of [`station`] for a centre at a radial
 /// component `rho >= 0`. The radius is `None` on the axis line itself
 /// (unshifted), or where the point stands nearer the axis than the
-/// shift reaches (shifted: no station of this frame holds it).
+/// shift reaches (shifted: no station of this frame holds it). The
+/// azimuth is read by `det_trig` (#6919).
 pub(super) fn cyl_of(ax: &Axis, b: &Basis, q: Point3) -> (f64, f64, Option<f64>) {
     let d = q - ax.origin;
     let v = d.dot(ax.dir);
     let w = d - Point3::new(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v);
-    let az = w.dot(b.e2).atan2(w.dot(b.e1));
+    let az = crate::det_trig::atan2(w.dot(b.e2), w.dot(b.e1));
     if b.shift == 0.0 {
         let rho = w.dot(w).sqrt();
         return (v, az, (rho > 1e-12).then_some(rho));
@@ -74,7 +79,7 @@ pub(super) fn cyl_of(ax: &Axis, b: &Basis, q: Point3) -> (f64, f64, Option<f64>)
         return (v, az, None);
     }
     let rho = rho2.sqrt();
-    (v, az - b.shift.atan2(rho), Some(rho))
+    (v, az - crate::det_trig::atan2(b.shift, rho), Some(rho))
 }
 
 /// The tool axis a ball centre `w` stands under: the station radial
@@ -88,12 +93,64 @@ pub(super) fn station_radial(ax: &Axis, b: &Basis, w: Point3) -> Option<[f64; 3]
     }
     let (_, th, rho) = cyl_of(ax, b, w);
     rho?;
-    let (s, c) = th.sin_cos();
+    let (s, c) = crate::det_trig::sin_cos(th);
     normalize_axis([
         b.e1.x * c + b.e2.x * s,
         b.e1.y * c + b.e2.y * s,
         b.e1.z * c + b.e2.z * s,
     ])
+}
+
+/// Whether the chord `p0 -> p1` turns the cut pose within its share of
+/// the budget (#7169): the swept-ball guard charges the drift of the
+/// blend between the two station radials, `r (1 - cos(turn / 2))`, on
+/// top of the ball radius, and the walk's stations stand only `tol` off
+/// the part. Half the budget is the share - the azimuth step of
+/// `densify_sides` (#6076). No frame (a walker whose pose is not the
+/// station radial), or an end with no radial (the emitter refuses that
+/// station by name), leaves the walk's other tests alone.
+pub(super) fn chord_turn_fits(
+    frame: Option<(&Axis, &Basis)>,
+    p0: Point3,
+    p1: Point3,
+    r: f64,
+    tol: f64,
+) -> bool {
+    let Some((ax, b)) = frame else {
+        return true;
+    };
+    match (station_radial(ax, b, p0), station_radial(ax, b, p1)) {
+        (Some(a), Some(c)) => axis_drift(a, c, r) <= 0.5 * tol,
+        _ => true,
+    }
+}
+
+/// A chord walk under the frame whose station radial is the cut pose
+/// (#7169): its chords are split also until their pose turn fits
+/// ([`chord_turn_fits`]). The Rotary Flow walkers walk so; a bare
+/// [`Walk`] (Rotary Guided) walks with no frame.
+pub(super) struct Framed<'a> {
+    walk: &'a Walk<'a>,
+    frame: (&'a Axis, &'a Basis),
+}
+
+impl Walk<'_> {
+    /// This walk under the frame `(ax, b)`.
+    pub(super) fn framed<'b>(&'b self, ax: &'b Axis, b: &'b Basis) -> Framed<'b> {
+        Framed { walk: self, frame: (ax, b) }
+    }
+
+    /// [`Walk::flatten_framed`] with no pose frame.
+    pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
+        self.flatten_framed(None, (x0, p0), (x1, p1), depth, out)
+    }
+}
+
+impl Framed<'_> {
+    /// [`Walk::flatten`] under the frame.
+    pub(super) fn flatten(&self, x0: f64, p0: Point3, x1: f64, p1: Point3, depth: u32, out: &mut PassOut) -> Result<(), GenError> {
+        self.walk.flatten_framed(Some(self.frame), (x0, p0), (x1, p1), depth, out)
+    }
 }
 
 /// The distance from the axis line of a centre at radial component

@@ -67,6 +67,7 @@ pub(super) fn capture_failed(state: &mut State) {
 pub(crate) enum ReportKind {
     Bug,
     Feature,
+    MachineSupport,
 }
 
 impl ReportKind {
@@ -76,6 +77,7 @@ impl ReportKind {
         match self {
             Self::Bug => "Report a bug",
             Self::Feature => "Request a feature",
+            Self::MachineSupport => "Report machine support",
         }
     }
 
@@ -85,6 +87,7 @@ impl ReportKind {
         match self {
             Self::Bug => "bug",
             Self::Feature => "enhancement",
+            Self::MachineSupport => "area:post",
         }
     }
 }
@@ -101,6 +104,59 @@ pub(crate) fn url_encode(s: &str) -> String {
         }
     }
     out
+}
+
+/// #5160: prefill fields for `.github/ISSUE_TEMPLATE/machine-support.yml`:
+/// `(release, post_name, machine_name, control_model, nc_software)`.
+/// User posts are named as a file name only, with no directory.
+pub(crate) fn support_prefill(state: &State) -> (String, String, String, String, String) {
+    let release = env!("CARGO_PKG_VERSION").to_owned();
+    let post_name = match camcraft_app::posting::post_of(&state.world) {
+        camcraft_app::schema::PostRef::Builtin => "Built-in".to_owned(),
+        camcraft_app::schema::PostRef::Named(n) => n,
+        camcraft_app::schema::PostRef::File(p) => std::path::Path::new(&p)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("custom.cps")
+            .to_owned(),
+    };
+    let (mpath, machine) = camcraft_app::machine::of(&state.world);
+    let machine_name = machine
+        .as_ref()
+        .map(|m| m.model.trim())
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            std::path::Path::new(&mpath)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "none".to_owned());
+    let (control_model, nc_software) = machine
+        .as_ref()
+        .and_then(|m| m.controller_identity.as_ref())
+        .map(|id| (id.model.clone(), id.nc_software.clone()))
+        .unwrap_or_default();
+    (release, post_name, machine_name, control_model, nc_software)
+}
+
+/// #5160: prefilled URL for `.github/ISSUE_TEMPLATE/machine-support.yml`.
+#[must_use]
+pub(crate) fn machine_support_url(state: &State, title: &str) -> String {
+    let (release, post_name, machine_name, control_model, nc_software) = support_prefill(state);
+    format!(
+        "{ISSUE_NEW_URL}?template=machine-support.yml&title={}&labels={}&release={}&post-name={}&machine-model={}&control-model={}&nc-software={}",
+        url_encode(title),
+        url_encode(ReportKind::MachineSupport.label()),
+        url_encode(&release),
+        url_encode(&post_name),
+        url_encode(&machine_name),
+        url_encode(&control_model),
+        url_encode(&nc_software),
+    )
 }
 
 /// The prefilled new-issue URL for one kind of report. GitHub opens the
@@ -213,7 +269,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
             // #1119: the prompt above is long; the field takes a short name.
             let _ = super::fields::named(r, "Issue title");
             ui.horizontal(|ui| {
-                for kind in [ReportKind::Bug, ReportKind::Feature] {
+                for kind in [ReportKind::Bug, ReportKind::Feature, ReportKind::MachineSupport] {
                     if ui.button(kind.button()).clicked() {
                         filed = Some(kind);
                     }
@@ -227,8 +283,13 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         // app - panels, tabs, status strip, 3D view - the picture the
         // triage needs (the maintainer's GUI finding, #1696).
         request_screenshot(ctx);
-        let body = report_body(state);
-        let url = issue_url(kind, &state.report_title, &body);
+        let url = match kind {
+            ReportKind::MachineSupport => machine_support_url(state, &state.report_title),
+            _ => {
+                let body = report_body(state);
+                issue_url(kind, &state.report_title, &body)
+            }
+        };
         ctx.open_url(egui::OpenUrl::new_tab(&url));
         *state.status = format!(
             "{}: camcraft filled the new issue and is copying the window to the clipboard - add the story and paste the picture",
@@ -251,5 +312,43 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(take_screenshot_callbacks(&ctx), [first, second]);
         assert!(take_screenshot_callbacks(&ctx).is_empty());
+    }
+
+    #[test]
+    fn machine_support_prefill_names_release_post_file_only_machine_and_identity() {
+        let mut state = State::default();
+        let mut m = camcraft_app::machine::parse_mch(r#"{"general":{"kind":"mill"}}"#).expect("mill");
+        m.model = "Haas VF-2".to_owned();
+        m.controller_identity = Some(camcraft_app::machine::ControllerIdentity {
+            model: "NGC".to_owned(),
+            nc_software: "100.22.000.1000".to_owned(),
+            installed_options: None,
+        });
+        let load = camcraft_app::commands::LoadMachine::new(&state.world, "vf2.mch".into(), Some(m)).expect("load");
+        state.history.execute(&state.world, load);
+        let dir = std::env::temp_dir().join(format!("camcraft-5160-secret-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let cps_path = dir.join("my_custom.cps");
+        std::fs::write(&cps_path, "description = \"custom\";\n").expect("write cps");
+        let post = camcraft_app::commands::SelectPost::new(
+            &state.world,
+            camcraft_app::schema::PostRef::File(cps_path.to_string_lossy().into_owned()),
+        )
+        .expect("select post");
+        state.history.execute(&state.world, post);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let (rel, post_name, machine_name, ctrl, nc) = support_prefill(&state);
+        assert_eq!(rel, env!("CARGO_PKG_VERSION"));
+        assert_eq!(post_name, "my_custom.cps");
+        assert_eq!(machine_name, "Haas VF-2");
+        assert_eq!(ctrl, "NGC");
+        assert_eq!(nc, "100.22.000.1000");
+
+        let url = machine_support_url(&state, "VF-2 test");
+        assert!(url.contains("template=machine-support.yml"), "{url}");
+        assert!(url.contains("post-name=my_custom.cps"), "{url}");
+        assert!(!url.contains("secret"), "{url}");
+        assert_eq!(ReportKind::MachineSupport.button(), "Report machine support");
     }
 }

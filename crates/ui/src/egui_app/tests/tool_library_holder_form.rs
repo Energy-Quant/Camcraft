@@ -30,6 +30,9 @@ use crate::state::{ComponentDraft, ErrorScope, State};
 // #4390: Edit outline… and Import model (STEP)… of the holder form.
 #[path = "tool_library_holder_outline.rs"]
 mod outline;
+// #6302 G3: the taper and clamp dropdowns of the form.
+#[path = "tool_library_holder_kit.rs"]
+mod kit;
 
 const ID: &str = "user:holder:Shrink 20";
 pub(super) const OTHER_ID: &str = "user:holder:Second holder";

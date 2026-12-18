@@ -62,6 +62,7 @@ fn each_sheet_profile_page_shows_the_automatic_and_override_rows() {
         auto: Some(AutoTabs::Count(4)),
         overrides: vec![TabOverrideOp { near: [5.0, 5.0], auto: Some(AutoTabs::Spacing(80.0)) }],
         suppress: vec![[50.0, 0.0]],
+        start_offset: 12.0,
     };
     for kind in KINDS {
         let mut h = page(kind, Some(tabs.clone()));
@@ -84,6 +85,7 @@ fn each_sheet_profile_page_shows_the_automatic_and_override_rows() {
             "Suppressed tab 1 Y",
             "Remove suppressed tab 1",
             "Suppress an automatic tab",
+            "Automatic tabs start offset",
         ] {
             assert!(h.query_by_label(label).is_some(), "{kind:?}: {label} is on the page");
         }

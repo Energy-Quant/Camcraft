@@ -50,7 +50,9 @@ fn pane(h: &Harness<'static, ShellUi>) -> egui::Rect {
 fn assert_inside(h: &Harness<'static, ShellUi>, pane: egui::Rect, label: &str) {
     let nodes: Vec<egui::Rect> = h
         .query_all_by_label_contains(label)
-        .map(|n| n.rect())
+        // A node that has no rect is not drawn: it cannot spill out.
+        .filter_map(|n| n.accesskit_node().bounding_box())
+        .map(|b| egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32)))
         .filter(|r| r.min.x >= pane.min.x - 1.0)
         .collect();
     assert!(!nodes.is_empty(), "the pane draws {label:?}");
@@ -211,7 +213,12 @@ fn the_place_draft_turns_a_fixture_by_a_quarter_about_each_axis() {
     let mut h = fixtures_page();
     h.get_by_label("Place…").click();
     h.run_steps(2);
+    h.run_steps(6);
     let rect = pane(&h);
+    // The pane shows its scroll bar once the pointer is over it, which
+    // narrows the rows: settle in that state before a rect is read.
+    h.hover_at(rect.center());
+    h.run_steps(20);
     assert_inside(&h, rect, "Quarter-turns about world axes");
     for label in TURN_BUTTONS {
         let node = h.get_by_label(label);

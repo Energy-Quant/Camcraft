@@ -43,10 +43,17 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
       - name: Install the wasm32 Rust target and the C toolchain
         # flecs' C is compiled by clang for wasm32 and archived by llvm-ar
         # (Ubuntu's LLVM has the wasm32 backend). The wasi sysroot is a

@@ -24,9 +24,7 @@ pub(super) fn pocket(
 ) -> StartSide {
     StartSide {
         start,
-        stock: (start == PassStart::Auto)
-            .then(|| footprint(stock_region, frame, stock_facets, src, params, material))
-            .flatten(),
+        stock: footprint(stock_region, frame, stock_facets, src, params, material),
         around_part: false,
     }
 }

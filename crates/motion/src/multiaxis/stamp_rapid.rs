@@ -313,7 +313,7 @@ pub fn rapid_in_air(from: Point3, a0: [f64; 3], to: Point3, a1: [f64; 3], facets
 
 /// The margin (mm) a lifted turn stands over the tool's reach, so that
 /// the guard's proof of it never rides its own rounding.
-const LIFT: f64 = 0.01;
+pub(super) const LIFT: f64 = 0.01;
 
 /// The turn lift of a swarf path (#6264): each rapid that turns its pose
 /// where [`rapid_proved`] does not prove it (to the ball's full radius)

@@ -43,8 +43,7 @@
 //! never a silent drop. Preview and generation read the same walk, so
 //! the two cannot disagree about where that pass or that boundary runs.
 
-use std::collections::HashMap;
-use std::hash::Hasher;
+use std::{collections::HashMap, hash::Hasher};
 
 use flecs_ecs::prelude::World;
 
@@ -54,18 +53,17 @@ use crate::finishing3d::{self, DeburrParams, Finish3DParams};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::feature::{self, LoopKind};
-use crate::geometry::revision;
 use crate::geometry::slice::{self, SliceError};
 use crate::geometry::{Point3, transform_point};
-use crate::machining2d::{
-    self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams,
-    PocketStrategy, Side, SlotParams, TraceParams,
-};
+use crate::machining2d::{self, ChamferParams, CircularParams, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams};
 use crate::machining3d::{self, Entry3D, Pocket3DParams};
 use crate::model;
 use crate::schema::Operation;
 use crate::verify::{self, VerifyContext, Warning};
 
+pub mod selection_side;
+mod floor_stock;
+pub(crate) use floor_stock::floor_stock_depth_refusal;
 mod heights;
 pub use heights::*;
 mod radial_heights;
@@ -77,14 +75,20 @@ pub use kinds::*;
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::seed_params;
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_for_tool, seed_params};
 pub mod tool_law;
 pub mod tool_gate;
+mod indexable_gate;
 mod params;
 mod hole_digest;
 mod hole_openings;
+mod hole_dips;
 mod slot_fit;
 pub mod slot_floor;
+// #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
+pub mod finish3d_tool;
+mod finish3d_shaped;
+mod finish3d_boundary;
 mod trochoid_op;
 pub use trochoid_op::TROCHOIDAL_SLOT_NO_PASS_ORDER;
 mod failure;
@@ -93,8 +97,12 @@ mod stamp;
 mod stamp_air_stock;
 mod finish_links;
 mod stamp_6124;
+mod stamp_6168; mod stamp_7026;
+mod stamp_6548;
+mod stamp_7117; mod stamp_7342; mod stamp_7498;
 mod stamp_deburr;
 mod stamp_tool;
+mod stamp_deburr_holder;
 pub use stamp::*;
 mod stamp_stock;
 pub use stamp_stock::reads_setup_stock;
@@ -108,6 +116,9 @@ mod drill_size;
 mod hole_pick;
 mod hole_pick_order;
 pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_problem, on_hole_wall, pick_hole};
+// #6131: group detected holes by diameter and type; plan one op per group.
+mod hole_groups;
+pub use hole_groups::*;
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;
 // #3448: a mill names the radial holes it cannot reach.
@@ -126,6 +137,9 @@ mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
 mod material_source;
+// #7188: the cone cap of a Z drill at its own holes, not the part top.
+mod rim_top;
+mod chamfer_note;
 // #3555: Detect holes, split out of `material` (400-line law).
 mod material_holes;
 // #1071: the thread mill's major-circle rims and solid-law bores.
@@ -139,8 +153,12 @@ pub mod probe_op;
 pub mod plasma_op;
 // #1883: the Waterjet Profile's seed and generation glue.
 pub mod waterjet_op;
+// #3047: the Waterjet Profile's cut data from the nozzle's recipe.
+pub mod waterjet_recipe;
 // #4081: the laser profile's seed and generation glue.
 pub mod laser_op;
+// #5858: the waterjet and laser profiles' prepared geometry.
+pub mod sheet_profile;
 // #4081: the laser profile's contours from a whole placed DXF profile.
 mod laser_sketch;
 // #4587: the center punch's seed and generation glue.
@@ -149,6 +167,7 @@ pub mod punch_op;
 pub mod thread_op;
 mod thread_entry;
 mod tap_entry;
+mod bore_ahead;
 mod thread_r_plane;
 // #985: external threads - the boss door, the crest region, the neighbour law.
 mod thread_boss;
@@ -159,6 +178,8 @@ mod agie_profile;
 mod agie_die;
 mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
+// #7382: the Settings choice of the planner, read at each collect.
+pub mod planner_choice;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -192,6 +213,8 @@ pub use probe_pick::{PROBE_AXIS_TOL_DEG, ProbeSeed, probe_account, probe_from_pi
 pub(crate) use probe::*;
 mod selection;
 mod deburr_picks;
+mod side_chains;
+pub use side_chains::{rotary_flow_sides, rotary_guided_guides, side_label};
 mod contour_auto_pick;
 pub use selection::*;
 mod picks;
@@ -224,9 +247,9 @@ pub use boundary::AreaCtx;
 use boundary::AreaApplied;
 mod boundary_include;
 pub use boundary_include::INCLUDE_ADDS_NOTHING;
+mod boundary_reach;
 mod boundary_turn;
 use camcraft_geometry::boundary_chains;
-
 fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     match error {
         boundary_chains::BoundaryError::Invalid(s) => GenError::Invalid(s),
@@ -239,9 +262,7 @@ mod contour_sketch_pick;
 mod sketch_mark;
 mod sketch_memo;
 pub use contour_sketch_pick::{SketchChainInfo, sketch_chain_infos_fresh, sketch_z_range_fresh};
-pub use sketch_memo::{
-    display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads,
-};
+pub use sketch_memo::{display_heights, sketch_chain_info_builds, sketch_chain_infos, sketch_z_builds, sketch_z_fresh_reads};
 mod contour_sketch;
 mod contour_sketch_open;
 mod contour_chain_rows;
@@ -257,10 +278,7 @@ mod finish_entry;
 mod boundary_ctx;
 mod boundary_picks;
 pub(crate) mod boundary_sketch;
-pub use boundary_picks::{
-    PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop,
-    extend_to_loop_in, run_pick, toggle_run,
-};
+pub use boundary_picks::{PickShape, area_pick_issue, area_refusal, boundary_pick_shape, extend_to_loop, extend_to_loop_in, run_pick, toggle_run};
 pub use boundary_ctx::op_stamp;
 use boundary_ctx::*;
 // #763: the one machining-frame seam — the composed door for an
@@ -291,6 +309,7 @@ mod cross_traverse;
 mod cross_turret;
 mod drill_reach;
 mod bore_reach;
+mod bore_rings;
 use camcraft_motion::break_through;
 pub use bore_reach::DetectedHoles;
 pub use break_through::BELOW_STOCK_NOTE;
@@ -316,6 +335,8 @@ mod rotary_window;
 pub(crate) mod spindle_law;
 pub use spindle_law::{spindle_reading, SpindleReading, SPINDLE_TOL};
 mod rotary_gate;
+mod rotary_guided_arm; // #6462: the Rotary Guided generate arm.
+mod rotary_flow_lean; // #7342: Rotary Flow's lean or shift, one or the other.
 mod rotary_traverse;
 mod rotary_picks;
 mod air_law;
@@ -338,13 +359,13 @@ mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
 mod first_traverse_live;
-pub use first_traverse_live::{
-    effective_warnings as first_traverse_effective_warnings,
-    entity_warnings as first_traverse_entity_warnings,
-    post_warnings as first_traverse_post_warnings,
-};
+mod post_hold;
+pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
+pub use first_traverse_live::{effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings};
 mod first_traverse_posed;
 mod first_traverse_table;
+// #5798: the stock and part top in a tilted frame.
+mod tilted_top;
 mod top_stock;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock;
@@ -356,6 +377,9 @@ pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.
 mod pocket_fit;
 pub use pocket_fit::pocket_fit_advice;
+// #6383: a Threading insert as wide as the pitch, said at edit time.
+mod thread_fit;
+pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
 pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING};
 mod turning_credit;
 mod g76_start;
@@ -383,6 +407,5 @@ pub(crate) use generate::stock_to_leave_of;
 mod tests;
 #[cfg(test)]
 mod tests_thread_stamp;
-
 pub mod types;
 pub use types::*;

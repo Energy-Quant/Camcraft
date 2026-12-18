@@ -73,7 +73,7 @@ mod tests {
             passes: 2, picks: PathPicks::default(),
         };
         let face = OpParams::Face {
-            holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
+            floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None, tilt: None, stepover: 4.0,
             clearance_z, cut_z: Height::fixed(32.0), top_z: None, stepdown: None,
             feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
         };

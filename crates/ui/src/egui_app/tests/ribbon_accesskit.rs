@@ -59,7 +59,7 @@ fn ribbon_cells_and_tabs_expose_button_accesskit_nodes() {
         Some(Toggled::True)
     );
     // The workflow tabs are AccessKit tabs; the selected one says so.
-    for tab in ["Setup", "2D", "3D", "Drill", "Multi-axis", "Simulate", "Post"] {
+    for tab in ["Setup", "2D", "3D", "Drill", "Probe", "Multi-axis", "Simulate", "Post"] {
         h.get_by_role_and_label(Role::Tab, tab);
     }
     assert_eq!(h.get_by_role_and_label(Role::Tab, "Simulate").accesskit_node().is_selected(), Some(true));

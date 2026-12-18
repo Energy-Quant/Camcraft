@@ -5,7 +5,7 @@
 //! Gate map (M4.4): covers app::project, app::operation, app::posting, cl::frame.
 
 use camcraft_app::cl::{lattice, MoveKind};
-use camcraft_app::commands::{GenerateOperation, History};
+use camcraft_app::commands::{CreateSetup, GenerateOperation, History, SetSetupWcsFromPivot};
 use camcraft_app::geometry::Point3;
 use camcraft_app::operation::{self, OpStatus};
 use camcraft_app::{model, posting, project};
@@ -23,7 +23,19 @@ fn opened(text: &str) -> World {
     world
 }
 
+/// #5455: the old file has no setup; its G54 Y0 Z0 is on the A
+/// centerline, so a setup states the WCS origin on the pivot before the
+/// post. A file saved after a post here already carries both.
+fn on_pivot(world: &World) {
+    if camcraft_app::setup::names(world).is_empty() {
+        let mut history = History::default();
+        history.execute(world, CreateSetup::new(world, None, None).expect("setup"));
+        history.execute(world, SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("pivot"));
+    }
+}
+
 fn post(world: &World, suffix: &str) -> String {
+    on_pivot(world);
     let out = std::env::temp_dir().join(format!("legacy-tilt-{}-{suffix}.nc", std::process::id()));
     let nc = posting::post_setup(world, &out)
         .expect("safe saved cut posts")

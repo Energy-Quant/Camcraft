@@ -111,6 +111,7 @@ fn milling_then_part_in_spindle_with_continue_requires_loading_stock() {
     tool.rpm = 8000.0;
     h.execute(&world, AddTool::new(&world, mill, tool).expect("add end mill"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false,
@@ -238,6 +239,7 @@ fn a_station_work_offset_that_another_setup_posts_at_is_refused_by_name() {
     let tool = catalog().into_iter().find(|(n, _)| *n == mill).map(|(_, t)| t).expect("end mill");
     h.execute(&world, AddTool::new(&world, mill, tool).expect("add end mill"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false,

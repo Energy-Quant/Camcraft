@@ -9,6 +9,7 @@ use super::{arg_opt, arg_str, inventory, only_keys, Env};
 // #6127: the verb lives in its own module; callers keep `api::v_generate`, and
 // the MCP background lane shares its refusal text.
 pub(crate) use super::generate::{outcome_text, v_generate};
+pub(crate) use super::op_view::{failure_view, mark_incomplete, op_view, ops_view};
 
 use crate::commands::{History, ImportMode, ImportModel, ImportTools};
 use crate::model;
@@ -31,6 +32,8 @@ pub(crate) fn v_load(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let notes = crate::project::load_noted(&world, &path).map_err(|e| e.to_string())?;
     env.history = History::default();
     env.world = world;
+    // #6629: the old world and history are gone; no kept answer names their meshes.
+    crate::world::forget_closed_document();
     env.posted = None;
     env.doc_path = Some(path.clone());
     env.doc_read_only = false;
@@ -150,15 +153,8 @@ pub(crate) fn export_tools(
     explicit_format: Option<crate::tool_table::ToolTableFormat>,
     explicit_unit: Option<crate::units::Unit>,
 ) -> Result<Value, String> {
-    use crate::tool_table::ToolTableFormat;
-    let format = explicit_format
-        .or_else(|| crate::tool_table::detect_format(path, None))
-        .unwrap_or(ToolTableFormat::CamTools);
-    let unit = explicit_unit.unwrap_or_else(|| match format {
-        ToolTableFormat::CamTools => crate::units::Unit::Millimeters,
-        ToolTableFormat::PathPilot | ToolTableFormat::Hurco => crate::units::of(&env.world),
-    });
-    let text = crate::tool_table::export(&env.world, format, unit)?;
+    let (format, text) =
+        crate::tool_table::export_for_path(&env.world, path, explicit_format, explicit_unit)?;
     let count = model::named_entities(&env.world)
         .iter()
         .filter(|(_, e)| model::tool_of(&env.world, e).is_some())
@@ -207,13 +203,12 @@ pub(crate) fn import_tools(
 ) -> Result<Value, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let unit = explicit_unit.unwrap_or_else(|| crate::units::of(&env.world));
-    let (format, library) = crate::tool_table::parse_import(
+    let (format, library) = crate::tool_table::parse_import_for(
+        &env.world,
         &text,
-        explicit_format,
         path,
-        unit,
-        explicit_unit.is_some(),
+        explicit_format,
+        explicit_unit,
     )?;
     let cmd = ImportTools::with_options(&env.world, library, mode, holders)
         .map_err(|e| e.to_string())?;
@@ -285,18 +280,13 @@ pub fn refusal_text(name: &str, e: &crate::commands::CommandError) -> String {
 
 /// Does this operation hold the post with its own warnings? The rule
 /// `posting::stream_records` applies when it writes the program: a
-/// suppressed op is not in the program, and every cached warning that
-/// `blocks_post()` becomes a `WARN` record, any one of which refuses the
+/// suppressed op is not in the program, and every live warning (cached and
+/// first-traverse rechecked) that `blocks_post()` refuses the
 /// post (a scallop or probe-search note never does). #722: `ok` read only
 /// generation status, so it said `true` for a program the post refused.
+/// #6123: the same predicate as every operation row's status word.
 fn holds_post(env: &Env, entity: &Entity) -> bool {
-    let suppressed = crate::active_program::is_suppressed(&env.world, entity);
-    let needs_review = !model::operation_meta_of(&env.world, entity).needs_review.is_empty();
-    !suppressed
-        && (needs_review
-            || crate::operation::first_traverse_entity_warnings(&env.world, entity)
-                .iter()
-                .any(crate::verify::Warning::blocks_post))
+    crate::operation::post_hold(&env.world, entity).holds()
 }
 
 /// `cam.verify(...names)` - what the post would say, without writing:
@@ -470,14 +460,8 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
             }
             crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
         });
-        if let Some(w) = &warning {
-            env.logs.push(w.clone());
-        }
-        let mut out = super::report::posted_per_op_view(env, files, with_program);
-        if let Some(w) = warning {
-            out["warning"] = json!(w);
-        }
-        return Ok(out);
+        super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
+        return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, warning.as_deref()));
     }
     let files = match &cps {
         None => posting::post_mounts_with_script_options(&env.world, &to, extra.as_ref()),
@@ -490,9 +474,7 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
         crate::setup_post_options::unapplied_script_warning(&env.world, &setups, post_ref)
     });
-    if let Some(w) = &warning {
-        env.logs.push(w.clone());
-    }
+    super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), warning.as_deref());
     Ok(super::report::posted_view(env, files, with_program, warning.as_deref()))
 }
 
@@ -522,78 +504,3 @@ pub(crate) fn v_log(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     }
     Ok(Value::Null)
 }
-
-/// Every operation of the document, in program order.
-pub(crate) fn ops_view(env: &Env) -> Value {
-    Value::Array(
-        inventory(env)
-            .iter()
-            .map(|(n, e, _)| op_view(env, n, e, false))
-            .collect(),
-    )
-}
-
-/// One operation as the script sees it: the tree row, plus the cached
-/// path's warnings when the caller is asking for a verdict.
-pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) -> Value {
-    let op = model::operation_of(&env.world, entity);
-    let status = crate::operation::status_of(&env.world, entity);
-    let mut row = json!({
-        "name": model::operation_label(&env.world, name, entity),
-        "key": name,
-        "kind": op.as_ref().map(|o| o.params.kind().info().label).unwrap_or("?"),
-        "setup": op.as_ref().and_then(|o| o.setup.clone()),
-        "status": st_str(status),
-    });
-    let tp = model::toolpath_of(&env.world, entity);
-    if warnings {
-        let warns: Vec<String> = crate::operation::first_traverse_entity_warnings(&env.world, entity)
-            .into_iter()
-            .map(|w| w.to_string())
-            .collect();
-        row["warnings"] = json!(warns);
-        let review = model::operation_meta_of(&env.world, entity).needs_review;
-        if !review.is_empty() {
-            row["needs_review"] = json!(review);
-        }
-    }
-    if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
-        row["notes"] = json!(notes);
-    }
-    if let Some(f) = failure_view(&env.world, entity, status) {
-        row["failure"] = f;
-    }
-    mark_incomplete(&env.world, entity, status, &mut row);
-    row
-}
-
-/// #4480: why a failed operation failed (`message`, and the spot `at` or
-/// null), for every operation row of MCP and the scripts; `None` unless
-/// the status is Failed, so the key is absent otherwise.
-pub(crate) fn failure_view(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus) -> Option<Value> {
-    if status != OpStatus::Failed {
-        return None;
-    }
-    crate::operation::failure_of(world, entity).map(|f| json!({ "message": f.message, "at": f.at }))
-}
-
-/// #5942: a current path that skipped edge stretches reads `incomplete`
-/// with the count in `skipped`; each other row stays as it is (the
-/// `skipped` key is absent). The gates read `OpStatus`, not this word.
-pub(crate) fn mark_incomplete(world: &flecs_ecs::prelude::World, entity: &Entity, status: OpStatus, row: &mut Value) {
-    let skipped = crate::operation::skipped_of(world, entity);
-    if status == OpStatus::Ok && skipped > 0 {
-        row["status"] = json!("incomplete");
-        row["skipped"] = json!(skipped);
-    }
-}
-
-pub(crate) fn st_str(s: OpStatus) -> &'static str {
-    match s {
-        OpStatus::Ok => "ok",
-        OpStatus::Stale => "stale",
-        OpStatus::Never => "never",
-        OpStatus::Failed => "failed",
-    }
-}
-

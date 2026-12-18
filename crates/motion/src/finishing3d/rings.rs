@@ -107,7 +107,7 @@ fn touches_steep(sups: &SupSet, c: Point3, r: f64, tol: f64, band: bool) -> bool
     let mut steep = false;
     let mut nearest_shallow = false;
     let mut best_d2 = f64::INFINITY;
-    for s in sups {
+    for s in sups.near(c.x, c.y) {
         if c.x < s.xmin || c.x > s.xmax || c.y < s.ymin || c.y > s.ymax {
             continue;
         }
@@ -320,7 +320,7 @@ pub(super) fn emit_rings_seamed(
                 };
                 for (run_pts, was_closed) in raw_runs {
                     let (clear_runs, trimmed) =
-                        overhang::trim_blocked_columns(&run_pts, was_closed, &law);
+                        overhang::trim_blocked_columns(&run_pts, was_closed, &law)?;
                     // A hole with no clear station left was a buried
                     // wavefront after all: discarded, never a refusal.
                     if trimmed && !(hole && clear_runs.is_empty()) {
@@ -411,15 +411,11 @@ pub(super) fn emit_rings_seamed(
                         return Err(s.blocked_start(z_tip));
                     }
                     let n = poly.len() - 1; // poly[n] == poly[0]
-                    let stride = (n / 256).max(1);
-                    for i in (stride..n).step_by(stride) {
-                        if !blocked(&poly[i]) {
-                            poly[..n].rotate_left(i);
-                            poly[n] = poly[0];
-                            entry = poly[0];
-                            walk = fit_arcs(&poly, chord_budget(p));
-                            break;
-                        }
+                    if let Some(i) = (1..n).find(|&i| !blocked(&poly[i])) {
+                        poly[..n].rotate_left(i);
+                        poly[n] = poly[0];
+                        entry = poly[0];
+                        walk = fit_arcs(&poly, chord_budget(p));
                     }
                 }
             }

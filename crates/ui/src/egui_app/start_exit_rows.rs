@@ -22,7 +22,7 @@ use camcraft_app::units::Unit;
 use crate::start_exit_pick::{StartExitAct, StartExitRole, act_id, armed_id};
 
 use super::fields::num;
-use super::layout::{GROUP_GAP, check_row, checkbox, consequence, group, hint, list_row, note, prop_row, small_button};
+use super::layout::{GROUP_GAP, check_row, checkbox, consequence, fold_open, group, group_id, hint, list_row, note, prop_row, small_button};
 use super::pick_button::pick_button;
 
 /// The two group titles, as the tab's structural tests find them.
@@ -262,15 +262,13 @@ pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks) {
 
 /// #3325: the start and exit groups that seat a closed loop in model X/Y.
 pub(super) fn closed_loop_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
-    let chamfer = matches!(params, OpParams::Chamfer2D { .. });
-    let (OpParams::Trace { picks, .. } | OpParams::Engrave { picks, .. } | OpParams::Chamfer2D { picks, .. }) = params else {
-        return;
+    let picks = match params {
+        OpParams::Trace { picks, .. } | OpParams::Engrave { picks, .. } => &mut picks.path,
+        OpParams::Chamfer2D { picks, .. } => picks,
+        _ => return,
     };
     let start = ["Start point stated", "Start X", "Start Y", "Clear start"];
     let exit = ["Exit point stated", "Exit X", "Exit Y", "Clear exit"];
-    if chamfer {
-        note(ui, "Chamfer points need closed model boundaries, zero tip offset and no tilt.");
-    }
     typed_group(ui, u, START_GROUP, start, "the loop nearest this point is cut first, from where the point meets its line; a point far from every loop is refused by name", None, &mut picks.start);
     typed_group(ui, u, EXIT_GROUP, exit, "the loop nearest this point is cut last, and its pass starts and stops where the point meets its line; a start and an exit at two places of one loop are refused by name", None, &mut picks.exit);
 }
@@ -335,8 +333,10 @@ fn point_group(ui: &mut Ui, u: Unit, rows: &PointRows, p: &mut Option<Point2>, s
     let mut picked = false;
     let mut cleared = false;
 
-    let id = ui.make_persistent_id(("camcraft.group", rows.title));
-    let collapsing = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+    let id = group_id(ui, rows.title);
+    // #5962: the one fold reader seeds this ad hoc header, as for `group`.
+    let open = fold_open(ui.ctx(), id, true);
+    let collapsing = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, open);
     let header = collapsing.show_header(ui, |ui| {
         checkbox(ui, &mut on, "").on_hover_text(format!("use {}", rows.title));
         list_row(ui, RichText::new(rows.title).strong());

@@ -121,8 +121,7 @@ fn the_trochoidal_method_stays_in_the_pocket_posts_clean_and_matches_its_golden(
         c.path.notes
     );
     assert!(!c.path.notes.iter().any(|n| n.contains("instead")), "no level falls back: {:?}", c.path.notes);
-    let bad: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(bad.is_empty(), "{bad:?}");
+    assert!(c.warnings.is_empty(), "{:?}", c.warnings);
     // The stock sim judges the program against the model: no gouge.
     let rep = posting::verification_report(&world);
     assert!(rep.problems.is_empty(), "{:?}", rep.problems);

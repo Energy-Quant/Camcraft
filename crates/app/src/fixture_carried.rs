@@ -50,6 +50,10 @@
 //!   the steel as it stands now, never baked into a stamp (`fixture`'s
 //!   live-gate law). The machine table is not read: the table is what the
 //!   setup's stock stands on, not steel placed against it.
+//! - **Bounded, never "clear" by exhaustion (#7147).** The boundary scans
+//!   of all carried fixtures of one gate run share one work budget
+//!   ([`SCAN_WORK_BUDGET`]). A fixture whose scan did not finish is a
+//!   "could not judge" problem with the numbers - it holds the post.
 //! - **Unreadable is not clear.** A carry the gate cannot read leaves the
 //!   ops of that setup refused by their own generation (#318/#319); this
 //!   clause adds nothing for it, it never reads the declared block instead.
@@ -59,11 +63,16 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::geo2d::Point2;
 use crate::model;
-use crate::stock_sim::{Body, boundary_box_penetration, boundary_mesh_penetration};
+use crate::stock_sim::{
+    Body, SCAN_WORK_BUDGET, ScanWork, boundary_box_penetration, boundary_box_penetration_within, boundary_mesh_penetration_within,
+};
 use camcraft_sim::fixture_mesh::{FixtureMesh, PrismReading};
 
 /// The phrase every carried-workholding refusal carries.
 pub const FIXTURE_IN_CARRIED: &str = "stands inside the stock carried from";
+
+/// The phrase of a carried hold the gate could not finish judging (#7147).
+pub const FIXTURE_HOLD_NOT_JUDGED: &str = "could not be judged against the stock carried from";
 
 /// How far a fixture's MESH may reach into the carried material and
 /// still be contact, in millimetres (#1530): a jaw face on a side face,
@@ -167,8 +176,16 @@ fn shared_spans(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// `None` when no column overlaps beyond [`FIXTURE_HIT_TOL`].
 #[must_use]
 pub fn penetration(body: &Body, b: &FixtureBox) -> Option<f64> {
-    let worst = scan(body, b, |k, _, _, _| Some(box_depth(body, b, k)).filter(|d| d.is_finite() && *d > FIXTURE_HIT_TOL));
-    boundary_box_penetration(body, b, worst)
+    boundary_box_penetration(body, b, box_columns(body, b))
+}
+
+/// [`penetration`] paid from `work` (#7147): a spent `work` is no verdict.
+fn penetration_within(body: &Body, b: &FixtureBox, work: &mut ScanWork) -> Option<f64> {
+    boundary_box_penetration_within(body, b, box_columns(body, b), work)
+}
+
+fn box_columns(body: &Body, b: &FixtureBox) -> Option<f64> {
+    scan(body, b, |k, _, _, _| Some(box_depth(body, b, k)).filter(|d| d.is_finite() && *d > FIXTURE_HIT_TOL))
 }
 
 /// Material `lo..hi` overlapped by `spans`, in millimetres.
@@ -190,13 +207,21 @@ pub const MESH_VISIT_BUDGET: u64 = 50_000_000;
 /// leaves unread keeps the box's depth.
 #[must_use]
 pub fn mesh_penetration(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) -> Option<f64> {
+    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
+    let found = mesh_penetration_within(body, b, mesh, budget, &mut work);
+    // A spent scan is no verdict: the box's depth stands (never "clear").
+    if work.spent() { Some(found.unwrap_or(0.0).max((b.max.z - b.min.z).abs())) } else { found }
+}
+
+/// [`mesh_penetration`] paid from `work` (#7147): a spent `work` is no verdict.
+fn mesh_penetration_within(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64, work: &mut ScanWork) -> Option<f64> {
     let worst = on_columns(body, b, mesh, budget);
     let between = between_columns(body, b, mesh, budget, worst);
     let coarse = match (worst, between) {
         (Some(w), Some(d)) => Some(w.max(d)),
         (w, d) => w.or(d),
     };
-    boundary_mesh_penetration(body, b, mesh, CARRIED_CONTACT_TOL, budget, coarse)
+    boundary_mesh_penetration_within(body, b, mesh, CARRIED_CONTACT_TOL, budget, coarse, work)
 }
 
 /// The steel ON the material columns the box holds: per column, the
@@ -283,10 +308,10 @@ fn between_columns(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut
 /// One fixture's depth in `body`: the box flags, the mesh judges what it
 /// flagged (#1530). A coarse-fidelity fixture (#864) or a mesh that
 /// refuses keeps the box verdict, logged.
-fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body) -> Option<f64> {
+fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body, work: &mut ScanWork) -> Option<f64> {
     let a = model::entity_world_aabb(world, fe)?;
     let b = FixtureBox { min: a.min, max: a.max };
-    let boxed = penetration(body, &b)?;
+    let boxed = penetration_within(body, &b, work)?;
     if crate::model_fidelity::chord_of(world, fe).is_some() {
         return Some(boxed);
     }
@@ -294,7 +319,7 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body) -> Option
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
             let mut budget = MESH_VISIT_BUDGET;
-            let d = mesh_penetration(body, &b, &mesh, &mut budget);
+            let d = mesh_penetration_within(body, &b, &mesh, &mut budget, work);
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
@@ -313,6 +338,14 @@ fn fixture_depth(world: &World, fname: &str, fe: &Entity, body: &Body) -> Option
 /// setup is entered with the same body).
 #[must_use]
 pub fn carried_fixture_problems(world: &World) -> Vec<String> {
+    carried_fixture_problems_with(world, ScanWork::new(SCAN_WORK_BUDGET))
+}
+
+/// [`carried_fixture_problems`] paid from `work`: one budget for every
+/// carried fixture of the program (#7147). A fixture judged after `work`
+/// is spent is a "could not judge" problem, never a pass.
+#[must_use]
+pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
@@ -335,7 +368,17 @@ pub fn carried_fixture_problems(world: &World) -> Vec<String> {
         };
         let to = setup.as_deref().unwrap_or_default();
         for (fname, fe) in fixtures {
-            if let Some(d) = fixture_depth(world, &fname, &fe, &body) {
+            let depth = fixture_depth(world, &fname, &fe, &body, &mut work);
+            if work.spent() {
+                out.push(format!(
+                    "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the hold check spent its \
+                     work budget ({} of {} history reads, {} regions) - the post is held; re-check the hold, or simplify \
+                     the fixture mesh or the program",
+                    work.used(),
+                    work.total(),
+                    work.regions()
+                ));
+            } else if let Some(d) = depth {
                 out.push(format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
                      the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"

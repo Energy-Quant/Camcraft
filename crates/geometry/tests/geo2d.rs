@@ -11,6 +11,8 @@ mod crossing;
 mod hole_pattern;
 #[path = "geo2d/stock_cover.rs"]
 mod stock_cover;
+#[path = "geo2d/union_all.rs"]
+mod union_all;
 
 use camcraft_geometry::geo2d::{ARC_TOL, GeoError, Loop, Point2, Region, SCALE};
 

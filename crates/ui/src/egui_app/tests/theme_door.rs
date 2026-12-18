@@ -51,7 +51,7 @@ fn the_theme_door_switches_the_theme_and_undo_leaves_it() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
     harness.run();
-    assert_eq!(theme_of(&harness.state().state.world), ThemeRef::Dark);
+    assert_eq!(theme_of(&harness.state().state.session_prefs), ThemeRef::Dark);
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Theme").click();
     harness.run_steps(2);
     assert!(harness.state().state.ribbon_theme_open, "pressing the door opens its list");
@@ -62,16 +62,16 @@ fn the_theme_door_switches_the_theme_and_undo_leaves_it() {
     harness.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Light").click();
     harness.run_steps(2);
     assert!(!harness.state().state.ribbon_theme_open, "a choice closes the list");
-    assert_eq!(theme_of(&harness.state().state.world), ThemeRef::Named("light".into()));
+    assert_eq!(theme_of(&harness.state().state.session_prefs), ThemeRef::Named("light".into()));
     // #877: the theme is the user's preference, not a document edit, so
     // Ctrl+Z does not take it back.
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(3);
-    assert_eq!(theme_of(&harness.state().state.world), ThemeRef::Named("light".into()), "undo leaves the theme");
+    assert_eq!(theme_of(&harness.state().state.session_prefs), ThemeRef::Named("light".into()), "undo leaves the theme");
     // Leave the house look for whatever frame follows.
     harness.state_mut().state.pending.push_back(CommandKind::SelectTheme(ThemeRef::Dark));
     harness.run_steps(3);
-    assert_eq!(theme_of(&harness.state().state.world), ThemeRef::Dark);
+    assert_eq!(theme_of(&harness.state().state.session_prefs), ThemeRef::Dark);
 }
 
 #[test]
@@ -82,10 +82,10 @@ fn the_theme_door_carries_the_colour_vision_modes() {
     assert!(super::menu_acts::run_until(&mut harness, |h| h.query_by_role_and_label(egui::accesskit::Role::CheckBox, "Deuteranopia").is_some()));
     harness.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Deuteranopia").click();
     harness.run_steps(2);
-    assert_eq!(color_vision_of(&harness.state().state.world), ColorVision::Deutan);
+    assert_eq!(color_vision_of(&harness.state().state.session_prefs), ColorVision::Deutan);
     harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(3);
-    assert_eq!(color_vision_of(&harness.state().state.world), ColorVision::Deutan, "undo leaves the mode (#877)");
+    assert_eq!(color_vision_of(&harness.state().state.session_prefs), ColorVision::Deutan, "undo leaves the mode (#877)");
 }
 
 /// #5964: the door's list stays short - the kit's themes are in the
@@ -96,6 +96,8 @@ fn the_theme_door_opens_the_full_list_for_the_kit_themes() {
     let mut harness = shell_harness();
     harness.run();
     let state = &harness.state().state;
+    // Alone, no earlier test installed the kit (#6694); `install` is idempotent.
+    super::super::theme_files::install();
     let kit = super::super::theme_files::kit_themes();
     assert!(!kit.is_empty(), "the kit's themes are installed");
     let full = state.theme_options();
@@ -124,7 +126,7 @@ fn machine_and_post_stay_editable_on_their_setup_nodes() {
     harness.run_steps(2);
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     harness.run_steps(2);
-    assert!(harness.query_by_label("Library").is_some(), "the machine node carries the machine library");
+    assert!(harness.query_by_label("Machine library").is_some(), "the machine node carries the machine library");
     crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
     harness.run_steps(2);
     let post = camcraft_app::posting::post_label(&harness.state().state.world);

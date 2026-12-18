@@ -2,10 +2,12 @@
 //! groups (which machine, the machine file, the actions), the overview as
 //! label | value rows, equal action buttons - and keeps what it said with
 //! no machine. Structural twin: labels, order and coarse placement, no
-//! pixels. Provenance: our own page law.
+//! pixels. #6570: the page stands in the Machines window (its left column),
+//! not in Properties; the tests read that column. Provenance: our own page law.
 
 use super::*;
 use crate::egui_app::machine_page::{FILE_HELP, GROUPS, NO_MACHINE};
+use super::machines_window::{click_left, has_left, in_left_column, left_column_room, left_rects};
 use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
@@ -26,18 +28,18 @@ fn open_machine(h: &mut H, machine: Option<&str>) {
         h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine(m.into()));
     }
     h.run_steps(2);
-    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
-    h.run_steps(3);
+    super::machines_window::open_window(h, "Setup1");
 }
 
 fn rect(h: &H, label: &str) -> egui::Rect {
-    let pane_top = h
-        .state()
-        .dock
-        .body_of(&Tab::Properties)
-        .map(|r| r.top())
-        .expect("the properties leaf");
-    let hits: Vec<_> = h.query_all_by_label(label).filter(|n| n.rect().center().y >= pane_top).collect();
+    // With the window open the page is its left column; without it (the Post
+    // page) the page is in the Properties leaf, as before.
+    let props = h.state().dock.body_of(&Tab::Properties).expect("the properties leaf");
+    let open = h.state().state.machines_pane.window.is_some();
+    let hits: Vec<_> = h
+        .query_all_by_label(label)
+        .filter(|n| if open { left_rects(h, label).contains(&n.rect()) } else { n.rect().center().y >= props.top() })
+        .collect();
     // #1119: a field takes its caption's text as its name; the caption's
     // own text node is the one this helper means.
     let texts: Vec<egui::Rect> =
@@ -53,8 +55,9 @@ fn top(h: &H, label: &str) -> f32 {
 
 /// The value drawn on `label`'s row (Kind and Workspace can read alike).
 fn value_on_row(h: &H, value: &str, label: egui::Rect) -> egui::Rect {
-    let all: Vec<egui::Rect> = h.query_all_by_label(value).map(|n| n.rect()).collect();
-    let near: Vec<egui::Rect> = all.iter().copied().filter(|r| r.top() - 6.0 <= label.top() && label.top() <= r.bottom()).collect();
+    let all: Vec<egui::Rect> = h.query_all_by_label(value).map(|n| n.rect()).filter(|r| in_left_column(h, *r)).collect();
+    // On the row: the value's middle stands between the label's top and bottom.
+    let near: Vec<egui::Rect> = all.iter().copied().filter(|r| label.top() <= r.center().y && r.center().y <= label.bottom()).collect();
     assert_eq!(near.len(), 1, "{value:?} once on the row of {label:?}: {all:?}");
     near[0]
 }
@@ -98,14 +101,14 @@ fn the_machine_page_is_laid_out_in_groups_like_the_wcs_page() {
     assert_stacked(&h, &[GROUPS[1], FILE_HELP, "Library"]);
     assert!(top(&h, "Library") < top(&h, "Kind") && top(&h, "Source") < top(&h, GROUPS[2]));
     assert_overview_rows(&h, top(&h, "Library"), top(&h, GROUPS[2]));
-    assert!(h.query_by_label("Built-in: Tormach 770MX").is_some());
-    assert!(h.query_by_label(NO_MACHINE).is_none(), "the empty message is only for no machine");
+    assert!(has_left(&h, "Built-in: Tormach 770MX"));
+    assert!(!has_left(&h, NO_MACHINE), "the empty message is only for no machine");
     // Change machine: three buttons under their title, left to right.
     // #6191: the "one row within 1 px" and "equal widths" pins left.
     let b: Vec<egui::Rect> = ["Load other", "Edit", "Clear"].iter().map(|l| rect(&h, l)).collect();
     assert!(b.iter().all(|r| r.top() > top(&h, GROUPS[2])), "buttons under their title: {b:?}");
     assert!(b.windows(2).all(|w| w[0].left() < w[1].left()), "left to right: {b:?}");
-    assert!(h.query_by_label("Load machine (.mch)").is_none(), "the no-machine button is not drawn with a machine");
+    assert!(!has_left(&h, "Load machine (.mch)"), "the no-machine button is not drawn with a machine");
 }
 
 /// #2105 / #6191: at the minimum window (1280 x 720) the machine page's
@@ -117,12 +120,12 @@ fn the_machine_page_is_laid_out_in_groups_like_the_wcs_page() {
 fn the_machine_page_buttons_are_reachable_at_720_px() {
     let mut h = shell_harness();
     open_machine(&mut h, Some("Tormach 770MX"));
-    super::fit_rule::reachable_at_min_window(
-        &mut h,
-        "Machine page",
-        super::fit_rule::Room::Leaf(Tab::Properties),
-        &["Load other", "Edit", "Clear", "Close"],
-    );
+    // #6570: the page's room is the window's left column; the window's own
+    // Close is the Escape key (`the_window_close_drops_it_and_queues_nothing`).
+    h.set_size(super::fit_rule::MIN_WINDOW);
+    h.run_steps(3);
+    let room = left_column_room(&h);
+    super::fit_rule::assert_reachable(&mut h, "Machine page", room, &["Load other", "Edit", "Clear"]);
 }
 
 /// A lathe states its own facts in the same rows - the page draws no
@@ -139,7 +142,7 @@ fn the_machine_page_lays_out_a_lathe_in_the_same_rows() {
         let v = value_on_row(&h, value, l);
         assert!(l.left() < v.left(), "{label}: {l:?} {v:?}");
     }
-    assert!(h.query_by_label("Built-in: Lathe").is_some());
+    assert!(has_left(&h, "Built-in: Lathe"));
     assert!(rows.iter().any(|(k, v)| *k == "Kind" && v == "Turning"), "a lathe: {rows:?}");
 }
 
@@ -152,9 +155,9 @@ fn the_machine_page_keeps_its_message_and_load_button_with_no_machine() {
     assert!(rows_of(&h).is_empty(), "no machine is loaded");
     assert_stacked(&h, &[GROUPS[0], GROUPS[1], FILE_HELP, "Library", NO_MACHINE, GROUPS[2], "Load machine (.mch)"]);
     assert!(h.query_by_label_contains("Use the document's machine (").is_some());
-    assert!(h.query_by_label("This setup has its own machine").is_some());
+    assert!(has_left(&h, "This setup has its own machine"));
     for gone in ["Kind", "Spindle", "Axes", "Source", "Load other", "Edit", "Clear"] {
-        assert!(h.query_by_label(gone).is_none(), "{gone} is drawn only with a machine");
+        assert!(!has_left(&h, gone), "{gone} is drawn only with a machine");
     }
 }
 
@@ -163,14 +166,14 @@ fn the_machine_page_buttons_still_queue_their_commands() {
     let mut h = tall_harness();
     open_machine(&mut h, Some("Tormach 770MX"));
     assert!(camcraft_app::machine::of(&h.state().state.world).1.is_some());
-    h.get_by_label("Clear").click();
+    click_left(&mut h, "Clear");
     h.run_steps(3);
     assert!(camcraft_app::machine::of(&h.state().state.world).1.is_none(), "Clear dropped the machine");
-    assert!(h.query_by_label(NO_MACHINE).is_some(), "and the page follows");
+    assert!(has_left(&h, NO_MACHINE), "and the page follows");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
     assert!(camcraft_app::machine::of(&h.state().state.world).1.is_some(), "undo restores it");
-    assert!(h.query_by_label("Load other").is_some());
+    assert!(has_left(&h, "Load other"));
 }
 
 /// "Load other" and "Edit" each queue their OWN dialog (undrained, so
@@ -205,8 +208,15 @@ fn the_post_page_without_setups_has_no_extra_separator() {
     let mut h = shell_harness();
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(String::new(), SetupPage::Post));
     h.run_steps(3);
-    let hint = rect(&h, "A document without setups uses the document's machine and post.");
-    let post = rect(&h, "Post");
+    assert_eq!(h.state().state.post_window.as_deref(), Some(""), "the Post node opens the window");
+    // The window is the host now: its hint and its "Post" caption (the Properties pane filter of `rect` does not apply).
+    let one = |label: &str| {
+        let hits: Vec<_> = h.query_all_by_label(label).map(|n| n.rect()).collect();
+        assert!(!hits.is_empty(), "{label:?} is in the window");
+        hits[0]
+    };
+    let hint = one("A document without setups uses the document's machine and post.");
+    let post = h.query_all_by_label("Post").map(|n| n.rect()).filter(|r| r.top() > hint.bottom()).fold(None::<egui::Rect>, |a, r| a.map_or(Some(r), |b| Some(if r.top() < b.top() { r } else { b }))).expect("the Post caption under the hint");
     let gap = post.top() - hint.bottom();
     assert!(gap < 6.0, "hint and post rows sit one item spacing apart, got {gap}");
 }

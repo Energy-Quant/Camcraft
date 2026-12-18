@@ -8,7 +8,7 @@
 //! and the axis turns about the plane's normal - the one freedom that
 //! leaves the cut the same. On it the ride takes the nominal lean
 //! (`lead - lag`); where the shank or holder would touch the part
-//! (`avoid::shank_hits_at`, the stage F test), it takes the clear pose
+//! (`avoid::bands_hit_at`, the stage F test), it takes the clear pose
 //! nearest the previous one inside `max_tilt_deg`, so the axis moves
 //! as little as it can. An edge segment that no admitted pose reaches
 //! follows the 3D Deburr's unreachable-edge policy: skipped with a
@@ -33,75 +33,16 @@ use crate::finishing3d::{crease, DeburrParams, UnreachableEdges};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::avoid::Shank;
 use super::{deburr_clear, deburr_obstacle, deburr_runout};
 pub use super::deburr_obstacle::{DeburrBand, DeburrObstacle};
-use super::deburr_pose::{cross, dot, sub, DeburrAxisMode, Lean};
+pub use super::deburr_params::AxisDeburrParams;
+use super::deburr_pose::{cross, dot, sub, Lean};
 use super::deburr_ride::Ride;
 use super::deburr_station::{pair, Book, Station};
 use super::deburr_unreached::Unreached;
 
 /// The largest tilt cap, degrees: the escape cone of stage F.
 pub const MAX_TILT_CAP_DEG: f64 = 85.0;
-
-/// One multi-axis Deburr ride's numbers.
-#[derive(Clone, Copy, Debug)]
-pub struct AxisDeburrParams {
-    /// The 3D Deburr's numbers: width, cone, window, feeds, filters,
-    /// the unreachable-edge policy and the break size.
-    pub base: DeburrParams,
-    pub mode: DeburrAxisMode,
-    /// Forward lean of the axis along the travel, degrees.
-    pub lead_deg: f64,
-    /// Backward lean of the axis along the travel, degrees.
-    pub lag_deg: f64,
-    /// The most the axis may turn off the edge's natural pose, degrees.
-    pub max_tilt_deg: f64,
-    /// The cone's largest diameter, mm: it sets the flank length.
-    pub tool_diameter: f64,
-    /// The physical shank and holder; `None` checks the cone only.
-    pub shank: Option<Shank>,
-    /// The line `Axis4` keeps every axis square to, unit, in the facets'
-    /// frame (#3568: the mounted machine's tilting rotary). `Axis5`
-    /// does not read it.
-    pub rotary: Point3,
-}
-
-impl AxisDeburrParams {
-    fn validate(&self, facets: &[Triangle]) -> Result<(), GenError> {
-        self.base.validate(facets)?;
-        let fin = [self.lead_deg, self.lag_deg, self.max_tilt_deg, self.tool_diameter];
-        if fin.iter().any(|v| !v.is_finite()) {
-            return Err(GenError::Invalid("multi-axis deburr angles and tool diameter must be finite".into()));
-        }
-        let len = self.rotary.x.hypot(self.rotary.y).hypot(self.rotary.z);
-        if !(len.is_finite() && (len - 1.0).abs() <= 1e-9) {
-            return Err(GenError::Invalid(format!("multi-axis deburr needs a unit Axis4 rotary axis, not {:?}", self.rotary)));
-        }
-        if self.tool_diameter <= 0.0 {
-            return Err(GenError::Invalid("multi-axis deburr needs a tool diameter above zero".into()));
-        }
-        if !(0.0..=MAX_TILT_CAP_DEG).contains(&self.max_tilt_deg) {
-            return Err(GenError::Invalid(format!(
-                "multi-axis deburr max tilt must be 0 to {MAX_TILT_CAP_DEG} deg, not {}",
-                self.max_tilt_deg
-            )));
-        }
-        for (name, v) in [("lead", self.lead_deg), ("lag", self.lag_deg)] {
-            if !(0.0..=MAX_TILT_CAP_DEG).contains(&v) {
-                return Err(GenError::Invalid(format!("multi-axis deburr {name} must be 0 to {MAX_TILT_CAP_DEG} deg, not {v}")));
-            }
-        }
-        if (self.lead_deg - self.lag_deg).abs() > self.max_tilt_deg {
-            return Err(GenError::Invalid(format!(
-                "multi-axis deburr lead minus lag ({} deg) is more than the max tilt ({} deg) - raise Max tilt or lower the lean",
-                self.lead_deg - self.lag_deg,
-                self.max_tilt_deg
-            )));
-        }
-        Ok(())
-    }
-}
 
 /// Break the exposed edges of `facets` with a tilted cone. See the
 /// module notes for the laws.
@@ -131,7 +72,8 @@ pub fn multiaxis_deburr_with_obstacles(
         max_tilt_deg: p.max_tilt_deg,
         rotary: p.rotary,
     };
-    let air_z = deburr_clear::air_height(&lean, p.shank.as_ref(), facets)
+    let steel = p.steel();
+    let air_z = deburr_clear::air_height(&lean, steel.as_ref(), facets)
         .ok_or_else(|| GenError::Invalid("multi-axis deburr: tool clearance exceeds the finite horizon".into()))?;
     if b0.clearance_z <= air_z {
         return Err(GenError::Invalid(format!(
@@ -174,7 +116,16 @@ pub fn multiaxis_deburr_with_obstacles(
     runs.sort_by(|a, b| crease::cmp_pt(a[0], b[0]));
 
     // Pose every segment and cut each run into its pieces (`deburr_ride`).
-    let ride = Ride { lean: &lean, base: b0, shank: p.shank.as_ref(), facets, step: p.tool_diameter, obstacles: &obs_boxes, bands: extra_bands };
+    let ride = Ride {
+        lean: &lean,
+        base: b0,
+        shank: p.shank.as_ref(),
+        steel: steel.as_ref(),
+        facets,
+        step: p.tool_diameter,
+        obstacles: &obs_boxes,
+        bands: extra_bands,
+    };
     let mut miss = Unreached::default();
     let mut struck = vec![false; obs_boxes.len()];
     let mut pieces: Vec<Vec<Station>> = Vec::new();
@@ -213,6 +164,7 @@ pub fn multiaxis_deburr_with_obstacles(
         (out_of_size, "edges have a wedge angle outside the break size's range and were skipped".to_owned()),
         (miss.no_pose, "edge segments have no pose inside the max tilt, the rotary plane or the cone's flank and were skipped".to_owned()),
         (miss.blocked, holder_note),
+        (miss.alone, "of the skipped edge segments are blocked by the shank or holder alone (the cone has a clear pose there) - check the holder and its projection".to_owned()),
     ] {
         if n > 0 {
             b.note(format!("multi-axis deburr: {n} {what}"));

@@ -18,7 +18,7 @@ use camcraft_app::{model, model_fidelity};
 
 fn face() -> OpParams {
     OpParams::Face {
-        holes: Default::default(),
+        floor_stock: 0.0, holes: Default::default(),
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),

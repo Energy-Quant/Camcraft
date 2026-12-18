@@ -22,12 +22,12 @@ connection to an existing window described below.
 
 ```sh
 camcraft-ui part.step
-camcraft-ui job.camproj
+camcraft-ui job.cc
 camcraft-ui --mcp-port 7915 part.stl
 ```
 
 The window accepts `.stl`, `.obj`, `.step`, `.stp`, native `.sc` and
-`.solidcraft` Solidcraft designs, and `.camproj` projects. A model goes through the
+`.solidcraft` Solidcraft designs, and projects (`.cc`, or an older `.camproj` file). A model goes through the
 normal import command; a project goes through the normal open command.
 An option's value is not treated as a file path.
 
@@ -37,7 +37,7 @@ still starts with an empty project. This does not forward files to an
 already running window. On macOS, passing the path to the binary works;
 `open -a` file events are not supported by this startup argument path.
 
-`camcraft-ui --read-only job.camproj` opens the project read-only. Use it
+`camcraft-ui --read-only job.cc` opens the project read-only. Use it
 for a shipped example, a released job or a reference copy on a shared
 folder. You can make changes. Save does not write over the opened file:
 it opens Save As. Choose a different path to write your own copy and
@@ -104,7 +104,7 @@ camcraft-cli - CamCraft headless batch lane (clean-room)
 
 USAGE:
     camcraft-cli script   <job.js>
-    camcraft-cli process  <job.camproj> [-o <out.nc>] [--cps <name|file.cps>]
+    camcraft-cli process  <job.cc> [-o <out.nc>] [--cps <name|file.cps>]
     camcraft-cli mcp      [--connect <host:port>]
     camcraft-cli help
     camcraft-cli version
@@ -117,7 +117,7 @@ $ echo $?
 
 ## Generate and post a project
 
-`process` loads a `.camproj`, generates its toolpaths, runs the same checks
+`process` loads a project (`.cc`, or an older `.camproj`), generates its toolpaths, runs the same checks
 as Post, and, with `-o`, writes the NC program. With `-o`,
 `--post-option <key=value>` overrides one option of the post script; repeat
 it for more options.
@@ -248,7 +248,7 @@ camcraft-cli: post: unknown built-in post 'haas' - names: Fanuc, Haas, Siemens 8
 $ echo $?
 1
 
-$ camcraft-cli process missing.camproj
+$ camcraft-cli process missing.cc
 camcraft-cli: load: I/O error: No such file or directory (os error 2)
 $ echo $?
 1
@@ -279,7 +279,7 @@ $ echo $?
 
 The `script` argument line above shows the current text.
 
-In a shell script, test the code, not the text: `camcraft-cli process job.camproj -o out.nc || exit 1`.
+In a shell script, test the code, not the text: `camcraft-cli process job.cc -o out.nc || exit 1`.
 
 ## Install the agent skill
 

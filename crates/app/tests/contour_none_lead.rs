@@ -34,6 +34,7 @@ fn contour(lead: Lead, lead_out: Option<Lead>, entry: Entry3D) -> OpParams {
     // overlap stated explicitly.
     let approach = Approach { lead_out, ext_in: 0.0, ext_out: 0.0, overlap: 0.0, ..Approach::DEFAULT };
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 20.5),
         retract_z: Height::of(HeightReference::TopOfStock, 13.5),
@@ -194,7 +195,7 @@ fn refusal_for(lead: Lead) -> String {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     };
     operation::generate(&world, &op, "Op1").map(|_| String::new()).unwrap_or_else(|e| e.to_string())
 }

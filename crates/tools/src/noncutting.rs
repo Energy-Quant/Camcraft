@@ -44,6 +44,8 @@ pub fn probe_tool(ball_d: f64, stylus_len: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
     }
 }
 
@@ -84,5 +86,7 @@ pub fn torch_tool(kerf: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
     }
 }

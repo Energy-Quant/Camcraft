@@ -361,6 +361,14 @@ fn controller(v: &Value, out: &mut Vec<Refusal>) {
             format!("{x} must be true or false"),
         ));
     }
+    if let Some(x) = v.pointer("/controller/path_tolerance").filter(|x| !x.is_null())
+        && !x.as_f64().is_some_and(|t| t.is_finite() && t > 0.0)
+    {
+        out.push(Refusal::new(
+            "controller.path_tolerance",
+            format!("controller.path_tolerance must be a length above 0, not {x}"),
+        ));
+    }
     let Some(parts) = v.pointer("/controller/synced_configuration/parts").filter(|p| !p.is_null()) else {
         return;
     };

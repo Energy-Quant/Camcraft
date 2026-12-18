@@ -256,6 +256,19 @@ impl Move {
 /// generation never approaches it (1024 chords is ~2.5 degrees each).
 pub const MAX_ARC_CHORDS: usize = 1024;
 
+/// Largest radius difference, relative to the larger radius, that is
+/// float noise and not a radius ramp (#2520). A computed radius carries
+/// a few ulps (~1e-15 relative); 1e-10 keeps a wide margin over that
+/// and stays under the micron lattice for radii up to 1 m.
+pub(crate) const ARC_RADIUS_NOISE: f64 = 1e-10;
+
+/// `Some(|rb - ra|)` when the two endpoint radii of an arc are one
+/// circle read through float noise; `None` for a real radius ramp.
+pub(crate) fn circle_radius_noise(ra: f64, rb: f64) -> Option<f64> {
+    let noise = (rb - ra).abs();
+    (noise <= ARC_RADIUS_NOISE * ra.max(rb)).then_some(noise)
+}
+
 /// Tessellate the arc from `a` to `b` about `arc.center`, travelling in
 /// `arc.ccw`'s direction (sweep in (0, 2pi]), into chords whose sagitta
 /// stays under `tol`. Radius interpolates linearly with sweep for a
@@ -289,9 +302,14 @@ pub fn arc_chords(a: Point2, b: Point2, arc: ArcMove, tol: f64) -> Vec<(Point2, 
         return straight;
     }
     let tol = if tol.is_finite() && tol > 0.0 { tol } else { 0.01 };
+    // #2520: radii that differ by float noise are one circle. Each
+    // endpoint is then within `noise` of that circle, so the circle's
+    // chords at `tol - noise` stay inside `tol` of the real curve.
+    let noise = circle_radius_noise(ra, rb).filter(|n| *n < tol);
+    let circle_tol = tol - noise.unwrap_or(0.0);
     // Sagitta r(1 - cos(step/2)) <= tol bounds the sweep per chord.
-    let mut max_step = 2.0 * (1.0 - (tol / r).clamp(-1.0, 1.0)).clamp(-1.0, 1.0).acos();
-    if ra != rb {
+    let mut max_step = 2.0 * (1.0 - (circle_tol / r).clamp(-1.0, 1.0)).clamp(-1.0, 1.0).acos();
+    if noise.is_none() {
         // For p(theta) = r(theta) * (cos(theta), sin(theta)),
         // |p''| <= hypot(max_radius, 2 * |dr/dtheta|). Linear
         // interpolation error is at most |p''| * step^2 / 8.

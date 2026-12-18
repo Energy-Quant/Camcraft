@@ -50,7 +50,7 @@ fn bar() -> Mesh {
 
 fn chamfer(width: f64) -> OpParams {
     let base = OpParams::Face {
-        holes: Default::default(),
+        floor_stock: 0.0, holes: Default::default(),
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 25.0),

@@ -20,6 +20,7 @@ mod haas_dwell_cycles;
 mod haas_left_hand_tap;
 mod heidenhain_cycles;
 mod linuxcnc_tap_dwell;
+mod mazak_cycle_guards;
 mod negative_dwell_refusal;
 mod ream_cycle;
 mod ream_lathe;

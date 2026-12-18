@@ -71,6 +71,10 @@ fn the_play_view_is_the_transport_s_turn_and_the_fallback_draw_has_none() {
     // A pose the rotary alone cannot stand: no turn, the fallback draw.
     let mut sc = posed();
     sc.segs[0].abc = ([0.0, 90.0, 0.0], [0.0, 90.0, 0.0]); // the axis stays +X, never upright
+    let mm = camcraft_app::units::Unit::Millimeters;
+    // #6327: the pose the turn cannot reach is named by the playback place.
+    assert!(crate::egui_app::shell::sim_place(&sc, 0.5, mm).contains("POSE NOT REACHABLE"), "unnamed");
+    assert!(!crate::egui_app::shell::sim_place(&posed(), 0.5, mm).contains("NOT REACHABLE"));
     state.sim_script_cache = Some((state.doc_version, std::sync::Arc::new(sc)));
     assert!(play_view(&state).is_none(), "a leaning pose draws today's picture");
 }

@@ -33,6 +33,7 @@ pub fn contour_params(comp: Compensation) -> OpParams {
 /// offset line) and the entry arm under test.
 pub fn contour_params_of(comp: Compensation, entry: camcraft_app::machining3d::Entry3D) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),

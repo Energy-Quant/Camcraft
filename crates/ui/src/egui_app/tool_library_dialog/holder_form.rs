@@ -28,6 +28,7 @@ use camcraft_app::component_geometry::ComponentGeometry;
 use camcraft_app::holder_library::{ER_SIZES, HolderEntry, HolderShape, ShapeClamp, tapers};
 
 use super::component_edit::{changed, close, current, open};
+use crate::egui_app::layout::{CTRL_W, field_width, kit_choice, name_by_row, prop_row, text_row};
 use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State};
 
 pub(in crate::egui_app) mod rail;
@@ -170,22 +171,20 @@ pub(super) fn duplicate(state: &mut State) {
     }
 }
 
-/// A value row: the label, the input (`mm`) and the unit.
+/// A value row on the kit row: the label, the input with `mm` inside it.
 fn number(ui: &mut Ui, label: &str, v: &mut f64, enabled: bool, why: &str) -> bool {
     use crate::egui_app::fields::numeric::{Field, add};
-    let l = ui.label(label);
-    let r = ui
-        .add_enabled_ui(enabled, |ui| {
-            // #5038: the seam's commit policy - focus without typing writes nothing.
-            let field = Field { max_decimals: Some(3), ..Field::new(0.1) };
-            add(ui, v, 0.0..=1000.0, field)
-        })
-        .inner
-        .labelled_by(l.id)
-        .on_disabled_hover_text(why);
-    ui.weak("mm");
-    ui.end_row();
-    r.changed()
+    prop_row(ui, label, |ui| {
+        let size = Vec2::new(field_width(ui, CTRL_W), ui.spacing().interact_size.y);
+        let r = ui
+            .add_enabled_ui(enabled, |ui| {
+                // #5038: the seam's commit policy - focus without typing writes nothing.
+                let field = Field { max_decimals: Some(3), suffix: " mm", size: Some(size), ..Field::new(0.1) };
+                add(ui, v, 0.0..=1000.0, field)
+            })
+            .inner;
+        name_by_row(ui, r).on_disabled_hover_text(why).changed()
+    })
 }
 
 pub(super) fn draw(ui: &mut Ui, state: &mut State) {
@@ -221,6 +220,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
         ui.vertical(|ui| {
             ui.set_width(fields_width);
             egui::ScrollArea::vertical().id_salt("tool_library_holder_form").max_height(h).show(ui, |ui| {
+                crate::egui_app::layout::keep_scroll_gutter(ui, 120.0);
                 if !outline::draw(ui, state, &row) {
                     fields(ui, &mut d.name, &mut s, largest_d);
                     // The whole-draft check is the word's hover text (#6300).
@@ -299,63 +299,46 @@ pub(super) fn outline_buttons(ui: &mut Ui, state: &mut State, row: &camcraft_app
 }
 
 /// The name and the three sections; a change lands in the draft only.
+/// Every row stands on the kit row (#6302).
 fn fields(ui: &mut Ui, name: &mut String, s: &mut HolderShape, largest_d: Option<f64>) {
-    egui::Grid::new("tool_library_holder_name").num_columns(2).show(ui, |ui| {
-        let l = ui.label(NAME);
-        ui.add(egui::TextEdit::singleline(name).desired_width(220.0)).labelled_by(l.id);
-        ui.end_row();
-    });
+    text_row(ui, NAME, name, "tool_library_holder_name", 220.0);
     section(ui, "MACHINE SIDE");
-    egui::Grid::new("tool_library_holder_machine").num_columns(2).show(ui, |ui| {
-        let l = ui.label(TAPER);
-        egui::ComboBox::from_id_salt("holder_taper").selected_text(s.taper.name).show_ui(ui, |ui| {
-            for t in tapers() {
-                ui.selectable_value(&mut s.taper, t, t.name);
-            }
-        })
-        .response
-        .labelled_by(l.id);
-        ui.end_row();
+    prop_row(ui, TAPER, |ui| {
+        let rows: Vec<_> = tapers().into_iter().map(|t| (t, t.name.to_owned(), None)).collect();
+        let r = kit_choice(ui, "holder_taper", &mut s.taper, &rows, CTRL_W);
+        name_by_row(ui, r);
     });
     section(ui, "TOOL SIDE");
-    egui::Grid::new("tool_library_holder_tool").num_columns(3).show(ui, |ui| {
-        let l = ui.label(CLAMP);
-        let mut clamp = s.clamp;
-        egui::ComboBox::from_id_salt("holder_clamp").selected_text(clamp_text(clamp)).show_ui(ui, |ui| {
-            for c in ER_SIZES.iter().map(|e| ShapeClamp::Er(*e)).chain([ShapeClamp::Weldon, ShapeClamp::Shrink]) {
-                ui.selectable_value(&mut clamp, c, clamp_text(c));
-            }
-        })
-        .response
-        .labelled_by(l.id);
-        ui.end_row();
-        if clamp != s.clamp {
-            set_clamp(s, clamp);
-        }
-        let bore = !matches!(s.clamp, ShapeClamp::Er(_));
-        let (mut from, mut to) = s.clamps();
-        let why = "an ER chuck clamps the collet range of its size";
-        // A bore clamps one size: either field sets it.
-        if number(ui, FROM, &mut from, bore, why) {
-            s.bore = from;
-        }
-        if number(ui, TO, &mut to, bore, why) {
-            s.bore = to;
-        }
+    let mut clamp = s.clamp;
+    prop_row(ui, CLAMP, |ui| {
+        let rows: Vec<_> = ER_SIZES.iter().map(|e| ShapeClamp::Er(*e)).chain([ShapeClamp::Weldon, ShapeClamp::Shrink]).map(|c| (c, clamp_text(c), None)).collect();
+        let r = kit_choice(ui, "holder_clamp", &mut clamp, &rows, CTRL_W);
+        name_by_row(ui, r);
     });
+    if clamp != s.clamp {
+        set_clamp(s, clamp);
+    }
+    let bore = !matches!(s.clamp, ShapeClamp::Er(_));
+    let (mut from, mut to) = s.clamps();
+    let why = "an ER chuck clamps the collet range of its size";
+    // A bore clamps one size: either field sets it.
+    if number(ui, FROM, &mut from, bore, why) {
+        s.bore = from;
+    }
+    if number(ui, TO, &mut to, bore, why) {
+        s.bore = to;
+    }
     section(ui, "SHAPE");
-    egui::Grid::new("tool_library_holder_shape").num_columns(3).show(ui, |ui| {
-        number(ui, GAUGE, &mut s.gauge_len, true, "");
-        let shrink = s.clamp == ShapeClamp::Shrink;
-        number(ui, BODY, &mut s.largest_d, shrink, "an ER or Weldon body is as wide as its nose: edit the nose diameter");
-        if number(ui, NOSE, &mut s.nose_d, true, "") && !shrink {
-            s.largest_d = s.nose_d;
-        }
-        // The outline's widest section, as the drawing states it.
-        ui.label(LARGEST);
+    number(ui, GAUGE, &mut s.gauge_len, true, "");
+    let shrink = s.clamp == ShapeClamp::Shrink;
+    number(ui, BODY, &mut s.largest_d, shrink, "an ER or Weldon body is as wide as its nose: edit the nose diameter");
+    if number(ui, NOSE, &mut s.nose_d, true, "") && !shrink {
+        s.largest_d = s.nose_d;
+    }
+    // The outline's widest section, as the drawing states it.
+    prop_row(ui, LARGEST, |ui| {
         ui.label(largest_d.map_or_else(|| "-".to_owned(), largest_text)).on_hover_text("the flange or the body, whichever is wider");
         ui.weak("mm");
-        ui.end_row();
     });
 }
 

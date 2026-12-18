@@ -11,13 +11,26 @@
 //! (our design notes); no HSMWorks material involved.
 
 pub(crate) mod check_class;
+pub(crate) mod apply_reasons;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
+mod edit_words;
+pub(crate) mod edm_reasons;
+pub(crate) mod fixture_box_rows;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
+pub(crate) mod page_reasons;
+pub(crate) mod prefs_reasons;
+pub(crate) mod status_reasons;
+pub(crate) mod stock_reasons;
 pub(crate) mod rows;
+pub(crate) mod same_offset;
+pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
+pub(crate) mod sim_rows;
+pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
+pub(crate) mod thread_fit_rows;
 pub(crate) mod tool_library_reasons;
 
 use egui::{Align, Layout, RichText, Ui};
@@ -117,8 +130,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     if scrolled {
         state.issues_view.scroll = false;
     }
-    if let Some(fix) = asked {
-        apply(state, fix);
+    match asked {
+        // #6238: the tab is view state in egui's memory, so the card opens it.
+        Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
+        Some(fix) => apply(state, fix),
+        None => {}
     }
 }
 
@@ -130,7 +146,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
 /// Returns whether the fix button was clicked, and the row's rectangle.
 fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
-    let inks = colorvision::text_inks(ui, &state.world);
+    let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
         Level::Failed => inks.error,
         Level::Stale | Level::Review => inks.warn,
@@ -187,10 +203,19 @@ fn hover(fix: &Fix) -> String {
         Fix::ChooseTool(n) => format!("Open {n} to choose its tool"),
         Fix::Open(n) => format!("Open {n}"),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
+        Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
+        Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
         Fix::ShowRefusal => "Show the Post refused details".to_owned(),
         Fix::ShowFixture(n) => format!("Open {n} to see how its steel is judged"),
         Fix::ShowImportFailure => "Show the Import failed details".to_owned(),
         Fix::ToolLibrary(_) => "Open the tool library window".to_owned(),
+        Fix::SetSeparation(_) => "Open the setup's Post page".to_owned(),
+        Fix::ShowChecks => "Open the Checks tab, where the stock simulation's verdict is".to_owned(),
+        Fix::ShowModel(n) => format!("Open {n}, where its alignment pick is"),
+        Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
+        Fix::Dismiss(_) => "Remove this row; the failure stays in the log".to_owned(),
+        Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
+        Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
     }
 }
 
@@ -203,8 +228,15 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             state.pending.push_back(CommandKind::Select(Some(name)));
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
+        Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
+        Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
+        // #6385: the WCS page belongs to the active setup, so it becomes active first.
+        Fix::ChooseOffset(setup) => {
+            state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));
+            actions::target(state, UiTarget::Wcs);
+        }
         Fix::ToolLibrary(_) => state.open_tool_library(),
-        Fix::ShowFixture(name) => actions::target(state, UiTarget::Model(name)),
+        Fix::ShowFixture(name) | Fix::ShowModel(name) => actions::target(state, UiTarget::Model(name)),
         Fix::ShowRefusal => {
             if let Some(refusal) = state.post_refusal.as_mut() {
                 refusal.recall();
@@ -215,5 +247,13 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
                 failure.notice_open = true;
             }
         }
+        Fix::SetSeparation(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
+        // The open tab is view state: `draw` opens it, as it holds the context.
+        Fix::ShowChecks => {}
+        // #6303: the Settings window is the place a pick or Apply retries.
+        Fix::OpenSettings => super::settings_window::open(state),
+        Fix::Dismiss(area) => state.dismiss_reason(&area),
+        // #6387: the same page as Open; the geometry is chosen there.
+        Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }
 }

@@ -200,7 +200,7 @@ pub(super) fn picks_view(w: &World, items: &[GeoSel]) -> Vec<Value> {
 /// said at the pick instead, before anything lands in the History.
 pub(super) fn kind_door(w: &World, label: &str, params: &OpParams, items: &[GeoSel]) -> Result<(), String> {
     let first = |pred: fn(&FeatureSel) -> bool| items.iter().find(|g| pred(&g.feature));
-    if matches!(params, OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. }) {
+    if matches!(params, OpParams::MultiAxisContour { .. } | OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
         // Their picks ARE the path: curves only (selection's
         // drive_chains) - the contour's chains machine where they
         // stand, and the flow band's chains span the band.
@@ -362,7 +362,7 @@ pub(super) fn s_set_geometry() -> Value {
                         "model": { "type": "string", "description": "The model or DXF profile the feature is on." },
                         "id": { "type": "string", "description": "A feature id from list_features: face:0x…, chain:0x…, patch:0x…, vertex:0x…, sketch_chain:<hex>, or sketch_layer:<layer>." },
                         "side": { "type": ["string", "null"], "enum": ["inside", "outside", "left", "right", null], "description": "Closed chain: inside/outside. Open chain: left/right looking from list_features drawn_start to drawn_end, flipped by reverse; offset is cutter radius plus wall stock. Null keeps the default (open centerline). 2D Contour only." },
-                        "reverse": { "type": "boolean", "description": "Reverse the drawn_start to drawn_end direction before choosing Left/Right. On unset or closed chains, flip travel relative to operation climb." }
+                        "reverse": { "type": "boolean", "description": "Reverse the drawn_start to drawn_end direction before choosing Left/Right. An unset open chain is cut from drawn_start to drawn_end, and reverse cuts it the other way. On a closed chain, flip travel relative to operation climb." }
                     },
                     "required": ["model", "id"],
                     "additionalProperties": false

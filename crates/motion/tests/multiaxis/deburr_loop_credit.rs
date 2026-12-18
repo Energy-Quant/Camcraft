@@ -79,6 +79,7 @@ fn params() -> AxisDeburrParams {
         max_tilt_deg: 30.0,
         tool_diameter: 6.0,
         shank: None,
+        bands: None,
         rotary: Point3::new(1.0, 0.0, 0.0),
     }
 }

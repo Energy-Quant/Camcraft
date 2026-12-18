@@ -73,10 +73,12 @@ fn open_hole(region: &Region, p: &Finish3DParams, sups: &SupSet, z_tip: f64) -> 
         .iter()
         .filter(|l| !l.is_ccw() && l.area().abs() >= floor)
         .find_map(|l| {
-            let pts = l.points();
-            let stride = (pts.len() / 256).max(1);
-            pts.iter()
-                .step_by(stride)
+            // Every point of the loop, not a sample: a short open mouth on
+            // a long, mostly buried hole fell between the samples, and the
+            // level was dropped silently. `find` stops at the first clear
+            // column, so the full scan costs only on a buried loop.
+            l.points()
+                .iter()
                 .find(|q| column_clear(q.x, q.y, z_tip + r, top, lim, sups))
                 .map(|q| (q.x, q.y))
         })

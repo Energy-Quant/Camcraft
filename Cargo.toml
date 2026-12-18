@@ -2,10 +2,10 @@
 resolver = "3"
 members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/post", "crates/sim",
   "crates/simview", "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu",
-  "crates/pathkernel", "xtask"]
+  "crates/pathkernel", "crates/i18n", "xtask"]
 
 [workspace.package]
-version = "0.31.0"
+version = "0.32.0"
 edition = "2024"
 rust-version = "1.95"
 
@@ -20,6 +20,8 @@ camcraft-sim = { path = "crates/sim" }
 camcraft-motion = { path = "crates/motion" }
 camcraft-pathkernel = { path = "crates/pathkernel" }
 camcraft-gpu = { path = "crates/gpu" }
+# #853: interface languages; no runtime dependencies by design.
+camcraft-i18n = { path = "crates/i18n" }
 camcraft-ui-kit = { path = "crates/ui-kit" }
 
 # ECS - alpha bindings, hard-pinned; expect churn on bumps.

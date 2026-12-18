@@ -80,6 +80,7 @@ fn multi_axis_rough() -> OpParams {
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,

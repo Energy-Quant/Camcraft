@@ -31,6 +31,8 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::Undo => actions::undo(state),
         Cmd::Redo => actions::redo(state),
         Cmd::Run => actions::generate_selected(state),
+        Cmd::RegenerateStale => crate::regenerate_actions::regenerate_stale(state),
+        Cmd::RegenerateAll => crate::regenerate_actions::regenerate_all(state),
         Cmd::Delete => actions::delete_selected(state),
         Cmd::Frame => actions::frame_all(state),
         Cmd::Paths => state.toggle_all_toolpaths(),
@@ -83,6 +85,10 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         // Quit -> request_quit -> exit_requested -> el.exit().
         Cmd::Quit => actions::quit(state),
         Cmd::Projection => actions::toggle_projection(state),
+        // #6941: view state, like the Display menu's Measure row.
+        Cmd::Measure => {
+            crate::measure_pick::toggle(state);
+        }
         // #4493: the per-user Settings window; view state, no command.
         Cmd::Settings => crate::egui_app::settings_window::open(state),
         // #3393: view state; the browser pane opens the recipe list.
@@ -138,10 +144,11 @@ pub(in crate::egui_app) fn toggle_pin(state: &mut State, i: usize) {
     match camcraft_app::commands::SetRibbonPins::new(&state.world, &pins) {
         Ok(command) => {
             state.history.execute(&state.world, command);
+            state.clear_reason("Ribbon");
             *state.status = format!("{verb} {} on the ribbon", k.caption);
         }
         // Unreachable from the toggle (it always changes the list), but a
         // refusal is named, never swallowed.
-        Err(err) => *state.status = format!("ribbon pin not changed: {err}"),
+        Err(err) => state.fail("Ribbon", "ribbon pin not changed", err.to_string()),
     }
 }

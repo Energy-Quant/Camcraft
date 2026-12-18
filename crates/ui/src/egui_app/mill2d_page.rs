@@ -19,6 +19,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             stepover,
             clearance_z,
             cut_z,
+            floor_stock,
             top_z,
             stepdown,
             feed,
@@ -43,20 +44,20 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 height_editor(ui, "Cut Z", world, op_ctx.as_deref(), cut_z, "face.cut");
                 group(ui, LEVELS, None, |ui| {
+                    let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
                     let mut staged = top_z.is_some();
                     if check_row(ui, "Stage down to Cut Z", &mut staged).changed() {
                         if staged {
-                            let seed = Height::of(cut_z.reference, cut_z.offset + 1.0);
                             *top_z = Some(seed);
                             *stepdown = Some(1.0);
                         } else {
                             *top_z = None;
                             *stepdown = None;
+                            picks.equal_steps = false;
                         }
                     }
-                    hint(ui, "depth staging: off faces in one pass at Cut Z; on steps down from Top Z");
+                    hint(ui, "depth staging: off faces in one pass; on steps down from Top Z to the adjusted cut level");
                     if staged {
-                        let seed = Height::of(cut_z.reference, cut_z.offset + 1.0);
                         height_editor(
                             ui,
                             "Top Z (first cut level)",
@@ -66,6 +67,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             "face.top",
                         );
                         prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
+                        lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                     }
                 });
             }
@@ -125,6 +127,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             chain_overrides,
             picks,
             finish, finish_feed,
+            floor_stock: _,
         } => {
             if tab == SEC_GEO {
                 let mut s_idx = match side {
@@ -149,11 +152,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #5502: one compact row per height, its result under it.
                 let ctx = op_ctx.as_deref();
                 orientation_editor(ui, u, tilt);
-                super::heights_row::height_row(ui, "Clearance", None, world, ctx, clearance_z, "contour.clearance");
-                super::heights_row::height_row(ui, "Retract", Some("between passes"), world, ctx, retract_z, "contour.retract");
+                super::heights_row::height_row(ui, "Clearance", None, (world, &cx.session), ctx, clearance_z, "contour.clearance");
+                super::heights_row::height_row(ui, "Retract", Some("between passes"), (world, &cx.session), ctx, retract_z, "contour.retract");
                 retract_note(ui, world, ctx, retract_z, clearance_z);
-                super::heights_row::height_row(ui, "Top", None, world, ctx, top_z, "contour.top");
-                super::heights_row::height_row(ui, "Bottom", None, world, ctx, bottom_z, "contour.bottom");
+                super::heights_row::height_row(ui, "Top", None, (world, &cx.session), ctx, top_z, "contour.top");
+                super::heights_row::height_row(ui, "Bottom", None, (world, &cx.session), ctx, bottom_z, "contour.bottom");
                 group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
             }
             if tab == SEC_PASSES {

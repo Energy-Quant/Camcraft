@@ -8,49 +8,15 @@ use camcraft_app::{model, operation, posting, project};
 use super::do_not_touch_support::setup_plate_and_tower;
 use serde_json::json;
 
-fn nc_waypoints(nc: &str) -> Vec<[f64; 3]> {
-    let (mut x, mut y, mut z) = (0.0, 0.0, 50.0);
-    let mut armed = false;
-    let mut pts = Vec::new();
-    for line in nc.lines() {
-        let trim = line.trim();
-        if trim.contains("G43") || trim.contains("G54") {
-            armed = true;
-            continue;
-        }
-        if !armed || trim.contains("G28") || trim.contains("G53") || trim.contains("G91") || trim.starts_with('(') {
-            continue;
-        }
-        let mut saw_coord = false;
-        for tok in trim.split_whitespace() {
-            if let Some(rest) = tok.strip_prefix('X')
-                && let Ok(v) = rest.parse::<f64>()
-            {
-                x = v;
-                saw_coord = true;
-            } else if let Some(rest) = tok.strip_prefix('Y')
-                && let Ok(v) = rest.parse::<f64>()
-            {
-                y = v;
-                saw_coord = true;
-            } else if let Some(rest) = tok.strip_prefix('Z')
-                && let Ok(v) = rest.parse::<f64>()
-            {
-                z = v;
-                saw_coord = true;
-            }
-        }
-        if saw_coord {
-            pts.push([x, y, z]);
-        }
-    }
-    pts
-}
+#[path = "contour_modes.rs"]
+mod modes;
+#[path = "contour_yaw.rs"]
+mod yaw;
 
 /// Verify posted Fanuc NC waypoints keep SteppedMill flutes, shank, and holder clear of a protected box.
 fn assert_contour_nc_clears_box(nc_path: &std::path::Path, req: f64, tower_bounds: ([f64; 3], [f64; 3])) {
     let txt = std::fs::read_to_string(nc_path).expect("read contour nc");
-    let pts = nc_waypoints(&txt);
+    let pts = super::nc_waypoints(&txt);
     assert!(!pts.is_empty(), "expected NC waypoints in {}", nc_path.display());
     let ([x0, y0, z0], [x1, y1, z1]) = tower_bounds;
     // SteppedMill after `reach_the_plate`: flute r=3.0 (0..25), shank r=6.0 (25..27), holder r=14.0 (27..47).
@@ -190,8 +156,8 @@ fn contour_do_not_touch_keeps_full_tool_clear_of_protected_face_and_edge() {
         "picks": [{ "model": "tower", "id": tower_top_face }]
     }));
     let tgen = c.ok("generate", json!({ "name": tilted }));
-    assert_eq!(tgen["generated"][0]["status"], json!("ok"), "{tgen}");
     let tver = c.ok("verify", json!({ "name": tilted }));
+    crate::common::status_word::assert_word(&tgen["generated"][0], &tver);
     assert!(
         !tver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit"))),
         "tilted Contour must have zero avoid_hit findings: {tver}"
@@ -300,120 +266,5 @@ fn contour_without_do_not_touch_keeps_same_toolpath() {
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
     assert_eq!(job["operations"][0]["status"], "never", "one undo takes back generation");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn contour_modes_picked_open_and_dxf_sketch_stay_clear() {
-    let (dir, mut c, plate_top, tower_top_face, _tower_edge, _vert) = setup_plate_and_tower("contour_modes");
-    reach_the_plate(&mut c);
-    let plate_chains = c.ok("list_features", json!({ "model": "plate", "kinds": ["chains"] }));
-    let east_edge = plate_chains["chains"]
-        .as_array()
-        .expect("plate chains")
-        .iter()
-        .find(|ch| {
-            ch["bounds"]["min"][0].as_f64().is_some_and(|x| (x - 40.0).abs() < 1e-3)
-                && ch["bounds"]["max"][0].as_f64().is_some_and(|x| (x - 40.0).abs() < 1e-3)
-                && ch["bounds"]["min"][2].as_f64().is_some_and(|z| (z - 10.0).abs() < 1e-3)
-        })
-        .expect("east top edge on plate")["id"]
-        .as_str()
-        .expect("chain id")
-        .to_owned();
-
-    c.ok("move_model", json!({ "name": "tower", "position": [44.0, 0.0, 0.0] }));
-
-    // 1) Picked open edge run on part + Do not touch.
-    let run_op = c.ok("add_operation", json!({
-        "kind": "2D Contour",
-        "tool": "SteppedMill",
-        "params": {
-            "stepdown": 5.0,
-            "top_z": { "reference": "fixed", "offset": 10.0 },
-            "bottom_z": { "reference": "fixed", "offset": 5.0 },
-            "clearance_z": { "reference": "fixed", "offset": 35.0 },
-            "retract_z": { "reference": "fixed", "offset": 26.0 }
-        }
-    }))["operation"].as_str().expect("run_op").to_owned();
-    c.ok("set_operation_geometry", json!({
-        "operation": run_op,
-        "picks": [{ "model": "plate", "id": east_edge }]
-    }));
-    c.ok("set_operation_do_not_touch", json!({
-        "operation": run_op,
-        "clearance": 1.0,
-        "picks": [{ "model": "tower", "id": tower_top_face }]
-    }));
-    let rgen = c.ok("generate", json!({ "name": run_op }));
-    assert_eq!(rgen["generated"][0]["status"], json!("ok"), "{rgen}");
-    let rver = c.ok("verify", json!({ "name": run_op }));
-    assert_eq!(rver["ok"], json!(true), "{rver}");
-
-    // 2) Contour riding an open boundary + Do not touch.
-    let open_op = c.ok("add_operation", json!({
-        "kind": "2D Contour",
-        "tool": "SteppedMill",
-        "params": {
-            "stepdown": 5.0,
-            "top_z": { "reference": "fixed", "offset": 10.0 },
-            "bottom_z": { "reference": "fixed", "offset": 5.0 },
-            "clearance_z": { "reference": "fixed", "offset": 35.0 },
-            "retract_z": { "reference": "fixed", "offset": 26.0 }
-        }
-    }))["operation"].as_str().expect("open_op").to_owned();
-    c.ok("set_operation_geometry", json!({
-        "operation": open_op,
-        "picks": [{ "model": "plate", "id": plate_top }]
-    }));
-    c.ok("set_operation_area", json!({
-        "operation": open_op,
-        "area": { "open": { "picks": [{ "model": "plate", "id": east_edge }], "side": "outside" } }
-    }));
-    c.ok("set_operation_do_not_touch", json!({
-        "operation": open_op,
-        "clearance": 1.0,
-        "picks": [{ "model": "tower", "id": tower_top_face }]
-    }));
-    let ogen = c.ok("generate", json!({ "name": open_op }));
-    assert_eq!(ogen["generated"][0]["status"], json!("ok"), "{ogen}");
-    let over = c.ok("verify", json!({ "name": open_op }));
-    assert_eq!(over["ok"], json!(true), "{over}");
-
-    // 3) DXF sketch Contour + Do not touch (sketch sits on stock top at Z=24; protected tower at [44, 0, 0]).
-    let dxf_path = dir.join("profile.dxf");
-    let dxf = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
-               0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n-30\n20\n-30\n10\n30\n20\n-30\n10\n30\n20\n30\n10\n-30\n20\n30\n\
-               0\nLINE\n8\nopen\n10\n-20\n20\n0\n11\n45\n21\n0\n\
-               0\nENDSEC\n0\nEOF\n";
-    std::fs::write(&dxf_path, dxf).expect("write dxf");
-    c.ok("import_dxf", json!({ "path": dxf_path.display().to_string(), "name": "sk" }));
-    let sk_op = c.ok("add_operation", json!({
-        "kind": "2D Contour",
-        "tool": "SteppedMill",
-        "source": "sk",
-        "params": {
-            "stepdown": 2.0,
-            "top_z": { "reference": "fixed", "offset": 24.0 },
-            "bottom_z": { "reference": "fixed", "offset": 20.0 },
-            "clearance_z": { "reference": "fixed", "offset": 35.0 },
-            "retract_z": { "reference": "fixed", "offset": 28.0 }
-        }
-    }))["operation"].as_str().expect("sk_op").to_owned();
-    // The plain sketch path already has crossing and gouge findings on main
-    // (the open line crosses the closed square). Protection must add none.
-    c.ok("generate", json!({ "name": sk_op }));
-    let plain = finding_kinds(&c.ok("verify", json!({ "name": sk_op })));
-    c.ok("set_operation_do_not_touch", json!({
-        "operation": sk_op,
-        "clearance": 1.0,
-        "picks": [{ "model": "tower", "id": tower_top_face }]
-    }));
-    let sgen = c.ok("generate", json!({ "name": sk_op }));
-    assert_eq!(sgen["generated"][0]["status"], json!("ok"), "{sgen}");
-    let sver = c.ok("verify", json!({ "name": sk_op }));
-    assert!(finding_kinds(&sver).is_subset(&plain), "protection added a finding: {sver}");
-    assert!(!finding_kinds(&sver).contains("avoid_hit"), "sketch Contour must have zero avoid_hit findings: {sver}");
-
     let _ = std::fs::remove_dir_all(&dir);
 }

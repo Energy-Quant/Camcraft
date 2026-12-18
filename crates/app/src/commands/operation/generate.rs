@@ -3,7 +3,7 @@
 //! Provenance: our own domain model, following the same command pattern
 //! as the import/stock siblings.
 
-use flecs_ecs::prelude::{ComponentId, World};
+use flecs_ecs::prelude::{ComponentId, Entity, World};
 
 use crate::commands::{Command, CommandError};
 use crate::model;
@@ -16,6 +16,9 @@ use crate::schema::{Operation, Toolpath};
 /// success carries its finished output as inert fields.
 pub struct GenerateOperation {
     name: String,
+    /// #4444 S2: the entity that staged; a re-created operation of the
+    /// same name is a different target.
+    entity: Entity,
     prev_operation: Operation,
     prev_cache: Option<Toolpath>,
     /// #4480: a success removes the failure record; undo puts it back.
@@ -33,6 +36,7 @@ pub struct GenerateOperation {
 /// loop it replaces.
 pub(super) struct Staged {
     pub(super) name: String,
+    entity: Entity,
     prev_operation: Operation,
     prev_cache: Option<Toolpath>,
     prev_failure: Option<operation::GenFailure>,
@@ -55,6 +59,16 @@ fn machining(name: &str, e: &crate::machining2d::GenError) -> CommandError {
     }
 }
 
+/// #7121: `result` of a job on this thread, or the cancel refusal when a
+/// verifier scan of the job was cut short (`camcraft_sim::stop`). Such a
+/// job has no complete verdict, so nothing of it is kept.
+fn refuse_cut_short<T>(name: &str, result: Result<T, CommandError>) -> Result<T, CommandError> {
+    if camcraft_sim::stop::cut_short() {
+        return Err(machining(name, &crate::machining2d::GenError::Cancelled));
+    }
+    result
+}
+
 pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, CommandError> {
     let Some(entity) = model::find_by_name(world, name) else {
         return Err(CommandError::NotFound(name.to_string()));
@@ -72,6 +86,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     let stamp = operation::op_stamp(world, &prev_operation, name);
     Ok(Staged {
         name: name.to_string(),
+        entity,
         prev_operation,
         prev_cache,
         prev_failure: operation::failure_of(world, &entity),
@@ -81,6 +96,34 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
 }
 
 impl Staged {
+    /// #6955: `finish` with `cancel` and `progress` installed on this
+    /// thread. A batch round calls it inside each of its parallel tasks,
+    /// so each worker thread has its own scopes. Only a result marks the
+    /// progress complete.
+    pub(super) fn finish_watched(
+        self,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        progress: std::sync::Arc<camcraft_motion::progress::Progress>,
+    ) -> Result<GenerateOperation, CommandError> {
+        let _sink = camcraft_motion::progress::Scope::install(std::sync::Arc::clone(&progress));
+        let result = self.finish_cancellable(cancel);
+        if result.is_ok() {
+            progress.complete();
+        }
+        result
+    }
+
+    /// #3035: `finish` with `cancel` as this thread's cancel flag. #7121:
+    /// the verifier reads the same flag in its plane scan. A scan that the
+    /// flag cut short is not a verdict, so its job is refused as cancelled
+    /// here, whatever it built.
+    fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
+        let _flag = camcraft_motion::cancel::Scope::install(std::sync::Arc::clone(&cancel));
+        let _stop = camcraft_sim::stop::Scope::install(cancel);
+        let name = self.name.clone();
+        refuse_cut_short(&name, self.finish())
+    }
+
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
         let (path, warnings) = operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
         let stamp = self.stamp.ok_or_else(|| {
@@ -95,6 +138,7 @@ impl Staged {
         };
         Ok(GenerateOperation {
             name: self.name,
+            entity: self.entity,
             prev_operation: self.prev_operation,
             prev_cache: self.prev_cache,
             prev_failure: self.prev_failure,
@@ -122,12 +166,21 @@ impl GenerateOperation {
     /// #4480: the failure record too - a refusal that was undone, then
     /// redone while the run was out, would otherwise be lost to the undo
     /// of this success (it restores the record as it was at staging).
+    /// #4444 S2: also the same entity (a deleted and re-created operation
+    /// of the same name is a new target), and the same inputs stamp (a tool,
+    /// stock, geometry or predecessor edit that leaves the operation record
+    /// as it was still makes the result stale). The stamp runs last: it is
+    /// the one check that reads more than this operation.
     #[must_use]
     pub fn still_current(&self, world: &World) -> bool {
         model::find_by_name(world, &self.name).is_some_and(|e| {
-            model::operation_of(world, &e).as_ref() == Some(&self.prev_operation)
-                && model::toolpath_of(world, &e) == self.prev_cache
-                && operation::failure_of(world, &e) == self.prev_failure
+            e == self.entity
+                && model::operation_of(world, &e).is_some_and(|op| {
+                    op == self.prev_operation
+                        && model::toolpath_of(world, &e) == self.prev_cache
+                        && operation::failure_of(world, &e) == self.prev_failure
+                        && operation::op_stamp(world, &op, &self.name) == self.next_operation.stamp
+                })
         })
     }
 }
@@ -156,6 +209,13 @@ impl StagedGeneration {
         self.0.stamp
     }
 
+    /// #4444 S2: what this run read, for the record of its refusal: the
+    /// inputs stamp and the entity that staged.
+    #[must_use]
+    pub fn read(&self) -> super::GenRead {
+        super::GenRead::Staged { stamp: self.0.stamp, entity: self.0.entity }
+    }
+
     /// Run the generator, verification and stamp on the staged job.
     pub fn finish(self) -> Result<GenerateOperation, CommandError> {
         self.0.finish()
@@ -165,8 +225,7 @@ impl StagedGeneration {
     /// cancel flag. When the flag is set, the job stops at its next cancel
     /// point and refuses with no path.
     pub fn finish_cancellable(self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<GenerateOperation, CommandError> {
-        let _scope = camcraft_motion::cancel::Scope::install(cancel);
-        self.0.finish()
+        self.0.finish_cancellable(cancel)
     }
 
     /// #4444: [`finish_cancellable`](Self::finish_cancellable) that also
@@ -224,6 +283,26 @@ impl Command for GenerateOperation {
                     .entity_view(world)
                     .remove(Toolpath::entity_id(world));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #7121: a job whose verifier scan was cut short is refused as
+    /// cancelled, also when the job itself gave a result. A job that no
+    /// stop cut short keeps its result, with the flag set or clear.
+    #[test]
+    fn a_job_whose_scan_was_cut_short_is_refused_as_cancelled() {
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let _stop = camcraft_sim::stop::Scope::install(flag);
+        assert!(refuse_cut_short("Op", Ok(7)).is_ok_and(|v| v == 7), "no scan read the flag");
+        assert!(camcraft_sim::stop::requested(), "a scan reads the flag and ends early");
+        match refuse_cut_short("Op", Ok(7)) {
+            Err(CommandError::Machining(msg)) => assert_eq!(msg, "Op: generation cancelled before it finished"),
+            other => panic!("a result of a scan that was cut short: {other:?}"),
         }
     }
 }

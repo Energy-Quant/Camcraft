@@ -195,7 +195,7 @@ fn the_neck_through_uncut_stock_is_a_collision() {
     let path = pass(30.0, true);
     let raw = Dexel::block(0.0, -20.0, 60.0, 20.0, TOP, 0.25).unwrap();
     let w = acquitted(&path, &tslot(), &raw);
-    assert_eq!(w, vec![Warning::ShankHit { at: 2, part: false }, Warning::ShankHit { at: 3, part: false }], "{w:?}");
+    assert_eq!(w, vec![Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 }, Warning::ShankHit { at: 3, part: false, point: None, short_mm: 0.0 }], "{w:?}");
     // The verifier alone says the same: with no program ahead the raw
     // stock is all there is.
     assert_eq!(judge(&path, &tslot()), w);
@@ -205,10 +205,10 @@ fn the_neck_through_uncut_stock_is_a_collision() {
 fn a_slot_mouth_narrower_than_the_neck_is_a_collision() {
     // 7 mm for an 8 mm neck.
     let w = acquitted(&pass(30.0, true), &tslot(), &slotted(7.0, -6.0));
-    assert!(w.contains(&Warning::ShankHit { at: 2, part: false }), "{w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 }), "{w:?}");
     // And a slot wide enough but too shallow leaves material over the head's top.
     let w = acquitted(&pass(30.0, true), &tslot(), &slotted(9.0, -4.0));
-    assert!(w.contains(&Warning::ShankHit { at: 2, part: false }), "{w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 }), "{w:?}");
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn an_unknown_prior_height_keeps_the_conviction() {
     let k = prior.col(Point2::new(20.0, 0.0)).unwrap();
     prior.set(k, f64::NAN);
     let w = acquitted(&pass(30.0, true), &tslot(), &prior);
-    assert!(w.contains(&Warning::ShankHit { at: 2, part: false }), "{w:?}");
+    assert!(w.contains(&Warning::ShankHit { at: 2, part: false, point: None, short_mm: 0.0 }), "{w:?}");
 }
 
 /// A feed along y at `x`, tip on Z 0, past a block hanging over

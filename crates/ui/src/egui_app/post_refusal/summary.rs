@@ -125,7 +125,10 @@ pub(super) fn from_reason(world: &World, reason: &str) -> Option<Summary> {
         if cause.is_none()
             && matches!(
                 key,
-                Warning::ShankHit { .. } | Warning::HolderHit { .. } | Warning::SweepHit { .. }
+                Warning::ShankHit { .. }
+                    | Warning::HolderHit { .. }
+                    | Warning::SweepHit { .. }
+                    | Warning::ShankEnclosure { .. }
             )
             && let Some(Warning::FluteShort {
                 at: first_short,
@@ -176,12 +179,16 @@ enum Row<'a> {
 
 // Compare the complete typed diagnostic with only the move index removed.
 // A crossing names a pair, and unjudged rest does not locate a move.
+// #6716: a ShankHit's spot and shortfall also leave the key - they name
+// where the first strike landed, measurements of the finding, not its
+// identity; moves of one cause group together though each names its own
+// spot (the rotary law convicts nearly every move of a flute-reach graze).
 fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
     let at = match &mut warning {
         Warning::Gouge { at }
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
-        | Warning::ShankHit { at, .. }
+        | Warning::ShankEnclosure { at, .. }
         | Warning::HolderHit { at, .. }
         | Warning::SweepHit { at, .. }
         | Warning::RapidInStock { at }
@@ -194,6 +201,11 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::Envelope { at, .. }
         | Warning::AvoidHit { at, .. }
         | Warning::UndercutLift { at } => std::mem::take(at),
+        Warning::ShankHit { at, point, short_mm, .. } => {
+            *point = None;
+            *short_mm = 0.0;
+            std::mem::take(at)
+        }
         _ => return None,
     };
     Some((warning, at))

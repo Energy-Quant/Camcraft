@@ -5,11 +5,12 @@
 //! one step (`commands::ApplyCutRecipe`). The geometry is not part of a
 //! recipe: the caller names the new source when it applies one.
 //!
-//! The library is one `recipes.camrecipes` file in a small
-//! `camcraft-recipes/1` envelope, the fixture library's shape: a strict
-//! reader that refuses the whole file by entry name, and a writer whose
-//! save -> load -> save is byte-stable. Parameters are written in the
-//! exact form a `.camproj` holds them (`project::ParamsDto`).
+//! The library is one `recipes.camrecipes` file. It uses version 1 unless
+//! any recipe has a nonzero floor allowance (version 2) or a spindle speed
+//! override (version 3, #7206), so an older reader refuses the file rather
+//! than drop the value. An invalid entry causes the reader to refuse the whole file
+//! by entry name. Save -> load -> save is byte-stable. Parameters are
+//! written in the same form as in a `.camproj` (`project::ParamsDto`).
 //!
 //! Provenance: our own format and domain model; no vendor recipe,
 //! template or wording was consulted (#3066 clean-room boundary).
@@ -28,8 +29,11 @@ pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, lo
 
 /// The envelope's `format` tag.
 pub const FORMAT: &str = "camcraft-recipes";
-/// The envelope's `version`; a reader refuses any other.
+/// The original envelope version, also written for all-zero libraries.
 pub const VERSION: u64 = 1;
+const FLOOR_STOCK_VERSION: u64 = 2;
+/// #7206: some recipe keeps the operation's spindle speed override.
+const SPINDLE_RPM_VERSION: u64 = 3;
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +48,9 @@ pub struct CutRecipe {
     pub material: Option<String>,
     /// The operation kind and all its parameters.
     pub params: OpParams,
+    /// The operation's spindle speed override in rpm (#7206); `None` = the
+    /// tool's speed. Kept so the saved feed meets the saved speed.
+    pub spindle_rpm: Option<f64>,
 }
 
 impl CutRecipe {
@@ -58,7 +65,7 @@ impl CutRecipe {
             .and_then(|e| model::operation_of(world, &e))
             .ok_or_else(|| format!("no operation named '{operation}'"))?;
         let material = crate::stock_material::in_force(world, op.setup.as_deref()).map(|m| m.word().to_owned());
-        Ok(Self { name: name.to_owned(), tool: op.tool, material, params: op.params })
+        Ok(Self { name: name.to_owned(), tool: op.tool, material, params: op.params, spindle_rpm: op.spindle_rpm })
     }
 
     /// The recipe's material as the table knows it. A word the table no
@@ -73,12 +80,31 @@ impl CutRecipe {
     }
 }
 
-fn entry_to_json(r: &CutRecipe) -> Result<Value, String> {
-    let params = project::params_to_json(&r.params);
+/// The entry and the envelope version it needs.
+fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
+    let dto = project::ParamsDto::from_params(&r.params);
+    let mut version = if dto.has_nonzero_floor_stock() { FLOOR_STOCK_VERSION } else { VERSION };
+    let params = serde_json::to_value(dto).unwrap_or(Value::Null);
     if params.is_null() {
         return Err(format!("cut recipe '{}': its parameters cannot be written", r.name));
     }
-    Ok(json!({ "name": r.name, "tool": r.tool, "material": r.material, "params": params }))
+    let mut entry = json!({ "name": r.name, "tool": r.tool, "material": r.material, "params": params });
+    // #7206: no key when the op has no override, so such libraries stay byte-stable.
+    if let Some(rpm) = r.spindle_rpm {
+        let rpm = valid_rpm(&r.name, &json!(rpm))?;
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("spindle_rpm".into(), json!(rpm));
+        }
+        version = SPINDLE_RPM_VERSION;
+    }
+    Ok((entry, version))
+}
+
+/// A stored spindle speed: a finite number over 0, else refused by name.
+fn valid_rpm(name: &str, v: &Value) -> Result<f64, String> {
+    v.as_f64()
+        .filter(|rpm| rpm.is_finite() && *rpm > 0.0)
+        .ok_or_else(|| format!("cut recipe '{name}': spindle_rpm {v} is not a spindle speed over 0 rpm"))
 }
 
 fn entry_from_json(v: &Value, index: usize) -> Result<CutRecipe, String> {
@@ -100,19 +126,26 @@ fn entry_from_json(v: &Value, index: usize) -> Result<CutRecipe, String> {
     };
     let params = v.get("params").ok_or_else(|| format!("cut recipe '{name}' has no params"))?;
     let params = project::params_from_stored_json(params).map_err(|e| format!("cut recipe '{name}': {e}"))?;
-    Ok(CutRecipe { name, tool, material, params })
+    let spindle_rpm = match v.get("spindle_rpm") {
+        None | Some(Value::Null) => None,
+        Some(rpm) => Some(valid_rpm(&name, rpm)?),
+    };
+    Ok(CutRecipe { name, tool, material, params, spindle_rpm })
 }
 
 /// The library text for `recipes`. Two recipes with one name are refused.
 pub fn to_text(recipes: &[CutRecipe]) -> Result<String, String> {
     let mut entries = Vec::with_capacity(recipes.len());
+    let mut version = VERSION;
     for (i, r) in recipes.iter().enumerate() {
         if recipes[..i].iter().any(|o| o.name == r.name) {
             return Err(format!("cut recipe '{}' is saved twice", r.name));
         }
-        entries.push(entry_to_json(r)?);
+        let (entry, needs) = entry_to_json(r)?;
+        version = version.max(needs);
+        entries.push(entry);
     }
-    let doc = json!({ "format": FORMAT, "version": VERSION, "recipes": entries });
+    let doc = json!({ "format": FORMAT, "version": version, "recipes": entries });
     serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())
 }
 
@@ -124,8 +157,12 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
         return Err(format!("not a cut recipe library (format is not '{FORMAT}')"));
     }
     match doc.get("version").and_then(Value::as_u64) {
-        Some(VERSION) => {}
-        other => return Err(format!("cut recipe library version {other:?} is not {VERSION}")),
+        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION) => {}
+        other => {
+            return Err(format!(
+                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION} or {SPINDLE_RPM_VERSION}"
+            ));
+        }
     }
     let list = doc.get("recipes").and_then(Value::as_array).ok_or("cut recipe library has no recipes list")?;
     let mut out: Vec<CutRecipe> = Vec::with_capacity(list.len());

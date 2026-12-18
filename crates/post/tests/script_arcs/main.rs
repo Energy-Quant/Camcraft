@@ -13,6 +13,7 @@ mod reader;
 mod arc_planes;
 mod arc_radius_agreement;
 mod arc_start;
+mod cl_text_short_arc;
 mod cnc_arc_lattice;
 mod coincident_arcs;
 mod comp;

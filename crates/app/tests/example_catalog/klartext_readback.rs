@@ -1,13 +1,14 @@
 // #2227: every milling catalog case, put on the qualified Picomax with the Heidenhain Klartext
 // post, posts or is refused by name; a posted program reads back whole as Klartext and matches
-// the plan of its operations (plan-match and coverage pass).
+// the plan of its operations (plan-match and coverage pass), and the app's read-back with the setup
+// stock and the machine travel reads it "passed" (#7070).
 // Provenance: CamCraft's own catalog cases and read-back (camcraft_gcode::readback).
 use camcraft_app::commands::{
     ChangeTool, CreateSetup, DeleteEntity, GenerateOperation, History, SetSetupMachine, SetSetupPost,
 };
 use camcraft_app::tools::ToolKind;
 use camcraft_app::schema::PostRef;
-use camcraft_app::{model, project, setup, world};
+use camcraft_app::{model, posting_readback, project, setup, world};
 
 #[path = "../klartext_builtin/readback.rs"]
 mod readback;
@@ -23,17 +24,16 @@ const MAX_RPM: f64 = 9000.0;
 /// is visible and by name; a case that posts must not be listed.
 const REFUSED: &[(&str, &str)] = &[
     ("probing/probe-face", "unsupported tool kind touch probe"),
-    ("2d/hole-work", "unsupported tool kind thread mill"),
     // The case's own subject: its drilling feed is above the tool's rated feed (refused for every post).
-    ("2d/drill-overfeed", "above the 115 mm/min that tool DR-0600 states"),
+    ("2d/drill-overfeed", "above the 620 mm/min that tool DR-0600 states"),
 ];
 
 fn reads_back_as_klartext(case: &CatalogCase) {
     sweep(case, false);
 }
 
-/// The case without its thread-mill operations, which the Klartext post refuses by tool kind:
-/// its drilling and tapping operations then post as cycles 200 and 206/207.
+/// The case without its thread-mill operations (#6567: the post now accepts them): its drilling
+/// and tapping operations alone post as cycles 200 and 206/207.
 fn reads_back_without_thread_mills(case: &CatalogCase) {
     sweep(case, true);
 }
@@ -104,8 +104,21 @@ fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<S
         let cmd = GenerateOperation::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
         history.execute(&w, cmd);
     }
-    let outcome = readback::post_and_read(&w).unwrap_or_else(|e| panic!("{label}: {e}"));
+    let mut outcome = readback::post_and_read(&w).unwrap_or_else(|e| panic!("{label}: {e}"));
+    if let Ok(problems) = &mut outcome {
+        problems.extend(app_readback_problems(&w));
+    }
     (label, outcome)
+}
+
+/// #7070: the app's own read-back gives its rules the setup stock and the machine travel in the
+/// posted work frame. A correct program reads "passed": every rule ran and none has a finding.
+fn app_readback_problems(w: &flecs_ecs::prelude::World) -> Vec<String> {
+    match posting_readback::readback_document(w) {
+        Ok(v) if v.verdict == posting_readback::Verdict::Passed => Vec::new(),
+        Ok(v) => vec![format!("app read-back is {}: {:?}", v.verdict.word(), v.rows)],
+        Err(why) => vec![format!("app read-back did not post: {why}")],
+    }
 }
 
 macro_rules! klartext_case {
@@ -131,12 +144,9 @@ fn hole_work_without_thread_mills_reads_back_as_klartext() {
     run_case("2d", "hole-work", "reads back as Klartext without thread mills", reads_back_without_thread_mills);
 }
 
-
-/// #6558: `coverage` fails the stepped plunge of each tab entry (feed to Z4, up, feed to Z2, up,
-/// feed to Z0 at one XY), which the program writes in full. The RS-274 read-back of the committed
-/// Fanuc program fails the same three moves, so the finding is the rule's, not the dialect's.
+/// #6558: the stepped plunge of each tab entry (feed to Z4, up, feed to Z2, up, feed to Z0 at one
+/// XY) reads back clean: `coverage` matches each step to its own read feed. Regression pin.
 #[test]
-#[ignore = "known-fail #6558 | example_catalog | klartext_readback::contour_tabs_reads_back_as_klartext | 2d/contour-tabs: ["]
 fn contour_tabs_reads_back_as_klartext() {
     let case = CatalogCase {
         family: "2d".into(),
@@ -145,6 +155,5 @@ fn contour_tabs_reads_back_as_klartext() {
     };
     let (label, outcome) = outcome(&case, false);
     let problems = outcome.unwrap_or_else(|r| panic!("{label}: the Klartext post refuses: {r}"));
-    // known-fail-assert
     assert!(problems.is_empty(), "{label}: {problems:#?}");
 }

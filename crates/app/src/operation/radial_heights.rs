@@ -144,7 +144,7 @@ pub fn radial_context(
         setup,
         src,
         crate::rotary_stated::op_stated(params),
-        matches!(params, OpParams::RotaryFlow { .. }),
+        matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }),
     )
 }
 

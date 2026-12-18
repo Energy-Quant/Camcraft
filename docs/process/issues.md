@@ -252,8 +252,11 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - Priority behind the setting follows **Priorities: `P1`..`P9`, lower is
     picked first.**
 - **Own blocked PRs first.** Before an agent claims or starts a new issue,
-  it lists the open PRs of the current account that have `conflicts` or
-  `needs-rework`: `gh pr list --state open --author @me --label conflicts`
+  it lists the open PRs of this agent (the PRs whose body has its `Agent:`
+  line), and the PRs whose owner record (`Dispatcher:` line, `issue-claims` `references/ownership.md`) names the dispatcher of this agent, and whose owner agent has ended or released the record,
+  that have `conflicts` or `needs-rework`. A PR of each other author agent
+  stays under **Take over**. The account query is only
+  a search: `gh pr list --state open --author @me --label conflicts`
   and `gh pr list --state open --author @me --label needs-rework`. It fixes
   each one, or sends a worker to fix it, before it picks a new issue. A PR
   whose issue has `claimed` is already in work and is skipped.
@@ -263,7 +266,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
   - `needs-rework`: fix each review finding on the same branch with a plain
     push ("Pull Request Law").
   - The existing orders stay first: a `P1` or `P2` PR comes before other
-    PRs, and the standing order for outside PRs holds.
+    PRs.
   - **Waits on a different agent.** A PR does not block new work when all
     of these are true (maintainer, 2026-12-06, #681):
     - the PR waits only for the action of a different agent: a lease that
@@ -329,7 +332,7 @@ areas is `docs/roadmap/roadmap.toml` (**Roadmap place**). Decisions go to
     `P1` is `effort:high` or more.
   - **Who works it.** The coordinator ("Agent roles") picks the issue and
     dispatches it to `.claude/agents/issue-worker.md`, with the effort label
-    and the agent id of the worker in the prompt. The worker runs the `work-issue` skill and never merges.
+    and the agent id of the worker in the prompt. The worker runs the `work-issue` skill. It merges only as the merging agent of a PR of another agent (**One merger for each base branch**), never its own PR.
     The dispatcher passes the "Cost hint" of the table as the `model` of
     the Agent call. The hint is set only in that column. If the model is
     not available (a 404), or the session runs no Claude model, run the

@@ -80,3 +80,78 @@ fn a_failed_operation_is_not_judged_by_the_checks() {
     assert_eq!(collision.verdict, Verdict::DidNotRun, "{collision:?}");
     assert_eq!(collision.cause, "No operation has a current toolpath.", "{collision:?}");
 }
+
+/// #6238: a gouge that only the stock simulation finds. The clean current
+/// path is moved 4 mm sideways into the part, and no warning is stored on
+/// it, so the per-operation laws say nothing. The post gate's sim clause
+/// refuses it, so the collision row must not say passed: it fails with
+/// the gate's own text.
+#[test]
+fn a_gouge_only_the_stock_sim_finds_fails_collision() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    move_into_part(&mut h);
+    let gate = camcraft_app::posting::verification_report(&h.state().state.world);
+    let gouge = gate.problems.iter().find(|p| p.starts_with("gouge:")).cloned();
+    let Some(gouge) = gouge else { panic!("the post gate must refuse the moved path as a gouge: {:?}", gate.problems) };
+    let rows = checks::collect(&h.state().state);
+    let collision = &rows[0];
+    assert_eq!(collision.verdict, Verdict::Failed, "the post gate refuses ({gouge}), so the row may not pass: {rows:?}");
+    assert!(collision.cause.contains(&gouge), "the row names the gate's text: {collision:?}");
+    let cached = h.state_mut().state.check_rows();
+    assert_eq!(cached[0].verdict, Verdict::Failed, "the tab's cached rows agree: {cached:?}");
+}
+
+/// #6238: the same gouge is a Failed row of the Issues card before Post,
+/// with the gate's own text, and the pill counts it. Its fix opens the
+/// Checks tab. One sim run serves the card, the pill and the Checks tab
+/// while the inputs stand; an edit reads it again.
+#[test]
+fn a_gouge_only_the_stock_sim_finds_is_a_failed_issue_before_post() {
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    assert!(!rows_of(&h).iter().any(|r| r.fix == Fix::ShowChecks), "a clean program has no sim row: {:?}", rows_of(&h));
+    move_into_part(&mut h);
+    assert!(h.state().state.post_refusal.is_none(), "nothing was posted");
+    let gate = camcraft_app::posting::verification_report(&h.state().state.world);
+    let Some(gouge) = gate.problems.iter().find(|p| p.starts_with("gouge:")).cloned() else { panic!("{:?}", gate.problems) };
+    let rows = rows_of(&h);
+    let Some(row) = rows.iter().find(|r| r.fix == Fix::ShowChecks) else { panic!("the sim's refusal is a row: {rows:?}") };
+    assert_eq!(row.level, Level::Failed, "{row:?}");
+    assert!(row.cause.contains(&gouge), "the row names the gate's text: {row:?}");
+    assert!(Counts::from_rows(&rows).failed >= 1, "the pill counts it: {rows:?}");
+    let runs = h.state().state.checks_cache.sim.runs();
+    let _ = rows_of(&h);
+    let _ = h.state_mut().state.check_rows();
+    assert_eq!(h.state().state.checks_cache.sim.runs(), runs, "a still frame runs no sim, and the Checks tab shares the reading");
+    h.state_mut().state.doc_version += 1;
+    let _ = rows_of(&h);
+    assert_eq!(h.state().state.checks_cache.sim.runs(), runs + 1, "an edit reads the sim again");
+    // The pill draws the new counts on the next frames.
+    h.run_steps(3);
+    open_card(&mut h);
+    h.get_by_label("Show checks").click();
+    h.run_steps(3);
+    let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
+    assert!(texts.iter().any(|t| t == "Collision"), "the fix opens the Checks tab: {texts:?}");
+}
+
+/// Move the generated `Contour1` path 4 mm sideways into the part, and
+/// store it with no warning, so the per-operation laws say nothing.
+fn move_into_part(h: &mut H) {
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let tp = model::toolpath_of(w, &e).expect("generated");
+        let mut path = tp.path.clone();
+        for m in &mut path.moves {
+            m.from.x += 4.0;
+            m.to.x += 4.0;
+            if let Some(a) = &mut m.arc {
+                a.center.x += 4.0;
+            }
+        }
+        e.entity_view(w).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
+    }
+    h.state_mut().state.doc_version += 1;
+}

@@ -10,13 +10,14 @@ use crate::project;
 
 /// Top-level fields that every kind carrying them asks to be positive
 /// (`OpParams::is_sane` and the nested kinds' own doors).
-const POSITIVE: [&str; 6] = [
+const POSITIVE: [&str; 7] = [
     "stepdown",
     "stepover",
     "feed",
     "plunge_feed",
     "tolerance",
     "helix_radius",
+    "boundary_feed",
 ];
 
 /// Top-level fields that every kind carrying them asks to be 0 or more.
@@ -58,4 +59,12 @@ fn field_problem(params: &OpParams) -> Option<String> {
                     .map(|v| format!("{key} must be 0 or more (got {v})"))
             })
         })
+        .or_else(|| window_problem(params))
+}
+
+/// #6462: the Rotary Guided window, by its key: a finite From before To.
+fn window_problem(params: &OpParams) -> Option<String> {
+    let OpParams::RotaryGuided { axial_window: Some([a, b]), .. } = params else { return None };
+    (!crate::operation::rotary_guided_window_sane(Some([*a, *b])))
+        .then(|| format!("axial_window: From must come before To, both finite (got [{a}, {b}])"))
 }

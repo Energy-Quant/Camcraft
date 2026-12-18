@@ -18,7 +18,8 @@
 use camcraft_app::accessory::{Accessory, subplate};
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, InsertAccessory, InsertPlate, LoadMachine,
-    PlaceOnPlate, PlatePlacement, SelectPost, SetAccessory, SetFixtureFixed, SetSetupNoseToAxis, SetStock,
+    PlaceOnPlate, PlatePlacement, SelectPost, SetAccessory, SetFixtureFixed, SetSetupNoseToAxis, SetSetupWcsFromPivot,
+    SetStock,
 };
 use camcraft_app::commands::AccessoryPlacement;
 use camcraft_app::fixture;
@@ -99,6 +100,9 @@ fn doc(len: f64) -> (World, History) {
     h.execute(&world, ok(CreateOperation::new(&world, "FLAT", "EM 1/4", SrcRef::Stock, flat), "op"));
     h.execute(&world, ok(GenerateOperation::new(&world, "FLAT"), "generate"));
     h.execute(&world, ok(CreateSetup::new(&world, Some("Setup1"), None), "setup"));
+    // #5455: the bar is centred on the A line, so the WCS origin is on the
+    // pivot; a plate under the rotary raises the line and the bar together.
+    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
     (world, h)
 }
 

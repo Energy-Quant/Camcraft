@@ -165,6 +165,7 @@ const NO_ROOM_DIVE: &str = "no certified room for the selected entry; dived axia
 pub(super) fn no_room_dive(b: &mut PathBuilder, m: &Motion, arm: Entry3D, e: Point2, z: f64, mat_top: f64) {
     if arm == Entry3D::Plunge
         || !m.links.approach.center_cutting
+        || !m.over_stock(e)
         || !crate::plunge_law::into_solid(b, e, z, mat_top, m.tool_r())
     {
         return;

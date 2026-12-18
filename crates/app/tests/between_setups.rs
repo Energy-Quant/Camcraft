@@ -7,12 +7,28 @@
 //! Provenance: our own fixtures over our own commands; no vendor material.
 //!
 //! Gate map (#1532): covers app::posting (op_streams, setup_change),
-//! app::posting_mounts (single, post_mounts per setup), app::schema
+//! app::posting_mounts (single, post_mounts per setup),
+//! app::posting_split_note (split_kind, posted_files_note), app::schema
 //! (BetweenSetups), app::project (post_options between_setups),
 //! app::setup_post_options (program_problems), app::mcp (the post tool's
 //! between_setups), post::engine (SetupChange
-//! refusal), assets/posts fanuc.cps and tormach.cps.
+//! refusal), assets/posts fanuc.cps and tormach.cps. Submodules: early.rs
+//! (#7054 option refusals first), changer.rs (#7128 app::posting_mounts
+//! machine_checks, the changer capacity per output file).
 //! Lane shape (M4.4): all tests here run in seconds.
+
+// #7054: the option refusals come before the long checks.
+#[path = "between_setups/early.rs"]
+mod early;
+// #7128: the machine limits are judged per output file.
+#[path = "between_setups/changer.rs"]
+mod changer;
+// #7055: the multi-file post names its real split.
+#[path = "between_setups/split_note.rs"]
+mod split_note;
+// #7417: two outputs that reach one file are refused by name.
+#[path = "between_setups/shared_file.rs"]
+mod shared_file;
 
 use flecs_ecs::prelude::World;
 
@@ -30,6 +46,7 @@ const TOOL: &str = "EM-0400-2FL";
 
 fn face() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false, blend_radius: None,
         tilt: None,
@@ -247,6 +264,9 @@ fn the_mcp_post_tool_takes_the_choice_through_the_undoable_command() {
     let (refused, body) = mcp(&mut server, "post", json!({ "output": out, "post": "Fanuc", "between_setups": "file-per-setup" }));
     assert!(!refused, "{body}");
     assert_eq!(body["files"].as_array().map(Vec::len), Some(2), "one file per setup: {body}");
+    assert_eq!(body["readback"]["verdict"], json!("not-checked"), "{body}");
+    assert_eq!(body["readback"]["findings"][0]["rule"], json!("read-back"), "{body}");
+    assert!(body["readback"]["findings"][0]["message"].as_str().is_some_and(|m| m.contains("written as 2 files")), "{body}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

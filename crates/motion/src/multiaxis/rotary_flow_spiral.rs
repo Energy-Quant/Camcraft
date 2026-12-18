@@ -107,10 +107,12 @@ pub(super) struct SpiralOut {
     pub depth_capped: bool,
 }
 
-/// The station oracle of the spiral at revolution `m`, place `u`: the
+/// The station oracle of the spiral at revolution `m`, walk `u`: the
 /// blend read at cross `(m + u) / spans`, pushed out along its radial
 /// until the oracle clears - the pass module's own read, named for the
-/// spiral.
+/// spiral. The walk reads the band's place `u` itself, or `1 - u` for
+/// the `mirror` hand (#6288): the same advance across the band, theta
+/// circulating the other way - the spiral of the other cut sense.
 #[allow(clippy::too_many_arguments)] // one station's flat read
 fn station_at(
     ax: &Axis,
@@ -123,11 +125,12 @@ fn station_at(
     m: usize,
     u: f64,
     spans: f64,
+    mirror: bool,
     r: f64,
     tol: f64,
 ) -> Result<Point3, GenError> {
     let t = (m as f64 + u) / spans;
-    let (th, v, rho) = blend_track(a, e, t, u);
+    let (th, v, rho) = blend_track(a, e, t, if mirror { 1.0 - u } else { u });
     let contact = drop.centre_radius(v, th);
     ball_center(ax, basis, facets, boxes, th, v, rho, r, tol, contact).map_err(|why| {
         let msg = match why {
@@ -149,6 +152,24 @@ fn station_at(
         };
         GenError::invalid_at(msg, station(ax, basis, th, v, rho))
     })
+}
+
+/// A fresh record for one walk of the spiral: a revolution or a seam
+/// crossing. The walk's chord cap reads this record's own stations, so
+/// each walk has the budget of one pass (#7272), not the whole wind's.
+fn own_budget() -> PassOut {
+    PassOut {
+        centers: Vec::new(),
+        depth_capped: false,
+    }
+}
+
+/// Append one walk's stations to the band, in the walk's order, and
+/// carry its depth-cap flag: a span accepted at the depth cap in any
+/// walk is said in the band's notes, never lost in the append.
+fn append_walk(out: &mut PassOut, mut part: PassOut) {
+    out.depth_capped |= part.depth_capped;
+    out.centers.append(&mut part.centers);
 }
 
 /// The seam crossing: from revolution `m`'s end station to revolution
@@ -227,24 +248,32 @@ fn seam_crossing(
         r,
         tol,
         what: "Rotary Flow: the spiral seam crossing",
+        kind: "Rotary Flow",
     };
+    // The crossing walks against its own chord budget, as a revolution
+    // does (#7272): the cap guards one walk, not the whole wind.
+    let mut part = own_budget();
     let mut last = p0;
+    let walk = walk.framed(ax, basis);
     for s in 0..SEEDS {
         let fa = s as f64 / SEEDS as f64;
         let fb = (s + 1) as f64 / SEEDS as f64;
         let pb = if s + 1 == SEEDS { at(1.0)? } else { at(fb)? };
-        walk.flatten(fa, last, fb, pb, 0, out)?;
+        walk.flatten(fa, last, fb, pb, 0, &mut part)?;
         last = pb;
     }
+    append_walk(out, part);
     Ok(())
 }
 
 /// The continuous spiral over the full band `(a, e)`: revolutions
 /// `m_start .. m_end` of the `spans`-division, one chorded curve,
-/// walked with the pass module's own chord law against one station
-/// budget. Where the band closes only to the corner-lattice dust the
-/// revolutions hand over directly; where it stands open by more, the
-/// seam crossing rides the surface across.
+/// walked with the pass module's own chord law. Each revolution and
+/// each seam crossing has its own chord budget (`CHORD_CAP`), as one
+/// pass of the pass family has (#7272). Where the band closes only to
+/// the corner-lattice dust the revolutions hand over directly; where it stands open by more, the
+/// seam crossing rides the surface across. `mirror` winds the other
+/// hand (`station_at`): the cut-sense law's choice (#6288).
 #[allow(clippy::too_many_arguments)] // one spiral's flat read
 pub(super) fn spiral_band(
     ax: &Axis,
@@ -260,6 +289,7 @@ pub(super) fn spiral_band(
     cell: f64,
     r: f64,
     tol: f64,
+    mirror: bool,
 ) -> Result<SpiralOut, GenError> {
     let spans = spans.max(1) as f64;
     // The place knots both chains state: the same union flow_pass
@@ -275,17 +305,21 @@ pub(super) fn spiral_band(
     if (*knots.last().unwrap_or(&0.0) - 1.0).abs() > 1e-9 {
         knots.push(1.0);
     }
+    if mirror {
+        // The walk's own knots: place `x` is walk `1 - x`.
+        knots = knots.iter().rev().map(|x| 1.0 - x).collect();
+    }
     let mut out = PassOut {
         centers: Vec::new(),
         depth_capped: false,
     };
     // The entry: revolution `m_start`'s place-0 station - the first
     // edge's own guide point.
-    let first = station_at(ax, basis, facets, boxes, a, e, drop, m_start, 0.0, spans, r, tol)?;
+    let first = station_at(ax, basis, facets, boxes, a, e, drop, m_start, 0.0, spans, mirror, r, tol)?;
     out.centers.push(first);
     let mut last = first;
     for m in m_start..m_end {
-        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, m, u, spans, r, tol);
+        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, m, u, spans, mirror, r, tol);
         let walk = Walk {
             at: &at,
             facets,
@@ -293,18 +327,27 @@ pub(super) fn spiral_band(
             r,
             tol,
             what: "Rotary Flow: the spiral",
+            kind: "Rotary Flow",
         };
+        // Each revolution is the spiral's pass: it walks against the
+        // pass's own chord budget (#7272), so the wind states what the
+        // pass family states at the same stepover. The stations are
+        // appended in the walk's order: a wind under the old one-budget
+        // cap is station for station the same.
+        let mut rev = own_budget();
         for span in 0..knots.len() - 1 {
+            let walk = walk.framed(ax, basis);
             let (u0, u1) = (knots[span], knots[span + 1]);
             let p0 = if span == 0 { last } else { at(u0)? };
             let p1 = at(u1)?;
-            walk.flatten(u0, p0, u1, p1, 0, &mut out)?;
+            walk.flatten(u0, p0, u1, p1, 0, &mut rev)?;
         }
+        append_walk(&mut out, rev);
         last = at(1.0)?;
         // The handover to the next revolution: across the seam gap the
         // short way forward, on the surface.
         if m + 1 < m_end {
-            let start = station_at(ax, basis, facets, boxes, a, e, drop, m + 1, 0.0, spans, r, tol)?;
+            let start = station_at(ax, basis, facets, boxes, a, e, drop, m + 1, 0.0, spans, mirror, r, tol)?;
             let d = start - last;
             if d.dot(d).sqrt() > 4.0 * cell {
                 seam_crossing(ax, basis, facets, boxes, drop, last, start, m, r, tol, &mut out)?;
@@ -327,3 +370,5 @@ pub(super) fn spiral_band(
 
 #[cfg(test)]
 mod rotary_flow_spiral_tests;
+#[cfg(test)]
+mod rotary_flow_spiral_cap_tests;

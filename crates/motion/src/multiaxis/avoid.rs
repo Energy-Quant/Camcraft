@@ -80,18 +80,34 @@ pub(crate) fn shank_hits_at(
     facets: &[Triangle],
     boxes: &[[f64; 6]],
 ) -> bool {
-    shank_hits(super::retip::tip_of(c, Some(a), r), a, r, s, facets, boxes)
+    bands_hit_at(c, a, r, s.flute_len, &s.bands(), facets, boxes)
+}
+
+/// [`shank_hits_at`] for any stack of bands `(axial offset from tip,
+/// radius, length)` above flutes `flute_len` long (#5637: a holder
+/// outline's own bands). The same test, band by band.
+pub(crate) fn bands_hit_at(
+    c: Point3,
+    a: [f64; 3],
+    r: f64,
+    flute_len: f64,
+    bands: &[(f64, f64, f64)],
+    facets: &[Triangle],
+    boxes: &[[f64; 6]],
+) -> bool {
+    bands_hit(super::retip::tip_of(c, Some(a), r), a, r, flute_len, bands, facets, boxes)
 }
 
 /// Does the shank at tip `p` posing `a` (unit, tip-to-spindle) touch
 /// material? Facets come with their AABB shells; the box gate carries
 /// both bands' worst-case reach, so the exact test only runs where a
 /// box says the column could even stand.
-fn shank_hits(
+fn bands_hit(
     p: Point3,
     a: [f64; 3],
     r: f64,
-    s: &Shank,
+    flute_len: f64,
+    bands: &[(f64, f64, f64)],
     facets: &[Triangle],
     boxes: &[[f64; 6]],
 ) -> bool {
@@ -104,7 +120,7 @@ fn shank_hits(
         let d = q - p;
         Point3::new(d.dot(u), d.dot(v), d.dot(axis))
     };
-    for (above, br, bl) in s.bands() {
+    for &(above, br, bl) in bands {
         if br <= 0.0 || bl <= 0.0 {
             continue;
         }
@@ -125,7 +141,7 @@ fn shank_hits(
         let h0 = z0.min(z1) - if axy <= VERT_EPS { 0.0 } else { br };
         let band_floor = z0.min(z1) - br * axy;
         let h1 = z0.max(z1) + br + BAND_EPS;
-        let bottom = (above - BAND_EPS).max(s.flute_len);
+        let bottom = (above - BAND_EPS).max(flute_len);
         let axial_planes = [
             Plane {
                 n: Point3::new(0.0, 0.0, -1.0),
@@ -152,7 +168,7 @@ fn shank_hits(
                 continue;
             }
             let f = Triangle::new(local(f.a), local(f.b), local(f.c));
-            if band_hits_face(&f, s.flute_len, br + BAND_EPS, &axial_planes) {
+            if band_hits_face(&f, flute_len, br + BAND_EPS, &axial_planes) {
                 return true;
             }
         }

@@ -32,6 +32,9 @@ pub fn of(world: &World, entity: &Entity) -> Option<ModelSource> {
 
 /// Every model linked to `path`, with each model's original link text.
 /// The caller can therefore update every copy and preserve relative links.
+/// A link whose file is gone is not linked to `path`, which exists (#7193):
+/// its mesh is in the project, and an update by name relinks it. Any other
+/// error resolving a link is returned.
 pub fn linked_models_at(
     world: &World,
     path: &Path,
@@ -41,7 +44,11 @@ pub fn linked_models_at(
     let mut links = Vec::new();
     for (name, entity) in crate::model::model_entities(world) {
         let Some(source) = of(world, &entity) else { continue };
-        let linked = identity(&resolve(&source, project))?;
+        let linked = match identity(&resolve(&source, project)) {
+            Ok(linked) => linked,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
         if linked == opened {
             links.push((name, source));
         }

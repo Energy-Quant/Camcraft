@@ -34,7 +34,7 @@ fn one_row(width: f32, label: String, state: RowState) -> Harness<'static, (Brow
         suffix: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
-        state: Some(state),
+        state: Some(state), live: None,
         selected: false,
         hidden: false,
         depth: 2,
@@ -128,16 +128,23 @@ fn a_missing_machine_shows_not_set_with_a_warning() {
     assert_eq!(status_of(st.tone), Some(Status::Warning), "the row wears the warning mark");
     assert!(row.suffix.is_empty(), "no second 'no machine' text: {}", row.suffix);
     assert_eq!(h.get_by_label("Browser: Machine").value().as_deref(), Some("not set"));
+    // #6300: the hover is short; the reason is a row of the Issues card.
+    assert_eq!(st.hover, "Not set - see Issues");
+    let issues = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    assert!(
+        issues.iter().any(|r| r.cause.starts_with("No machine: travel and fixture checks did not run")),
+        "{issues:?}"
+    );
 }
 
 #[test]
 fn the_setup_hint_shows_while_the_program_has_no_operation() {
     let h = blank();
     assert!(browser_tree::setup_hint_shown(&h.state().state));
-    assert!(h.query_by_label_contains(browser_tree::SETUP_HINT).is_some(), "the hint is drawn");
+    assert!(h.query_all_by_label(crate::egui_app::first_steps::HEADING).count() >= 1, "the hint is drawn");
     let s = seeded();
     assert!(!browser_tree::setup_hint_shown(&s.state().state));
-    assert!(s.query_by_label_contains(browser_tree::SETUP_HINT).is_none());
+    assert!(s.query_all_by_label(crate::egui_app::first_steps::HEADING).count() < h.query_all_by_label(crate::egui_app::first_steps::HEADING).count(), "the Browser footer is gone with an operation");
 }
 
 /// #5952, the interim of the kit's missing state slot: a refused row wears

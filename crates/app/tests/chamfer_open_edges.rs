@@ -294,3 +294,24 @@ fn an_open_chamfer_does_not_credit_an_unselected_edge() {
         "moving the cut to the unselected south edge is still a gouge: {gate:?}"
     );
 }
+
+// #2930: picking only part of a loop notes the edges that stay sharp
+// in plain English without G-code terms.
+#[test]
+fn partial_loop_pick_notes_sharp_edges_in_plain_english() {
+    let w = world();
+    let path = generate(&w, vec![north(&w)]);
+    let note = path
+        .notes
+        .iter()
+        .find(|n| n.starts_with("2D Chamfer:"))
+        .expect("sharp-edges note");
+    assert!(note.contains("rides X0.000 Y20.000"), "{note}");
+    assert!(note.contains("leaves sharp"), "{note}");
+    assert!(note.contains("X20.000 Y0.000"), "{note}");
+    assert!(note.contains("X0.000 Y-20.000"), "{note}");
+    assert!(note.contains("X-20.000 Y0.000"), "{note}");
+    for gcode in ["G0", "G1", "G2", "G3", "M3", "M5"] {
+        assert!(!note.contains(gcode), "note must have no G-code terms ({gcode}): {note}");
+    }
+}

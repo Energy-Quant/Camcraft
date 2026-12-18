@@ -62,8 +62,10 @@ pub(super) fn emit_band_avoid(
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
     let mut fits = fit_loops(&band.loops, &tab_levels, pick, p, &legal_base_only);
     let (sched, stay) = plan_links(p, lad, &band.plan, &mut sink.lead_notes);
+    crate::progress::expect(sched.len()); // #6956: one progress step per ring of each level
 
     for (si, &(z, li)) in sched.iter().enumerate() {
+        crate::cancel::check()?; // #6956: a cancelled job stops at the next ring
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         let hop_z = if tabbed { hop.max(p.bottom_z + p.tab_height) } else { hop };
@@ -192,7 +194,8 @@ pub(super) fn emit_band_avoid(
                     window = (rpoly, rwalk, en, li_segs, lo_segs);
                 }
             }
-            let (poly, walk, entry, mut lead, mut lead_off) = window;
+            // #7117: the fit measured the tabs without the leads a ride drops; here the hop links the cuts.
+            let (poly, walk, entry, mut lead, mut lead_off) = super::tab_bridge::ride_leads(window, k, keeps.len());
             if prog.is_some() && !segs_clear_of(entry, &lead, &ko_cut) {
                 return Err(contour_comp::refused_as(
                     p,
@@ -253,7 +256,7 @@ pub(super) fn emit_band_avoid(
             let enter_ring = ring_in.is_some();
             let keep = ring_to_ring && p.links.pass == Link::KeepDown;
             let wall_arc_on = !inside && arm == Entry3D::Arc && k == 0 && !keep;
-            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry };
+            let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
 
             if wall_arc_on && ring_to_ring && p.links.pass == Link::Clearance {
                 wall_arc_hop(b, p, hop_z);

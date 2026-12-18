@@ -20,7 +20,8 @@ use camcraft_app::units::Unit;
 
 use crate::state::{CommandKind, FixtureLibDialog, InsertFixtureDraft, State};
 
-use super::fields::{num_by, num_plain_by};
+use super::fields::{num_plain_row, num_row};
+use super::layout::{Look, Seg, kit_segments, prop_row};
 use super::fixture_profile_dialog::ProfileDialogAct;
 use solidcraft_ui_kit::Action;
 
@@ -90,7 +91,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     };
     if let FixtureLibDialog::Vise(d) = dialog {
         let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
-        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup));
+        d.fit = Some(camcraft_app::vise_fit::preview(&state.world, &d.params, setup, d.yaw_deg));
     }
     let mut act: Option<Act> = None;
     let title = match &*dialog {
@@ -116,8 +117,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     ui.checkbox(on, name.as_str());
                 }
                 ui.label("Placed by");
-                ui.radio_value(&mut d.datum, DatumChoice::ModelOrigin, "Model origin");
-                ui.radio_value(&mut d.datum, DatumChoice::BottomCentre, "Bottom centre");
+                let opts = [Seg::new(DatumChoice::ModelOrigin, "Model origin"), Seg::new(DatumChoice::BottomCentre, "Bottom centre")];
+                kit_segments(ui, "Placed by", &mut d.datum, &opts, Look::Inline);
                 let l = ui.label("Note");
                 ui.add(TextEdit::singleline(&mut d.note).desired_width(320.0)).labelled_by(l.id);
                 if let Some(err) = &d.error {
@@ -151,18 +152,12 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
                     }
                 });
                 ui.label(format!("Datum at (into {})", setup_label(&d.setup)));
-                egui::Grid::new("fixture-lib-datum").num_columns(2).show(ui, |ui| {
-                    for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
-                        let l = ui.label(*axis);
-                        num_by(ui, u, &mut d.pos[k], l.id);
-                        ui.end_row();
-                    }
-                    for (k, axis) in ["Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"].iter().enumerate() {
-                        let l = ui.label(*axis);
-                        num_plain_by(ui, &mut d.rpy_deg[k], l.id);
-                        ui.end_row();
-                    }
-                });
+                for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
+                    prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
+                }
+                for (k, axis) in ["Tilt about X (roll)", "Tilt about Y (pitch)", "Turn about Z (yaw)"].iter().enumerate() {
+                    prop_row(ui, axis, |ui| num_plain_row(ui, &mut d.rpy_deg[k]));
+                }
                 if let Some(err) = &d.error {
                     super::error_text::error_text(ui, ui.visuals().error_fg_color, err);
                 }

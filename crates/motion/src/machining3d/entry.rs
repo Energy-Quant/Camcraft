@@ -121,8 +121,9 @@ pub(super) fn run_plain_with(
     guard_input(facets, footprint, p)?;
     // #2012: the regular ladder walks the stepdown of the approach's mode;
     // #2088's flat floors join it as before.
-    let zs = cut_levels(facets, p, coarse_step(p))?;
-    ladder(facets, footprint, p, &zs, None, mask, home(p), shell, None, stock, avoid, method, p.stock_to_leave, None, &[])
+    let step = coarse_step(p);
+    let zs = cut_levels(facets, p, step)?;
+    ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, stock, avoid, method, p.stock_to_leave, None, &[])
 }
 
 /// 3D Pocket with "Do not touch" protected items (#2055), covering plain,
@@ -215,16 +216,16 @@ pub fn pocket3d_air_split(
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let k = air_levels(&zs, air_above);
     if k == 0 || air_footprint.is_empty() {
-        return ladder(facets, footprint, p, &zs, None, None, home(p), false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[]);
+        return ladder(facets, footprint, p, (&zs, None), None, None, home(p), false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[]);
     }
-    let air = ladder(facets, air_footprint, p, &zs[..k], None, None, home(p), false, sm_air.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[])?;
+    let air = ladder(facets, air_footprint, p, (&zs[..k], None), None, None, home(p), false, sm_air.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[])?;
     if k == zs.len() {
         return Ok(air);
     }
     let start = air.moves.last().map_or_else(|| home(p), |m| m.to);
     let mut moves = air.moves;
     let mut notes = air.notes;
-    match ladder(facets, footprint, p, &zs[k..], None, None, start, false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[]) {
+    match ladder(facets, footprint, p, (&zs[k..], None), None, None, start, false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[]) {
         Ok(rest) => {
             moves.extend(rest.moves);
             notes.extend(rest.notes);
@@ -337,11 +338,12 @@ pub(super) fn run_rest_with(
     method: AdaptiveMethod,
 ) -> Result<(Toolpath, StockReport), GenError> {
     guard_input(facets, footprint, p)?;
-    let r = p.tool_diameter * 0.5;
+    let (r, c) = (p.tool_diameter * 0.5, p.links.approach.tool_corner); // #4967: the judged tip
     // #2012: the regular ladder walks the stepdown of the approach's mode;
     // #2088's flat floors join it as before.
-    let zs = cut_levels(facets, p, coarse_step(p))?;
-    let coarse = ladder(facets, footprint, p, &zs, None, mask, home(p), shell, None, None, avoid, method, p.stock_to_leave, None, &[])?;
+    let step = coarse_step(p);
+    let zs = cut_levels(facets, p, step)?;
+    let coarse = ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, None, avoid, method, p.stock_to_leave, None, &[])?;
 
     // What the coarse ladder leaves standing, column by column: the
     // op-frame grid simulated from raw stock, or - when the program
@@ -350,12 +352,12 @@ pub(super) fn run_rest_with(
     let dex = match mask {
         Some(prev) => {
             let mut d = prev.to_stock();
-            subtract_upright(&mut d, &coarse.moves, r)?;
+            subtract_upright(&mut d, &coarse.moves, r, c)?;
             d
         }
         None => {
             let (mut d, _) = sim_of(facets, footprint, p)?;
-            subtract_upright(&mut d, &coarse.moves, r)?;
+            subtract_upright(&mut d, &coarse.moves, r, c)?;
             d
         }
     };
@@ -364,14 +366,14 @@ pub(super) fn run_rest_with(
     // The rest ladder: same laws, half the step, rest-shaped targets.
     // #2012: half the step of the coarse ladder's own mode, so the rest
     // planes fall on and between the coarse planes in either mode.
-    let zs_r = cut_levels(facets, p, coarse_step(p) * 0.5)?;
+    let zs_r = cut_levels(facets, p, step * 0.5)?;
     let start = coarse.moves.last().map_or_else(|| home(p), |m| m.to);
     let mut moves = coarse.moves;
     // The coarse leg's notes join the rest leg's below, in program
     // order (M8.1): the status line reads the substitutions as the
     // machine lived them.
     let mut notes = coarse.notes;
-    match ladder(facets, footprint, p, &zs_r, Some((&rest, &zs)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
+    match ladder(facets, footprint, p, (&zs_r, Some(step * 0.5)), Some((&rest, &zs)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
         Ok(rp) => {
             moves.extend(rp.moves);
             notes.extend(rp.notes);
@@ -409,7 +411,7 @@ pub(super) fn run_rest_with(
         Some(prev) => prev.to_stock(),
         None => sim_of(facets, footprint, p)?.0,
     };
-    subtract_upright(&mut dex, &path.moves, r)?;
+    subtract_upright(&mut dex, &path.moves, r, c)?;
     // `Stock::measure` samples the model on the stock's own lattice -
     // the part surface this verdict always measured against.
     Ok((path, dex.measure(facets, footprint, EPS)))

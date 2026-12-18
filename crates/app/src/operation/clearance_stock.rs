@@ -127,7 +127,9 @@ fn upright_plane(world: &World, setup: Option<&str>, params: &OpParams) -> bool 
     }
     match params.kind().info().section {
         Section::Mill2D | Section::Mill3D => true,
-        Section::Drilling => {
+        // #6648: the probe left Drilling for its own section; it keeps
+        // the hole kinds' upright plane (it is never a cross drill).
+        Section::Drilling | Section::Probing => {
             !matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
                 && crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::Lathe
         }

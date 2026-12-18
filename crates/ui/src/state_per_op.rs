@@ -106,17 +106,28 @@ impl State {
             Ok(files) => {
                 // #5955: a program went out; an earlier refusal is retired.
                 self.post_refusal = None;
+                self.clear_reason("Post warning");
                 self.post_last_dir = Some(dir.clone());
                 let lines: usize = files.iter().map(|f| f.posted.lines).sum();
+                let leftover = posting::leftover_files(&dir, program, &files);
                 *self.status = format!(
                     "posted {} file(s), one per operation, {lines} lines in {} to {}",
                     files.len(),
                     posting::unit_word(self.units()),
                     dir.display()
                 );
-                if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
-                    *self.status = format!("{} - WARNING: {line}", self.status);
+                if !leftover.is_empty() {
+                    let names: Vec<String> = leftover
+                        .iter()
+                        .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(str::to_owned))
+                        .collect();
+                    self.status = format!("{}; {} earlier file(s) left: {}", self.status, leftover.len(), names.join(", ")).into();
                 }
+                if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
+                    self.warn_post(&line);
+                }
+                let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
+                self.append_post_warnings(warnings.iter().map(String::as_str));
                 if let Some(first) = files.into_iter().next() {
                     let p = first.posted;
                     self.post_view = Some(PostView {
@@ -139,20 +150,17 @@ impl State {
         }
     }
 
-    /// A per-mount post's outcome (#388): the status line names every
-    /// file and its setups; the viewer shows the first.
+    /// A per-mount post's outcome (#388): the status line names the real
+    /// split (#7055), every file with its setups, machine and post, and
+    /// the file that the viewer shows (the first).
     pub(super) fn show_posted_mounts(&mut self, files: Vec<posting::PostedMount>) {
-        let names: Vec<String> = files
-            .iter()
-            .map(|f| {
-                let file = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                format!("{file} ({})", f.mount.setups.join(", "))
-            })
-            .collect();
-        *self.status = format!("posted {} file(s) in {}, one per machine and post: {}", files.len(), posting::unit_word(self.units()), names.join("; "));
+        let kind = posting::split_kind(&self.world);
+        *self.status = posting::posted_files_note(kind, &files, posting::unit_word(self.units()));
         if let Some(line) = files.first().and_then(|f| f.posted.not_judged.clone()) {
-            *self.status = format!("{} - WARNING: {line}", self.status);
+            self.warn_post(&line);
         }
+        let warnings: Vec<String> = files.iter().flat_map(|f| f.posted.warnings.iter().cloned()).collect();
+        self.append_post_warnings(warnings.iter().map(String::as_str));
         if let Some(first) = files.into_iter().next() {
             let p = first.posted;
             self.post_view = Some(PostView {

@@ -26,6 +26,10 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::waterjet_tools::waterjet_tool;
 use camcraft_app::world::new_world;
 
+// #5858: the Waterjet Profile over a directly prepared profile.
+#[path = "waterjet_profile/prepared.rs"]
+mod prepared;
+
 const NOZZLE: &str = "Nozzle";
 
 fn ring(h: f64, z: f64) -> [Point3; 4] {
@@ -79,9 +83,11 @@ fn waterjet_op() -> WaterjetOp {
         feed: 250.0,
         pierce_time: 1.5,
         abrasive_delay: 0.5,
+        use_recipe: false,
         linearize: None,
         picks: Default::default(),
         finish: Default::default(),
+        leads: Default::default(),
     }
 }
 
@@ -357,4 +363,20 @@ fn corner_loops_and_the_overcut_edit_undo_generate_and_round_trip() {
     assert!(why.contains("Waterjet Profile: the overcut must be zero or more"), "{why}");
     let why = refused(WaterjetOp { control_comp: true, finish, ..waterjet_op() });
     assert!(why.contains("Waterjet Profile: corner loops and the overcut are cut on the computer's kerf offset"), "{why}");
+}
+
+/// #5107: the stamp of the default waterjet op over the plate, recorded
+/// on the code before the lead plan (main 2b473cab0). A default plan adds
+/// nothing to the stamp, so a project saved before the plan opens with
+/// its cached path current. Re-record only with a change that is meant to
+/// stale every waterjet path (a `GENERATOR_OUTPUT_VERSION` bump).
+/// Re-recorded at `GENERATOR_OUTPUT_VERSION` 7 (#6138).
+const WATERJET_STAMP_BEFORE_5107: u64 = 12_620_912_522_874_122_599;
+
+#[test]
+fn a_default_lead_plan_keeps_the_stamp_of_each_earlier_waterjet_op() {
+    let (world, _h) = waterjet_doc();
+    let p = OpParams::WaterjetProfile(waterjet_op());
+    let got = camcraft_app::operation::current_stamp(&world, NOZZLE, &SrcRef::Entity("plate".into()), &p, "Jet1", None).map(|g| g.0);
+    assert_eq!(got, Some(WATERJET_STAMP_BEFORE_5107));
 }

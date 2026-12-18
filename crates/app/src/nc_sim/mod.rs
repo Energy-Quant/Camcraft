@@ -12,22 +12,25 @@
 mod checks;
 #[cfg(test)]
 mod checks_tests;
+mod comp;
 mod frame;
 mod fidelity;
+mod toolless;
 mod tools;
 
+pub use comp::NO_READING;
 pub use frame::{frame_for, NcFrame};
 pub use tools::{map_tools, Installed, NcTool, NcToolMap, NcToolSource};
 
 use flecs_ecs::prelude::World;
 
-use camcraft_gcode::{GcodeError, ParseOptions, ParsedProgram, ParsedSection};
+use camcraft_gcode::{ParseOptions, ParsedProgram, ParsedSection};
 use camcraft_sim::fixture::FixtureBox;
 
 use crate::cl::Move;
 use crate::geometry::Triangle;
 use crate::machine::Machine;
-use crate::stock_sim::{Deviation, Planned, SimOp, DEV_TOL};
+use crate::stock_sim::{Deviation, Planned, SimOp};
 use crate::tool_library::LibraryTool;
 
 /// The caller's inputs. Optional document overrides read the active setup,
@@ -49,13 +52,15 @@ pub struct NcSimOptions {
     pub wcs_origins: [Option<[f64; 3]>; 6],
     /// The target model's world facets (`Some(empty)`: no target).
     pub target: Option<Vec<Triangle>>,
-    /// The fixture boxes (`Some(empty)`: no fixtures).
+    /// The fixture boxes, judged as boxes (`Some(empty)`: no fixtures).
     pub fixtures: Option<Vec<FixtureBox>>,
     /// The machine, overriding the setup's mounted `.mch`.
     pub machine: Option<Machine>,
     /// The gouge and deviation tolerance, mm (default `DEV_TOL`).
     /// Reduced mesh fidelity tightens it; an override cannot bypass that guard.
     pub tol: Option<f64>,
+    /// What the program's `D` register holds (#4784); `None` refuses a `G41`/`G42` program.
+    pub comp: Option<camcraft_gcode::DReading>,
 }
 
 /// Why an NC program was not simulated.
@@ -109,10 +114,20 @@ pub struct NcSection {
     pub first_line: usize,
 }
 
+/// The simulated stock lattice and its highest sampled surface after the program.
+#[derive(Clone, Debug)]
+pub struct NcStockSummary {
+    pub cells_x: usize,
+    pub cells_y: usize,
+    pub cell_mm: f64,
+    pub max_top_z_mm: Option<f64>,
+}
+
 /// The simulation result.
 #[derive(Clone, Debug)]
 pub struct NcSimReport {
     pub sections: Vec<NcSection>,
+    pub stock: NcStockSummary,
     /// The cut stock against the target model; `None` with no target.
     pub deviation: Option<Deviation>,
     pub tol: f64,
@@ -168,7 +183,7 @@ fn machine_of(world: &World, opts: &NcSimOptions) -> Result<Option<Machine>, NcS
 /// tool-number refusal.
 pub fn unmapped_tools(world: &World, program: &ParsedProgram, opts: &NcSimOptions) -> Result<NcToolMap, NcSimError> {
     let mut numbers = Vec::new();
-    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty()) {
+    for s in toolless::simulated(program) {
         let n = s.tool_number.ok_or(NcSimError::NoTool { line: first_line(s) })?;
         numbers.push(n);
     }
@@ -183,7 +198,7 @@ fn sections<'a>(
     machine: Option<&Machine>,
 ) -> Result<Vec<Section<'a>>, NcSimError> {
     let mut out = Vec::new();
-    for src in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty()) {
+    for src in toolless::simulated(program) {
         let line = first_line(src);
         if src.move_lines.len() != src.toolpath.moves.len() {
             return Err(NcSimError::Refused(format!("line {line}: the section's line map does not match its moves")));
@@ -251,33 +266,23 @@ fn prepare<'a>(world: &World, program: &'a ParsedProgram, opts: &NcSimOptions, m
             "the initial tool position is unknown - supply the actual parser start and confirm initial_position_known before judging the approach".into(),
         ));
     }
-    let tol = fidelity::prepare(world, opts, tol_of(opts)?).map_err(NcSimError::Refused)?;
+    let tol = fidelity::prepare(world, opts, fidelity::tol_of(opts)?).map_err(NcSimError::Refused)?;
     let machine = machine_of(world, opts)?;
     let sections = sections(world, program, opts, map, machine.as_ref())?;
     let planned = planned(&sections, opts.setup.as_deref())?;
     Ok(Prepared { sections, planned, machine, tol })
 }
 
-fn tol_of(opts: &NcSimOptions) -> Result<f64, NcSimError> {
-    let tol = opts.tol.unwrap_or(DEV_TOL);
-    if tol.is_finite() && tol > 0.0 {
-        Ok(tol)
-    } else {
-        Err(NcSimError::Refused(format!("the simulation tolerance must be a positive number, not {tol}")))
-    }
-}
-
 fn target_of(world: &World, opts: &NcSimOptions) -> Vec<Triangle> {
     opts.target.clone().unwrap_or_else(|| crate::setup_align::parts_facets_in(world, opts.setup.as_deref()))
 }
 
-/// Parse `text` and simulate it ([`simulate_nc`]).
+/// Parse `text`, with the cutter radii of the stated D reading, and simulate it ([`simulate_nc`]).
 ///
 /// # Errors
-/// Returns the parser's line-numbered error, or a refusal of [`simulate_nc`].
+/// Returns the parser's line-numbered error, a compensation refusal, or a refusal of [`simulate_nc`].
 pub fn simulate_nc_text(world: &World, text: &str, parse: &ParseOptions, opts: &NcSimOptions) -> Result<NcSimReport, NcSimError> {
-    let program = camcraft_gcode::parse_with(text, parse).map_err(|e: GcodeError| NcSimError::Parse(e.to_string()))?;
-    simulate_nc(world, &program, opts)
+    simulate_nc(world, &comp::parse(world, text, parse, opts)?, opts)
 }
 
 /// Cut the program from the setup's stock, measure the deviation from the
@@ -295,7 +300,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
     let setup = opts.setup.as_deref();
     let refused = |e: String| NcSimError::Refused(e);
 
-    let min_r = prep.planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    // #4990: a counterbore's pilot is the narrowest atom it sweeps.
+    let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
+    let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
     let stock_sections: Vec<crate::verify::StockRapidSection<'_>> = prep
         .planned
@@ -339,7 +346,9 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
             flip: s.frame.flip,
         })
         .collect();
-    let mut findings = checks::verify_sections(&resolved, &target, &fixtures, spindle, tol);
+    // #7191: the caller's own boxes have no mesh, so they stay boxes.
+    let meshes = if opts.fixtures.is_some() { Vec::new() } else { crate::fixture::meshes_for(world, setup) };
+    let mut findings = checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol);
     for (sec_idx, warns) in stock_warns {
         if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }
@@ -348,10 +357,12 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
         Some(m) => {
             let (more, problems) = checks::machine_findings(m, &resolved);
             findings.extend(more);
+            findings.extend(toolless::machine_findings(world, program, opts, m)?);
             program_problems = problems;
         }
         None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
     }
+    findings.extend(toolless::findings(program));
     findings.sort_by_key(|f| (f.line, f.section));
 
     let sections = prep
@@ -365,7 +376,14 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
             first_line: first_line(s.src),
         })
         .collect();
-    Ok(NcSimReport { sections, deviation, tol, findings, program_problems, notes })
+    let (max_top, _) = dex.rect_top(0, dex.nx, 0, dex.ny);
+    let stock = NcStockSummary {
+        cells_x: dex.nx,
+        cells_y: dex.ny,
+        cell_mm: dex.cell,
+        max_top_z_mm: max_top.is_finite().then_some(max_top),
+    };
+    Ok(NcSimReport { sections, stock, deviation, tol, findings, program_problems, notes })
 }
 
 /// The playback seed of the program's sections at a display budget of
@@ -381,5 +399,12 @@ pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, te
     let tol = prep.tol;
     let target = target_of(world, opts);
     let part = (!target.is_empty()).then_some(target);
-    crate::stock_play::PlaySeed::of_planned(world, prep.planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
+    // #4990: a piloted counterbore plays as its face and its pilot.
+    let mut planned = Vec::with_capacity(prep.planned.len());
+    for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
+        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
+        planned.push(p);
+        planned.extend(pilot);
+    }
+    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
 }

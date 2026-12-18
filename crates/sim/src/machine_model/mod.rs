@@ -12,7 +12,8 @@
 //! ## The input
 //!
 //! Plain data of this module ([`MachineSpec`]). This crate has no edge
-//! to the machine-file reader: the caller maps its part tree into it.
+//! to the machine-file reader: the caller copies its part tree into
+//! plain rows, and [`spec_of_tree`] maps them (one rule for each caller).
 //! Parts are listed parent first. A part frame is its parent's frame,
 //! then the part's `offset`, then its fixed-axis X-Y-Z `rpy` turn (zero
 //! by default, #3640), then its own joint. A joint `axis` is the
@@ -65,12 +66,14 @@ mod generate;
 mod limits;
 mod pose;
 pub mod shape;
+mod tree_map;
 pub mod urdf;
 mod vec;
 
 pub use generate::generate;
 pub use limits::{LimitFinding, MechanicalLimit};
 pub use shape::SIDES;
+pub use tree_map::{spec_of_tree, TreeKind, TreeRow, TreeSide, TreeSpec};
 
 use check::Link;
 

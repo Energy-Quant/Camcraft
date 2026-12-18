@@ -252,7 +252,7 @@ pub(super) fn push_open_piece(
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
             // room grazes at itself, as `emit_band_avoid` does for a ring.
-            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry };
+            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry, prior: &band.prior };
             let step = Step {
                 arm,
                 e2,

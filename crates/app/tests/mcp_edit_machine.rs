@@ -303,3 +303,25 @@ fn edit_machine_sets_and_clears_marking_head_on_sheet_machines_and_refuses_bad_o
     let non_sheet = c.refused("edit_machine", json!({ "patch": { "marking_head": block } }));
     assert!(non_sheet.contains("tooling.marking_head"), "{non_sheet}");
 }
+
+#[test]
+fn path_tolerance_round_trips_clears_and_refuses_non_positive() {
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "path": sinker().display().to_string() }));
+    let v = c.ok("edit_machine", json!({ "patch": { "path_tolerance": 0.01 } }));
+    assert_eq!(v["machine"]["path_tolerance"], json!(0.01));
+
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["machine"]["definition"]["path_tolerance"], json!(0.01));
+
+    // Clearing with null removes the field; undo restores it.
+    let cleared = c.ok("edit_machine", json!({ "patch": { "path_tolerance": null } }));
+    assert!(cleared["machine"].get("path_tolerance").is_none_or(|x| x.is_null()));
+
+    c.ok("undo", json!({}));
+    let restored = c.ok("get_job", json!({}));
+    assert_eq!(restored["machine"]["definition"]["path_tolerance"], json!(0.01));
+
+    let bad = c.refused("edit_machine", json!({ "patch": { "path_tolerance": 0.0 } }));
+    assert!(bad.contains("controller.path_tolerance"), "{bad}");
+}

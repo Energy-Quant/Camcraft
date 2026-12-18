@@ -27,7 +27,7 @@ use crate::geometry::Point3;
 
 use super::adaptive_troch::{AdaptiveTrochParams, confined};
 use super::adaptive_troch_check::{cleanup_engagement_note, plan_cleanup_checked};
-use super::adaptive_troch_clean::{CleanChain, emit_cleanup};
+use super::adaptive_troch_clean::{CleanChain, cleanup_peck_count, emit_cleanup};
 use super::adaptive_troch_lanes::{plan_all_lanes, rest_share};
 use super::face::GenError;
 use super::pocket::{PocketParams, PocketStrategy};
@@ -183,7 +183,11 @@ impl TrochLevel {
         }
         for ch in &self.clean {
             let Some(&q) = ch.pts.first() else { continue };
-            emit_cleanup(b, std::slice::from_ref(ch), p, z, cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z), hop);
+            cleanup_peck_count(cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z), z, p.stepdown)?;
+        }
+        for ch in &self.clean {
+            let Some(&q) = ch.pts.first() else { continue };
+            emit_cleanup(b, std::slice::from_ref(ch), p, z, cleared(q, r - PROOF_TOL).unwrap_or(stock_top).max(z), hop)?;
         }
         Ok(())
     }

@@ -6,9 +6,9 @@
 
 use super::super::descent::Lvl;
 use super::super::levels::{Cert, Motion};
-use super::helix_cross_fallback;
-use crate::approach::RAMP_ENTRY_REFUSAL;
-use crate::cl::PathBuilder;
+use super::{helix_cross_fallback, link_at_depth};
+use crate::approach::{CENTER_CUT_REFUSAL, RAMP_ENTRY_REFUSAL};
+use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
@@ -53,4 +53,53 @@ fn a_set_ramp_angle_keeps_the_named_dive_at_that_arm() {
     assert!(!notes.iter().any(|n| n.contains(RAMP_ENTRY_REFUSAL)), "{notes:?}");
     assert!(notes.iter().any(|n| n.contains("any helix crosses an earlier cut")), "{notes:?}");
     assert!(!moves.is_empty(), "the dive is cut: {notes:?}");
+}
+
+#[test]
+fn link_at_depth_allows_or_refuses_second_dive_by_stock_footprint() {
+    let rect = |x0, y0, x1, y1| -> Region {
+        let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+        Loop::new(pts).and_then(|l| Region::new(vec![l])).unwrap_or_else(|e| panic!("region: {e:?}"))
+    };
+    let cen_region = rect(0.0, 0.0, 40.0, 30.0);
+    let cen = Cert::Region(&cen_region);
+    let d = Point2::new(10.0, 15.0);
+    // An obstacle pass crosses d -> e so link_at_depth takes the second dive at e.
+    let e = Point2::new(35.0, 15.0);
+    let passes = vec![vec![Point2::new(22.0, 2.0), Point2::new(22.0, 28.0)], vec![e, Point2::new(35.0, 25.0)]];
+    let approach = Approach { center_cutting: false, ..Approach::DEFAULT };
+    let make_motion = |footprint| {
+        Motion::new(25.0, Some(15.0), 500.0, 100.0)
+            .with_links(Links { approach, ..Links::PLANAR }, 1.0)
+            .with_arc_radius(8.0) // tool radius = 4.0
+            .with_stock_footprint(footprint)
+    };
+
+    // Stock ends at x = 30.0, so at e = (35.0, 15.0) the 4 mm disc [31, 39] is clear in air.
+    let in_air = make_motion(Some(rect(0.0, 0.0, 30.0, 30.0)));
+    let mut b_air = PathBuilder::new(Point3::new(d.x, d.y, -4.0));
+    link_at_depth(&mut b_air, &cen, &passes, d, e, -4.0, 0.0, &in_air);
+    assert!(
+        !b_air.notes().iter().any(|n| n.starts_with(CENTER_CUT_REFUSAL)),
+        "second dive in air past stock must not refuse: {:?}",
+        b_air.notes()
+    );
+    assert!(
+        b_air.moves().iter().any(|mv| mv.kind == MoveKind::Plunge && (mv.to.x - e.x).abs() < 1e-6 && (mv.to.z + 4.0).abs() < 1e-6),
+        "expected plunge at second dive point e in air"
+    );
+
+    // Stock reaches x = 32.0 (overlaps disc [31, 39]) and no footprint: both refuse.
+    for (label, m) in [
+        ("overlapping stock", make_motion(Some(rect(0.0, 0.0, 32.0, 30.0)))),
+        ("no stock footprint", make_motion(None)),
+    ] {
+        let mut b = PathBuilder::new(Point3::new(d.x, d.y, -4.0));
+        link_at_depth(&mut b, &cen, &passes, d, e, -4.0, 0.0, &m);
+        assert!(
+            b.notes().iter().any(|n| n.starts_with(CENTER_CUT_REFUSAL) && n.contains("the second dive at the pass start")),
+            "{label}: expected second dive refusal: {:?}",
+            b.notes()
+        );
+    }
 }

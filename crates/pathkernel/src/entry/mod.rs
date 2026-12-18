@@ -16,20 +16,29 @@
 mod air;
 mod column;
 mod exit;
+mod helix_exact;
 mod hole;
 mod material;
 mod proof;
 mod room;
+mod seed;
 mod stage;
 
 pub use exit::{
     BAD_EXIT, EXIT_OFF_CUT, Exit, LEAD_OUT_NAME, NO_END_DIRECTION, NO_LEAD_OUT_ROOM, RAPID_IN_MATERIAL, STRAIGHT_UP_NAME, UNPROVED_LEAD_OUT,
 };
+pub use helix_exact::{
+    ANGLE_TOL, EntryArc, ExactHelix, HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE, HELIX_TOO_LONG, MAX_END_ANGLE, MAX_HELIX_HALF_TURNS,
+};
 pub use proof::{
-    Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
+    ARCS_BROKEN, Area, BAD_AREA, Entry, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF,
     PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
 pub use room::{NO_DIRECTION, ROOM_TOL};
+pub use seed::{
+    BAD_PICK, MAX_PICK_COORD, MAX_SEED_EDGES, MAX_SEED_WORK, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE, Seed,
+    SeedRefusal, seed,
+};
 pub(crate) use room::legal_room;
 pub use stage::{
     ABOVE, ArcChoice, BAD_ARC, BAD_HEIGHTS, ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage, Heights, NO_MATERIAL_ENTRY, NO_SAFE_ENTRY, NOT_PLANAR,
@@ -146,13 +155,16 @@ impl Default for MaterialChoice {
 }
 
 /// The entry that the user asked for, the approach distance in air, the
-/// pre-drilled holes, and the limits of an entry into material.
+/// pre-drilled holes, the limits of an entry into material, and the entry
+/// point S that the user picked, if any (#4895 a2: the pick is allowed, and
+/// [`seed`] checks it).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntryChoice {
     asked: EntryKind,
     approach: f64,
     holes: Vec<Hole>,
     material: MaterialChoice,
+    pick: Option<crate::Point2>,
 }
 
 /// Refusal reason: an approach distance below zero or not finite.
@@ -163,13 +175,29 @@ impl EntryChoice {
         if !approach.is_finite() || approach < 0.0 {
             return Err(Refusal::new(Stage::Recipe, BAD_CHOICE));
         }
-        Ok(Self { asked, approach, holes, material: MaterialChoice::default() })
+        Ok(Self { asked, approach, holes, material: MaterialChoice::default(), pick: None })
     }
     /// The same choice with the user's limits for an entry into material.
     #[must_use]
     pub fn with_material(mut self, m: MaterialChoice) -> Self {
         self.material = m;
         self
+    }
+    /// The same choice with the entry point S that the user picked. A pick
+    /// with a coordinate that is not finite, or not below
+    /// [`MAX_PICK_COORD`] in size, is refused ([`BAD_PICK`]): it is never
+    /// clamped.
+    pub fn with_pick(mut self, at: crate::Point2) -> Result<Self, Refusal> {
+        if !(at.x.abs() < MAX_PICK_COORD && at.y.abs() < MAX_PICK_COORD) {
+            return Err(Refusal::new(Stage::Recipe, BAD_PICK));
+        }
+        self.pick = Some(at);
+        Ok(self)
+    }
+    /// The entry point S that the user picked, if any.
+    #[must_use]
+    pub fn pick(&self) -> Option<crate::Point2> {
+        self.pick
     }
     #[must_use]
     pub fn asked(&self) -> EntryKind {

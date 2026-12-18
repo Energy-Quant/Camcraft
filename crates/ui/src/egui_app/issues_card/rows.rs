@@ -7,7 +7,7 @@
 //! "failed" stays until the gate passes.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::{model, operation, program_entry, setup, setup_mount};
+use camcraft_app::{model, program_entry, setup, setup_mount};
 
 use crate::operation_state::{OperationState, Word};
 use crate::state::State;
@@ -49,6 +49,10 @@ pub(crate) enum Fix {
     Open(String),
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
+    /// Open the setup's Post page (`""`: the implicit setup, #6132).
+    ChoosePost(String),
+    /// #6385: open the setup's WCS page, where its work offset is picked.
+    ChooseOffset(String),
     /// Open the "Post refused" details notice.
     ShowRefusal,
     /// The tool library window, where the cause is (#6300): the site's key.
@@ -57,6 +61,23 @@ pub(crate) enum Fix {
     ShowFixture(String),
     /// #5955: open the "Import failed" notice again.
     ShowImportFailure,
+    /// Open the setup's Post page, where the separation cut length is (#6384).
+    SetSeparation(String),
+    /// #6238: open the Checks tab, where the stock-sim verdict is.
+    ShowChecks,
+    /// #6300: open the model page, where its alignment pick is.
+    ShowModel(String),
+    /// #6303: open the Settings window, where a pick or Apply retries the
+    /// preferences write.
+    OpenSettings,
+    /// #6300 slice A: remove the row of a failed action (its area); the
+    /// failure stays in the log.
+    Dismiss(String),
+    /// #6387: the geometry that the operation machines is gone. Open the
+    /// operation, where the geometry is chosen again.
+    Reselect(String),
+    /// #6300: open the setup's Settings page, where its stock source is set.
+    ShowStockSource(String),
 }
 
 impl Fix {
@@ -67,10 +88,19 @@ impl Fix {
             Fix::ChooseTool(_) => "Choose tool",
             Fix::Open(_) => "Show warnings",
             Fix::ChooseMachine(_) => "Choose machine",
+            Fix::ChoosePost(_) => "Choose post",
+            Fix::ChooseOffset(_) => "Choose offset",
             Fix::ShowRefusal => "Show refusal",
             Fix::ToolLibrary(_) => "Open tool library",
             Fix::ShowFixture(_) => "Show fixture",
             Fix::ShowImportFailure => "Show details",
+            Fix::SetSeparation(_) => "Set separation",
+            Fix::ShowChecks => "Show checks",
+            Fix::ShowModel(_) => "Show model",
+            Fix::OpenSettings => "Open settings",
+            Fix::Dismiss(_) => "Dismiss",
+            Fix::Reselect(_) => "Choose geometry",
+            Fix::ShowStockSource(_) => "Show stock source",
         }
     }
 }
@@ -93,10 +123,20 @@ impl IssueRow {
         self.op.as_deref().or(match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) => Some(n.as_str()),
             Fix::ChooseMachine(_)
+            | Fix::ChoosePost(_)
+            | Fix::ChooseOffset(_)
+            | Fix::ShowModel(_)
             | Fix::ShowRefusal
             | Fix::ShowFixture(_)
             | Fix::ShowImportFailure
-            | Fix::ToolLibrary(_) => None,
+            | Fix::ShowChecks
+            | Fix::SetSeparation(_)
+            | Fix::OpenSettings
+            | Fix::Dismiss(_)
+            | Fix::ToolLibrary(_)
+            | Fix::ShowStockSource(_)
+            // #6387: the row of a lost selection names its operation in `op`.
+            | Fix::Reselect(_) => None,
         })
     }
 }
@@ -106,11 +146,16 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
-            Fix::ShowFixture(n) => Some(n),
+            Fix::ShowFixture(n) | Fix::ShowModel(n) => Some(n),
             Fix::ShowImportFailure => Some("Import"),
+            Fix::SetSeparation(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ShowChecks => Some("Post"),
+            Fix::OpenSettings => Some("Preferences"),
+            Fix::Dismiss(area) => Some(area.as_str()),
+            Fix::Reselect(n) => Some(n.as_str()),
             Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) => None,
         })
     }
@@ -140,7 +185,7 @@ fn op_row(level: Level, op: String, cause: String, fix: Fix) -> IssueRow {
 /// work, and the Browser row says "never".
 fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> Option<IssueRow> {
     let w = &state.world;
-    let st = OperationState::of(w, e);
+    let st = OperationState::read(state, e);
     let name = name.to_owned();
     Some(match st.word {
         Word::Blocked => {
@@ -164,7 +209,7 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), Fix::Regenerate(name))
         }
         Word::Stale => {
-            let why = operation::stale_reason(w, e).unwrap_or_else(|| "its inputs changed".to_owned());
+            let words = super::stale_reason_cache::words_of(state, e, &name);
             let count = st.warning_count_text();
             let tail = if count.is_empty() { String::new() } else { format!(" \u{b7} {count}") };
             let facts = format!("{} moves cached, not current{tail}", st.moves);
@@ -173,12 +218,9 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
             let stamp = model::operation_of(w, e).and_then(|o| o.stamp);
             let lines = super::stale_lines::lines_of(state, &name, stamp, st.warnings, st.moves);
             let more: String = lines.iter().map(|l| format!("\n{l}")).collect();
-            op_row(
-                Level::Stale,
-                name.clone(),
-                format!("{name} is stale: {why}. The old path shows as not current ({facts}).{more}"),
-                Fix::Regenerate(name),
-            )
+            // #6387: the lead sentence and the fix come from the edit state.
+            let (lead, fix) = super::edit_words::lead_and_fix(&name, &words);
+            op_row(Level::Stale, name, format!("{lead} The old path shows as not current ({facts}).{more}"), fix)
         }
         // #5942: the path is correct but leaves edge stretches uncut.
         Word::Incomplete => {
@@ -193,7 +235,8 @@ fn operation_row(state: &State, name: &str, e: &flecs_ecs::prelude::Entity) -> O
     })
 }
 
-/// The rows of the setups: a setup without a machine.
+/// The rows of the setups: a setup without a machine, or a setup whose
+/// built-in post differs from its mounted machine's named post (#6132).
 fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let w = &state.world;
     let names = setup::names(w);
@@ -202,31 +245,23 @@ fn setup_rows(state: &State, out: &mut Vec<IssueRow>) {
     let many = contexts.len() > 1;
     for ctx in contexts {
         let (path, machine) = setup_mount::machine_of(w, ctx);
-        if machine.is_some() || !path.is_empty() {
+        if machine.is_none() && path.is_empty() {
+            let which = match ctx {
+                Some(n) if many => format!(" for {n}"),
+                _ => String::new(),
+            };
+            let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
+            out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
             continue;
         }
-        let which = match ctx {
-            Some(n) if many => format!(" for {n}"),
-            _ => String::new(),
-        };
-        let cause = format!("No machine{which}: travel and fixture checks did not run. They are not passed.");
-        out.push(row(Level::Note, cause, Fix::ChooseMachine(ctx.unwrap_or_default().to_owned())));
-    }
-}
-
-/// The rows of the fixtures that the gate judges by their bounding box
-/// (#6185): the Browser row says only "box only", and the reason is here,
-/// once. A fixture with a closed mesh is no issue.
-fn fixture_rows(state: &State, out: &mut Vec<IssueRow>) {
-    let states = state.fixture_mesh_states();
-    let mut boxed: Vec<_> = states
-        .iter()
-        .filter(|(_, m)| matches!(m, camcraft_app::fixture_view::MeshState::BoxOnly(_)))
-        .collect();
-    boxed.sort_by(|a, b| a.0.cmp(b.0));
-    for (name, mesh) in boxed {
-        let cause = format!("{name} is {}.", mesh.detail());
-        out.push(row(Level::Note, cause, Fix::ShowFixture(name.clone())));
+        let post = setup_mount::post_of(w, ctx);
+        if let Some(msg) = camcraft_app::posting::post_mismatch_warning(&machine, Some(&post), "") {
+            let cause = match ctx {
+                Some(n) if many => format!("{n}: {msg}"),
+                _ => msg,
+            };
+            out.push(row(Level::Note, cause, Fix::ChoosePost(ctx.unwrap_or_default().to_owned())));
+        }
     }
 }
 
@@ -248,8 +283,7 @@ fn import_row(state: &State) -> Option<IssueRow> {
     Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
 }
 
-/// Every open issue of the document, the most urgent first (program order
-/// within one level).
+/// Every open issue of the document, the most urgent first (program order within one level).
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
@@ -264,12 +298,50 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();
     state.checks_cache.stale_lines.retain(&live);
     setup_rows(state, &mut out);
-    fixture_rows(state, &mut out);
+    super::fixture_box_rows::collect(state, &mut out);
     super::setup_refusals::collect(state, &mut out);
+    super::thread_fit_rows::collect(state, &mut out);
+    super::sim_rows::collect(state, &mut out);
     out.extend(super::machine_reasons::rows(state));
+    out.extend(super::page_reasons::rows(state));
     out.extend(super::tool_library_reasons::rows(state));
+    super::separation_reason::collect(state, &mut out);
+    out.extend(super::stock_reasons::rows(state));
+    out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
+    out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
+    rest_pocket_draft_rows(state, &mut out);
+    super::apply_reasons::collect(state, &mut out);
+    out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
     out.sort_by_key(|r| r.level);
     out
+}
+
+/// #6846: refusal reasons for the open rest-pocket draft live in the Issues
+/// card while the rest-pocket page shows only the `Refused` state word.
+fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
+    if state.op_ui.name.is_empty() {
+        return;
+    }
+    let camcraft_app::operation::OpParams::Pocket { strategy, rest: Some(_), links, .. } = &state.op_ui.params else {
+        return;
+    };
+    let op = &state.op_ui.name;
+    if *strategy == camcraft_app::machining2d::PocketStrategy::Adaptive {
+        out.push(row(Level::Failed, camcraft_app::operation::POCKET_ADAPTIVE_RETIRED.to_owned(), Fix::Open(op.clone())));
+    }
+    if let Err(err) = camcraft_app::machining2d::rest_strategy(*strategy) {
+        let text = match &err {
+            camcraft_app::machining2d::GenError::Invalid(s)
+            | camcraft_app::machining2d::GenError::Empty(s) => s.clone(),
+            camcraft_app::machining2d::GenError::At { msg, .. }
+            | camcraft_app::machining2d::GenError::Ghosted { msg, .. } => msg.clone(),
+            other => other.to_string(),
+        };
+        out.push(row(Level::Failed, text, Fix::Open(op.clone())));
+    }
+    if links.approach.predrilled {
+        out.push(row(Level::Failed, camcraft_app::operation::REST_PREDRILLED.to_owned(), Fix::Open(op.clone())));
+    }
 }
 
 /// The counts of each level: the pill's text and the tab's number.

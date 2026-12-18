@@ -47,7 +47,8 @@ fn trace_params(start: Pick, exit: Pick) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         tilt: None,
-        picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() },
+        picks: PathPicks { start: start.map(pick).into_iter().collect(), exit: exit.map(pick).into_iter().collect() }.into(),
+        edge: None,
     }
 }
 
@@ -61,7 +62,7 @@ fn trace_op(start: Pick, exit: Pick) -> camcraft_app::schema::Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

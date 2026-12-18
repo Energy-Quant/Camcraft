@@ -26,19 +26,6 @@ fn invalid(why: String) -> GenError {
     Voice::PLASMA.invalid(why)
 }
 
-/// The style of a lead beside a tab. An arc or a tangent lead-in comes
-/// from behind its start, and an arc or a tangent lead-out runs on past
-/// its end - over the gap - and the two kerfs under one tab could cut
-/// the tab free. So each style that leans to the gap (the arc, the
-/// tangent, an angle under 90 degrees) is laid square to the cut. An
-/// angle of 90 degrees or more leans away from the gap and stays.
-fn beside_tab(style: LeadStyle) -> LeadStyle {
-    match style {
-        LeadStyle::Angled(a) if a >= 90.0 => style,
-        _ => LeadStyle::Perpendicular,
-    }
-}
-
 /// Plan the stretches of the contour of `seat` between the tab `gaps` on
 /// its kerf ring (counter-clockwise). One plan per stretch, in cut order.
 pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Result<Vec<Plan>, GenError> {
@@ -59,7 +46,7 @@ pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Re
     // off the gap.
     let mut leads = seat.leads;
     let asked = (leads.style_in, leads.style_out);
-    (leads.style_in, leads.style_out) = (beside_tab(asked.0), beside_tab(asked.1));
+    (leads.style_in, leads.style_out) = (asked.0.beside_tab(), asked.1.beside_tab());
     let seat = Seat { leads, ..*seat };
     // The stretches come in the ring's counter-clockwise order. Cut them
     // in the order of travel, so each hop is over one tab only and the
@@ -91,7 +78,7 @@ pub(super) fn plan(seat: &Seat<'_>, gaps: &[Gap], notes: &mut Vec<String>) -> Re
     ));
     // Said, not dropped in silence (#4586): what the lead plan asked and
     // a tabbed contour does not take as asked.
-    let leans = |s: LeadStyle| s != LeadStyle::Arc && s != beside_tab(s);
+    let leans = |s: LeadStyle| s != LeadStyle::Arc && s != s.beside_tab();
     if leans(asked.0) || leans(asked.1) {
         notes.push(format!(
             "plasma: {label} (tabbed) is led in and out square to the cut - its tangent or angled lead would run over a tab"

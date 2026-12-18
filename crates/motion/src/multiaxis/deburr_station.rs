@@ -23,8 +23,8 @@ use std::collections::HashMap;
 use crate::finishing3d::{crease, DeburrParams};
 use crate::geometry::Point3;
 
-use super::avoid::Shank;
 use super::deburr_clear;
+use super::deburr_params::Steel;
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
 
 /// The most posed stretches one edge segment is cut into.
@@ -214,8 +214,8 @@ pub(super) fn layout(run: &[Point3], book: &Book, w: f64, step: f64, lean: &Lean
 /// Trim the edge itself along its line until the lowest tool point
 /// (cone, shank and holder) stays above the bottom on every pass.
 /// No endpoint is lowered.
-pub(super) fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, shank: Option<&Shank>) -> Option<Station> {
-    let floor = deburr_clear::tool_floor(lean, pose, shank)?;
+pub(super) fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, steel: Option<&Steel>) -> Option<Station> {
+    let floor = deburr_clear::tool_floor(lean, pose, steel)?;
     let offset = base.sizing.pass_setbacks(st.s).map(|sk| lean.tip(&st.cr, pose, Point3::ZERO, sk).z + floor).fold(f64::INFINITY, f64::min);
     if !offset.is_finite() {
         return None;

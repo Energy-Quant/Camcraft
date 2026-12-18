@@ -83,6 +83,20 @@ impl Extent {
         path.moves.iter().for_each(|mv| self.add_move(mv, lift));
     }
 
+    /// Add one X/Y position that carries no tool length (#5817): the lower
+    /// guide of a wire EDM, whose program reaches no Z slide. Z is not
+    /// counted; a position that is not a finite number is recorded.
+    pub fn add_xy(&mut self, x: f64, y: f64) {
+        for (k, v) in [x, y].into_iter().enumerate() {
+            if v.is_finite() {
+                self.min[k] = self.min[k].min(v);
+                self.max[k] = self.max[k].max(v);
+            } else {
+                self.bad = true;
+            }
+        }
+    }
+
     /// The length that the program reaches along axis `k`, `None` for
     /// an axis that it never reached.
     #[must_use]
@@ -103,6 +117,7 @@ impl MachineCheck {
         }
         for k in 0..3 {
             let Some(ax) = machine.axis(k) else { continue };
+            // #6595: every readout shows a stroke that this loop judges (`shown_stroke`).
             let Some(stroke) = ax.stroke else { continue };
             if k == 2 && !extent.unmeasured.is_empty() {
                 for tool in &extent.unmeasured {
@@ -215,6 +230,27 @@ mod tests {
     }
 
     #[test]
+    fn xy_positions_without_a_tool_are_judged_and_leave_z_out() {
+        // #5817: a wire EDM's lower guide. X spans 400 on a 350 mm slide;
+        // a stated Z stroke is not judged, because no Z was reached.
+        let mut m = machine(None);
+        m.axes[0].stroke = Some(350.0);
+        m.axes[2].stroke = Some(256.0);
+        let mut e = Extent::new();
+        e.add_xy(-200.0, 0.0);
+        e.add_xy(200.0, 10.0);
+        let mut out = MachineCheck::default();
+        out.check_span(&m, "setup 1", &e);
+        assert!(out.problems.len() == 1 && out.problems[0].contains("spans 400.000 mm in X"), "{:?}", out.problems);
+        assert!(!out.problems.iter().chain(&out.notes).any(|s| s.contains(" Z")), "{:?} {:?}", out.problems, out.notes);
+        let mut bad = Extent::new();
+        bad.add_xy(f64::NAN, 0.0);
+        let mut out = MachineCheck::default();
+        out.check_span(&m, "setup 1", &bad);
+        assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "{:?}", out.problems);
+    }
+
+    #[test]
     fn a_position_that_is_not_a_number_is_refused() {
         let out = judged(&machine(None), vec![line([0.0, 0.0, 0.0], [f64::NAN, 0.0, 0.0])]);
         assert!(out.problems.iter().any(|p| p.contains("not a finite number")), "{:?}", out.problems);
@@ -261,5 +297,16 @@ mod tests {
         // Without a Z stroke there is no Z span to judge, and nothing to refuse.
         let out = lifted(&machine(None), &[(path(), 0.0)]);
         assert!(out.problems.is_empty(), "{:?}", out.problems);
+    }
+
+    #[test]
+    fn a_stroke_on_a_rotary_named_x_is_still_judged() {
+        // #6595: a project file or an MCP patch can state it, and the parser's
+        // refusal is not on that path. The readout hides it; the check does not.
+        let mut m = machine(Some(500.0));
+        m.axes[0].rotary = true;
+        assert_eq!(m.axes[0].shown_stroke(), None);
+        let out = judged(&m, vec![line([-300.0, 0.0, 0.0], [300.0, 0.0, 0.0])]);
+        assert!(out.problems.iter().any(|p| p.contains("spans 600.000 mm in X")), "{:?}", out.problems);
     }
 }

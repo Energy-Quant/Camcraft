@@ -212,7 +212,7 @@ fn the_same_rapid_beside_a_post_without_a_ledge_is_clean() {
 #[test]
 fn a_shank_under_the_ledge_in_hidden_stock_is_a_shank_hit() {
     let w = judge(&shank_under(0.0, 19.0), &part(true), &wide_shank());
-    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false }], "{w:?}");
+    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }], "{w:?}");
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn judge_ball(p: &Toolpath, facets: &[Triangle]) -> Vec<Warning> {
         holder_len: tool.holder_len,
         body: None,
         neck: None,
-        undercut: None,
+        undercut: None, pilot: None,
     };
     let cx = VerifyContext {
         region: &region,

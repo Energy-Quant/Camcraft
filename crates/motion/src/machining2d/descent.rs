@@ -154,7 +154,7 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
     {
         return Descent::Named(Box::new(r), format!("entry: {why} - the helix stands down to a ramp along the first cut"));
     }
-    let Some(why) = axial_why(&d, l).filter(|_| !m.links.approach.center_cutting) else {
+    let Some(why) = axial_why(&d, l).filter(|_| !m.links.approach.center_cutting && axial_over_stock(&d, l, m)) else {
         return d;
     };
     if arm != Entry3D::Helix
@@ -166,6 +166,17 @@ pub(super) fn plan_core(arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, z: f64, p
         return Descent::Named(Box::new(r), format!("{NOT_CENTER_CUTTING} ({why}) - ramp along the first cut instead"));
     }
     Descent::Refused(format!("{CENTER_CUT_REFUSAL} - {why}, and no helix or ramp fits onto Z {z:.3}"))
+}
+
+fn axial_over_stock(d: &Descent, l: &Lvl, m: &Motion) -> bool {
+    let at = match (d, l.pass.first().copied()) {
+        (Descent::Plunge(dp), _) => Some(*dp),
+        (Descent::Sub(_), Some(e)) => Some(dive_point(l, e, m).unwrap_or(e)),
+        (Descent::Arc(lead, _), _) => Some(lead.start),
+        (Descent::Ramp(s, _), _) => Some(*s),
+        (_, e) => e,
+    };
+    at.is_none_or(|p| m.over_stock(p))
 }
 
 /// #5612: an entry Ramp with no angle (not a transition, ring or Bore ramp):

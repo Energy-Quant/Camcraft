@@ -210,6 +210,7 @@ mod tests {
         }
         let shipped = |cps: &str| work_voice(cps).expect("a shipped post loads");
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc-lathe.cps")), WorkVoice::WorkSpindle);
+        assert_eq!(shipped(include_str!("../../../../assets/posts/haas-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc.cps")), WorkVoice::ToolSpindle);
     }

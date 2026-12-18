@@ -255,6 +255,7 @@ fn a_carry_off_the_quarter_turns_feeds_the_rest_reading() {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let face = |name: &str| {
         let p = OpParams::Face {
+            floor_stock: 0.0,
             holes: Default::default(),
             tilt: None,
             blend_turns: false, blend_radius: None,
@@ -299,6 +300,7 @@ fn faced_then_turned(deg: f64) -> (World, History) {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let face = |name: &str| {
         let p = OpParams::Face {
+            floor_stock: 0.0,
             holes: Default::default(),
             tilt: None,
             blend_turns: false, blend_radius: None,
@@ -363,3 +365,7 @@ fn a_same_held_setup_picked_what_setup1_leaves_reads_its_cuts() {
     let problems = posting::verification_report(&world).problems;
     assert!(problems.iter().any(|p| p == want), "{problems:?}");
 }
+
+// #6387: a carried setup's rest term never reads "check to rerun".
+#[path = "rest_across_setups/edit_state.rs"]
+mod edit_state;

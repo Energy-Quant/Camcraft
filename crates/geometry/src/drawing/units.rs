@@ -38,6 +38,20 @@ pub enum Unit {
 }
 
 impl Units {
+    /// A stated file unit that differs from an explicit caller unit (#6559): the refusal text.
+    /// `None` when the file states no known unit, the caller gives none, or the two agree.
+    #[must_use]
+    pub fn conflict_with(self, caller: Option<Unit>) -> Option<String> {
+        match (self, caller) {
+            (Self::Known(file), Some(call)) if file != call => Some(format!(
+                "DXF unit conflict: the file states {file:?} ($INSUNITS {}) but the call states {call:?}; \
+                 one drawing is never read in two units - give the file's unit, or omit the call's unit",
+                file.code()
+            )),
+            _ => None,
+        }
+    }
+
     /// The `$INSUNITS` code this value reads back as: 0 for missing or unitless.
     pub fn code(self) -> i32 {
         match self {

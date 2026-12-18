@@ -189,7 +189,7 @@ fn show(ctx: &egui::Context, state: &mut State, kind: RecentKind, id: egui::Id, 
     state.ribbon_recent_open = None;
     match row.clone() {
         // Refused by name, never a crash: the file is gone.
-        RecentRow::Entry(e) if e.missing => *state.status = e.refusal(kind),
+        RecentRow::Entry(e) if e.missing => state.fail("Open", "open refused", e.refusal(kind)),
         RecentRow::Entry(e) => state.pending.push_back(CommandKind::OpenRecent(kind, e.path)),
         RecentRow::Clear => state.pending.push_back(CommandKind::ClearRecent(kind)),
         RecentRow::Browse | RecentRow::Import => browse(state, kind),
@@ -232,7 +232,7 @@ fn example_projects(directory: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for entry in entries {
         match entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))) {
-            Ok((path, kind)) if kind.is_file() && path.extension().is_some_and(|ext| ext == "camproj") => paths.push(path),
+            Ok((path, kind)) if kind.is_file() && camcraft_app::project::extension::is_project_path(&path) => paths.push(path),
             Ok(_) => {},
             Err(err) => diag_warn!("Open example: cannot read an entry in {}: {err}", directory.display()),
         }

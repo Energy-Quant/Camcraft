@@ -27,6 +27,7 @@ fn face(feed: f64) -> OpParams {
         blend_turns: false,
         blend_radius: None,
         tilt: None,
+        floor_stock: 0.0,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -128,3 +129,8 @@ fn a_stale_operation_reports_no_estimate() {
     assert_eq!(fine["status"], json!("ok"), "{fine}");
     assert!(secs(fine, "est_s") > 0.0, "{fine}");
 }
+
+// #7222: the cutting time per operation and the program totals, a sibling
+// file of this group (it keeps the full `mcp.rs` module list from growing).
+#[path = "op_time_7222.rs"]
+mod op_time_7222;

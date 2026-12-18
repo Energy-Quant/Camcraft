@@ -63,8 +63,29 @@ pub const FIT_STEP: f64 = 0.05;
 /// radius (plus leave) takes coarser steps, never more slices.
 const MAX_SAMPLES: usize = 64;
 
-/// The first words of the note that names the skipped levels.
+/// The first words of 3D Pocket's note that names the skipped levels.
 pub const SKIPPED_LEVELS: &str = "3D Pocket skipped levels that are too narrow";
+
+/// The words that follow the operation's name in each such note.
+pub const SKIPPED_WORDS: &str = "skipped levels that are too narrow";
+
+/// #4967: Multi-Axis Rough and Rotary Offset run 3D Pocket's ladder;
+/// their skipped-levels note names them. #6183: Rotary Offset runs the
+/// ladder in wrap space where each level is a radius (`R`), not `Z`.
+pub(crate) fn name_skips(notes: &mut [String], operation: &str, level_prefix: char) {
+    for n in notes {
+        if let Some(tail) = n.strip_prefix(SKIPPED_LEVELS) {
+            let tail = if level_prefix == 'Z' {
+                tail.to_owned()
+            } else if let Some((head, levels)) = tail.split_once(": Z") {
+                format!("{head}: {level_prefix}{}", levels.replace(", Z", &format!(", {level_prefix}")))
+            } else {
+                tail.to_owned()
+            };
+            *n = format!("{operation} {SKIPPED_WORDS}{tail}");
+        }
+    }
+}
 
 /// The cutter-centre area of the level at `z` whose target (read at
 /// `z - axial_leave`) is `target`: the flat law, and where it leaves no
@@ -286,5 +307,28 @@ mod tests {
         assert_eq!(mm(14.1), "14.1");
         assert_eq!(mm(-2.25), "-2.25");
         assert_eq!(mm(-0.0001), "0");
+    }
+
+    #[test]
+    fn rotary_offset_skipped_levels_note_writes_radii_not_z() {
+        let mut notes = vec![format!(
+            "{} for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: Z12.5, Z10.5",
+            super::SKIPPED_LEVELS
+        )];
+        super::name_skips(&mut notes, "Rotary Offset", 'R');
+        assert_eq!(
+            notes[0],
+            "Rotary Offset skipped levels that are too narrow for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: R12.5, R10.5"
+        );
+
+        let mut rough_notes = vec![format!(
+            "{} for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: Z12.5, Z10.5",
+            super::SKIPPED_LEVELS
+        )];
+        super::name_skips(&mut rough_notes, "Multi-Axis Rough", 'Z');
+        assert_eq!(
+            rough_notes[0],
+            "Multi-Axis Rough skipped levels that are too narrow for the 6 mm tool and 0.5 mm stock to leave. Material stays at these levels: Z12.5, Z10.5"
+        );
     }
 }

@@ -171,6 +171,7 @@ fn face_world() -> (World, History) {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -252,6 +253,7 @@ fn housing(d: f64) -> Machine {
 
 fn face_params() -> OpParams {
     OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,
@@ -337,6 +339,18 @@ fn tooled_world() -> (World, History) {
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     (world, history)
+}
+
+/// #7037: workholding clear of the pass on a machine with no stated
+/// spindle housing. The dry post hold of the Post dialog lets the program
+/// through, with the not-checked line: never a plain pass.
+#[test]
+fn the_dry_post_hold_lets_an_unchecked_housing_through_with_its_line() {
+    let (world, mut history) = face_world();
+    plant(&world, &mut history, "Far", cube(p(200.0, 200.0, -5.0), p(220.0, 220.0, 5.0)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
+    let hold = posting::post_hold(&world, false).expect("the post lets it through");
+    assert!(hold.is_some_and(|l| l.contains("spindle housing") && l.contains("Face1")), "not every check ran");
 }
 
 #[test]

@@ -26,12 +26,13 @@ fn text() -> &'static str {
 #[test]
 fn the_machine_file_states_only_the_published_figures() {
     parse_mch(text()).expect("the file parses");
-    // X 400, Y 300, U and V 150 mm of travel (stated centred on zero).
-    for (axis, span) in [("X", 400.0), ("Y", 300.0), ("U", 150.0), ("V", 150.0)] {
+    // X 400, Y 300 mm: the full stroke each way from the work origin
+    // (-L..L, #7293). U and V 150 mm, centred on the vertical wire.
+    for (axis, lo_want, hi_want) in [("X", -400.0, 400.0), ("Y", -300.0, 300.0), ("U", -75.0, 75.0), ("V", -75.0, 75.0)] {
         let raw: serde_json::Value = serde_json::from_str(text()).expect("json");
         let hit = find_axis(&raw["kinematics"]["default"]["parts"], axis).unwrap_or_else(|| panic!("{axis}"));
         let (lo, hi) = (hit["min"].as_f64().expect("min"), hit["max"].as_f64().expect("max"));
-        assert!((hi - lo - span).abs() < 1e-9, "{axis}: {lo}..{hi}");
+        assert!((lo - lo_want).abs() < 1e-9 && (hi - hi_want).abs() < 1e-9, "{axis}: {lo}..{hi}, want {lo_want}..{hi_want}");
     }
     let raw: serde_json::Value = serde_json::from_str(text()).expect("json");
     assert_eq!(raw["edm"]["max_taper_deg"].as_f64(), Some(25.0));

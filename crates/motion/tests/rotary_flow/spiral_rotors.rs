@@ -111,7 +111,7 @@ fn axis_y(origin: Point3) -> Axis {
 }
 
 /// The retraction-count minimum of a one-band spiral: one plunge in,
-/// two rapids (the opening pose and the exit).
+/// one rapid (the opening pose; the exit feeds out, #6323).
 fn retraction_counts(path: &Toolpath) -> (usize, usize) {
     let plunges = path
         .moves
@@ -122,21 +122,63 @@ fn retraction_counts(path: &Toolpath) -> (usize, usize) {
     (plunges, rapids)
 }
 
-/// Every feed chord's two ends read the wall's own radius `r` about the
-/// rotor's stated center (`radius` measures it in the rotor's plane):
-/// the wind keeps its circle with no arc to carry it.
-fn feeds_ride_radius(path: &Toolpath, r: f64, radius: impl Fn(Point3) -> f64) {
-    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
-    assert!(!feeds.is_empty(), "the wind posted no feed chord: {:?}", path.notes);
-    for m in &feeds {
+/// A point's axial station and radial vector about the rotor's stated
+/// axis (its radius in the rotor's own plane, its angle by direction).
+fn cyl(ax: &Axis, q: Point3) -> (f64, Point3) {
+    let d = q - ax.origin;
+    let v = d.dot(ax.dir);
+    (v, d - p(ax.dir.x * v, ax.dir.y * v, ax.dir.z * v))
+}
+
+/// Every cutting feed chord's two ends read the wall's own radius `r`
+/// about the rotor's stated axis: the wind keeps its circle with no arc
+/// to carry it. The exit is no cutting chord (#6323): it is the feed
+/// that leaves the last cutting chord's end, with only a rapid (or
+/// nothing) after it, and it must run out along that end's own radial -
+/// same axial station, same angle - from `r` to `exit_r`, the
+/// clearance cylinder's tip radius.
+fn feeds_ride_radius(path: &Toolpath, ax: &Axis, r: f64, exit_r: f64) {
+    let feeds: Vec<_> = path
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.kind == MoveKind::Feed)
+        .collect();
+    let Some((&(at, exit), cuts)) = feeds.split_last() else {
+        panic!("the wind posted no feed chord: {:?}", path.notes);
+    };
+    assert!(!cuts.is_empty(), "the wind posted no cutting chord: {:?}", path.notes);
+    for (_, m) in cuts {
         for q in [m.from, m.to] {
+            let w = cyl(ax, q).1;
+            let rho = w.dot(w).sqrt();
             assert!(
-                (radius(q) - r).abs() < 0.05,
-                "a feed station read radius {:.4} - not the wall's own circle {r}",
-                radius(q)
+                (rho - r).abs() < 0.05,
+                "a cutting feed station read radius {rho:.4} - not the wall's own circle {r}"
             );
         }
     }
+    let last_cut = cuts.last().expect("a cutting chord").1;
+    assert!(
+        (exit.from - last_cut.to).dot(exit.from - last_cut.to) < 1e-18,
+        "the exit does not leave the last cutting chord's end: {:?}",
+        path.notes
+    );
+    assert!(
+        path.moves[at + 1..].iter().all(|m| m.kind == MoveKind::Rapid),
+        "the exit feed is not the last move before the rapid out: {:?}",
+        path.notes
+    );
+    let ((v0, w0), (v1, w1)) = (cyl(ax, exit.from), cyl(ax, exit.to));
+    let (r0, r1) = (w0.dot(w0).sqrt(), w1.dot(w1).sqrt());
+    assert!(
+        (v1 - v0).abs() < 1e-6 && (w0.dot(w1) / (r0 * r1) - 1.0).abs() < 1e-9,
+        "the exit left its station's radial: axial {v0:.4} -> {v1:.4}, radius {r0:.4} -> {r1:.4}"
+    );
+    assert!(
+        (r0 - r).abs() < 0.05 && (r1 - exit_r).abs() < 0.05,
+        "the exit fed from radius {r0:.4} to {r1:.4}, not {r} to the clearance tip {exit_r}"
+    );
 }
 
 #[test]
@@ -163,7 +205,7 @@ fn the_y_axis_rotor_s_wind_rides_chords_about_its_own_center() {
     no_swept_gouge(&path, &facets, 3.0);
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
     // #6324: every fitted run turns the radial pose - the rotary the
     // post reads it as - so the wind rides straight chords, never an
     // arc.
@@ -173,10 +215,12 @@ fn the_y_axis_rotor_s_wind_rides_chords_about_its_own_center() {
         "the Y-axis rotor's helix rode {arcs} arcs that turn the rotary: {:?}",
         path.notes
     );
-    // The chords ride the stated origin's own circle: every feed
+    // The chords ride the stated origin's own circle: every cutting feed
     // station reads one radius about (x, z) = (10, 0), never about a
     // hand-swapped (z, x) center.
-    feeds_ride_radius(&path, 10.0, |q| (q.x - origin.x).hypot(q.z - origin.z));
+    // No stock stated: the exit feeds out to clearance 20 less the
+    // ball's radius 3 - a tip radius of 17 (#6323).
+    feeds_ride_radius(&path, &axis_y(origin), 10.0, 17.0);
 }
 
 #[test]
@@ -205,7 +249,7 @@ fn the_x_axis_rotor_s_wind_rides_chords_over_its_z_extremum() {
     no_swept_gouge(&path, &facets, 3.0);
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
     // #6324: no posed arc turns the rotary - the wind rides chords,
     // so no G2/G3 spans a Z extremum at all.
     let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
@@ -216,7 +260,9 @@ fn the_x_axis_rotor_s_wind_rides_chords_over_its_z_extremum() {
     );
     // The chords ride the stated origin's own circle in YZ, over the
     // top and the bottom of the wind alike.
-    feeds_ride_radius(&path, 10.0, |q| (q.y - origin.y).hypot(q.z - origin.z));
+    // No stock stated: the exit feeds out to clearance 20 less the
+    // ball's radius 3 - a tip radius of 17 (#6323).
+    feeds_ride_radius(&path, &axis_x(origin), 10.0, 17.0);
 }
 
 #[test]
@@ -262,5 +308,5 @@ fn a_tilted_control_keeps_the_spiral_s_stations_chords() {
     );
     let (plunges, rapids) = retraction_counts(&path);
     assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
-    assert_eq!(rapids, 2, "the spiral indexed mid-pass: {:?}", path.notes);
+    assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
 }

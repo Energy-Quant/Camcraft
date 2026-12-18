@@ -11,7 +11,7 @@ use crate::fixture::{FixtureBox, MeshedFixture};
 use crate::geometry::{Point3, Triangle};
 use crate::machine::AxisLimits;
 use crate::machining2d::GenError;
-use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, DeburrBand, DeburrObstacle, Shank};
+use crate::multiaxis::{AxisDeburrParams, DeburrAxisMode, DeburrBand, DeburrObstacle, Shank, SteelBands};
 use crate::tools::ToolGeom;
 
 use super::kinds::Carried;
@@ -145,8 +145,23 @@ pub fn kernel_params(
         max_tilt_deg: *max_tilt_deg,
         tool_diameter: cone_d,
         shank: Some(shank),
+        bands: None,
         rotary,
     })
+}
+
+/// #5637: the shank and holder of `cutter` as the kernel's bands - the
+/// very bands the verify laws sweep (`Cutter::shank_bands`,
+/// `Cutter::holder_bands`): the stated shank or its drawn neck, stepped
+/// where a holder foot stands beside it, then the holder outline's own
+/// bands. A tool with no body gives its two cylinders. `None` - more
+/// bands than the kernel holds - leaves the two enclosing cylinders of
+/// the kernel's `shank`, which can only over-report.
+#[must_use]
+pub fn steel_bands(cutter: &crate::verify::Cutter) -> Option<SteelBands> {
+    let mut bands = cutter.shank_bands();
+    bands.extend(cutter.holder_bands());
+    SteelBands::new(&bands)
 }
 
 /// The line `Axis4` turns about (#3568), read from the mounted
@@ -255,17 +270,20 @@ pub(super) fn refuse_unread_fixtures(unread: &[String]) -> Result<(), GenError> 
     )))
 }
 
-/// Ride the edges with the posed tool kept off `obstacles` (from
-/// [`obstacle_facets`]) by the body `bands` (from [`tool_bands`]).
+/// Ride the edges with the posed tool kept off the part by the holder's
+/// own outline (#5637: [`steel_bands`] of `cutter`) and off `obstacles`
+/// (from [`obstacle_facets`]) by the body `bands` (from [`tool_bands`]).
 pub(super) fn ride(
     facets: &[Triangle],
     kp: &AxisDeburrParams,
+    cutter: &crate::verify::Cutter,
     edges: &DeburrEdges<'_>,
     obstacles: &[(String, Vec<Triangle>)],
     bands: &[DeburrBand],
 ) -> Result<Toolpath, GenError> {
+    let kp = AxisDeburrParams { bands: steel_bands(cutter), ..*kp };
     let refs: Vec<_> = obstacles.iter().map(|(name, facets)| DeburrObstacle { name, facets }).collect();
-    crate::multiaxis::multiaxis_deburr_with_obstacles(facets, kp, edges, &refs, bands)
+    crate::multiaxis::multiaxis_deburr_with_obstacles(facets, &kp, edges, &refs, bands)
 }
 
 /// Collect physical obstacles (`fixture` boxes/meshes and `Machine/Table`)

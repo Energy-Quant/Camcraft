@@ -338,7 +338,7 @@ fn plate_face_op(pick: impl Fn(&camcraft_app::geometry::feature::Features, u64) 
     let f = model::features_of(&world, &e).expect("features");
     let top = f.faces.iter().filter(|fa| fa.normal[2] > 0.99 && (fa.offset - 15.0).abs() < 1e-3).max_by(|a, b| a.area.total_cmp(&b.area)).expect("the top");
     let params = OpParams::Face {
-        holes: camcraft_app::machining2d::FaceHoles::Lift, blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+        floor_stock: 0.0, holes: camcraft_app::machining2d::FaceHoles::Lift, blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
         clearance_z: Height::fixed(25.0), cut_z: Height::fixed(14.5), top_z: None, stepdown: None,
         feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
     };

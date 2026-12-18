@@ -81,6 +81,8 @@ mod builtin_collets;
 mod camtools_v8;
 #[path = "tool_library_holders/multi_seat.rs"]
 mod multi_seat;
+#[path = "tool_library_holders/indexable_mills.rs"]
+mod indexable_mills;
 #[path = "tool_library_holders/lathe_stack.rs"]
 mod lathe_stack;
 #[path = "tool_library_holders/lathe_stack_pad.rs"]
@@ -362,7 +364,7 @@ fn held_op_world() -> (World, History) {
     h.execute(&w, SetStock::new(&w, stock, Location::default()).expect("stock"));
     h.execute(&w, AddTool::new(&w, DRAWN, cat("EM-0600-4FL")).expect("tool"));
     h.execute(&w, SetToolBody::library(&w, DRAWN, "BT30 ER20", None, None).expect("holder"));
-    let params = OpParams::Face {
+    let params = OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         blend_turns: false, blend_radius: None,

@@ -27,6 +27,8 @@ mod setup_change_stop; // #4511: TCPM off before the setup-change lift
 mod doosan_lone_a; // #3541: lone A-axis Doosan return order (M11, G00 A0., M10)
 #[path = "upright_after_tilt/probe_and_posts.rs"]
 mod probe_and_posts; // #3580: dynamic shipped post scan and probe openings
+#[path = "upright_after_tilt/zero_sweep.rs"]
+mod zero_sweep; // #6732: the return to zero stays inside the stated travel
 
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;

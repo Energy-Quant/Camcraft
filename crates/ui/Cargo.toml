@@ -68,6 +68,21 @@ rfd = { workspace = true }
 # event loop, so the wasm32 build awaits (the `*_async` twins) instead.
 pollster = { workspace = true }
 
+# Windows-only custom application frame (#7030). Both packages are already
+# present through winit/egui; name them directly because camcraft-ui now calls
+# the raw handle and Win32 APIs itself.
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # #31: the browser shell (egui_app/shell_web) - eframe's web runner over a
 # canvas, started from JS through wasm-bindgen.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

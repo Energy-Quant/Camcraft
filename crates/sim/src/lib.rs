@@ -37,6 +37,8 @@ pub mod sim;
 mod sim_steps;
 pub mod solid_rest;
 pub mod stock_sim;
+// #7121: the stop point of the verifier's plane scan.
+pub mod stop;
 pub mod verify;
 
 pub use camcraft_cl::cl;

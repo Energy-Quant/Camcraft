@@ -1,10 +1,13 @@
 //! Pins of the modeled-thread detector (#6374 slice S2): synthetic M6, M8
 //! and M10 internal threads read exactly; each class B cause that the
 //! detector can see is named; non-threads give no find; degenerate input
-//! refuses cleanly. Gate map: covers camcraft_kernel::thread_detect.
+//! refuses cleanly. Gate map: covers camcraft_kernel::thread_detect,
+//! camcraft_kernel::brep_view.
 //! Provenance: ISO 68-1 profiles swept on a circular helix (thread_util).
 
 mod thread_util;
+#[path = "thread_detect/brep_view.rs"]
+mod brep_view;
 #[path = "thread_detect/ends.rs"]
 mod ends;
 #[path = "thread_detect/fuzz.rs"]

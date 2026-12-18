@@ -45,6 +45,14 @@ pub enum MillingError {
     /// spindle axis: `what` is "frame", "radius", "height" or
     /// "orientation".
     SeatOff { name: String, port: String, what: &'static str, why: String },
+    /// A seat has no insert assigned (incomplete) or names an unknown seat port.
+    IncompleteSeat { name: String, port: String },
+    /// The maximum ramp angle is outside [0, 90] degrees.
+    BadRampAngle { name: String, deg: f64 },
+    /// The engaged edges per insert is 0 or exceeds the flute limit.
+    BadEngagedEdges { name: String, count: u32 },
+    /// The cutting edge angle is one that the insert shape cannot give (#6543).
+    LeadAngleUnsupported { name: String, deg: f64, insert: String, why: String },
 }
 
 impl core::fmt::Display for MillingError {
@@ -58,6 +66,9 @@ impl core::fmt::Display for MillingError {
                 f,
                 "the cutter '{name}' has a cutting edge angle of {deg} degrees - it must be over 0 and at most 90"
             ),
+            Self::LeadAngleUnsupported { name, deg, insert, why } => {
+                write!(f, "the cutter '{name}' cannot take a {deg} degree lead angle with the insert '{insert}': {why}")
+            }
             Self::BadDepth { name, apmx } => {
                 write!(f, "the cutter '{name}' has a largest cutting depth of {apmx} mm - it must be over 0")
             }
@@ -87,6 +98,15 @@ impl core::fmt::Display for MillingError {
             Self::Mismatch { name, why } => write!(f, "the assembly does not match the cutter '{name}': {why}"),
             Self::SeatOff { name, port, why, .. } => {
                 write!(f, "the seat {port} of the cutter '{name}' is refused: {why}")
+            }
+            Self::IncompleteSeat { name, port } => {
+                write!(f, "the seat '{port}' of the cutter '{name}' is incomplete - assign a compatible insert")
+            }
+            Self::BadRampAngle { name, deg } => {
+                write!(f, "the cutter '{name}' has a maximum ramp angle of {deg} degrees - it must be in 0 to 90")
+            }
+            Self::BadEngagedEdges { name, count } => {
+                write!(f, "the cutter '{name}' states {count} engaged edges per insert - it must be at least 1")
             }
         }
     }

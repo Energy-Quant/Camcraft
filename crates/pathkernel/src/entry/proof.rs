@@ -68,8 +68,9 @@ pub enum Proof {
     InHole(Hole),
     /// The descent is in this column of cleared material.
     InColumn(Area),
-    /// The descent goes into material in this area, at this ramp angle
-    /// (degrees) or helix pitch (mm).
+    /// The descent goes into material in this area, at this descent angle
+    /// (degrees) of a ramp or a helix (#4895 a1: the helix carries its typed
+    /// angle), or 90 for a plunge.
     IntoMaterial { area: Area, angle_or_pitch: Positive },
 }
 
@@ -140,7 +141,12 @@ pub struct Entry {
     descent: Vec<PlanePoint>,
     lead: Option<Lead>,
     proof: Proof,
+    arcs: Vec<super::EntryArc>,
 }
+
+/// Refusal reason: the exact arcs of an entry do not join, or do not end
+/// where its moves end (#4895 a1).
+pub const ARCS_BROKEN: &str = "the exact arcs of an entry must join end to start and end where the entry ends";
 
 /// Refusal reason: the proof does not fit the entry kind.
 pub const WRONG_PROOF: &str = "the proof does not fit the entry kind";
@@ -210,7 +216,32 @@ impl Entry {
         {
             return Err(Refusal::new(Stage::Entry, LEAD_GAP).at(end.at()));
         }
-        Ok(Self { kind, approach, descent, lead, proof })
+        Ok(Self { kind, approach, descent, lead, proof, arcs: Vec::new() })
+    }
+
+    /// The same entry with its exact form (#4895 a1): the arcs join end to
+    /// start, and the last arc ends where the entry ends (the lead, or the
+    /// descent when there is no lead), in place and depth.
+    pub(crate) fn with_arcs(mut self, arcs: Vec<super::EntryArc>) -> Result<Self, Refusal> {
+        let near = |a: (Point2, f64), b: (Point2, f64)| crate::near(a.0, b.0) && (a.1 - b.1).abs() <= KERNEL_TOL;
+        let joined = arcs.windows(2).all(|w| near(w[0].point(1.0), w[1].point(0.0)));
+        let end = self.lead.as_ref().and_then(|l| l.pts.last()).or(self.descent.last()).map(|p| (p.at(), p.depth()));
+        let ends = match (arcs.last(), end) {
+            (Some(a), Some(e)) => near(a.point(1.0), e),
+            (None, _) => true,
+            (Some(_), None) => false,
+        };
+        if !(joined && ends) {
+            return Err(Refusal::new(Stage::Entry, ARCS_BROKEN));
+        }
+        self.arcs = arcs;
+        Ok(self)
+    }
+    /// The exact form of the entry: one arc for each half-turn of a helix
+    /// and of its flat circle; empty for an entry that has no exact form.
+    #[must_use]
+    pub fn arcs(&self) -> &[super::EntryArc] {
+        &self.arcs
     }
     #[must_use]
     pub fn kind(&self) -> EntryKind {

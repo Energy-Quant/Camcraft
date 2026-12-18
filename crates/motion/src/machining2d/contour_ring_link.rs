@@ -10,7 +10,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::Link;
 
-use super::axial_entry::plunge_contour;
+use super::axial_entry::plunge_contour_auto;
 use super::contour::ContourParams;
 use super::contour_link::guard;
 
@@ -31,9 +31,11 @@ pub(super) fn ring_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, z: f
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, p.clearance_z), None);
     }
-    // #4720: a stated feed start takes the dive from the clearance plane.
+    // #4720 / #6459: a stated feed start or positive Auto plunge height takes
+    // the dive directly from clearance to its rapid stop.
     let stated = p.links.approach.feed_start != crate::feed_start::FeedStart::Auto;
-    if !(clear && stated) {
+    let auto_stop = p.links.approach.plunge_height.is_finite() && p.links.approach.plunge_height > 0.0;
+    if !(clear && (stated || auto_stop)) {
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
     }
     let solid = p.over_stock(e2) && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
@@ -45,5 +47,5 @@ pub(super) fn ring_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, z: f
     {
         super::entry_warn::contour_stand_in_dive(b, asked, e2, z);
     }
-    plunge_contour(b, p, e2, z, p.plunge_feed);
+    plunge_contour_auto(b, p, e2, z, hop_z, p.plunge_feed);
 }

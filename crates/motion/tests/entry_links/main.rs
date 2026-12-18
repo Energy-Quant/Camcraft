@@ -7,10 +7,12 @@ mod common;
 
 mod entry_approach;
 mod entry_arc;
+mod contour_stay_down_closed;
 mod entry_ramp_angle;
 mod equal_steps;
 mod feed_start;
 mod ladder_solid_starts;
+mod level_entry_clearance;
 mod level_links;
 mod offset_picks;
 mod pass_start_engagement;

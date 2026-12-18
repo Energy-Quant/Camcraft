@@ -1,26 +1,21 @@
-//! The entries into material, used only when the user chose one: a helix
-//! that ends tangent to the first cut at its start, a ramp along the first
-//! cut, and a plunge (only when asked and the tool can plunge). The helix
-//! and the ramp descend at no more than the user's descent angle. The helix
-//! circle and the ramp stay in the legal room of the tool centre.
+//! The entries into material, used only when the user chose one: the exact
+//! helix (#4895 a1) that ends tangent to the first cut at its start, with
+//! its flat circle as the lead; a ramp along the first cut; and a plunge
+//! (only when asked and the tool can plunge). The helix descends at exactly
+//! the typed angle, the ramp at no more than it. The helix circle and the
+//! ramp stay in the legal room of the tool centre.
 //! Provenance: helical and ramp entries as in public machining handbooks
-//! (Machinery's Handbook, milling entry practice); the limits of the old
-//! planners (`links.rs` `MAX_HELIX_TURNS`, `contour_link.rs`
-//! `MAX_RAMP_LAPS`) kept as caps.
+//! (Machinery's Handbook, milling entry practice); the limit of the old
+//! planners (`contour_link.rs` `MAX_RAMP_LAPS`) kept as a cap.
 
-use super::proof::{Area, Entry, Proof};
+use super::helix_exact::{ExactHelix, HELIX_CORE, HELIX_NO_ROOM};
+use super::proof::{Area, Entry, Lead, Proof};
 use super::room::{Ctx, ROOM_TOL, disc, geo, path_of};
 use super::EntryKind;
 use crate::frame::{PlanePoint, Positive};
 use crate::verdict::Stage;
 use crate::{KERNEL_TOL, Point2, Region};
-use camcraft_geometry::geo2d::arc_points;
-use std::f64::consts::TAU;
 
-/// The helix radii tried: the asked one, then halving.
-const HELIX_TRIES: usize = 4;
-/// The most turns of one helix (the old planners' cap).
-const MAX_HELIX_TURNS: f64 = 1024.0;
 /// The most passes of one ramp along the first cut (two for each of the
 /// old planners' 64 laps).
 const MAX_RAMP_PASSES: f64 = 128.0;
@@ -32,53 +27,76 @@ fn height(ctx: &Ctx<'_>) -> f64 {
     ctx.stage.heights().start() - ctx.depth()
 }
 
-/// The helix entry, if one fits.
+/// The exact helix entry (#4895 a1). When the user asked for the helix, a
+/// helix that does not fit is refused by name ([`HELIX_NO_ROOM`],
+/// [`HELIX_CORE`]): the radius is never made smaller, and no ramp or plunge
+/// is flown in its place. When the helix is only a fallback of another
+/// asked kind, its reason is kept in [`Ctx::rejected`] and the stage tries
+/// on.
 pub(super) fn helix(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
-    let m = ctx.choice.material();
-    let (r, h, tan) = (ctx.r(), height(ctx), m.angle().to_radians().tan());
-    let (s, u, tol) = (ctx.start.at(), ctx.dir, ctx.stage.chord_tol());
-    let asked = m.helix_radius().unwrap_or(0.5 * r);
-    let mut radius = asked;
-    for _ in 0..HELIX_TRIES {
-        if radius <= r + KERNEL_TOL {
-            for ccw in [true, false] {
-                let n = if ccw { Point2::new(-u.y, u.x) } else { Point2::new(u.y, -u.x) };
-                let c = Point2::new(s.x + radius * n.x, s.y + radius * n.y);
-                let ring = geo(arc_points(c, s, if ccw { TAU } else { -TAU }, tol))?;
-                if !ctx.holds(&ring)? {
-                    continue;
-                }
-                let Some(descent) = helix_points(&ring, ctx.stage.heights().start(), h, TAU * radius * tan)? else { continue };
-                let pitch = Positive::new(Stage::Entry, TAU * radius * tan)?;
-                let proof = Proof::IntoMaterial { area: disc(c, radius + ROOM_TOL)?, angle_or_pitch: pitch };
-                let made = Entry::new(EntryKind::Helix, vec![ctx.above(s)?], descent, proof, ctx.choice, ctx.tool());
-                if let Some(e) = ctx.checked(EntryKind::Helix, made) {
-                    if radius < asked {
-                        ctx.note(format!("entry: the helix fits only under its radius - flown at {radius:.3} mm"))?;
-                    }
-                    return Ok(Some(e));
-                }
-            }
+    match exact_helix(ctx)? {
+        Ok(e) => Ok(Some(e)),
+        Err(why) if ctx.choice.asked() == EntryKind::Helix => Err(why),
+        Err(why) => {
+            ctx.checked::<Entry>(EntryKind::Helix, Err(why));
+            Ok(None)
         }
-        radius *= 0.5;
     }
-    Ok(None)
 }
 
-/// The points of a helix on `ring` (a full turn from the cut start back to
-/// it) from depth `top` down by `h` at `pitch` per turn; it ends on the cut
-/// start. `None` above the caps (the helix does not fit); a point that
-/// is not finite is refused by name (#4407), not taken as "does not fit".
-fn helix_points(ring: &[Point2], top: f64, h: f64, pitch: f64) -> Result<Option<Vec<PlanePoint>>, crate::Refusal> {
-    let Some(per) = ring.len().checked_sub(1).filter(|n| *n > 0) else { return Ok(None) };
-    let turns = (h / pitch).ceil().max(1.0);
-    if !(turns.is_finite() && turns <= MAX_HELIX_TURNS) {
-        return Ok(None);
+/// The helix of the typed radius (default half the tool radius) at the typed
+/// angle, tangent to the first cut at its start: the outer `Err` is a fault
+/// of the geometry, the inner `Err` the named reason why the helix does not
+/// fit. Each hand is tried, counter-clockwise first.
+fn exact_helix(ctx: &mut Ctx<'_>) -> Result<Result<Entry, crate::Refusal>, crate::Refusal> {
+    let m = ctx.choice.material();
+    let (s, u, tol) = (ctx.start.at(), ctx.dir, ctx.stage.chord_tol());
+    let radius = m.helix_radius().unwrap_or(0.5 * ctx.r());
+    // The flat bottom of the tool reaches the tool radius less its corner
+    // radius: a wider helix leaves a core on the floor (#4895 a1 review).
+    let crate::frame::ToolShape::Disc(d) = ctx.tool();
+    let reach = ctx.r() - d.corner_radius();
+    if radius > reach + KERNEL_TOL {
+        return Ok(Err(crate::Refusal::new(Stage::Entry, HELIX_CORE)
+            .at(s)
+            .fix("type a helix diameter of at most twice the flat bottom of the tool (the tool radius less its corner radius)")));
     }
-    // `turns` is a whole number in [1, MAX_HELIX_TURNS]: the cast is exact.
-    let Some(total) = (turns as usize).checked_mul(per).filter(|t| *t <= MAX_DESCENT_POINTS) else { return Ok(None) };
-    let step = h / total as f64;
-    (1..=total).map(|j| PlanePoint::new(ring[j % per], top - step * j as f64)).collect::<Result<Vec<_>, _>>().map(Some)
+    let mut why = crate::Refusal::new(Stage::Entry, HELIX_NO_ROOM)
+        .at(s)
+        .fix("type a smaller helix diameter, pick an entry with room for the helix disc, or pre-drill a hole");
+    for ccw in [true, false] {
+        let n = if ccw { Point2::new(-u.y, u.x) } else { Point2::new(u.y, -u.x) };
+        let c = Point2::new(s.x + radius * n.x, s.y + radius * n.y);
+        if !ctx.circle_clears(c, radius, tol)? {
+            continue;
+        }
+        let end_angle = (s.y - c.y).atan2(s.x - c.x);
+        let h = match ExactHelix::new(c, radius, m.angle(), end_angle, ctx.stage.heights().start(), ctx.depth(), ccw) {
+            Ok(h) => h,
+            Err(r) => return Ok(Err(r.at(c))),
+        };
+        let (mut descent, mut flat) = match h.sampled(tol) {
+            Ok(v) => v,
+            Err(r) => return Ok(Err(r.at(c))),
+        };
+        // The exact end is the cut start: no rounding of the trigonometry.
+        for q in descent.last_mut().into_iter().chain(flat.first_mut()) {
+            *q = ctx.start;
+        }
+        if let Some(q) = flat.last_mut() {
+            *q = ctx.start;
+        }
+        let proof = Proof::IntoMaterial { area: disc(c, radius + ROOM_TOL)?, angle_or_pitch: Positive::new(Stage::Entry, m.angle())? };
+        let approach = vec![PlanePoint::new(h.start_point(), h.start_depth().max(ctx.depth()))?];
+        let made = Lead::new(flat, &ctx.legal_area)
+            .and_then(|lead| Entry::led(EntryKind::Helix, approach, descent, Some(lead), proof, ctx.choice, ctx.tool()))
+            .and_then(|e| e.with_arcs(h.arcs().to_vec()));
+        match made {
+            Ok(e) => return Ok(Ok(e)),
+            Err(r) => why = r,
+        }
+    }
+    Ok(Err(why))
 }
 
 /// The ramp entry along the first cut, if one fits.
@@ -87,7 +105,7 @@ pub(super) fn ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
     let len: f64 = path.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let deg = ctx.choice.material().angle();
     let drop = len * deg.to_radians().tan();
-    if !(drop.is_finite() && drop > KERNEL_TOL) || !ctx.holds(&path)? {
+    if !(drop.is_finite() && drop > KERNEL_TOL) || !ctx.clears(&path, 0.0)? {
         return Ok(None);
     }
     let closed = ctx.cut.curve().closed();
@@ -127,6 +145,9 @@ pub(super) fn plunge(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal>
         return Ok(None);
     }
     let s = ctx.start.at();
+    if !ctx.clears(&[s], 0.0)? {
+        return Ok(None);
+    }
     let proof = Proof::IntoMaterial { area: disc(s, ROOM_TOL)?, angle_or_pitch: Positive::new(Stage::Entry, 90.0)? };
     let made = Entry::new(EntryKind::Plunge, vec![ctx.above(s)?], vec![ctx.start], proof, ctx.choice, ctx.tool());
     Ok(ctx.checked(EntryKind::Plunge, made))

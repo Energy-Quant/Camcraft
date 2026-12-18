@@ -24,7 +24,10 @@
 //! Gate map (#3100): covers post::dialect (turns_rotaries_first), app::operation (first_traverse_posed,
 //! generate), sim::verify (first_traverse_posed).
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SelectPost, SetStock, SetWcsOrigin};
+use camcraft_app::commands::{
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost, SetSetupWcsFromPivot,
+    SetStock, SetWcsOrigin,
+};
 use camcraft_app::geometry::{Point3, IDENTITY_Q};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::operation::{Height, OpParams, OpStatus, SrcRef, Tilt};
@@ -104,6 +107,9 @@ fn face_posted(rig: Rig, a_deg: f64, b_deg: f64, over: f64, post: Option<PostRef
         h.execute(&world, SelectPost::new(&world, p).expect("post"));
     }
     h.execute(&world, SetWcsOrigin::new(&world, Location { pos: Point3::ZERO, rot: IDENTITY_Q }).expect("G54 on the lines"));
+    // #5455: the setup states that G54 is on the rotary lines.
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     let at = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
     let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
@@ -114,6 +120,7 @@ fn face_posted(rig: Rig, a_deg: f64, b_deg: f64, over: f64, post: Option<PostRef
     }
     h.execute(&world, AddTool::new(&world, "EM-0400-2FL", t).expect("tool"));
     let p = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         tilt: Some(Tilt { basis_version: 1, a_deg, b_deg, origin: [0.0, 0.0, ORIGIN_Z] }),
         blend_turns: false,

@@ -8,11 +8,11 @@
 
 use super::*;
 
-use super::plasma_leads_dto::{number, ContourLeadDto, LeadStyleDto};
+use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
 use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto, SignalSpanDto};
 use crate::cl::{ContourRole, Move, PlasmaCut, TorchSpan};
 use crate::operation::{PlasmaComp, PlasmaOp};
-use crate::plasma::{LeadPlan, PathRules};
+use crate::plasma::PathRules;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +89,7 @@ pub struct PlasmaDto {
 
 impl PlasmaDto {
     pub(super) fn from_op(p: &PlasmaOp) -> Self {
+        let leads = LeadKeys::from_plan(&p.leads);
         PlasmaDto {
             clearance_z: p.clearance_z.into(),
             top_z: p.top_z.into(),
@@ -115,15 +116,26 @@ impl PlasmaDto {
             lead_in_rule: p.rules.lead_in.as_ref().map(LeadInRuleDto::from_rule),
             action_points: p.rules.actions.iter().map(ActionPointDto::from_point).collect(),
             tabs: p.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::from_op),
-            lead_in_style: LeadStyleDto::from_style(p.leads.style_in),
-            lead_out_style: LeadStyleDto::from_style(p.leads.style_out),
-            corner_start: p.leads.corner_start,
-            edge_start: p.leads.edge_start,
-            contour_leads: p.leads.contours.iter().map(ContourLeadDto::from_lead).collect(),
-            cut_sequence: p.leads.order.iter().map(|&n| number(n)).collect(),
+            lead_in_style: leads.lead_in_style,
+            lead_out_style: leads.lead_out_style,
+            corner_start: leads.corner_start,
+            edge_start: leads.edge_start,
+            contour_leads: leads.contour_leads,
+            cut_sequence: leads.cut_sequence,
             chain_overrides: p.chain_overrides.iter().map(super::params::ChainOverrideDto::from_op).collect(),
             corner_loops: p.finish.corner_loops.map(CornerLoopsDto::from_loops),
             overcut: p.finish.overcut,
+        }
+    }
+
+    fn lead_keys(&self) -> LeadKeys {
+        LeadKeys {
+            lead_in_style: self.lead_in_style,
+            lead_out_style: self.lead_out_style,
+            corner_start: self.corner_start,
+            edge_start: self.edge_start,
+            contour_leads: self.contour_leads.clone(),
+            cut_sequence: self.cut_sequence.clone(),
         }
     }
 
@@ -156,14 +168,7 @@ impl PlasmaDto {
                 actions: self.action_points.iter().map(ActionPointDto::to_point).collect(),
             },
             tabs: self.tabs.as_ref().map(super::waterjet_dto::JetTabsDto::to_op),
-            leads: LeadPlan {
-                style_in: self.lead_in_style.to_style(),
-                style_out: self.lead_out_style.to_style(),
-                corner_start: self.corner_start,
-                edge_start: self.edge_start,
-                contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
-                order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
-            },
+            leads: self.lead_keys().to_plan(),
             chain_overrides: self.chain_overrides.iter().map(super::params::ChainOverrideDto::to_op).collect(),
             finish: finish_of(self.corner_loops, self.overcut),
         })

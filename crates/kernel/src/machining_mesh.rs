@@ -42,7 +42,7 @@ pub struct MachiningMesh {
     pub positions: Vec<P3>,
     /// Triangles, counter-clockwise seen from outside.
     pub triangles: Vec<[u32; 3]>,
-    /// The record face of each triangle.
+    /// The record face of each triangle (#6594 contract): one entry per triangle, an index into the same body's `record.faces`, dropped only with its triangle (the weld).
     pub tri_face: Vec<u32>,
     /// What was asked and what was measured.
     pub report: MeshReport,

@@ -363,3 +363,68 @@ fn a_notes_only_operation_reads_review_in_the_row_and_the_folded_browser() {
     assert!(browser.iter().any(|t| t.contains("to review")), "folded Browser: {browser:?}");
     assert!(!browser.iter().any(|t| t.contains("Up to date")), "folded Browser: {browser:?}");
 }
+
+#[test]
+fn moving_a_tagged_fixture_updates_live_first_traverse_in_ui_state_and_banner() {
+    use camcraft_app::commands::{MoveFixture, TagFixture};
+    use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
+    use camcraft_app::schema::Location;
+    use std::sync::Arc;
+
+    let mut h = seeded();
+    generate_shallow(&mut h);
+    let os0 = contour_state(&h);
+    assert_eq!(os0.word, Word::UpToDate, "{os0:?}");
+
+    {
+        let st = &mut h.state_mut().state;
+        let clamp = model::spawn(&st.world, "Clamp1");
+        model::set_facets(
+            &st.world,
+            &clamp,
+            cube(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 5.0)).facets.to_vec().into(),
+        );
+        model::set_rev(&st.world, &clamp, 1);
+        let cmd = TagFixture::new(&st.world, "Clamp1", None).expect("tag");
+        st.history.execute(&st.world, cmd);
+    }
+    assert_eq!(contour_state(&h).word, Word::UpToDate);
+
+    // Raise fixture over clearance without regenerating Contour1.
+    {
+        let st = &mut h.state_mut().state;
+        let cmd = MoveFixture::new(&st.world, "Clamp1", Location { pos: Point3::new(0.0, 0.0, 80.0), rot: IDENTITY_Q })
+            .expect("raise");
+        st.history.execute(&st.world, cmd);
+    }
+    let os_high = contour_state(&h);
+    assert_eq!(os_high.word, Word::PostRefused, "{os_high:?}");
+    assert!(os_high.warnings >= 1 && os_high.refusing >= 1, "{os_high:?}");
+    let (line, tone, details) = op_page::status_text(&h.state().state, "Contour1");
+    assert!(line.starts_with("Post refused"), "{line}");
+    assert_eq!(tone, Tone::Error);
+    assert!(details.iter().any(|d| d.contains("fixture top")), "{details:?}");
+
+    // Unchanged frames hit the revision-keyed cache without re-evaluating meshes.
+    {
+        let w = &h.state().state.world;
+        let e = model::find_by_name(w, "Contour1").expect("op");
+        let a = camcraft_app::operation::first_traverse_entity_warnings_cached(w, &e);
+        let b = camcraft_app::operation::first_traverse_entity_warnings_cached(w, &e);
+        assert!(Arc::ptr_eq(&a, &b), "unchanged frame must return cached Arc");
+    }
+
+    // Lower fixture clear without regenerating Contour1.
+    {
+        let st = &mut h.state_mut().state;
+        let cmd = MoveFixture::new(&st.world, "Clamp1", Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q })
+            .expect("lower");
+        st.history.execute(&st.world, cmd);
+    }
+    let os_low = contour_state(&h);
+    assert_eq!((os_low.word, os_low.warnings, os_low.refusing), (Word::UpToDate, 0, 0), "{os_low:?}");
+    let (line, tone, details) = op_page::status_text(&h.state().state, "Contour1");
+    assert!(line.starts_with("OK"), "{line}");
+    assert_eq!(tone, Tone::Ok);
+    assert!(!details.iter().any(|d| d.contains("fixture top")), "{details:?}");
+}

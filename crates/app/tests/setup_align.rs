@@ -64,7 +64,7 @@ fn block_with_blind_hole() -> Mesh {
 }
 
 fn contour_params() -> OpParams {
-    OpParams::Contour {
+    OpParams::Contour { floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: Height::fixed(30.0),

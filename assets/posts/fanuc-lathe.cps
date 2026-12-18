@@ -428,7 +428,7 @@ function oWord() {
 // controls, so all three become spaces; printable ASCII only, capped at
 // 40 characters.
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolQ = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "", toolQ = 0;
 function clean(s) {
   var t = String(s === null || s === undefined ? "" : s);
   t = t.replace(/[()%;]/g, " ").replace(/[^\x20-\x7E]/g, "?").replace(/\s+/g, " ").trim();
@@ -447,6 +447,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") toolKind = clean(value).toUpperCase();
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
   else if (name === "ToolOrientation" && has(value)) toolQ = Math.round(Number(value));
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
@@ -461,10 +464,12 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0 && BLADE_KINDS.indexOf(toolKind) < 0) desc.push("D" + fn(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fn(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fn(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   if (toolQ > 0) desc.push("ORIENTATION " + toolQ);  // #630: the tip the program's points are for
   note(joinDash(["T" + pad2(tNo) + pad2(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0; toolQ = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = ""; toolQ = 0;
 }
 
 function optStr(k, def) {
@@ -503,7 +508,13 @@ function onOpen() {
     gcodeDead = true;
     return;
   }
-  block([inch ? "G20" : "G21", "G18", "G40", "G80", "G99"]);   // unit, ZX plane, no nose comp, feed/rev
+  // #4351: the unit word alone on its block, as the mill post's #901
+  // unitBlock. The rule, as the #4130 post audit read it (relayed in
+  // #4351; the manual was not re-read here): FANUC 0i-F operator's
+  // manual B-64604EN-1/01 (lathe system), inch/metric conversion: G20 /
+  // G21 alone in a block at the program's start.
+  block([inch ? "G20" : "G21"]);
+  block(["G18", "G40", "G80", "G99"]);   // ZX plane, no nose comp, no cycle, feed/rev
 }
 
 // Cutter compensation in the control (M13.11): on a lathe G41/G42 is

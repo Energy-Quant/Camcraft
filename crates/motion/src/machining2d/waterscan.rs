@@ -64,6 +64,10 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
         Some(b) => b,
         None => return Err(GenError::Empty("empty pocket region".into())),
     };
+    // #6069: the ring count is known before a single ring is offset -
+    // refuse a plan past the pass budget by name, as the face, levels
+    // and circular ladders do, before the loop allocates.
+    ring_budget(center, lo, hi, stepover)?;
     // Erosion by more than the diagonal can never be non-empty; the cap
     // only fires if some Clipper path stops shrinking.
     let cap = (dist(lo, hi) / stepover + 10.0).max(16.0) as u32;
@@ -113,6 +117,15 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     // same chord either way; only the walking order differs. FINISH
     // waterline lives in `machining3d::rings` and is not touched here.
     loops.sort_by_key(|(k, _)| std::cmp::Reverse(*k));
+    // #7121: a shattered letter center is hundreds of separate pieces.
+    // A chord from one piece to another leaves the material, and
+    // `chord_clears` refuses it after walking every edge. Doing that
+    // for every pair is cubic in the piece count (40 pieces 130 ms, 80
+    // pieces 771 ms, 160 pieces 5.8 s, 400 pieces no answer in 10 s,
+    // one level, debug). Pieces that are not the same one are skipped
+    // before that walk. The chains stay the same: a skipped candidate
+    // would have failed `chord_clears`.
+    let homes = loop_homes(center, &loops)?;
     // Phase 2: chain. A chord to a loop's entry point must clear the
     // region and properly cross neither any ring of the level nor any
     // chord of its own chain (earlier join chords are real cut paths
@@ -150,6 +163,11 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
             let mut next = None;
             for j in 0..loops.len() {
                 if used[j] || loops[j].0.abs_diff(last_k) > 1 {
+                    continue;
+                }
+                if let (Some(a), Some(b)) = (homes[last], homes[j])
+                    && a != b
+                {
                     continue;
                 }
                 let entry = loops[j].1[0];
@@ -210,6 +228,52 @@ pub(super) fn waterline_passes(center: &Region, stepover: f64, climb: bool) -> R
     Ok(passes)
 }
 
+/// The connected piece of `center` that holds each planned loop, or
+/// `None` when the loop's entry is not in exactly one piece. A chord
+/// between two pieces leaves the material, so the chain search skips
+/// that pair (#7121). One piece - a plain pocket, or a pocket and its
+/// holes - keeps every candidate, and the chains are unchanged.
+fn loop_homes(center: &Region, loops: &[(u32, Vec<Point2>)]) -> Result<Vec<Option<u32>>, GenError> {
+    let pieces = center.loops().iter().filter(|l| l.area() > 0.0).count();
+    if pieces <= 1 {
+        return Ok(vec![Some(0); loops.len()]);
+    }
+    let parts = super::pocket_hsm::components(center)?;
+    if parts.len() <= 1 {
+        return Ok(vec![Some(0); loops.len()]);
+    }
+    let mut homes = Vec::with_capacity(loops.len());
+    for (_, pts) in loops {
+        let p = pts[0];
+        let mut home = None;
+        for (i, part) in parts.iter().enumerate() {
+            if part.contains(p) || super::ring::on_boundary(part, p) {
+                if home.is_some() {
+                    home = None;
+                    break;
+                }
+                home = Some(i as u32);
+            }
+        }
+        homes.push(home);
+    }
+    Ok(homes)
+}
+
+/// Refuses a `stepover` that would tile `center` (bounds `lo`..`hi`) in
+/// more rings than [`super::MAX_PASSES`] (#6069). Ring k is non-empty
+/// only while `k * stepover` is under the area's inradius, so the ring
+/// count is the inradius over the step, plus the area itself. The
+/// inradius is bounded twice: the inscribed disc fits the bounding box
+/// (half its smaller side) and its area fits the region's (`pi r^2 <=
+/// area`); the smaller bound keeps a long thin diagonal slot, whose box
+/// is large, from being refused for rings it never tiles.
+pub(super) fn ring_budget(center: &Region, lo: Point2, hi: Point2, stepover: f64) -> Result<(), GenError> {
+    let boxed = 0.5 * (hi.x - lo.x).min(hi.y - lo.y);
+    let disc = (center.area().abs() / std::f64::consts::PI).sqrt();
+    super::face::pass_budget("stepover", boxed.min(disc), stepover)
+}
+
 /// The join chords of a chain: one per consecutive loop pair, running
 /// from the closing point of the earlier loop - its entry point - to
 /// the entry point of the next. These are cut paths exactly like the
@@ -257,4 +321,41 @@ pub(super) fn scan_row(region: &Region, y: f64, upper_inclusive: bool) -> Vec<(f
         k += 2;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(pts: [(f64, f64); 4]) -> Region {
+        let l = Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
+        Region::new(vec![l]).expect("region")
+    }
+
+    fn budget(c: &Region, step: f64) -> Result<(), GenError> {
+        let (lo, hi) = c.bounds().expect("bounds");
+        ring_budget(c, lo, hi, step)
+    }
+
+    // #6069 boundary: a square of side s has inradius s / 2, so at a
+    // 0.001 mm step s = 200 mm is exactly MAX_PASSES rings.
+    #[test]
+    fn the_ring_budget_holds_just_under_and_refuses_just_over() {
+        let sq = |s: f64| rect([(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)]);
+        assert!(budget(&sq(199.998), 0.001).is_ok(), "99 999 rings is inside the budget");
+        match budget(&sq(200.002), 0.001) {
+            Err(GenError::Invalid(m)) => assert!(m.contains("stepover") && m.contains("passes"), "{m}"),
+            other => panic!("100 001 rings was not refused by name: {other:?}"),
+        }
+    }
+
+    // A 300 x 0.5 mm slot laid at 45 degrees: its box is ~212 mm square,
+    // but its inradius is 0.25 mm - 250 rings at 0.001 mm, not 106 000.
+    #[test]
+    fn a_thin_diagonal_slot_is_not_refused_for_its_bounding_box() {
+        let (c, s) = (std::f64::consts::FRAC_1_SQRT_2, 300.0);
+        let w = 0.5;
+        let slot = rect([(0.0, 0.0), (s * c, s * c), (s * c - w * c, s * c + w * c), (-w * c, w * c)]);
+        assert!(budget(&slot, 0.001).is_ok(), "{:?}", budget(&slot, 0.001));
+    }
 }

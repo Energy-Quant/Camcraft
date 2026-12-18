@@ -1,7 +1,8 @@
 //! The trunnion-mount rows of a setup's Machine page (#3592): where the
 //! AC trunnion's A pivot stands on the table for this setup (it wins
 //! over the machine file's), and the point the work offset is set on.
-//! Each committed edit is one undoable `SetupTrunnion` command. Drawn
+//! Each committed edit is one undoable `SetupTrunnion` command (one drag
+//! is one edit: `xyz_rows.rs`, #5465). Drawn
 //! only when the machine is an AC trunnion (an A rotary that carries a C
 //! rotary), or when the setup states a mount that must stay clearable.
 //! Provenance: our own page law over `camcraft_app::setup_trunnion`; no
@@ -10,11 +11,11 @@
 use egui::{ComboBox, RichText, Ui};
 
 use camcraft_app::setup_trunnion::{self, WorkDatum};
-use camcraft_app::units::{self, Unit};
+use camcraft_app::units;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::numeric::{Field, UNBOUNDED, add};
+use super::xyz_rows::xyz_rows;
 
 /// The heading the section draws (the structural twin reads it).
 pub(crate) const HEADING: &str = "Trunnion mount";
@@ -33,33 +34,6 @@ fn choice_of(d: Option<WorkDatum>) -> usize {
         Some(WorkDatum::PartWcs) => 2,
         Some(WorkDatum::Machine(_)) => 3,
     }
-}
-
-/// Three length fields for `value` (mm), one row for each axis so that
-/// they fit a narrow pane; the edited triple when one is committed.
-/// `what` names the triple for the fields' accessible names.
-fn xyz_rows(ui: &mut Ui, u: Unit, what: &str, value: [f64; 3]) -> Option<[f64; 3]> {
-    let mut out = None;
-    for (i, axis) in ["X", "Y", "Z"].into_iter().enumerate() {
-        ui.horizontal(|ui| {
-            // #5038: the seam's commit policy - focus without typing writes nothing.
-            let mut d = units::to_display(value[i], u);
-            let speed = if u == Unit::Millimeters { 0.1 } else { 0.1 / 25.4 };
-            let label = ui.label(format!("{what} {axis}"));
-            let suffix = format!(" {}", u.suffix());
-            let field = Field { suffix: &suffix, ..Field::new(speed) };
-            let resp = add(ui, &mut d, UNBOUNDED, field).labelled_by(label.id);
-            if resp.changed() {
-                let mm = units::from_display(d, u);
-                if (mm - value[i]).abs() > 1e-9 {
-                    let mut next = value;
-                    next[i] = mm;
-                    out = Some(next);
-                }
-            }
-        });
-    }
-    out
 }
 
 /// The section, for setup `ctx` (`None` - the implicit context).
@@ -95,7 +69,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         send(state, on.then(|| file_pivot.unwrap_or([0.0; 3])), datum);
     }
     if let Some(p) = pivot
-        && let Some(next) = xyz_rows(ui, u, "Trunnion pivot", p)
+        && let Some(next) = xyz_rows(ui, u, "Trunnion pivot", name, p, None)
     {
         send(state, Some(next), datum);
     }
@@ -124,7 +98,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         send(state, pivot, next);
     }
     if let Some(WorkDatum::Machine(v)) = datum
-        && let Some(next) = xyz_rows(ui, u, "Work datum", v)
+        && let Some(next) = xyz_rows(ui, u, "Work datum", name, v, None)
     {
         send(state, pivot, Some(WorkDatum::Machine(next)));
     }

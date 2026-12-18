@@ -55,7 +55,7 @@ fn setup_world() -> (flecs_ecs::prelude::World, History) {
 }
 
 fn pocket_params(strategy: PocketStrategy) -> OpParams {
-    OpParams::Pocket { pass_start: Default::default(),
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
         links: Links::PLANAR,
         stepover: 2.0,
         stock_to_leave: 0.0,
@@ -90,7 +90,7 @@ fn raw_operation(params: OpParams) -> camcraft_app::schema::Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
@@ -242,7 +242,9 @@ fn v63_pocket_adaptive_opens_as_adaptive2d_with_identical_toolpath() {
     // Pocket+Adaptive generator on upstream/main e2ed62d0b (after #2004 / PR
     // #2013 dropped the air-cutting Top Z=20 level when stock_top <= top_z,
     // leaving only the Z=18 level). This expectation never reads migrated
-    // params.
+    // params. #7113 (PR #7154) later scaled the Offset-rings fallback feed
+    // by the chip-thinning factor of the 0.45 load (F800 -> F795.99); the
+    // points stayed the same, so only the F words of the record moved.
     assert_eq!(
         migrated_cl,
         include_str!("golden/pocket_adaptive_v63.cl"),

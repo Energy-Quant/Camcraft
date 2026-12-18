@@ -19,8 +19,16 @@ use crate::egui_app::tests::{ShellUi, frame};
 
 type H = Harness<'static, ShellUi>;
 
+/// The standard test window.
+const STANDARD: egui::Vec2 = egui::Vec2::new(1366.0, 768.0);
+
 /// The shell with an operation open on Passes; its draft is retyped to `ty`.
 fn shell(ty: OpType) -> H {
+    shell_at(ty, STANDARD)
+}
+
+/// [`shell`] in a window of `size`.
+fn shell_at(ty: OpType, size: egui::Vec2) -> H {
     let mut state = opened(pocket(Entry3D::Plunge));
     if ty != OpType::Pocket {
         // The open operation is a Pocket; retyping a Pocket to a Pocket would reseed the draft.
@@ -30,7 +38,7 @@ fn shell(ty: OpType) -> H {
     state.op_tab = SEC_PASSES;
     let mut sh = ShellUi::blank();
     sh.state = state;
-    let mut h = Harness::builder().with_size(egui::Vec2::new(1366.0, 768.0)).build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(size).build_ui_state(frame, sh);
     h.run_steps(3);
     h
 }
@@ -97,8 +105,49 @@ fn enter_on_a_face_opens_heights_and_shows_the_staged_depths_choice() {
     assert_eq!(h.state().state.op_tab, SEC_HEIGHTS);
     assert!(h.query_by_label_contains("Stage down to Cut Z").is_some(), "the staged-depths choice shows");
     assert_eq!(draft(&h), before);
-    h.run_steps(8);
+    // #7202: the request waits for its field up to the frame limit, then
+    // ends with a status line.
+    h.run_steps(usize::try_from(field_find::FRAME_LIMIT).unwrap_or(usize::MAX) + 2);
     assert_eq!(field_find::open_requests(&h.ctx), 0, "an unused request is dropped");
+    let status = h.state().state.status.to_string();
+    assert_eq!(status, "Field search: Stepdown did not take the focus", "the end is named");
+}
+
+#[test]
+fn a_search_whose_page_is_left_says_nothing_on_a_later_page() {
+    // #7202 (review): a Face draws no Stepdown field here, so the request
+    // stays open; the user leaves the page before it ends.
+    let mut h = shell(OpType::Face);
+    search_enter(&mut h, "Stepdown");
+    assert_eq!(field_find::open_requests(&h.ctx), 1, "the request waits for its field");
+    let page = h.state().state.ui_target.clone();
+    h.state_mut().state.ui_target = crate::state::UiTarget::Stock;
+    h.run_steps(usize::try_from(field_find::FRAME_LIMIT).unwrap_or(usize::MAX) + 2);
+    h.state_mut().state.ui_target = page;
+    let status = h.state().state.status.to_string();
+    h.run_steps(3);
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "the abandoned request is dropped");
+    assert_eq!(h.state().state.status.to_string(), status, "and the page says nothing of it");
+}
+
+/// Break-through sits low on Heights: at these sizes the row starts out
+/// of view and must scroll in before its control can take the focus.
+fn break_through_takes_the_focus(ty: OpType, size: egui::Vec2) {
+    let mut h = shell_at(ty, size);
+    let before = draft(&h);
+    search_enter(&mut h, "break-through");
+    assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?} at {size:?}");
+    assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?} at {size:?}: the control has the focus");
+    assert_eq!(draft(&h), before, "{ty:?} at {size:?}: the draft is as it was");
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "{ty:?} at {size:?}: the request ended on the focus");
+}
+
+#[test]
+fn break_through_on_a_drill_takes_the_focus_at_1280_by_720() {
+    // #7202: the pin. Before the fix the request was used up in the frame
+    // the row was first drawn, out of view, and the focus never came.
+    break_through_takes_the_focus(OpType::Drill, egui::Vec2::new(1280.0, 720.0));
+    break_through_takes_the_focus(OpType::Drill, STANDARD);
 }
 
 #[test]

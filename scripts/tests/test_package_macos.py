@@ -152,7 +152,7 @@ class MacPackageTest(unittest.TestCase):
         for arch in arches:
             target = root / "target" / f"{arch}-apple-darwin" / "release"
             target.mkdir(parents=True)
-            for name in ("camcraft-ui", "camcraft-cli", "post"):
+            for name in ("camcraft-ui", "camcraft-cli", "camcraft-sim", "post"):
                 executable = target / name
                 executable.write_text("fixture executable")
                 executable.chmod(0o755)
@@ -199,11 +199,11 @@ class MacPackageTest(unittest.TestCase):
                   if tool == "lipo" and "-verify_arch" in args]
         self.assertEqual(checks, [
             (binary, ["arm64"])
-            for binary in ("camcraft-ui", "camcraft-cli", "post")
+            for binary in ("camcraft-ui", "camcraft-cli", "camcraft-sim", "post")
         ])
         self.assertFalse(any(tool == "lipo" and "-create" in args for tool, *args in self.calls))
         signatures = [call for call in self.calls if call[0] == "codesign" and "--sign" in call]
-        self.assertEqual([Path(call[-1]).name for call in signatures], ["camcraft-cli", "post", "CamCraft.app"])
+        self.assertEqual([Path(call[-1]).name for call in signatures], ["camcraft-cli", "camcraft-sim", "post", "CamCraft.app"])
         for call in signatures:
             self.assertEqual(call[call.index("--sign") + 1], "-")
             self.assertIn("--timestamp=none", call)
@@ -257,6 +257,7 @@ class MacPackageTest(unittest.TestCase):
                 steps.append(("delete", target))
         self.assertEqual(steps, [
             ("sign", "camcraft-cli"),
+            ("sign", "camcraft-sim"),
             ("sign", "post"),
             ("sign", "CamCraft.app"),
             ("verify", "CamCraft.app"),
@@ -299,12 +300,12 @@ class MacPackageTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.packages(), [f"{UNIVERSAL_OUTPUT}.dmg", f"{UNIVERSAL_OUTPUT}.zip"])
         creates = [args for tool, *args in self.calls if tool == "lipo" and "-create" in args]
-        self.assertEqual(len(creates), 3)
+        self.assertEqual(len(creates), 4)
         checks = [(Path(args[0]).name, args[2:]) for tool, *args in self.calls
                   if tool == "lipo" and "-verify_arch" in args]
         self.assertEqual(checks, [
             (binary, [arch])
-            for binary in ("camcraft-ui", "camcraft-cli", "post")
+            for binary in ("camcraft-ui", "camcraft-cli", "camcraft-sim", "post")
             for arch in ("arm64", "x86_64")
         ])
 

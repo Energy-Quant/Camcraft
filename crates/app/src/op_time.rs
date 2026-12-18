@@ -28,6 +28,8 @@ pub struct OpTime {
     pub cut_s: f64,
     /// Rapid time (air), seconds.
     pub rapid_s: f64,
+    /// The drill-cycle dwells, seconds: a part of `cut_s` (#7222).
+    pub dwell_s: f64,
 }
 
 impl OpTime {
@@ -50,7 +52,16 @@ pub fn cached(world: &World, e: &Entity) -> Option<OpTime> {
 /// The walk itself: every move and cycle of one path.
 fn tally(tp: &crate::schema::Toolpath) -> OpTime {
     let (cut_mm, rapid_mm, cut_s, rapid_s) = crate::tool_list::tally(&tp.path.moves, &tp.path.cycles);
-    OpTime { cut_mm: finite(cut_mm), rapid_mm: finite(rapid_mm), cut_s: finite(cut_s), rapid_s: finite(rapid_s) }
+    // #7222: the dwells `tally` adds into `cut_s`, by its own filter
+    // (a fold from +0.0: an empty f64 `sum` is -0.0).
+    let dwell_s = tp.path.cycles.iter().map(|c| c.dwell).filter(|d| d.is_finite() && *d > 0.0).fold(0.0, |a, d| a + d);
+    OpTime {
+        cut_mm: finite(cut_mm),
+        rapid_mm: finite(rapid_mm),
+        cut_s: finite(cut_s),
+        rapid_s: finite(rapid_s),
+        dwell_s: finite(dwell_s),
+    }
 }
 
 /// The estimate a person or an agent is shown: only for a current
@@ -77,13 +88,17 @@ pub fn clock(secs: f64) -> String {
 }
 
 /// An MCP operation row with the estimate added (#6108): `est_s`,
-/// `est_cut_s` and `est_rapid_s` in seconds, or no key at all for an
-/// operation that is not current.
+/// `est_cut_s` and `est_rapid_s` in seconds, `est_dwell_s` (a part of
+/// `est_cut_s`), `est_feed_mm` and `est_rapid_mm` (#7222), or no key at
+/// all for an operation that is not current.
 pub(crate) fn with_json(mut v: Value, world: &World, e: &Entity) -> Value {
     if let Some(t) = estimate(world, e) {
         v["est_s"] = json!(t.secs());
         v["est_cut_s"] = json!(t.cut_s);
         v["est_rapid_s"] = json!(t.rapid_s);
+        v["est_dwell_s"] = json!(t.dwell_s);
+        v["est_feed_mm"] = json!(t.cut_mm);
+        v["est_rapid_mm"] = json!(t.rapid_mm);
     }
     v
 }

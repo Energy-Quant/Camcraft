@@ -16,13 +16,12 @@ mod chains;
 mod ends;
 mod profile;
 mod validate;
-mod vec3;
+pub(crate) mod vec3;
 
 use std::collections::HashMap;
 
 use solidcore::kernel::CancelToken;
-use solidcore_record::brep::{Brep, Surface};
-
+pub use crate::brep_view::{FaceKind, face_kind, faces_of};
 use crate::machining_mesh::MachiningMesh;
 use crate::solidcore_step::StepSolid;
 use crate::{KernelError, P3};
@@ -60,22 +59,6 @@ pub const END_SQUARE_DEG: f64 = 0.5;
 pub const END_BELOW_CREST_MM: f64 = 0.05;
 /// The default face budget of the helix fit.
 pub const DEFAULT_MAX_FIT_FACES: usize = 4096;
-
-/// What the detector needs to know of one B-rep face.
-#[derive(Debug, Clone, PartialEq)]
-pub enum FaceKind {
-    /// A plane: a point on it and its normal (any length, not zero).
-    Plane { origin: P3, normal: P3 },
-    /// A cylinder: a point on its axis, the axis direction, the radius.
-    Cylinder { origin: P3, axis: P3, radius: f64 },
-    /// A cone: `radius(v) = radius_at_origin + v tan(half_angle)`, with `v`
-    /// measured from `origin` along `axis`.
-    Cone { origin: P3, axis: P3, radius_at_origin: f64, half_angle: f64 },
-    /// A B-spline face (plain or rational): a flank candidate.
-    Spline,
-    /// Any other surface.
-    Other,
-}
 
 /// The detector's own view of a solid: its faces and its closed mesh, with
 /// the record face of each triangle.
@@ -213,48 +196,6 @@ pub struct ThreadFind {
     pub thread_faces: Vec<u32>,
     /// The record faces next to the thread, sorted.
     pub end_faces: Vec<u32>,
-}
-
-/// The detector view of one record face (`Plane` and `PlaneThrough` are both
-/// planes). A face whose frame is degenerate reads as `Other`.
-pub fn face_kind(surface: &Surface) -> FaceKind {
-    use vec3::{cross, norm, sub};
-    let kind = match surface {
-        Surface::Plane { origin, u_axis, v_axis } => {
-            FaceKind::Plane { origin: *origin, normal: cross(*u_axis, *v_axis) }
-        }
-        Surface::PlaneThrough { origin, u_point, v_point } => FaceKind::Plane {
-            origin: *origin,
-            normal: cross(sub(*u_point, *origin), sub(*v_point, *origin)),
-        },
-        Surface::Cylinder { frame, radius } => FaceKind::Cylinder {
-            origin: frame.origin,
-            axis: cross(frame.x_axis, frame.y_axis),
-            radius: *radius,
-        },
-        Surface::Cone { frame, radius_at_origin, half_angle } => FaceKind::Cone {
-            origin: frame.origin,
-            axis: cross(frame.x_axis, frame.y_axis),
-            radius_at_origin: *radius_at_origin,
-            half_angle: *half_angle,
-        },
-        Surface::Spline { .. } | Surface::RationalSpline { .. } => FaceKind::Spline,
-        _ => FaceKind::Other,
-    };
-    let direction = match &kind {
-        FaceKind::Plane { normal, .. } => Some(*normal),
-        FaceKind::Cylinder { axis, .. } | FaceKind::Cone { axis, .. } => Some(*axis),
-        _ => None,
-    };
-    match direction {
-        Some(d) if norm(d).is_nan() || norm(d) <= 1e-12 => FaceKind::Other,
-        _ => kind,
-    }
-}
-
-/// The detector view of each face of a record, in record order.
-pub fn faces_of(record: &Brep) -> Vec<FaceKind> {
-    record.faces.iter().map(|f| face_kind(&f.surface)).collect()
 }
 
 /// Detect the modeled threads of one solid and its machining mesh.

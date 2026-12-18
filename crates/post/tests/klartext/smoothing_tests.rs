@@ -55,14 +55,14 @@ fn a_finish_ask_writes_t_only_and_the_section_end_resets_it() {
     // Before the first move of the section, after the spindle and coolant.
     assert_eq!(b[on - 2], "M9", "{b:#?}");
     assert!(b[on + 1].starts_with("L X+10 Y+0 R0 FMAX"), "{b:#?}");
-    // The reset ends the first section, before its M9 and M5.
+    // The reset ends the first section. The second section has the same tool and
+    // speed, so the spindle runs on (#6547): M9 and M5 come once, at the end.
     let reset = b.iter().position(|l| l == "CYCL DEF 32.1").expect("the reset");
     assert_eq!(b[reset - 1], "CYCL DEF 32.0 TOLERANCE");
-    assert_eq!(b[reset + 1..reset + 3], ["M9", "M5"]);
+    assert!(!b[reset + 1..].iter().take_while(|l| !l.starts_with("L X")).any(|l| l == "M9" || l == "M5"), "{b:#?}");
     // One cycle 32 and one reset: the second section has no ask.
     assert_eq!(b.iter().filter(|l| *l == "CYCL DEF 32.0 TOLERANCE").count(), 2, "{b:#?}");
-    let second = b.iter().rposition(|l| l.starts_with("TOOL CALL 2 ")).unwrap();
-    assert!(second > reset, "{b:#?}");
+    assert_eq!(b.iter().filter(|l| l.starts_with("TOOL CALL 2 ")).count(), 1, "{b:#?}");
 }
 
 #[test]

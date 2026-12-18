@@ -75,11 +75,12 @@ pub(super) fn laser_op() -> LaserOp {
         linearize: None,
         picks: Default::default(),
         finish: Default::default(),
+        leads: Default::default(),
     }
 }
 
 /// A laser document: the laser cutter mounted, the head, the plate.
-fn laser_doc() -> (World, History) {
+pub(super) fn laser_doc() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let m = machine::parse_mch(LASER).expect("valid laser");

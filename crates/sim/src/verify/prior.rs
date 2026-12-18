@@ -137,6 +137,15 @@ pub(super) fn acquit_reach_by_prior(
     // upright test below reads only the END pose - a return home from
     // a lean swings the holder through material outside this disc.
     let turning = super::sweep::turning_moves(path);
+    // Exact O(1) upper bound across the entire prior grid: when every finite
+    // column in `prior` sits at or below `global_top` (and no column is
+    // unknown or laid), any band at height >= global_top + z_tol clears all
+    // prior material without scanning thousands of cells per sample point.
+    // The outer move shortcut is strictly limited to straight moves (where Z
+    // is monotonic between endpoints); arcs still sample `reach_points`.
+    let global_top = prior.grid().and_then(|d| crate::stock_sim::sure_top(d, None));
+    // #7104: a band over its disc's block maxima is over the disc itself.
+    let blocks = super::prior_bound::BlockMax::new(prior);
     warns.retain(|w| {
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
@@ -146,10 +155,24 @@ pub(super) fn acquit_reach_by_prior(
         if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
             return true;
         }
-        let over = reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
+        let over = (m.arc.is_none()
+            && m.from.z.is_finite()
+            && m.to.z.is_finite()
+            && global_top.is_some_and(|g| {
+                bands.iter().all(|&(above, _, _)| m.from.z.min(m.to.z) + above >= g + z_tol)
+            }))
+            || reach_points(m, chord_tol, step).iter().all(|&(p, z)| {
             bands.iter().all(|&(above, band_r, _)| {
+                if let Some(g) = global_top
+                    && z + above >= g + z_tol
+                {
+                    return true;
+                }
                 let rad = band_r + grow;
                 let over = |top: f64| z + above >= top + z_tol;
+                if blocks.as_ref().and_then(|b| b.bound(prior, p, rad)).is_some_and(over) {
+                    return true;
+                }
                 match prior_surface(prior, p, rad) {
                     Some(top) => over(top),
                     // No column centre under the disc. Wholly past the

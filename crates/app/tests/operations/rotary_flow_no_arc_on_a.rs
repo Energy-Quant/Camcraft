@@ -16,7 +16,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::commands::{CreateOperation, GenerateOperation, History, SelectPost};
+use camcraft_app::commands::{
+    CreateOperation, CreateSetup, GenerateOperation, History, SelectPost, SetSetupWcsFromPivot,
+};
 use camcraft_app::geometry::feature;
 use camcraft_app::model;
 use camcraft_app::multiaxis::RotaryLinkStyle;
@@ -134,6 +136,13 @@ fn every_link_style_posts_on_the_tormach_4th_axis() {
         &world,
         SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
     );
+    // #5455: the fixture's A states its line through the work offset
+    // origin, so the setup states its WCS origin on the pivot.
+    if camcraft_app::setup::names(&world).is_empty() {
+        History::default().execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    }
+    let setup = camcraft_app::setup::names(&world).into_iter().next().expect("a setup");
+    History::default().execute(&world, SetSetupWcsFromPivot::new(&world, &setup, Some([0.0; 3])).expect("pivot"));
     let out = std::env::temp_dir().join(format!("camcraft_6324_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);

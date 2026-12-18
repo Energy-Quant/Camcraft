@@ -5,6 +5,8 @@ mod arc;
 mod block;
 mod block_codes;
 mod comp;
+// #4784: the stated D reading of a simulated program.
+mod comp_reading;
 mod comp_offset;
 mod cycle;
 mod cycle_expand;
@@ -27,6 +29,7 @@ pub mod types;
 
 pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
 pub use comp::CutterRadii;
+pub use comp_reading::{check_span_tools, DReading};
 pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
@@ -50,4 +53,18 @@ pub fn parse(program: &str) -> Result<ParsedProgram, GcodeError> {
 /// Returns a line-numbered [`GcodeError`] on syntax, modal, unit, reference, arc, or cycle failures.
 pub fn parse_with(program: &str, options: &ParseOptions) -> Result<ParsedProgram, GcodeError> {
     interp::interpret(program, options)
+}
+
+/// Parse with a cumulative move budget across all sections. Canned cycles are
+/// charged by their expansion estimate before execution. Held cutter-compensation
+/// moves also count while they are being buffered.
+///
+/// # Errors
+/// Returns a line-numbered error if parsing fails or a block exceeds the move budget.
+pub fn parse_with_move_limit(
+    program: &str,
+    options: &ParseOptions,
+    max_moves: usize,
+) -> Result<ParsedProgram, GcodeError> {
+    interp::interpret_bounded(program, options, max_moves)
 }

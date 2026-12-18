@@ -29,6 +29,7 @@ fn contour() -> OpParams {
     OpParams::Contour {
         tilt: None,
         stock_to_leave: 0.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(12.0),
         retract_z: Height::fixed(8.0),
         top_z: Height::fixed(5.0),
@@ -62,6 +63,7 @@ fn face(cut_z: f64) -> OpParams {
         blend_turns: false,
         blend_radius: None,
         stepover: 4.0,
+        floor_stock: 0.0,
         clearance_z: Height::fixed(30.0),
         cut_z: Height::fixed(cut_z),
         top_z: None,
@@ -250,7 +252,7 @@ fn a_shank_in_the_part_stays_convicted_when_its_holder_is_over_the_prior() {
     assert!(
         tp.warnings
             .iter()
-            .any(|w| matches!(w, Warning::ShankHit { at, part: true }
+            .any(|w| matches!(w, Warning::ShankHit { at, part: true, .. }
             if tp.path.moves.get(*at).is_some_and(|m| m.kind != MoveKind::Rapid))),
         "the solid law's feed shank collision must survive the reach reread: {:?}",
         tp.warnings,

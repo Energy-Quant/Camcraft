@@ -90,6 +90,11 @@ nearest a point you give, within the tab width plus the kerf radius; the
 other tabs keep their places. A point that names no automatic tab, or two
 points that name the same one, are refused by name. MCP `edit_operation`
 sets the list with `{"tabs": {"suppress": [[x, y]]}}`.
+**Automatic tabs start offset** (Passes tab) moves the first automatic
+tab of each contour this far along its cut from the middle of its longest
+edge; the others follow, the count stays, and the offset wraps around the
+contour. 0 (the default) lays the tabs where they always were. MCP
+`edit_operation` sets it with `{"tabs": {"start_offset": 10}}`.
 
 **Corner loops and overcut.** As on [Plasma Profile](@/guide/operations/operations-plasma.md),
 an outside corner that turns the cut by a stated angle or more can get a

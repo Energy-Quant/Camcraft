@@ -3,10 +3,12 @@
 //! refused by name; a hole whose columns all cross the solid (a pocket
 //! open from below, the buried wavefront's kin) is dropped silently as
 //! before; and the 3-axis waterline over the window does not change.
+//! A long buried hole with one short open mouth is refused too: the
+//! open-column test reads every point of the hole loop, not a sample.
 //!
 //! Provenance: our own made-up blocks; no vendor material.
 
-use super::{control, finish, p3};
+use super::{R, TOL, control, finish, p3};
 use camcraft_motion::finishing3d::waterline;
 use camcraft_motion::geometry::Triangle;
 use camcraft_motion::machining2d::GenError;
@@ -68,6 +70,53 @@ fn pocket_from_below() -> Vec<Triangle> {
     cap(&mut f, BLOCK, 16.0, true);
     frame(&mut f, BLOCK, WIN, 0.0, false);
     f
+}
+
+/// Round cavity of the mouth fixture: centre, radius, polygon sides.
+const CAV: (f64, f64, f64, usize) = (20.0, 15.0, 11.0, 256);
+/// The cavity's roof, high over the band (no level's ball reaches it).
+const ROOF: f64 = 14.5;
+
+/// A round cavity open from below whose roof is solid except one square
+/// shaft to the top face: the mouth. The shaft is centred on the hole
+/// loop at angle `at` and only 0.06 mm wider than the column, so the
+/// open column stands over one or two of the loop's many points only.
+/// Measured at the band's levels (Z 6, 5.225, 5): the hole loop has 768
+/// points and only points 538 and 539 stand clear, which the old
+/// 1-in-3 sample (`len / 256`) skipped at every level.
+fn cavity_with_mouth(at: f64) -> Vec<Triangle> {
+    let (cx, cy, rad, n) = CAV;
+    let ring = rad - R;
+    let (ox, oy) = (cx + ring * at.cos(), cy + ring * at.sin());
+    let h = R - TOL + 0.06;
+    let shaft = (ox - h, oy - h, ox + h, oy + h);
+    let sq = (cx - rad, cy - rad, cx + rad, cy + rad);
+    let mut f = Vec::new();
+    walls(&mut f, BLOCK, 0.0, 16.0, true);
+    let v = |k: usize| {
+        let a = std::f64::consts::TAU * k as f64 / n as f64;
+        (cx + rad * a.cos(), cy + rad * a.sin())
+    };
+    for k in 0..n {
+        let (a, b) = (v(k + 1), v(k));
+        quad(&mut f, [a.0, a.1, 0.0], [b.0, b.1, 0.0], [b.0, b.1, ROOF], [a.0, a.1, ROOF]);
+    }
+    frame(&mut f, sq, shaft, ROOF, false);
+    walls(&mut f, shaft, ROOF, 16.0, false);
+    frame(&mut f, BLOCK, shaft, 16.0, true);
+    frame(&mut f, BLOCK, sq, 0.0, false);
+    f
+}
+
+#[test]
+fn contour5d_refuses_a_long_buried_hole_with_a_short_open_mouth() {
+    let e = contour5d(&cavity_with_mouth(0.3), &finish(6.0, 5.0), &control(15.0, 0.0, Some(60.0)), None).err();
+    match e {
+        Some(GenError::Invalid(why)) => {
+            assert!(why.contains("5-Axis Contour") && why.contains("inside wall"), "{why}");
+        }
+        other => panic!("#5643: the open mouth of a long hole loop must be refused by name, got {other:?}"),
+    }
 }
 
 #[test]

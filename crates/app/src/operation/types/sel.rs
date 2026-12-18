@@ -383,6 +383,13 @@ pub enum OpType {
     /// family (see [`crate::center_punch`]). Appended: stored kind ids
     /// never move.
     CenterPunch,
+    /// Rotary Guided (#6462, slice 2 of #6460): the 4-axis ball-nose
+    /// finish whose passes run end to end over the part's whole axial
+    /// extent, STEERED by picked guide chains about a stated rotation
+    /// axis - the guides set the pass direction and never bound the
+    /// area (see [`crate::multiaxis::rotary_guided`]). Appended: stored
+    /// kind ids never move.
+    RotaryGuided,
 }
 
 impl core::fmt::Display for OpType {

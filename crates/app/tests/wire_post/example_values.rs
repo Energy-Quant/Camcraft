@@ -108,10 +108,12 @@ fn an_unknown_example_value_is_refused_by_the_file_reader() {
 
 #[test]
 fn the_shipped_sodick_starter_files_mark_their_example_values() {
-    for name in ["Sodick ALC400G", "Sodick AQ600L"] {
+    // #7248: the AQ600L's AWT has a maker source (the cover of Sodick's
+    // training manual P/N 6300015), so only its guide heights are examples.
+    for (name, want) in [("Sodick ALC400G", &["lower_guide_z", "upper_guide_z", "awt"][..]), ("Sodick AQ600L", &["lower_guide_z", "upper_guide_z"][..])] {
         let text = posting::builtin_machine_text(name).expect("shipped");
         let m = parse_mch(text).expect("parses");
         let marks = &m.edm.expect("edm").example_values;
-        assert_eq!(marks, &["lower_guide_z", "upper_guide_z", "awt"], "{name}");
+        assert_eq!(marks, want, "{name}");
     }
 }

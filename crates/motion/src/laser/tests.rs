@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::cl::MoveKind;
+use crate::waterjet::waterjet_profile;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
     Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
@@ -34,6 +35,7 @@ fn params() -> LaserParams {
         cut_z: 0.0,
         model_excess: 0.0,
         finish: Default::default(),
+        leads: Default::default(),
     }
 }
 

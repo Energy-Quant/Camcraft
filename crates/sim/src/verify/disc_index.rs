@@ -18,7 +18,13 @@
 //!
 //! Memory is one stored `usize` id per disc (plus at most one map slot per
 //! disc) and O(number of discs) total space, the owned `Vec<Disc>` and
-//! reserved bucket/map capacity included.
+//! reserved bucket/map capacity included, plus one bit per fine cell of
+//! the boxes' bounding rectangle (#7104, at most [`MARK_LIMIT`] bits).
+//!
+//! #7104: each disc's box is computed once, and a sample whose fine
+//! cell no box holds is answered from that bit map without reading a
+//! bucket. A bucket read keeps only boxes that hold the sample's cell,
+//! so for such a sample it keeps none: the answer is the same set.
 
 use std::collections::HashMap;
 
@@ -57,6 +63,64 @@ pub(super) struct DiscIndex {
     /// Ordered by `span`; at most `SPAN_LIMIT` classes.
     classes: Vec<Class>,
     always: Vec<usize>,
+    /// Each disc's box, computed once ([`disc_box`]).
+    boxes: Vec<Option<[i64; 4]>>,
+    /// The fine cells some box holds, or `None` (no bounded disc, or the
+    /// rectangle is over [`MARK_LIMIT`] cells: every sample reads buckets).
+    marks: Option<Marks>,
+}
+
+/// The most fine cells the bit map spans (8 MiB of bits).
+const MARK_LIMIT: i64 = 1 << 26;
+
+/// One bit per fine cell of the rectangle `[x0, y0]` + `w` x `h` cells.
+struct Marks {
+    x0: i64,
+    y0: i64,
+    w: i64,
+    h: i64,
+    bits: Vec<u64>,
+}
+
+impl Marks {
+    fn new(boxes: &[Option<[i64; 4]>]) -> Option<Self> {
+        let all = boxes.iter().flatten();
+        let x0 = all.clone().map(|b| b[0]).min()?;
+        let y0 = all.clone().map(|b| b[1]).min()?;
+        let x1 = all.clone().map(|b| b[2]).max()?;
+        let y1 = all.clone().map(|b| b[3]).max()?;
+        let (w, h) = (x1.checked_sub(x0)?.checked_add(1)?, y1.checked_sub(y0)?.checked_add(1)?);
+        if w > MARK_LIMIT || h > MARK_LIMIT || w.checked_mul(h)? > MARK_LIMIT {
+            return None;
+        }
+        let mut m = Self { x0, y0, w, h, bits: vec![0; usize::try_from((w * h + 63) / 64).ok()?] };
+        for b in all {
+            for iy in b[1]..=b[3] {
+                for ix in b[0]..=b[2] {
+                    if let Some(k) = m.bit(ix, iy)
+                        && let Some(word) = m.bits.get_mut(k / 64)
+                    {
+                        *word |= 1u64 << (k % 64);
+                    }
+                }
+            }
+        }
+        Some(m)
+    }
+
+    fn bit(&self, ix: i64, iy: i64) -> Option<usize> {
+        let (dx, dy) = (ix.checked_sub(self.x0)?, iy.checked_sub(self.y0)?);
+        if dx < 0 || dy < 0 || dx >= self.w || dy >= self.h {
+            return None;
+        }
+        usize::try_from(dy * self.w + dx).ok()
+    }
+
+    /// Whether some box holds fine cell `(ix, iy)`.
+    fn held(&self, ix: i64, iy: i64) -> bool {
+        self.bit(ix, iy)
+            .is_some_and(|k| self.bits.get(k / 64).is_some_and(|w| w >> (k % 64) & 1 == 1))
+    }
 }
 
 /// The fine-cell box `[x0, y0, x1, y1]` a range query reads for `d`, or
@@ -78,8 +142,9 @@ impl DiscIndex {
         let cell = if cell.is_finite() && cell > 0.0 { cell } else { f64::NAN };
         let mut classes: Vec<Class> = Vec::new();
         let mut always = Vec::new();
-        for (id, d) in discs.iter().enumerate() {
-            let Some([x0, y0, x1, y1]) = disc_box(d, cell) else {
+        let boxes: Vec<Option<[i64; 4]>> = discs.iter().map(|d| disc_box(d, cell)).collect();
+        for (id, b) in boxes.iter().enumerate() {
+            let Some([x0, y0, x1, y1]) = *b else {
                 always.push(id);
                 continue;
             };
@@ -96,7 +161,8 @@ impl DiscIndex {
                 c.buckets.entry((x0.div_euclid(span), y0.div_euclid(span))).or_default().push(id);
             }
         }
-        Self { cell, discs, classes, always }
+        let marks = Marks::new(&boxes);
+        Self { cell, discs, classes, always, boxes, marks }
     }
 
     /// The disc of id `k` (an id [`Self::cover`] gave).
@@ -105,22 +171,29 @@ impl DiscIndex {
     }
 
     /// Ids of the discs whose box holds `q`, ascending, then the discs
-    /// the grid cannot bound. Cleared into `out`.
-    pub(super) fn cover(&self, q: Point2, out: &mut Vec<usize>) {
+    /// the grid cannot bound. Cleared into `out`. True when it read the
+    /// buckets; false when the answer needed none (#7104: the work bound
+    /// the tests count).
+    pub(super) fn cover(&self, q: Point2, out: &mut Vec<usize>) -> bool {
         out.clear();
         let (Some(ix), Some(iy)) = (cell_index(q.x, self.cell), cell_index(q.y, self.cell)) else {
             out.extend(0..self.discs.len());
-            return;
+            return false;
         };
+        if self.marks.as_ref().is_some_and(|m| !m.held(ix, iy)) {
+            out.extend(self.always.iter().copied());
+            return false;
+        }
         for c in &self.classes {
             let (cx, cy) = (ix.div_euclid(c.span), iy.div_euclid(c.span));
             for bx in [cx.saturating_sub(1), cx] {
                 for by in [cy.saturating_sub(1), cy] {
                     let Some(ids) = c.buckets.get(&(bx, by)) else { continue };
                     out.extend(ids.iter().copied().filter(|&k| {
-                        self.discs
+                        self.boxes
                             .get(k)
-                            .and_then(|d| disc_box(d, self.cell))
+                            .copied()
+                            .flatten()
                             .is_some_and(|[x0, y0, x1, y1]| x0 <= ix && ix <= x1 && y0 <= iy && iy <= y1)
                     }));
                 }
@@ -128,6 +201,25 @@ impl DiscIndex {
         }
         out.sort_unstable();
         out.extend(self.always.iter().copied());
+        true
+    }
+
+    /// The discs, in id order.
+    pub(super) fn discs(&self) -> &[Disc] {
+        &self.discs
+    }
+
+    /// Keep only the discs `keep` names, in their order, and index them
+    /// again (#7104). A cover then answers the kept discs of the old
+    /// answer, in the same order: boxes and classes are per disc.
+    pub(super) fn retain(&mut self, keep: impl Fn(&Disc) -> bool) {
+        let (cell, discs) = (self.cell, std::mem::take(&mut self.discs));
+        *self = Self::new(discs.into_iter().filter(|d| keep(d)).collect(), cell);
+    }
+
+    /// How many discs the grid cannot bound (asked of every sample).
+    pub(super) fn unbounded(&self) -> usize {
+        self.always.len()
     }
 
     /// Ids the index holds: each disc once, in a bucket or in `always`.

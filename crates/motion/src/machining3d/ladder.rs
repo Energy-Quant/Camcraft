@@ -13,7 +13,7 @@ use super::reentry;
 use super::level_seam::{self, LevelSeam};
 use super::level_side::{lead_in, ring_arcs, ring_lead, seat_in_air};
 use super::open_side::OpenStock;
-use super::rest::{level_target, mask_center};
+use super::rest::{level_target, mask_center, rest_target};
 use super::shell::Field;
 use super::thin_rest::Thin;
 use super::short_moves;
@@ -80,7 +80,7 @@ pub(super) fn ladder(
     facets: &[Triangle],
     footprint: &Region,
     p: &Pocket3DParams,
-    zs: &[f64],
+    (zs, step): (&[f64], Option<f64>),
     rest: Option<(&Columns<'_>, &[f64])>,
     mask: Option<&Columns<'_>>,
     start: Point3,
@@ -141,6 +141,8 @@ pub(super) fn ladder(
     let (band, clear) = (stock.map(|s| s.band), stock.and_then(|s| s.clear));
     let plan_stock = band.filter(|s| s.offset(r).and_then(|g| g.difference(footprint)).is_ok_and(|d| d.is_empty()));
     level_seam::say_z(&mut b, picks);
+    // #5446: a flat level cuts its band; a shell level (dips under its plane) keeps it whole.
+    let flats = super::floor_levels::FlatPlan::new((facets, footprint), p, (zs, step.filter(|_| !shell)), r, [band, clear])?;
     crate::progress::expect(zs.len()); // #4444: one progress step per level
     for &z in zs {
         crate::cancel::check()?; // #3035: a cancelled job stops at the next level
@@ -153,16 +155,9 @@ pub(super) fn ladder(
         // the shadow of anything hanging over it - so tops, shallow slopes,
         // and floors keep their axial stock allowance too.
         let full = narrow.read(level_target(facets, footprint, z - axial_leave)?); // #6124
-        let target = match rest {
-            // The level law on rest terms: only columns the simulated
-            // state still has standing above this plane. The islands
-            // subtraction already ran, and the nesting law keeps the
-            // intersection honest: a part column above z is an island,
-            // so the sim's coarser top cannot smuggle part material
-            // into a rest target.
-            None => full.clone(),
-            Some(dex) => full.intersect(&dex.above(z)?)?,
-        };
+        let target = rest_target(&full, rest, z)?;
+        let limited = flats.limit(target, z, p.stock_to_leave)?; // #5446
+        let target = limited.target.clone();
         if target.is_empty() {
             continue; // nothing above this plane: model material across
                       // the whole footprint, or nothing standing at all
@@ -182,6 +177,7 @@ pub(super) fn ladder(
         // #4739: by the tool's true tip where the flat law finds no room.
         let between = rest.is_some() && !coarse_planes.iter().any(|c| (c - z).abs() < 1e-6);
         let center = tool_fit::center(facets, footprint, p, z, axial_leave, if between { &full } else { &target })?;
+        let center = limited.hold_back(center)?;
         if center.is_empty() {
             narrow.level(z);
             continue; // narrower than the tool at this level: named in
@@ -231,7 +227,7 @@ pub(super) fn ladder(
         if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
             continue;
         }
-        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock)
+        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band)
             .map_err(|e| e.with_ghost_moves(b.moves()))?;
         // #3329: the picks seat the plan's own passes (`level_seam`).
         let moved = picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z))?;
@@ -320,7 +316,7 @@ pub(super) fn ladder(
             (l, _) => l,
         };
         match link {
-            Link::Clearance => {
+            Link::Clearance | Link::Auto => {
                 if at.z != p.clearance_z {
                     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
                 }
@@ -435,7 +431,7 @@ pub(super) fn ladder(
                     }
                 }
                 Link::Retract => Some(hop_z),
-                Link::Clearance => Some(p.clearance_z),
+                Link::Clearance | Link::Auto => Some(p.clearance_z),
             };
             match plane {
                 // Feed straight on at this level (the join chord the
@@ -485,13 +481,14 @@ pub(super) fn ladder(
             }
             walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
         }
-        // Hand this level's plan to the next one's entry legality: it
-        // is the deepest cut so far, so its center bounds every plane
-        // a descent from here will cross.
-        prev_passes = passes.clone();
-        prev_passes.extend(dove.map(|d| vec![d, entry]));
-        prev_passes.extend(restarts);
-        prev_state = Some((z, center));
+        // A whole-region level bounds every plane a descent from here
+        // crosses; a flat band left stock standing (#5446).
+        if limited.whole {
+            prev_passes = passes.clone();
+            prev_passes.extend(dove.map(|d| vec![d, entry]));
+            prev_passes.extend(restarts);
+            prev_state = Some((z, center));
+        }
     }
     lifted.say(&mut b, "level/pass");
     tr.say(&mut b);

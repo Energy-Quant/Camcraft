@@ -29,8 +29,9 @@ mod body;
 mod error;
 pub use error::AssemblyError;
 
-/// The most components one assembly stacks.
-pub const MAX_NODES: usize = 16;
+/// The most components one assembly stacks (covers up to 32-seat indexable
+/// cutters plus holders and adapters).
+pub const MAX_NODES: usize = 48;
 /// How far (mm, and unit length on an axis) a frame may stand off the
 /// spindle axis and still be read as on it.
 pub const AXIS_TOL: f64 = 1e-6;
@@ -191,9 +192,21 @@ fn check_links(nodes: &[AssemblyNode]) -> Result<Vec<Option<String>>, AssemblyEr
                 }
             },
         };
-        check_fit(parent, &port, &n.component).map_err(AssemblyError::Fit)?;
+        let fit_port = seat_fit_port(parent, &port, &n.component);
+        check_fit(parent, fit_port, &n.component).map_err(AssemblyError::Fit)?;
         let taken = nodes[..i].iter().zip(&ports).any(|(o, p)| {
-            o.mount.as_ref().is_some_and(|om| om.parent == m.parent) && p.as_deref() == Some(port.as_str())
+            let Some(prev_port) = p.as_deref() else { return false };
+            if !o.mount.as_ref().is_some_and(|om| om.parent == m.parent) {
+                return false;
+            }
+            if prev_port == port.as_str() {
+                return true;
+            }
+            // Refuse mixing a single-port body's bare seat port with an indexed
+            // seat label (`CSW1` alongside `CSW1_1`) on the same parent.
+            let prev_fit = seat_fit_port(parent, prev_port, &o.component);
+            (fit_port != port.as_str() && prev_port == fit_port)
+                || (prev_fit != prev_port && port.as_str() == prev_fit)
         });
         if taken {
             return Err(AssemblyError::PortTaken { parent: parent.name().to_owned(), port });
@@ -203,13 +216,43 @@ fn check_links(nodes: &[AssemblyNode]) -> Result<Vec<Option<String>>, AssemblyEr
     Ok(ports)
 }
 
-/// The one cutting item, which must carry nothing.
+/// For an insert mounted on a single-seat-port cutter body using an indexed
+/// seat label (`<port>_1..=<port>_32`), map back to the body's template seat
+/// port for fit and frame lookup.
+fn seat_fit_port<'a>(parent: &'a ToolComponent, port: &'a str, child: &ToolComponent) -> &'a str {
+    if child.insert().is_none() || !matches!(parent.kind(), ComponentKind::ToolItem { .. }) {
+        return port;
+    }
+    let ports = parent.ports();
+    if ports.len() == 1 && ports[0] != port {
+        let base = ports[0];
+        if let Some(suffix) = port.strip_prefix(base).and_then(|s| s.strip_prefix('_'))
+            && let Ok(n) = suffix.parse::<usize>()
+            && (1..=crate::milling_cutter::MAX_SEATS).contains(&n)
+            && suffix == n.to_string()
+        {
+            return base;
+        }
+    }
+    port
+}
+
+/// The cutting item(s): one solid tool or insert, or multiple inserts mounted
+/// on distinct seats of the same `ToolItem` cutter body.
 fn find_cutter(nodes: &[AssemblyNode]) -> Result<usize, AssemblyError> {
     let is_cut = |n: &AssemblyNode| matches!(n.component.kind(), ComponentKind::CuttingItem(_));
     let mut cuts = nodes.iter().enumerate().filter(|(_, n)| is_cut(n)).map(|(i, _)| i);
     let cut = cuts.next().ok_or(AssemblyError::NoCutter)?;
-    if let Some(j) = cuts.next() {
-        return Err(AssemblyError::TwoCutters { a: name(nodes, cut), b: name(nodes, j) });
+    let first_parent = nodes[cut].mount.as_ref().map(|m| m.parent);
+    let first_is_insert = nodes[cut].component.insert().is_some();
+    for j in cuts {
+        let same_body_insert = first_is_insert
+            && nodes[j].component.insert().is_some()
+            && nodes[j].mount.as_ref().map(|m| m.parent) == first_parent
+            && first_parent.is_some_and(|p| matches!(nodes[p].component.kind(), ComponentKind::ToolItem { .. }));
+        if !same_body_insert {
+            return Err(AssemblyError::TwoCutters { a: name(nodes, cut), b: name(nodes, j) });
+        }
     }
     Ok(cut)
 }
@@ -252,7 +295,8 @@ fn place(
         let (Some(m), Some(port)) = (&nodes[k].mount, &ports[k]) else { continue };
         let parent = frames[m.parent].ok_or_else(|| AssemblyError::Cycle { name: name(nodes, k) })?;
         let pnode = &nodes[m.parent];
-        let local = pnode.geometry.port(port).ok_or_else(|| AssemblyError::MissingFrame {
+        let fit_port = seat_fit_port(&pnode.component, port, &nodes[k].component);
+        let local = pnode.geometry.port(fit_port).ok_or_else(|| AssemblyError::MissingFrame {
             name: pnode.component.name().to_owned(),
             port: port.clone(),
         })?;

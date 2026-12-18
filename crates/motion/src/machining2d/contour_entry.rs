@@ -34,6 +34,9 @@ pub(super) struct Engage<'a> {
     pub plan: &'a [Vec<Point2>],
     pub m: &'a Motion,
     pub legal: &'a Legal<'a>,
+    /// #7158: the moves of the radial bands cut before this one; a later
+    /// band's helix keeps off their feeds (`contour_bore::helix_onto`).
+    pub prior: &'a [crate::cl::Move],
 }
 
 /// The plane the wall-side arc descends from on level `zi`: the level
@@ -245,15 +248,17 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
 /// far end of one closed circle - are contact, not crossing.
 pub(super) fn crosses(a0: Point2, a: &[Seg], b0: Point2, b: &[Seg]) -> bool {
     let (pa, pb) = (flatten(a0, a), flatten(b0, b));
+    pa.windows(2).any(|s| pb.windows(2).any(|t| chords_cross(s[0], s[1], t[0], t[1])))
+}
+
+/// Do chords `s0-s1` and `t0-t1` properly cross? Chords touching at a
+/// shared end (within 0.1 nm) are contact, not crossing.
+pub(super) fn chords_cross(s0: Point2, s1: Point2, t0: Point2, t1: Point2) -> bool {
     let near = |u: Point2, v: Point2| dist(u, v) <= 1e-7;
-    pa.windows(2).any(|s| {
-        pb.windows(2).any(|t| {
-            if near(s[0], t[0]) || near(s[0], t[1]) || near(s[1], t[0]) || near(s[1], t[1]) {
-                return false;
-            }
-            let (d1, d2) = (orient(s[0], s[1], t[0]), orient(s[0], s[1], t[1]));
-            let (d3, d4) = (orient(t[0], t[1], s[0]), orient(t[0], t[1], s[1]));
-            d1 * d2 < 0.0 && d3 * d4 < 0.0
-        })
-    })
+    if near(s0, t0) || near(s0, t1) || near(s1, t0) || near(s1, t1) {
+        return false;
+    }
+    let (d1, d2) = (orient(s0, s1, t0), orient(s0, s1, t1));
+    let (d3, d4) = (orient(t0, t1, s0), orient(t0, t1, s1));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }

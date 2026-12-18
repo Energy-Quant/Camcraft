@@ -7,11 +7,16 @@ use crate::dxf_profile::{
     spun_from_dxf_with_units,
 };
 
-/// Millimetres for each drawing unit. The unit that the file states wins.
+/// Millimetres for each drawing unit. The unit that the file states wins when the call gives none.
 /// `stated` is the caller's unit for a file that states none. Without it
 /// such a file is refused: a guess can make a fixture solid 25.4 times too
-/// small, and a collision check then passes.
+/// small, and a collision check then passes. A file unit that differs from
+/// an explicit caller unit is refused by name with both units (#6559): the
+/// fixture would be 1000 times too large, and a collision check would pass.
 pub(crate) fn dxf_scale(units: Units, stated: Option<Unit>) -> Result<f64, ProfileError> {
+    if let Some(conflict) = units.conflict_with(stated) {
+        return Err(ProfileError(conflict));
+    }
     match (units, stated) {
         (Units::Known(unit), _) | (Units::MissingOrUnitless, Some(unit)) => {
             Ok(unit.millimeters_per_unit())

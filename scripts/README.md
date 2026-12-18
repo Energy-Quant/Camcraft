@@ -105,7 +105,7 @@ this, so the local cut and the published release cannot drift apart.
     cargo xtask package [--version X.Y.Z] [--out dist] [--bin-dir target/release] [--dry-run]
 
 - Stages `<out>/camcraft-<ver>-win-x64/`: `camcraft-ui.exe`,
-  `camcraft-cli.exe`, `post.exe` from `--bin-dir`; `assets/{posts,machines,
+  `camcraft-cli.exe`, `camcraft-sim.exe`, `post.exe` from `--bin-dir`; `assets/{posts,machines,
   ui,scripts,themes}`; `RELEASE_NOTES.md`, `TESTING.md`, `LICENSE`, `NOTICE`.
   Then zips that folder to `<out>/camcraft-<ver>-win-x64.zip` with
   PowerShell's `Compress-Archive` (`pwsh` when on PATH, else Windows

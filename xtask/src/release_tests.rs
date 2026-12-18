@@ -13,6 +13,7 @@ use crate::release::{Cut, ReleaseArgs, parse};
 use crate::release_bump::{bump_lock, bump_toml, check_notes, lock_diff_versions_only, unexpected_changes};
 use crate::release_pack::{self as pack, Os};
 
+mod packages;
 #[cfg(windows)]
 mod windows;
 
@@ -182,6 +183,7 @@ fn zip_layout_mirrors_release_yml() {
         [
             "camcraft-ui.exe",
             "camcraft-cli.exe",
+            "camcraft-sim.exe",
             "post.exe",
             "assets/posts/fanuc.cps",
             "assets/machines/vmc.json",
@@ -201,13 +203,15 @@ fn zip_layout_mirrors_release_yml() {
     );
     assert_eq!(list[0].0, bin.join("camcraft-ui.exe"));
     let linux = pack::stage_list(&r.0, &bin, Os::Linux).expect("linux list");
-    assert_eq!(linux[2].1, PathBuf::from("post"), "no .exe off Windows");
+    assert_eq!(linux[2].1, PathBuf::from("camcraft-sim"), "the G-code simulator ships beside camcraft-ui (#2590)");
+    assert_eq!(linux[3].1, PathBuf::from("post"), "no .exe off Windows");
     // Staging copies every listed file (fake exes stand in for the build).
     for e in pack::EXES {
         write(&bin, &format!("{e}.exe"), "exe");
     }
     let stage = r.0.join("dist").join(pack::stage_name("0.17.0"));
-    assert_eq!(pack::stage(&list, &stage), Ok(17));
+    assert_eq!(pack::stage(&list, &stage), Ok(18));
+    assert!(stage.join("camcraft-sim.exe").is_file(), "camcraft-sim is staged beside camcraft-ui (#2590)");
     assert_eq!(std::fs::read(stage.join(contributors::MANIFEST)).expect("staged contributor manifest"), CONTRIBUTORS.as_bytes());
     assert!(stage.join("assets/ui/fonts/sans.ttf").is_file());
     assert!(stage.join("examples/first-part.camproj").is_file() && stage.join("examples/models/first-part.obj").is_file());
@@ -227,6 +231,7 @@ fn release_build_never_builds_xtask() {
         for step in pack::build_steps(os) {
             assert!(!step.iter().any(|a| a == "xtask"), "{os:?}: {step:?}");
             assert!(step.iter().any(|a| a == "-p"), "{os:?} builds named packages only");
+            assert!(step.iter().any(|a| a == "camcraft-simview"), "{os:?} builds camcraft-sim (#2590): {step:?}");
         }
     }
     let mac = pack::build_steps(Os::Macos);
@@ -345,10 +350,10 @@ fn package_dry_run_lists_the_release_yml_tree_on_any_host() {
         let mut out = Vec::new();
         let p = pkg::package(&r.0, &pkg_args(Some("0.17.0"), &r.0, true), os, &mut |l| out.push(l)).expect("dry");
         let stage = r.0.join("dist").join("camcraft-0.17.0-win-x64");
-        assert_eq!(p, Packed { version: "0.17.0".into(), stage: stage.clone(), zip: r.0.join("dist/camcraft-0.17.0-win-x64.zip"), files: 17 });
+        assert_eq!(p, Packed { version: "0.17.0".into(), stage: stage.clone(), zip: r.0.join("dist/camcraft-0.17.0-win-x64.zip"), files: 18 });
         let listed: Vec<&str> = out.iter().filter_map(|l| l.strip_prefix("[dry-run]   ")).collect();
-        assert_eq!(listed[..3], ["camcraft-ui.exe", "camcraft-cli.exe", "post.exe"], "{os:?}: always the win-x64 exes");
-        assert_eq!(listed.len(), 17);
+        assert_eq!(listed[..4], ["camcraft-ui.exe", "camcraft-cli.exe", "camcraft-sim.exe", "post.exe"], "{os:?}: always the win-x64 exes");
+        assert_eq!(listed.len(), 18);
         assert!(listed.contains(&contributors::MANIFEST));
         assert!(out.iter().any(|l| l.contains("Compress-Archive")));
         assert!(!r.0.join("dist").exists(), "a dry run writes nothing");

@@ -113,14 +113,21 @@ pub fn convert(plan: &Plan) -> Emitted {
 /// (#4272): the load stage reads the links of the plan at the limit of the
 /// ring step (STEP over the tool diameter), and each of its notes is a
 /// path note.
-fn kernel_path(part: &Region, side: StartSide) -> (Toolpath, LinkTally, LinkLoad) {
+fn kernel_path(part: &Region, side: StartSide) -> (Toolpath, LinkTally, LinkLoad, Vec<(Point2, f64)>) {
     let (plan, tally, _) = kernel_plan_with(part, side, None);
+    // #4895 a1: the disc that the tool sweeps on the flat circle of each
+    // exact helix entry (its centre, the helix radius plus the tool radius).
+    let flats = plan
+        .steps()
+        .iter()
+        .filter_map(|s| if let Step::Entry(e) = s { e.arcs().last().map(|a| (a.centre(), a.radius() + R)) } else { None })
+        .collect();
     let mut path = path_of(&plan, &tally);
     let stage = LoadStage::new(STEP / (2.0 * R)).unwrap();
     let read = stage.read_links(&plan, &kernel_region(part), &Left(stock(), part.clone()), R).unwrap();
     let Verdict::Done { out, notes, .. } = read else { panic!("the link read is done") };
     path.notes.extend(notes.iter().map(|n| n.text().to_string()));
-    (path, tally, out)
+    (path, tally, out, flats)
 }
 
 /// The plan as a toolpath of the converter, which must emit each step.
@@ -230,10 +237,13 @@ const LIFTS: [(&str, &str, usize); 4] = [
 /// links and the planned cuts, not against the leads of the entry stage
 /// (follow-up issue named in `docs/decisions/4269-kernel-plan-converter.md`).
 /// The kernel's own test pen has no leads and reads 0 on each case.
+/// Inside (#4895 a1): the flat circle of the exact helix entry is a full
+/// turn on the floor over the helix circle; the measure reads 3 crossings
+/// there on each part (0 before a1, when the entry had no flat circle).
 const CROSSINGS: [(&str, &str, usize); 4] = [
-    ("disc", "Inside", 0),
+    ("disc", "Inside", 3),
     ("disc", "Outside", 3),
-    ("dog bone", "Inside", 0),
+    ("dog bone", "Inside", 3),
     ("dog bone", "Outside", 1),
 ];
 
@@ -244,11 +254,16 @@ const CROSSINGS: [(&str, &str, usize); 4] = [
 /// (-2.40, 25.00) on the top stock edge: no earlier pass is beside the
 /// start of its piece. The load stage reads the stay-down links of the
 /// plan and names it (#4272); before that the reading was `worst 180,
-/// full 1` with no name in the plan.
+/// full 1` with no name in the plan. Inside (#4895 a1): the flat circle
+/// of the exact helix entry cuts the floor under the last helix turn (at
+/// most a half pitch deep) at full width: 3 feeds on each part, all inside
+/// the disc of the flat circle (0 before a1; `worst` moved from 173 to
+/// 180, `over` from 3507 to 3484 on the disc and from 2587 to 2564 on the
+/// dog bone). The load limit of the entry is step a5 of #4895.
 const FULL_WIDTH: [(&str, &str, usize, usize); 4] = [
-    ("disc", "Inside", 0, 0),
+    ("disc", "Inside", 3, 0),
     ("disc", "Outside", 0, 0),
-    ("dog bone", "Inside", 0, 0),
+    ("dog bone", "Inside", 3, 0),
     ("dog bone", "Outside", 1, 1),
 ];
 
@@ -257,7 +272,7 @@ fn kernel_order_and_link_round_the_disc_and_the_dog_bone() {
     let (mut got, mut crossed, mut full) = (Vec::new(), Vec::new(), Vec::new());
     for (pname, part) in parts() {
         for (sname, side) in [("Inside", StartSide::Inside), ("Outside", StartSide::Outside)] {
-            let (path, tally, links) = kernel_path(&part, side);
+            let (path, tally, links, flats) = kernel_path(&part, side);
             let r: Readings = measure(&path, &spec_round(&part, planned_deg(STEP, R))).unwrap();
             eprintln!("{pname} {sname}: {}", r.row());
             eprintln!("  lift reasons {:?} at {:?}", tally.by_reason(), r.lifts.places);
@@ -272,8 +287,15 @@ fn kernel_order_and_link_round_the_disc_and_the_dog_bone() {
             // said on the status line with its reason.
             let named: Vec<Point2> = links.full_width().map(|o| o.at()).collect();
             eprintln!("  full-width link places named by the plan at {named:?}; notes {:?}", path.notes);
+            // #4895 a1: the flat circle of an exact helix entry cuts the
+            // floor under the last helix turn (at most a half pitch deep) at
+            // full width; it is an entry move, not a link.
+            let in_flat = |q: &Point2| flats.iter().any(|(c, reach)| (c.x - q.x).hypot(c.y - q.y) <= reach + 1e-6);
             for q in &r.full_width.places {
-                assert!(named.iter().any(|o| (o.x - q.x).hypot(o.y - q.y) <= R), "{pname} {sname}: the full-width feed at {q:?} is not named by the plan");
+                assert!(
+                    in_flat(q) || named.iter().any(|o| (o.x - q.x).hypot(o.y - q.y) <= R),
+                    "{pname} {sname}: the full-width feed at {q:?} is not named by the plan"
+                );
             }
             let said = path.notes.iter().filter(|n| n.contains(LINK_FULL_WIDTH)).count();
             assert_eq!(said, usize::from(!named.is_empty()), "{pname} {sname}: the full-width link places are said on the status line");

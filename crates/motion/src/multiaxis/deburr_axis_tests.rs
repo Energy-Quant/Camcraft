@@ -42,6 +42,7 @@ fn params(mode: DeburrAxisMode, max_tilt_deg: f64) -> AxisDeburrParams {
         max_tilt_deg,
         tool_diameter: 6.0,
         shank: None,
+        bands: None,
         rotary: Point3::new(1.0, 0.0, 0.0),
     }
 }
@@ -354,6 +355,10 @@ mod safety;
 
 #[path = "deburr_degenerate_tests.rs"]
 mod degenerate;
+
+// #5637: a holder outline swept band by band; the refusal names it.
+#[path = "deburr_bands_tests.rs"]
+mod bands;
 
 #[path = "deburr_loop_tests.rs"]
 mod loop_pass;

@@ -36,6 +36,8 @@ mod shared_planner;
 mod start_side_entry;
 #[path = "offset_pass_start/thin_stock.rs"]
 mod thin_stock;
+#[path = "offset_pass_start/outside_air_dive.rs"]
+mod outside_air_dive;
 #[path = "offset_pass_start/kernel_laws_fig8.rs"]
 mod kernel_laws_fig8;
 /// The law measures of `camcraft-motion`'s test helpers (#4154), shared

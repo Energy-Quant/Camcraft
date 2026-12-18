@@ -51,7 +51,7 @@ fn drill_posts_cycle_200_with_the_whole_depth_and_the_dwell_at_depth() {
         drill[def + 1..def + 9],
         [
             "Q200=+1 ~", "Q201=-10 ~", "Q206=+100 ~", "Q202=+10 ~", "Q210=+0 ~", "Q203=+5 ~",
-            "Q204=+1 ~", "Q211=+0.5",
+            "Q204=+2 ~", "Q211=+0.5",
         ]
     );
     // One definition, one call at each hole, each at R over its hole.
@@ -84,13 +84,13 @@ fn rigid_and_floating_taps_post_cycles_207_and_206() {
     let nc = cycles(CYCLES).unwrap();
     let rigid = blocks(operation(&nc, "Rigid tap"));
     let def = rigid.iter().position(|b| b == "CYCL DEF 207 RIGID TAPPING NEW ~").expect("cycle 207");
-    assert_eq!(rigid[def + 1..def + 6], ["Q200=+1 ~", "Q201=-8 ~", "Q239=+1 ~", "Q203=+5 ~", "Q204=+1"]);
+    assert_eq!(rigid[def + 1..def + 6], ["Q200=+1 ~", "Q201=-8 ~", "Q239=+1 ~", "Q203=+5 ~", "Q204=+2"]);
     assert_eq!(rigid[def + 6], "CYCL CALL");
     let floating = blocks(operation(&nc, "Floating tap"));
     let def = floating.iter().position(|b| b == "CYCL DEF 206 TAPPING NEW ~").expect("cycle 206");
     assert_eq!(
         floating[def + 1..def + 7],
-        ["Q200=+1 ~", "Q201=-8 ~", "Q206=+500 ~", "Q211=+0.2 ~", "Q203=+5 ~", "Q204=+1"]
+        ["Q200=+1 ~", "Q201=-8 ~", "Q206=+500 ~", "Q211=+0.2 ~", "Q203=+5 ~", "Q204=+2"]
     );
     for op in [&rigid, &floating] {
         assert!(!op.iter().any(|b| b.contains(" R0 F") && !b.ends_with("FMAX")), "{nc}");

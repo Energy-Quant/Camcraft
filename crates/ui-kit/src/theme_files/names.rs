@@ -87,14 +87,6 @@ pub const RIBBON_CELL_TOP_GAP: &str = "ribbon_cell_top_gap";
 pub const RIBBON_CAPTION_GAP: &str = "ribbon_caption_gap";
 pub const RIBBON_CAPTION_ROW_H: &str = "ribbon_caption_row_h";
 pub const RIBBON_BOTTOM_GAP: &str = "ribbon_bottom_gap";
-pub const OP_TAB_H: &str = "op_tab_h";
-pub const OP_TAB_PAD_X: &str = "op_tab_pad_x";
-pub const OP_TAB_GAP: &str = "op_tab_gap";
-pub const OP_TAB_BOTTOM_GAP: &str = "op_tab_bottom_gap";
-pub const OP_TAB_ICON_PX: &str = "op_tab_icon_px";
-pub const OP_TAB_ICON_GAP: &str = "op_tab_icon_gap";
-pub const OP_TAB_RADIUS: &str = "op_tab_radius";
-pub const FONT_OP_TAB: &str = "font_op_tab";
 pub const TREE_GLYPH_PX: &str = "tree_glyph_px";
 pub const TREE_INSET_X: &str = "tree_inset_x";
 pub const TREE_INDENT: &str = "tree_indent";
@@ -137,14 +129,15 @@ pub const GEOM_NAMES: &[&str] = &[
     BUTTON_PADDING_X, BUTTON_PADDING_Y, CONTROL_HEIGHT, ROW_HEIGHT, CELL_H,
     CELL_W, GLYPH_PX, FONT_LABEL, FONT_LABEL_MIN, FONT_CAPTION, FONT_ROW,
     FONT_ROW_SUFFIX, RIBBON_TAB_H, RIBBON_CELL_TOP_GAP, RIBBON_CAPTION_GAP,
-    RIBBON_CAPTION_ROW_H, RIBBON_BOTTOM_GAP, OP_TAB_H, OP_TAB_PAD_X,
-    OP_TAB_GAP, OP_TAB_BOTTOM_GAP, OP_TAB_ICON_PX, OP_TAB_ICON_GAP,
-    OP_TAB_RADIUS, FONT_OP_TAB, TREE_GLYPH_PX, TREE_INSET_X, TREE_INDENT,
+    RIBBON_CAPTION_ROW_H, RIBBON_BOTTOM_GAP, TREE_GLYPH_PX, TREE_INSET_X, TREE_INDENT,
     TREE_EYE_RESERVE, TREE_PAD_X, TREE_PAD_Y, TREE_SUFFIX_GAP,
     TREE_HEADER_BOOST, HIGHLIGHT_STROKE_PX,
     WINDOW_MARGIN, STATUS_H, RIBBON_TAB_PAD_X, RIBBON_TAB_GAP, RIBBON_TAB_STROKE,
     MENU_WIDTH, MENU_GAP, MENU_PAD_X,
 ];
 
-/// Retired geometry keys (#6083): accepted and ignored so old theme files load.
-pub const RETIRED_GEOM_NAMES: &[&str] = &["recent_width"];
+/// Retired geometry keys (#6083; the `op_tab_*` keys with #5962): accepted and ignored so old theme files load.
+pub const RETIRED_GEOM_NAMES: &[&str] = &[
+    "recent_width", "op_tab_h", "op_tab_pad_x", "op_tab_gap", "op_tab_bottom_gap", "op_tab_icon_px",
+    "op_tab_icon_gap", "op_tab_radius", "font_op_tab",
+];

@@ -19,9 +19,9 @@ use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::ruling;
 use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl, Shank};
 
-// #6232: the swept flank guard refuses the open tube by name (its link
-// plunges at the rims cross the wall); the stamp's laws are read on the
-// path it refused.
+// #6232: the swept flank guard refused the open tube by name (its link
+// plunges at the rims crossed the wall); #6265 posts it (the axial link,
+// pinned in `swarf_tube_posts.rs`). The helper still reads a refused path.
 use super::swarf_refused::posted_or_refused;
 
 const TAU: f64 = std::f64::consts::TAU;

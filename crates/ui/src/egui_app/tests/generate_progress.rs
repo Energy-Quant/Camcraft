@@ -134,7 +134,7 @@ fn background_generation_lands_the_same_toolpath() {
 }
 
 /// Make the seed's Contour1 Stale: a stepdown edit after its generation.
-fn stale_contour(st: &mut crate::state::State) {
+pub(super) fn stale_contour(st: &mut crate::state::State) {
     let e = model::find_by_name(&st.world, "Contour1").expect("the seed's op");
     let mut params = model::operation_of(&st.world, &e).expect("op").params.clone();
     if let OpParams::Contour { stepdown, .. } = &mut params {
@@ -164,7 +164,10 @@ fn regenerate_all_runs_on_the_worker_and_the_click_returns_at_once() {
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the world is untouched meanwhile");
     let progress = st.gen_progress().expect("the overlay shows the batch");
-    assert_eq!(overlay_text(&GenProgress { secs: 0.0, ..progress }), "Generating Contour1 - 0 s");
+    // #7422: the worker reports its own percentage and step count while
+    // this runs; pin the parts the test controls, not how far it is.
+    let fixed = GenProgress { secs: 0.0, percent: None, steps: 0, ..progress };
+    assert_eq!(overlay_text(&fixed), "Generating Contour1 - 0 finished, round 1 - 0 s");
     st.settle();
     assert!(!st.gen_jobs.busy(), "settle waits for the batch");
     assert_eq!(st.history.done_len(), before + 1, "the batch lands as one undo step");
@@ -190,6 +193,15 @@ fn cancel_drops_a_running_regenerate_all() {
     assert_eq!(st.history.done_len(), before, "a cancelled batch writes nothing");
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(operation::status_of(&st.world, &e), operation::OpStatus::Stale, "the old path stays");
+}
+
+#[test]
+fn the_overlay_text_shows_the_percentage_or_the_step() {
+    let base = GenProgress { label: "Adaptive1".into(), index: 1, total: 1, secs: 3.2, ..GenProgress::default() };
+    let pct = GenProgress { percent: Some(20), steps: 4, ..base.clone() };
+    assert_eq!(overlay_text(&pct), "Generating Adaptive1 - 20 % - 3 s");
+    let steps = GenProgress { steps: 7, ..base };
+    assert_eq!(overlay_text(&steps), "Generating Adaptive1 - step 7 - 3 s");
 }
 
 #[test]
@@ -232,4 +244,27 @@ fn a_deleted_operation_shows_its_name_and_no_dead_entity_is_read() {
     assert!(model::find_by_name(&h.state().state.world, "Contour1").is_none(), "the op is gone");
     let (text, _) = overlay(&h).expect("the overlay stays while the job runs");
     assert!(text.starts_with("Generating Contour1 - "), "the name, not the dead label: {text}");
+}
+
+/// #5962 slice 6: the status band's ink is measured against the colour that is
+/// really behind it on the Properties card: a rendered shell, one pixel beside
+/// the band, equals the kit's toolbar colour (the card's fill) in both built-in tables.
+#[test]
+fn the_properties_card_behind_the_band_is_the_kit_toolbar_colour() {
+    let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
+    for (name, theme) in [("dark", "dark"), ("light", "light")] {
+        let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::seeded());
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+        h.run_steps(3);
+        super::operation_state::generate_shallow(&mut h);
+        crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+        h.run_steps(4);
+        let want = solidcraft_theme::Tokens::get().toolbar;
+        let img = h.render().expect("render");
+        // Left of the band, inside the card, level with the band's word row.
+        let px = img.get_pixel(972, 235).0;
+        let [r, g, b] = [want.r(), want.g(), want.b()];
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+        assert!(near(px[0], r) && near(px[1], g) && near(px[2], b), "{name}: the card pixel is {px:?}, the toolbar colour is {want:?}");
+    }
 }

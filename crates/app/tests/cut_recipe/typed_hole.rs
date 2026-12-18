@@ -19,6 +19,7 @@ fn pocket_recipe(typed: Option<TypedHole>) -> CutRecipe {
         tool: TOOL.into(),
         material: None,
         params,
+        spindle_rpm: None,
     }
 }
 

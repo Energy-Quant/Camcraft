@@ -13,7 +13,6 @@ use camcraft_kernel::machining_mesh::machining_mesh;
 use camcraft_kernel::mesh_deviation;
 use camcraft_kernel::solidcore_impl::SolidcoreKernel;
 use camcraft_kernel::solidcore_step::{StepSolid, import_step};
-use solidcore::Vec3 as EvalVec3;
 use solidcore::eval::plan::EvalSurface;
 use solidcore::kernel::CancelToken;
 use solidcore_record::Vec3;
@@ -130,9 +129,9 @@ fn between_sample_sag_past_tolerance_is_refused() {
     };
     let sph_plan = TessPlan {
         surfaces: vec![EvalSurface::Plane {
-            origin: EvalVec3::new(0.0, 0.0, z_tri),
-            du: EvalVec3::new(1.0, 0.0, 0.0),
-            dv: EvalVec3::new(0.0, 1.0, 0.0),
+            origin: Vec3::new(0.0, 0.0, z_tri),
+            du: Vec3::new(1.0, 0.0, 0.0),
+            dv: Vec3::new(0.0, 1.0, 0.0),
         }],
         faces: vec![FacePlan {
             face: 0,

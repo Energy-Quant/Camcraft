@@ -70,6 +70,9 @@ pub(super) struct History {
     pub(super) cuts: Vec<Cut>,
     pub(super) clips: Vec<Clip>,
     pub(super) active: bool,
+    // Side turn exceeded the whole-lattice budget. The conservative grid
+    // remains available, but a fixture must still read exact local rays.
+    pub(super) side_hull: bool,
     pub(super) entry: Option<Arc<History>>,
 }
 
@@ -85,6 +88,7 @@ impl History {
             cuts: Vec::new(),
             clips: Vec::new(),
             active: false,
+            side_hull: false,
             entry: None,
         }
     }
@@ -100,6 +104,7 @@ impl History {
             cuts: Vec::new(),
             clips: Vec::new(),
             active: false,
+            side_hull: false,
             entry: None,
         }
     }

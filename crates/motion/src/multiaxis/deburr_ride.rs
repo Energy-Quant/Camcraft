@@ -20,9 +20,10 @@
 use crate::finishing3d::DeburrParams;
 use crate::geometry::{Point3, Triangle};
 
-use super::avoid::Shank;
 use super::deburr_clear::{self, Near};
+use super::avoid::Shank;
 use super::deburr_obstacle::{self, DeburrBand, Obstacle};
+use super::deburr_params::Steel;
 use super::deburr_pose::{ang, Lean, Pose};
 use super::deburr_station::{clipped, dist2, layout, meet, Book, Seg, Side, Station, Turn, WELD2};
 use super::deburr_unreached::Unreached;
@@ -37,9 +38,11 @@ const MAX_NEAR: usize = 64;
 enum Skip {
     /// No pose inside the max tilt, the rotary plane or the flank.
     NoPose,
-    /// Every admitted pose fails the clearance check; the indices of
-    /// the obstacles (#5810) that some of those poses strike.
-    Blocked(Vec<usize>),
+    /// Every admitted pose fails the clearance check. `hit`: the
+    /// indices of the obstacles (#5810) that some of those poses strike.
+    /// `alone`: a pose clears the part with the cone only (and clears
+    /// every obstacle), so the shank or holder is the one cause (#5637).
+    Blocked { hit: Vec<usize>, alone: bool },
 }
 
 /// What one stretch came to: its posed station, or why it has none.
@@ -49,7 +52,12 @@ type Pick = Result<Station, Skip>;
 pub(super) struct Ride<'a> {
     pub lean: &'a Lean,
     pub base: &'a DeburrParams,
+    /// The stated shank: where the flutes end, and the two enclosing
+    /// cylinders the obstacle check sweeps when no `bands` are given.
     pub shank: Option<&'a Shank>,
+    /// The shank and holder as the part check sweeps them (#5637); `None`
+    /// checks the cone only.
+    pub steel: Option<&'a Steel>,
     pub facets: &'a [Triangle],
     /// The longest stretch, mm: the tool diameter.
     pub step: f64,
@@ -137,7 +145,7 @@ impl Ride<'_> {
         }
         // Take the joints away that are not ridden on both sides, until
         // none is left: each round ends with fewer joints.
-        let mut picks: Vec<(Option<Key>, Pick)> = vec![(None, Err(Skip::Blocked(Vec::new()))); stations.len()];
+        let mut picks: Vec<(Option<Key>, Pick)> = vec![(None, Err(Skip::Blocked { hit: Vec::new(), alone: false })); stations.len()];
         loop {
             let mut toward: Option<[f64; 3]> = None;
             for (k, st) in stations.iter().enumerate() {
@@ -172,11 +180,14 @@ impl Ride<'_> {
                     cur.push(*st);
                 }
                 Err(why) => {
-                    if let Skip::Blocked(hit) = why {
+                    if let Skip::Blocked { hit, alone } = why {
                         for &i in hit {
                             if let Some(slot) = struck.get_mut(i) {
                                 *slot = true;
                             }
+                        }
+                        if *alone {
+                            miss.alone = miss.alone.saturating_add(1);
                         }
                     }
                     miss.add(matches!(why, Skip::NoPose), stations[k].p);
@@ -242,7 +253,7 @@ impl Ride<'_> {
         let (from, to) = self.ends(net, k, st);
         let from = from.then(|| net.prev(st.seg).and_then(|p| net.side(p))).flatten();
         let to = to.then(|| net.next(st.seg).and_then(|j| net.side(j))).flatten();
-        let mut hit = match self.clear(st, first, (from, to), &net.near(st.seg, span)) {
+        let mut hit = match self.clear(st, first, (from, to), &net.near(st.seg, span), self.steel) {
             Ok(got) => return Ok(got),
             Err(hit) => hit,
         };
@@ -250,28 +261,35 @@ impl Ride<'_> {
         let toward = toward.unwrap_or(first.a);
         rest.sort_by(|x, y| ang(x.a, toward).total_cmp(&ang(y.a, toward)));
         for c in &rest {
-            match self.clear(st, c, (None, None), &[]) {
+            match self.clear(st, c, (None, None), &[], self.steel) {
                 Ok(got) => return Ok(got),
                 Err(more) => hit.extend(more),
             }
         }
         hit.sort_unstable();
         hit.dedup();
-        Err(Skip::Blocked(hit))
+        // #5637: blocked, but a pose clears the part with the cone only
+        // and strikes no obstacle: there the shank or holder is the one
+        // cause. A diagnostic count only; the stretch stays uncut.
+        let alone = self.steel.is_some() && cands.iter().any(|c| self.clear(st, c, (None, None), &[], None).is_ok());
+        Err(Skip::Blocked { hit, alone })
     }
 
     /// The stretch with `pose`, trimmed to the bottom window, when each
     /// pass of it is clear of the part and of every obstacle. A joint is
     /// kept only at an untrimmed end. Where it is not clear: the
     /// obstacles that it strikes (empty when the part alone blocks it).
-    fn clear(&self, st: &Station, pose: &Pose, (from, to): (Option<Side>, Option<Side>), near: &[Near]) -> Result<Station, Vec<usize>> {
-        let mut probe = clipped(st, self.lean, pose, self.base, self.shank).ok_or_else(Vec::new)?;
+    /// `steel` is what the part check sweeps above the cone: the ride's
+    /// own, or `None` to judge the cone alone (#5637). The obstacle check
+    /// always sweeps the whole tool (`shank`, `bands`), never less.
+    fn clear(&self, st: &Station, pose: &Pose, (from, to): (Option<Side>, Option<Side>), near: &[Near], steel: Option<&Steel>) -> Result<Station, Vec<usize>> {
+        let mut probe = clipped(st, self.lean, pose, self.base, steel).ok_or_else(Vec::new)?;
         probe.from = from.filter(|_| dist2(probe.p, st.p) == 0.0);
         probe.to = to.filter(|_| dist2(probe.q, st.q) == 0.0);
         let mut hit = Vec::new();
         for sk in self.base.sizing.pass_setbacks(probe.s) {
             let Some(tips) = probe.tips(self.lean, sk) else { return Err(Vec::new()) };
-            if !deburr_clear::clear(self.lean, pose, &probe.cr, sk, probe.edge, tips, self.base.clearance_z, self.shank, self.facets, near) {
+            if !deburr_clear::clear(self.lean, pose, &probe.cr, sk, probe.edge, tips, self.base.clearance_z, steel, self.facets, near) {
                 return Err(Vec::new());
             }
             hit.extend(deburr_obstacle::blocking(self.lean, pose, &probe.cr, tips, self.base.clearance_z, self.shank, self.bands, self.obstacles));

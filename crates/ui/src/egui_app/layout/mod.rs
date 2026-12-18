@@ -19,6 +19,8 @@ mod kit_row;
 mod kit_fill;
 mod scroll_gutter;
 mod searchable_combo;
+// #6302: the choice control (kit segments or dropdown).
+mod segments;
 mod solidcraft;
 // #655: the two icons that the kit paints inside its controls.
 mod kit_icons;
@@ -37,20 +39,27 @@ pub(crate) use row_name::*;
 pub(crate) use kit_fill::field_width;
 #[cfg(test)]
 pub(crate) use kit_fill::book_len as fill_book_len;
+pub(crate) use segments::{Look, Seg, choice_line, kit_segments};
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]
 pub(crate) use kit_text::KIT_CLOSE;
-pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band};
-pub(crate) use solidcraft::{kit_button, kit_checkbox, kit_choice, kit_dropdown, kit_menu, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
+pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band, pane_cut};
+pub(crate) use solidcraft::{kit_button, kit_checkbox, kit_choice, kit_danger, kit_dropdown, kit_menu, kit_frame_start, kit_number_field_preserving, kit_primary, solidcraft_check_row};
 #[cfg(test)]
 mod banner_tests;
+#[cfg(test)]
+mod segments_tests;
 #[cfg(test)]
 mod form_seam_families;
 #[cfg(test)]
 mod form_seam_tests;
 #[cfg(test)]
 mod form_seam_ops_tests;
+#[cfg(test)]
+mod frame_tests;
+#[cfg(test)]
+mod kit_section_tests;
 
 use egui::{Rect, Sense, Ui, Vec2};
 

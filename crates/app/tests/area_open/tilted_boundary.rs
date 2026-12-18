@@ -178,15 +178,11 @@ fn a_closed_boundary_on_side_b_keeps_the_pocket_in_the_loop_in_every_frame() {
         };
         // The square loop leaves corner material a D10 cannot reach; the
         // pocket may say so, but nothing it reports blocks the post.
-        // Under the compound tilt the stock is turned off every machine
-        // axis, and the rapid check reads a turned stock by its world box
-        // (here up to world Z 37): the rapids end 2 above the stock's own
-        // top (local Z 12 over 10) and still read as in stock. That
-        // verdict errs on the safe side and is the rapid check's, not the
-        // boundary's, so it alone is let through there.
+        // #5798: under the compound tilt too - the rapids end 2 above the
+        // turned stock's own top (local Z 12 over 10), which the rapid
+        // check reads from the stock, not from its world box.
         let (path, warns) = operation::generate(&world, &op(SrcRef::Stock, params, area), "").expect(label);
-        let world_box_rapid = |w: &dyn std::fmt::Debug| label == "a30b20" && format!("{w:?}").starts_with("RapidInStock");
-        assert!(!warns.iter().any(|w| w.blocks_post() && !world_box_rapid(w)), "{label}: {warns:?}");
+        assert!(!warns.iter().any(|w| w.blocks_post()), "{label}: {warns:?}");
         let (x0, x1, y0, y1) = local_extent(t, &path);
         // The tool stays inside the 20 x 20 loop: its centre in 15..25.
         for (g, lo, hi) in [(x0, 15.0, 25.0), (x1, 15.0, 25.0), (y0, 15.0, 25.0), (y1, 15.0, 25.0)] {

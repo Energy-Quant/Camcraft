@@ -8,12 +8,15 @@
 // written as G0 / G1 / G4 moves), no cutter compensation, G43.1 only.
 // The tool change is a stop (M0) with the tool named in a comment: M6
 // acts only through a tool changer or a tool change macro in the
-// machine's YAML configuration, which this post cannot see. Not verified
+// machine's YAML configuration, which this post cannot see. The
+// "Tool change" option (#6663) writes T M6 instead, for a machine whose
+// configuration states a manual ATC, a changer, an m6_macro or several
+// spindles selected by tool number. Not verified
 // on a machine: the header says so until an owner reports a clean dry
 // run. No vendor or CAM post script text and no other CAM's output used
 // (the issue's owner-made post was not read); original work. The goldens
 // lock this file's decisions (docs/decisions/3192-fluidnc-post.md).
-description = "FluidNC (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change; no G41/G42, no tapping, no probing; not verified on a machine)";
+description = "FluidNC (3-axis mill, G20/G21 from the document, G2/G3, drill cycles written as G0/G1/G4 moves, M0 tool change, or T M6 by option; no G41/G42, no tapping, no probing; not verified on a machine)";
 vendor = "Camcraft";
 legal = "Original clean-room work; public documentation only";
 certificationLevel = 1;
@@ -49,6 +52,20 @@ declaredOptions = {
   writeToolList: { type: "boolean", title: "Write tool list", group: "Header & comments", description: "Emit a summary comment per tool at program start", default: false },
   writeVersion: { type: "boolean", title: "Write post version", group: "Header & comments", description: "Emit post version metadata comment in the header", default: false },
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
+  // #6663: FluidNC's M6 acts on a manual ATC (atc_manual), a tool changer,
+  // an m6_macro, or a spindle chosen by tool number (wiki: Supported
+  // G-Codes "M6 Tool Change"; A Manual ATC Feature; spindle tool_num).
+  toolChange: {
+    type: "enum",
+    title: "Tool change",
+    group: "Behavior",
+    description: "M0 stop: pause for a manual change and a new Z zero. T M6: the controller changes the tool (manual ATC, tool changer, M6 macro or spindle select)",
+    choices: [
+      { id: "m0", title: "M0 stop" },
+      { id: "m6", title: "T M6" },
+    ],
+    default: "m0",
+  },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
 };
 
@@ -293,7 +310,7 @@ function centerWords(p) {
 // included (#5421: Grbl v1.1 wiki, "Commands"), so all become spaces;
 // printable ASCII only, capped at 40 characters (a bounded line buffer).
 var setupName = "", setupSaid = "", opName = "", opKind = "";
-var toolName = "", toolKind = "", toolDia = 0, toolCr = 0;
+var toolName = "", toolKind = "", toolDia = 0, toolCr = 0, toolTip = "", toolTipDia = 0, toolForm = "";
 // Grbl takes `?` (status report), `!` (feed hold), `~` (cycle start) and
 // each byte from 0x80 up (the extended real-time commands) out of the
 // serial stream at any position, also inside a comment (Grbl v1.1 wiki,
@@ -329,6 +346,9 @@ function commentParam(name, value) {
   else if (name === "ToolKind") { toolKind = clean(value).toUpperCase(); kindProbe = toolKind === "TOUCH PROBE"; }
   else if (name === "ToolDiameter" && has(value)) toolDia = Number(value);
   else if (name === "ToolCornerRadius" && has(value)) toolCr = Number(value);
+  else if (name === "ToolTipForm") toolTip = clean(value).toUpperCase();
+  else if (name === "ToolTipDiameter" && has(value)) toolTipDia = Number(value);
+  else if (name === "ToolFormPreset") toolForm = clean(value).toUpperCase();
 }
 function opNotes() {  // at the section's preamble: the setup once, the op each time
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
@@ -339,9 +359,11 @@ function toolNote() {  // just before the tool change it describes
   var desc = [];
   if (toolKind) desc.push(toolKind);
   if (toolDia > 0) desc.push("D" + fu(toolDia));
+  if (toolTip) desc.push(toolTip + " TIP" + (toolTipDia > 0 ? " D" + fu(toolTipDia) : ""));
   if (toolCr > 0) desc.push("R" + fu(toolCr));
+  if (toolForm) desc.push("FORM " + toolForm);
   note(joinDash(["T" + ni(tNo) + (toolName ? " " + toolName : ""), desc.join(" ")]));
-  toolKind = ""; toolCr = 0;
+  toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
 }
 
 // -------------------------------------------------------------- header
@@ -479,6 +501,12 @@ function startPreamble() {
   opNotes();
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
+  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
+  var touchProbe = spindleWait && !(sRpm > 0);
+  // #574 / #6552: a probe states its spindle stopped before its first
+  // move. Grbl writes no tool-change word, so the stop comes first: before
+  // the Z lift and before the operator loads the probe.
+  if (touchProbe) block(["M5"]);
   if (toolWait) {
     toolNote();
     retract();
@@ -487,7 +515,22 @@ function startPreamble() {
     if (loadedTool !== tNo) {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
-      if (toolsLoaded > 0) {
+      if (optStr("toolChange", "m0") === "m6") {
+        // #6663: the controller does the change. Z is already up (the
+        // retract above, as the FluidNC manual ATC page asks), the tool
+        // is named by toolNote(), and the first tool gets its M6 too, so
+        // a manual ATC goes to the change position and a multi-spindle
+        // machine selects the spindle before the first cut. No new Z
+        // zero is asked for: the controller sets the length offset.
+        // FluidNC's manual ATC reads T0 M6 as "unload the tool and clear
+        // the length offset", not as a cutting tool: refused by name,
+        // and no M6 is written for it.
+        if (!has(tNo) || tNo < 1) {
+          msg("tool number " + ni(tNo) + " with Tool change T M6 - FluidNC reads T0 M6 as a tool unload, not a cutting tool; number tools from 1");
+        } else {
+          block(["T" + ni(tNo), "M6"]);
+        }
+      } else if (toolsLoaded > 0) {
         note("TOOL CHANGE - LOAD T" + ni(tNo) + " - SET Z ZERO - RESUME");
         block(["M0"]);
       } else {
@@ -499,8 +542,6 @@ function startPreamble() {
     xyUnknown = true;        // a manual change may have jogged X and Y
     toolWait = false;
   }
-  // A touch probe states 0 rpm: no spindle start and no cutting fluid.
-  var touchProbe = spindleWait && !(sRpm > 0);
   if (spindleWait && sRpm > 0) { block(["S" + ni(sRpm), "M3"]); spindleOn = true; }
   probeSection = touchProbe && kindProbe;
   spindleWait = false;

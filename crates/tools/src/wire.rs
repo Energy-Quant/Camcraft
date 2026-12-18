@@ -43,6 +43,8 @@ pub fn wire_tool(diameter: f64) -> Tool {
         tip_form: Default::default(),
         tip_diameter: 0.0,
         form: None,
+        indexable: None,
+        manual_load: false,
     }
 }
 

@@ -51,8 +51,8 @@ Flags:
 - `--failed gate-logs/<run>` (each tier but `test`): run only the steps
   that failed in that run (#1702).
 - `--dry-run` with `--only` or `--failed` shows the selected steps.
-- `--lane N/M` (batch only): run lane N of M of the batch plan (#2908). See
-  "Batch lanes for separate runners".
+- `--lane N/M` (batch or release): run lane N of M of that tier's plan
+  (#2908, #5153). See "Lanes for separate runners".
 
 A fix for one red step then costs one step, not a full run.
 
@@ -82,23 +82,27 @@ A fix for one red step then costs one step, not a full run.
   `CAMCRAFT_GATE_JOBS=<cores>` sets the job budget that the lanes share.
 - Each step starts cargo, about 0.5 s on Windows. A batch plan has about 700 steps.
 
-## Batch lanes for separate runners (#2908)
+## Lanes for separate runners (#2908, #5153)
 
-`cargo xtask gate batch --lane N/M` runs one part of the batch plan. M jobs,
-one for each lane, run the full batch tier. The lanes can run on M runners at
-the same time, or one after the other on one runner. The result is the same.
+`cargo xtask gate batch|release --lane N/M` runs one part of that tier's
+plan. M jobs, one for each lane, run the full tier. The lanes can run on M
+runners at the same time, or one after the other on one runner. The result is
+the same.
 
 - The split reads only the plan. It reads no timing file. Thus each machine
   computes the same lanes for the same commit.
 - Each test step and clippy is in exactly one lane. The steps are dealt in
   plan order, one lane after the other: first the steps that share the
   machine, then the steps that run alone (`lanes::ISOLATED`, ui, clippy).
-- A lane builds only the crates that it tests (`debug build: <crate>`).
-- `--lane 1/1` is the full batch plan. M is 16 at most.
-- `--lane` on a different tier, a lane out of range, or a lane with no step
-  is an error with a message. It is not a green run.
+- A batch lane builds only the crates that it tests (`debug build: <crate>`).
+  A release lane keeps the plan's two build steps (debug and heavy), which
+  name the whole workspace: each lane builds its own `target/`, so the
+  release build time is not divided.
+- `--lane 1/1` is the full plan of the tier. M is 16 at most.
+- `--lane` on a tier other than batch or release, a lane out of range, or a
+  lane with no step is an error with a message. It is not a green run.
 - `--dry-run`, `--only` and `--failed` apply to the steps of the lane.
-- A lane run writes `lane-result.tsv` into its `gate-logs/batch-<stamp>/`,
+- A lane run writes `lane-result.tsv` into its `gate-logs/<tier>-<stamp>/`,
   with the step logs. The file has the lane, the runner name
   (`RUNNER_NAME`), the result (`green`, `red`, `void`), the wall time, the
   planned step count, and one row for each step that ran.
@@ -114,6 +118,10 @@ runner, time, result and record path, then the red steps by name.
   that cannot be read. A lane that did not report is never green.
 - The failure of a red step is in the log of that step, in the artifact of
   its lane. No second run is necessary to read it.
+
+`cut.yml` uses the release lanes (#5153): one gate job for each entry of the
+repository variable `CUT_GATE_RUNNERS`, then the `verdict` job. The `runners`
+skill has "The gate lanes".
 
 `post-merge.yml` runs the batch tier as a matrix of lanes (#6065): each lane
 runs `cargo xtask gate batch --lane k/N` on its own `camcraft-post-merge`

@@ -49,6 +49,46 @@ pub fn parse_import(
     }
 }
 
+/// The unit of an export in `format`: the caller's explicit unit, else
+/// millimetres for CamCraft's own format and the document's unit for the
+/// machine tables. One rule for `cam.exportTools`, MCP and the UI (#6890).
+#[must_use]
+pub fn export_unit(format: ToolTableFormat, explicit: Option<Unit>, document: Unit) -> Unit {
+    explicit.unwrap_or(match format {
+        ToolTableFormat::CamTools => Unit::Millimeters,
+        ToolTableFormat::PathPilot | ToolTableFormat::Hurco => document,
+    })
+}
+
+/// The library text of the document's tools for a file at `path`: the
+/// explicit format, else the one `path` names, else `.camtools`; the unit
+/// by [`export_unit`]. Shared by `cam.exportTools`, MCP and the UI.
+pub fn export_for_path(
+    world: &World,
+    path: &Path,
+    explicit_format: Option<ToolTableFormat>,
+    explicit_unit: Option<Unit>,
+) -> Result<(ToolTableFormat, String), String> {
+    let format = explicit_format
+        .or_else(|| detect_format(path, None))
+        .unwrap_or(ToolTableFormat::CamTools);
+    let unit = export_unit(format, explicit_unit, crate::units::of(world));
+    Ok((format, export(world, format, unit)?))
+}
+
+/// [`parse_import`] with the document's unit when the caller names none.
+/// Shared by `cam.importTools`, MCP and the UI (#6890).
+pub fn parse_import_for(
+    world: &World,
+    text: &str,
+    path: &Path,
+    explicit_format: Option<ToolTableFormat>,
+    explicit_unit: Option<Unit>,
+) -> Result<(ToolTableFormat, Vec<LibraryTool>), String> {
+    let unit = explicit_unit.unwrap_or_else(|| crate::units::of(world));
+    parse_import(text, explicit_format, path, unit, explicit_unit.is_some())
+}
+
 /// Export all document tools in `format` (`camtools`, `pathpilot`, or `hurco`).
 pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<String, String> {
     if format == ToolTableFormat::CamTools {
@@ -96,4 +136,34 @@ pub fn export(world: &World, format: ToolTableFormat, unit: Unit) -> Result<Stri
         })
         .collect();
     camcraft_tools::tool_table::export_controller_table(format, &rows, unit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::new_world;
+
+    #[test]
+    fn export_and_import_share_one_unit_rule() {
+        use ToolTableFormat::{CamTools, Hurco, PathPilot};
+        assert_eq!(export_unit(CamTools, None, Unit::Inches), Unit::Millimeters);
+        assert_eq!(export_unit(PathPilot, None, Unit::Inches), Unit::Inches);
+        assert_eq!(export_unit(Hurco, None, Unit::Millimeters), Unit::Millimeters);
+        assert_eq!(export_unit(PathPilot, Some(Unit::Millimeters), Unit::Inches), Unit::Millimeters);
+
+        // An inch document still writes its own library format in mm, and
+        // reads it back without naming a unit; an explicit inch is refused.
+        let w = new_world();
+        crate::units::set(&w, Unit::Inches);
+        let (name, tool) = crate::tools::catalog().into_iter().next().expect("a catalog tool");
+        let mut h = crate::commands::History::default();
+        h.execute(&w, crate::commands::AddTool::new(&w, name, tool).expect("tool"));
+        let path = Path::new("tools.camtools");
+        let (format, text) = export_for_path(&w, path, None, None).expect("camtools export");
+        assert_eq!(format, CamTools);
+        assert!(export_for_path(&w, path, None, Some(Unit::Inches)).is_err());
+        let (format, _) = parse_import_for(&w, &text, path, None, None).expect("camtools import");
+        assert_eq!(format, CamTools);
+        assert!(parse_import_for(&w, &text, path, None, Some(Unit::Inches)).is_err());
+    }
 }

@@ -228,7 +228,8 @@ pub fn deburr_seamed(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<
     let mut steeps = 0usize;
     let mut segs: Vec<(f64, Seg)> = Vec::new();
     let mut out_of_size = 0usize;
-    for (e0, e1, kind) in exposed {
+    for (idx, (e0, e1, kind)) in exposed.into_iter().enumerate() {
+        crate::cancel::check_first_and_every(idx, 0)?;
         let (qa, qb, bend) = match kind {
             Exposed::Rim { inside, .. } => {
                 if !filter.keeps(e0, e1, None) || e0.z.max(e1.z) <= p.bottom_z {

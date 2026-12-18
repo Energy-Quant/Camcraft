@@ -1,7 +1,7 @@
 //! The viewport line-ink table (#4209): the display-sRGB floats that the
 //! viewport's lines, overlays and shaders draw with - the ground grid, the
 //! heights planes, the region, retract, cut, pick and hover overlays, the
-//! sketch and envelope lines and the edge inks - on a dark and on a light
+//! sketch, envelope and machine lines and the edge inks - on a dark and on a light
 //! viewport ground (#698). Like the verdict palettes they are part of the
 //! token table but stay ours: no theme-file key sets them. A `Tokens`
 //! column holds 8-bit `Color32` values, and these are GPU floats that 8
@@ -40,6 +40,8 @@ pub struct LineInks {
     pub open_end: [f32; 3],
     /// The machine work envelope box.
     pub envelope: [f32; 3],
+    /// The generated machine model of the viewport (#6868).
+    pub machine: [f32; 3],
     /// The boundary hover.
     pub hover: [f32; 3],
     /// The Geometry-list row hover (#1507).
@@ -65,6 +67,7 @@ impl LineInks {
         sketch: [0.35, 0.85, 0.95],
         open_end: [0.95, 0.25, 0.80],
         envelope: [0.35, 0.55, 0.70],
+        machine: [0.50, 0.56, 0.62],
         hover: [1.0, 0.85, 0.40],
         row_hover: [1.00, 0.25, 0.75],
         edge_dark: [0.06, 0.07, 0.09],

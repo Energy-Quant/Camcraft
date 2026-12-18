@@ -39,6 +39,8 @@ use super::stamp::stamp_axes_twisted;
 use super::stamp_between::guard_between;
 use super::stamp_link::{guard_turns, link_swings};
 use super::stamp_rapid::lift_turns;
+use super::stamp_slide::slide_links;
+use super::stamp_split::split_turns;
 use super::avoid::Shank;
 use super::tilt::AxisControl;
 
@@ -60,9 +62,15 @@ fn pose_and_link(
     let posed = stamp_axes_twisted(&led, facets, r, c, Point3::new(f.ux, f.uy, 0.0), &f.ruled, &f.twist, p.tolerance)?;
     // #1015: the link laws judge a posed world path; it rides their refusals.
     let (linked, links) = link_swings(&posed, facets, r, p.clearance_z, p.plunge_feed).map_err(|e| e.with_ghost(&posed))?;
+    // #6265: a link not proved for its whole length leaves along the
+    // tool's own axis where that route is proved.
+    let (linked, slides) = slide_links(&linked, facets, r, p.tolerance, stack, p.plunge_feed);
     // #6264: a rapid turn not proved where it stands turns over the part,
     // clear of it by the tool's whole reach.
-    let (mut linked, lifts) = lift_turns(&linked, facets, r, stack);
+    let (linked, lifts) = lift_turns(&linked, facets, r, stack);
+    // #6265: a cut whose small turn stands its flank past the tolerance
+    // between its ends gets a proved station on its own ball line.
+    let (mut linked, splits) = split_turns(&linked, facets, r, p.tolerance);
     guard_turns(&linked, p.clearance_z).map_err(|e| e.with_ghost(&linked))?;
     // #6232: the stamp proved each station at its own end pose only
     // (`flank_clear`); every move of `linked` that leans at either end is
@@ -70,6 +78,12 @@ fn pose_and_link(
     // #6264), or the path refuses.
     guard_between(&linked, facets, r, p.tolerance, stack).map_err(|e| e.with_ghost(&linked))?;
     linked.notes.extend(said);
+    if slides > 0 {
+        linked.notes.push(format!("swarf: {slides} link(s) leave and re-enter along the tool's own axis"));
+    }
+    if splits > 0 {
+        linked.notes.push(format!("swarf: {splits} cut(s) given a station where the pose turns, to hold the tolerance"));
+    }
     if lifts > 0 {
         linked.notes.push(format!("swarf: {lifts} rapid pose turn(s) lifted over the part by the tool's reach"));
     }

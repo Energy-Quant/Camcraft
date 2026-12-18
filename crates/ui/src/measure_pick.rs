@@ -83,7 +83,20 @@ pub fn disarm(state: &mut State) {
     {
         state.geo_pick = before;
     }
+    state.clear_pick_highlight();
     *state.status = OFF.to_owned();
+}
+
+/// #6941: the one switch of the Display menu row, the `I` key and the
+/// Search commands entry: arm the tool when it is off, close it when it is
+/// on. Returns whether it collects now.
+pub fn toggle(state: &mut State) -> bool {
+    if collecting(state) {
+        disarm(state);
+    } else {
+        arm(state);
+    }
+    collecting(state)
 }
 
 /// Drop the picks; the tool keeps collecting.

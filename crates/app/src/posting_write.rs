@@ -199,14 +199,16 @@ fn write_all_with(
     files: &[(&Path, &str)],
     mut place: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
+    let targets = files.iter().map(|(path, _)| resolve(path)).collect::<Result<Vec<_>, _>>()?;
+    refuse_shared(files, &targets)?;
     let mut slots: Vec<Slot> = Vec::with_capacity(files.len());
-    for (path, text) in files {
-        let staged = resolve(path).and_then(|target| {
+    for ((path, text), target) in files.iter().zip(targets) {
+        let staged = (|| {
             let perms = previous(path, &target)?;
             let new = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
             slots.push(Slot { path, target, new, perms, backup: None, placed: false });
-            Ok(())
-        });
+            Ok::<(), String>(())
+        })();
         if let Err(err) = staged {
             return Err(roll_back(&slots, err));
         }
@@ -222,6 +224,18 @@ fn write_all_with(
                 }
             }
         }
+        if slot.perms.is_none() {
+            // No file was there at staging. A file there now that is an
+            // earlier slot's new program means two spellings of one new
+            // file (a file system without case): refuse, put the set back.
+            let (earlier, rest) = slots.split_at(i);
+            let slot = &rest[0];
+            if let Some(first) = earlier.iter().find(|e| e.placed && same_file(&e.target, &slot.target)) {
+                let err = shared_refusal(first.path, slot.path, &slot.target);
+                return Err(roll_back(&slots, err));
+            }
+        }
+        let slot = &mut slots[i];
         if let Err(e) = place(&slot.new, &slot.target) {
             let err = format!("cannot write {}: {e}", slot.path.display());
             return Err(roll_back(&slots, err));
@@ -232,6 +246,63 @@ fn write_all_with(
     // a wrong program - never a refusal after the write.
     for backup in slots.iter().filter_map(|s| s.backup.as_ref()) {
         let _ = std::fs::remove_file(backup);
+    }
+    Ok(())
+}
+
+/// What makes two destinations one file (#7417).
+#[derive(PartialEq)]
+enum FileKey {
+    /// An existing file: its device and file number (Unix), or its
+    /// canonical path, which carries the stored spelling (elsewhere).
+    #[cfg(unix)]
+    Id(u64, u64),
+    /// A file that is not there yet: its folder's canonical path and its name.
+    Path(PathBuf),
+}
+
+/// The key of `target`; `None` when neither it nor its folder resolves
+/// (staging then refuses it by name).
+fn file_key(target: &Path) -> Option<FileKey> {
+    if let Ok(meta) = std::fs::metadata(target) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            return Some(FileKey::Id(meta.dev(), meta.ino()));
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = meta;
+            return std::fs::canonicalize(target).ok().map(FileKey::Path);
+        }
+    }
+    let name = target.file_name()?;
+    std::fs::canonicalize(folder_of(target)).ok().map(|folder| FileKey::Path(folder.join(name)))
+}
+
+/// Both paths name one existing file.
+fn same_file(a: &Path, b: &Path) -> bool {
+    std::fs::metadata(a).is_ok() && std::fs::metadata(b).is_ok() && matches!((file_key(a), file_key(b)), (Some(x), Some(y)) if x == y)
+}
+
+fn shared_refusal(first: &Path, second: &Path, target: &Path) -> String {
+    format!(
+        "cannot write {} and {}: both names reach one file ({}), so one program would replace the other",
+        first.display(),
+        second.display(),
+        target.display()
+    )
+}
+
+/// Refuse a set in which two destinations reach one file (links, two
+/// spellings of one path), before any file is written (#7417).
+fn refuse_shared(files: &[(&Path, &str)], targets: &[PathBuf]) -> Result<(), String> {
+    let keys: Vec<Option<FileKey>> = targets.iter().map(|t| file_key(t)).collect();
+    for (j, key) in keys.iter().enumerate() {
+        let Some(key) = key else { continue };
+        if let Some(i) = keys[..j].iter().position(|k| k.as_ref() == Some(key)) {
+            return Err(shared_refusal(files[i].0, files[j].0, &targets[j]));
+        }
     }
     Ok(())
 }
@@ -269,3 +340,7 @@ fn roll_back(slots: &[Slot], err: String) -> String {
 #[cfg(test)]
 #[path = "posting_write_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "posting_write_shared_tests.rs"]
+mod shared_tests;

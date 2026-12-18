@@ -14,18 +14,22 @@ use super::pane_fold::{chip_texts, make_stale, seeded, H};
 use super::*;
 use crate::egui_app::issues_card::rows::{self, Counts, Fix, Level};
 use crate::state::PanelSetupAsk;
-
 // #5504: the Jobs and Checks tabs, in their own files.
 mod checks_review;
 mod issues_checks;
 mod issues_jobs;
 mod jobs_agree;
 mod notices;
+// #6132: machine/post mismatch persists in Issues after posting.
+mod post_mismatch;
 // #5953: the pill and the kit words, in their own file.
 pub(super) mod pill;
 // #6185: state words and setup refusals, reasons in the card.
 mod state_words;
+mod same_offset;
 mod setup_refusals;
+mod stale_reason_frame_cost;
+mod stale_reason_lifecycle;
 
 fn rows_of(h: &H) -> Vec<rows::IssueRow> {
     rows::collect(&h.state().state)
@@ -118,9 +122,9 @@ fn a_missing_machine_gives_one_row_with_choose_machine() {
     h.get_by_label("Choose machine").click();
     h.run_steps(2);
     assert!(
-        matches!(h.state().state.ui_target, UiTarget::SetupNode(_, crate::state::SetupPage::Machine)),
-        "Choose machine opens the Machine page: {:?}",
-        h.state().state.ui_target
+        h.state().state.machines_pane.window.is_some(),
+        "Choose machine opens the Machines window: {:?}",
+        h.state().state.machines_pane.window
     );
     assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
 }
@@ -235,9 +239,9 @@ fn choose_machine_opens_the_setup_machine_page_for_a_misfit_operation() {
     h.get_by_label("Choose machine").click();
     h.run_steps(3);
     assert_eq!(
-        h.state().state.ui_target,
-        UiTarget::SetupNode(String::new(), crate::state::SetupPage::Machine),
-        "Choose machine opens the implicit setup's Machine page"
+        h.state().state.machines_pane.window.as_deref(),
+        Some(""),
+        "Choose machine opens the Machines window for the implicit setup"
     );
     assert_eq!(h.state().state.history.done_len(), done, "opening a page is no command");
 }

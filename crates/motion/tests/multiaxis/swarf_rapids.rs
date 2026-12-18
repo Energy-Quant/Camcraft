@@ -7,7 +7,8 @@
 //! on the straight line and on the six dogleg orders, against the
 //! tube's exact distance - and each one that the reader finds in the
 //! part is a rapid that the guard (`multiaxis::rapid_in_air`) does not
-//! prove, on a path that swarf refuses by name. Each pose turn that the
+//! prove, on a path that swarf refuses by name (since #6265 the tube
+//! posts, with each of its rapids proved). Each pose turn that the
 //! guard proves stands the tool's whole reach off the tube: the machine's
 //! joints may swing the tool through any direction on a turn.
 //!
@@ -38,7 +39,7 @@ const HALF: f64 = 30.0;
 const CHORD: f64 = 0.06;
 
 /// The distance from `q` to the tube's surface (the circle's, exact).
-fn tube_gap(q: Point3) -> f64 {
+pub(crate) fn tube_gap(q: Point3) -> f64 {
     let ax = (q.x.abs() - HALF).max(0.0);
     ax.hypot(q.y.hypot(q.z) - RADIUS)
 }
@@ -49,7 +50,7 @@ fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
 
 /// The tips a rapid runs through: its straight line and each of the six
 /// dogleg orders (one axis at a time), every 1/16 of a leg.
-fn tips(a: Point3, b: Point3) -> Vec<Point3> {
+pub(crate) fn tips(a: Point3, b: Point3) -> Vec<Point3> {
     let mut out: Vec<Point3> = (0..=16).map(|k| lerp(a, b, k as f64 / 16.0)).collect();
     for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
         let mut at = [a.x, a.y, a.z];
@@ -66,7 +67,7 @@ fn tips(a: Point3, b: Point3) -> Vec<Point3> {
 
 /// The least gap of the column of each tip (from the ball centre out
 /// 100 mm, every 0.25 mm) under pose `a`.
-fn column_low(at: &[Point3], a: [f64; 3]) -> f64 {
+pub(crate) fn column_low(at: &[Point3], a: [f64; 3]) -> f64 {
     let mut low = f64::INFINITY;
     for t in at {
         for k in 0..=400 {

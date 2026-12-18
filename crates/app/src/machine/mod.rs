@@ -78,6 +78,8 @@ mod lathe_stroke;
 // #1567: the envelope the viewport draws.
 mod work_envelope;
 pub use work_envelope::work_envelope;
+// #6868: the generated model of the mounted 3-axis mill, for the viewport.
+pub mod model_view;
 
 use flecs_ecs::prelude::World;
 
@@ -158,9 +160,14 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
     // The changer (M3.3 C): a program whose ops draw on more distinct
     // tools than the drum holds physically cannot run, however each
     // tool passes on its own. Counted by name, the same identity the
-    // ops and the library agree on.
+    // ops and the library agree on. #7127: a tool loaded by hand never
+    // sits in the changer, so it takes no pocket.
+    let in_changer = |name: &str| {
+        !model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).is_some_and(|t| t.manual_load)
+    };
     let names: Vec<String> = ops.iter()
         .filter_map(|(_, e)| model::operation_of(world, e).map(|op| op.tool.clone()))
+        .filter(|name| in_changer(name))
         .collect();
     out.check_tool_count(machine, &names.iter().map(String::as_str).collect::<Vec<_>>());
 
@@ -190,11 +197,14 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         let flip = crate::setup_wcs_flip::of_setup(world, op.setup.as_deref());
 
         // Spindle: the speed the program commands for this op - the
-        // post's own answer (`posting::posted_rpm`), so a touch probe,
+        // post's own answer (`posting::posted_rpm_for`), so a touch probe,
         // which is never spun, is not judged against the spindle range
-        // (#565); every cutter is, by its own rpm.
-        let rpm = posting::posted_rpm(&tool);
+        // (#565); every cutter is, by its own override or tool rpm (#5172).
+        let rpm = posting::posted_rpm_for(&op, &tool);
         out.check_spindle(machine, Some(SourceLocation::Operation(name)), &op.tool, rpm);
+        if let Some(msg) = turning_max_rpm_problem(name, &op, &tool, rpm) {
+            say(&mut out, msg);
+        }
         // Spindle power (M13.2): the estimate the cutting data makes
         // of the op's own engagement against the stated motor. Every
         // input must be stated - machine power, document material,
@@ -202,7 +212,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // claim is made (the unstated-limit law, `crate::cutting`).
         if let Some(limit) = machine.spindle_power
             && let Some(mat) = crate::cutting::material_of(world)
-            && let Some(p) = crate::cutting::power_of(&op.params, &tool, mat)
+            && let Some(p) = crate::cutting::power_of_rpm(&op.params, &tool, mat, rpm)
             && p.kw > limit
         {
             say(
@@ -255,8 +265,11 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             origin, flip, !lathe_judged,
         );
         if !lathe_judged {
-            let at = spans.iter().position(|(setup, _)| *setup == op.setup).unwrap_or_else(|| {
-                spans.push((op.setup.clone(), camcraft_post::machine::Extent::new()));
+            // Keyed by the effective setup: no setup and the materialized
+            // first setup are one clamping (#5817).
+            let setup = crate::setup::effective(world, op.setup.as_deref());
+            let at = spans.iter().position(|(s, _)| *s == setup).unwrap_or_else(|| {
+                spans.push((setup.clone(), camcraft_post::machine::Extent::new()));
                 spans.len() - 1
             });
             // #5903: the Z slide reaches the gauge line, tip plus this length.
@@ -268,4 +281,26 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         out.check_span(machine, &label, extent);
     }
     Ok(out)
+}
+
+/// Check an operation's spindle speed against `tool.turning.max_rpm` when
+/// the operation posts constant RPM (`G97`); CSS (`G96`) operations clamp
+/// to `max_rpm` at post time and never run `tool.rpm` (#5172).
+pub(crate) fn turning_max_rpm_problem(
+    name: &str,
+    op: &crate::schema::Operation,
+    tool: &crate::tools::Tool,
+    rpm: f64,
+) -> Option<String> {
+    if rpm > 0.0
+        && crate::posting::is_g97(op, tool)
+        && let Some(hi) = tool.turning.and_then(|t| t.max_rpm)
+        && rpm > hi
+    {
+        return Some(format!(
+            "{name}: tool {} runs {rpm:.0} rpm, above the tool's turning max rpm {hi:.0} - {SPINDLE_FIX}",
+            op.tool
+        ));
+    }
+    None
 }

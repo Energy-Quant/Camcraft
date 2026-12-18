@@ -9,7 +9,7 @@ use egui_wgpu::{Renderer, ScreenDescriptor};
 
 use super::super::shell::*;
 use super::super::{icons, report, ui_scale, view_pass, world};
-use super::{capture, eye_boot, Shell};
+use super::{eye_boot, viewport_output, Shell};
 
 
 impl Shell {
@@ -104,6 +104,14 @@ impl Shell {
         // #4563: the user's UI scale reaches egui before this frame starts.
         ui_scale::apply(egui_ctx, state.ui_scale);
         let scale = view_pass::shell_scale(window.scale_factor(), state.ui_scale.factor());
+        {
+            let info = winit_state
+                .egui_input_mut()
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default();
+            egui_winit::update_viewport_info(info, egui_ctx, window, false);
+        }
         let raw_input = winit_state.take_egui_input(window);
         // #1696: deliver the finished pictures before drawing the report.
         capture.drain(state);
@@ -160,18 +168,16 @@ impl Shell {
         // dialog the user just pressed is in the picture too - the whole
         // window, the picture a triage needs.
         let report_callbacks = report::take_screenshot_callbacks(egui_ctx);
-        if let Some(root) = full_output.viewport_output.get(&egui::ViewportId::ROOT) {
-            for cmd in &root.commands {
-                if let egui::ViewportCommand::Screenshot(callback) = cmd {
-                    capture.want(
-                        capture::Request {
-                            callback: callback.clone(),
-                            for_report: report_callbacks.contains(callback),
-                        },
-                        now(),
-                    );
-                }
-            }
+        if viewport_output::process(
+            egui_ctx,
+            winit_state,
+            window,
+            &mut full_output,
+            capture,
+            &report_callbacks,
+            now(),
+        ) {
+            *next_repaint = Some(now());
         }
         drain_textures(renderer, device, queue, &mut full_output);
         winit_state.handle_platform_output(window, full_output.platform_output);

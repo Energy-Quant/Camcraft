@@ -79,6 +79,7 @@ pub(super) fn hole(world: &World) -> SrcRef {
 
 pub(super) fn contour(finish: Option<ContourFinish>, finish_feed: Option<f64>, tab_count: u32) -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: Height::fixed(25.0),
@@ -117,7 +118,7 @@ pub(super) fn op(src: SrcRef, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
+        suppressed: false, spindle_rpm: None,
     }
 }
 

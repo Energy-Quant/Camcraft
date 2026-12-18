@@ -116,7 +116,7 @@ jobs:
           mkdir -p /tmp/linux-release
           tar -xzf "$1" -C /tmp/linux-release
           echo "LINUX_STAGE=/tmp/linux-release/$name" >> "$GITHUB_ENV"
-          for binary in camcraft-ui camcraft-cli post; do
+          for binary in camcraft-ui camcraft-cli camcraft-sim post; do
             test -x "/tmp/linux-release/$name/$binary"
           done
       - name: Package the prebuilt binaries with the AUR recipe
@@ -143,7 +143,7 @@ jobs:
             tar -C "$GITHUB_WORKSPACE" --exclude=./.git --exclude=./aur -cf - . | tar -xf - -C "$tree"
           fi
           mkdir -p "$tree/target/release"
-          for binary in camcraft-ui camcraft-cli post; do
+          for binary in camcraft-ui camcraft-cli camcraft-sim post; do
             install -m 755 "$LINUX_STAGE/$binary" "$tree/target/release/$binary"
           done
           chown -R builder:builder src
@@ -154,11 +154,12 @@ jobs:
           set -- aur/camcraft-[0-9]*.pkg.tar.zst
           [ "$#" -eq 1 ] && [ -f "$1" ]
           bsdtar -tf "$1" | grep -E '(^|/)usr/lib/camcraft/camcraft-ui$'
+          bsdtar -tf "$1" | grep -E '(^|/)usr/lib/camcraft/camcraft-sim$'
           bsdtar -tf "$1" | grep -E '(^|/)usr/share/applications/camcraft.desktop$'
           # The packaged binaries are byte-identical to the Linux release.
           mkdir -p /tmp/arch-check
-          bsdtar -xf "$1" -C /tmp/arch-check usr/lib/camcraft/camcraft-ui usr/lib/camcraft/camcraft-cli usr/lib/camcraft/post
-          for binary in camcraft-ui camcraft-cli post; do
+          bsdtar -xf "$1" -C /tmp/arch-check usr/lib/camcraft/camcraft-ui usr/lib/camcraft/camcraft-cli usr/lib/camcraft/camcraft-sim usr/lib/camcraft/post
+          for binary in camcraft-ui camcraft-cli camcraft-sim post; do
             want=$(sha256sum "$LINUX_STAGE/$binary" | cut -d' ' -f1)
             got=$(sha256sum "/tmp/arch-check/usr/lib/camcraft/$binary" | cut -d' ' -f1)
             echo "$binary linux=$want arch=$got"

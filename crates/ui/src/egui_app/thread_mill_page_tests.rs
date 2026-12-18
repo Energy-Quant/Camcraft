@@ -173,7 +173,7 @@ fn the_pass_control_rows_edit_the_draft_and_apply_undoes() {
     let st = harness.state_mut();
     st.op_tab = super::op_tabs::SEC_FEEDS;
     harness.run();
-    harness.get_by_label("M4 (counter-clockwise)").click();
+    harness.pick_choice("Spindle", "M4 (counter-clockwise)");
     harness.run();
     harness.get_by_label("Left-hand-cut thread mill").click();
     harness.run();
@@ -209,4 +209,19 @@ fn the_starts_row_commits_with_apply_and_undoes() {
     st.pending.push_back(CommandKind::Undo);
     st.drain_actions();
     assert_eq!(passes(harness.state()).starts, 1, "Ctrl+Z restores the single start");
+}
+
+/// #6302: each Hand option of the thread page writes its own hand: the
+/// hand that Apply stores is the hand that was picked.
+#[test]
+fn each_hand_option_of_the_thread_page_writes_its_own_hand() {
+    let mut h = page(opened());
+    h.run();
+    for (label, hand) in [("Left hand", ThreadHand::Left), ("Right hand", ThreadHand::Right)] {
+        h.pick_choice("Hand", label);
+        h.get_by_label("Apply").click();
+        h.run();
+        h.state_mut().drain_actions();
+        assert_eq!(thread(h.state()).1, hand, "{label}");
+    }
 }

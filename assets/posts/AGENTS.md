@@ -203,7 +203,12 @@ write (the gate), so the released program never carries one.
   lifts Z first, by the post's own retract method, unless a Go home or
   a setup-change stop already lifted it. A `G43.4` that is still armed
   is cancelled before that lift. Mazak, Fanuc and Doosan DNM do this
-  (`crates/post/tests/script_wcs/setup_change/tool_change_retract.rs`).
+  (`crates/post/tests/script_wcs/setup_change/tool_change_retract.rs`);
+  Haas does it too (#4372,
+  `crates/post/tests/script_wcs/setup_change/retract_before_g49.rs`).
+  Tormach and LinuxCNC are not affected: a `G49` block makes no motion on
+  LinuxCNC, and both lift Z with `G53` before `T M6`
+  (`docs/decisions/4372-retract-before-g49.md`).
 - **Up is the machine's word.** A retract in machine coordinates
   (`G53 G0 Z..`) reads `machine.safeRetractZ` (#495); machine Z0 is the
   top of travel only by convention (Tormach's), and a machine homed

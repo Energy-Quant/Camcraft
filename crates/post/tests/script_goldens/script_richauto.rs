@@ -206,15 +206,32 @@ fn tapping_is_refused_by_name() {
         let out = run(&stream, &Value::Null);
         let warnings = out.warnings.join(" ").to_ascii_lowercase();
         assert!(warnings.contains("tapping") || warnings.contains("g84"), "{kind}: {warnings}");
+        // #4291: the refusal names this post and the missing hardware.
+        assert!(
+            warnings.contains("not supported by this post")
+                && warnings.contains("no spindle encoder input")
+                && warnings.contains("no reverse spindle output")
+                && !warnings.contains("unsupported by richauto"),
+            "{kind}: {warnings}"
+        );
     }
 }
 
 #[test]
 fn cutter_compensation_is_refused_by_name() {
     for side in ["LEFT", "RIGHT"] {
-        refused(
-            &program(&format!("Rapid X 10000 Y 0 Z 5000\nCOMP {side} 3000\nFeed X 20000 Y 0 Z 5000 F 300000\nCOMP OFF\n")),
-            &["compensation", "g41", "g42"],
+        let stream = program(&format!(
+            "Rapid X 10000 Y 0 Z 5000\nCOMP {side} 3000\nFeed X 20000 Y 0 Z 5000 F 300000\nCOMP OFF\n"
+        ));
+        refused(&stream, &["compensation", "g41", "g42"]);
+        // #4291: the A11 code list has G41/G42; the post refuses for lack of a D word and a radius table.
+        let warnings = run(&stream, &Value::Null).warnings.join(" ").to_ascii_lowercase();
+        assert!(
+            warnings.contains("not supported by this post")
+                && warnings.contains("no d word")
+                && warnings.contains("no tool radius table")
+                && !warnings.contains("unsupported by richauto"),
+            "{side}: {warnings}"
         );
     }
 }

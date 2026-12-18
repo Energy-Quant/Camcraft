@@ -17,6 +17,7 @@ use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{GenError, PocketStrategy};
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, SKIPPED_LEVELS, pocket3d};
+use camcraft_motion::multiaxis::{AxisControl, multiaxis_rough};
 
 const FLOOR: f64 = 14.0;
 const TOP: f64 = 20.0;
@@ -155,6 +156,9 @@ fn a_flat_end_in_the_same_slot_names_the_levels_too_narrow_for_it() {
     // A flat 6 mm end has its full radius at the tip: the section at Z15 is 2 x 2.28 wide and the
     // one at Z14.1 is 2 x 0.78 wide (sqrt(3.1^2 - 2.1^2), sqrt(3.1^2 - 3.0^2)), both under 6 mm.
     // Z16.5 is 2 x 3.04 wide and still holds it.
+    // #5446: Z20 is the block-top flat, not a ladder plane (the ladder from Z21 steps 1.5 to
+    // Z19.5). Its band is the shoulders inside the footprint, and the 6 mm flat does not fit
+    // there, so the note names Z20 and the slot keeps the regular step.
     let facets = slot_block(3.1, 90);
     let t = pocket3d(&facets, &footprint(), &params(0.0, 0.0, 21.0)).expect("the upper levels cut");
     let zs = cut_levels(&t);
@@ -163,7 +167,7 @@ fn a_flat_end_in_the_same_slot_names_the_levels_too_narrow_for_it() {
     let notes = skip_notes(&t);
     assert_eq!(notes.len(), 1, "one note names the skipped levels: {:?}", t.notes);
     let note = notes[0];
-    assert_eq!(named(note), ["Z15", "Z14.1"], "the note names each skipped level: {note}");
+    assert_eq!(named(note), ["Z20", "Z15", "Z14.1"], "the note names each skipped level: {note}");
     assert!(note.contains("6 mm tool") && note.contains("0 mm stock to leave"), "the reason: {note}");
 }
 
@@ -225,8 +229,10 @@ fn a_bull_nose_fits_by_its_flat_and_its_corner_together() {
     // tool is the flat 3 mm either side of the centre and a quarter circle of radius 1 about the
     // point (x +- 3, z + 1), and the full radius 4 above that point. Top Z21 and stepdown 1.3 give
     // the levels Z19.7, Z18.4, Z17.1, Z15.8, Z14.5 and the bottom Z14.1, and the block top Z20.
-    // - Z20, Z19.7, Z18.4: the open area is 8.2 mm wide at the tip plane. Z18.4 and Z19.7 hold the
-    //   tool with the centre within 4.1 - 4 = 0.1 and 4.1 - (3 + sqrt(1 - 0.7^2)) = 0.386 of the axis.
+    // #5446: Z20 is only the top-face band. The 8 mm bull does not fit that band, so the note
+    // names it and the slot is cut on the ladder. Z19.7 and Z18.4 are regular planes: the open
+    // area is 8.2 mm wide at the tip plane, and they hold the tool with the centre within
+    // 4.1 - 4 = 0.1 and 4.1 - (3 + sqrt(1 - 0.7^2)) = 0.386 of the axis.
     // - Z17.1: the tip plane is 2 x sqrt(4.1^2 - 1^2) = 2 x 3.976 wide, under 8 mm, so the flat law
     //   refuses it. The corner centres are on the axis plane Z18.1: they are inside the floor while
     //   |x| + 3 + 1 <= 4.1. So the true tip cuts Z17.1 with the centre within 0.1 of the axis.
@@ -240,7 +246,7 @@ fn a_bull_nose_fits_by_its_flat_and_its_corner_together() {
     p.stepdown = 1.3;
     let t = pocket3d(&facets, &footprint(), &p).expect("the upper levels cut");
     let zs = cut_levels(&t);
-    for z in [20.0, 19.7, 18.4, 17.1] {
+    for z in [19.7, 18.4, 17.1] {
         assert!(zs.iter().any(|q| (q - z).abs() < 1e-6), "level Z{z} cut: {zs:?} / {:?}", t.notes);
     }
     assert!(zs.iter().all(|q| *q > 17.1 - 1e-6), "nothing under Z17.1: {zs:?}");
@@ -254,6 +260,22 @@ fn a_bull_nose_fits_by_its_flat_and_its_corner_together() {
     let notes = skip_notes(&t);
     assert_eq!(notes.len(), 1, "one note names the skipped levels: {:?}", t.notes);
     let note = notes[0];
-    assert_eq!(named(note), ["Z15.8", "Z14.5", "Z14.1"], "the note names each skipped level: {note}");
+    assert_eq!(
+        named(note),
+        ["Z20", "Z15.8", "Z14.5", "Z14.1"],
+        "the note names each skipped level: {note}"
+    );
     assert!(note.contains("8 mm tool") && note.contains("0 mm stock to leave"), "the reason: {note}");
+}
+
+/// #4967: Multi-Axis Rough runs the same ladder, and its note names it.
+#[test]
+fn multi_axis_rough_names_itself_in_the_skipped_levels_note() {
+    let facets = slot_block(3.1, 90);
+    let pp = params(0.0, 0.0, 21.0);
+    let pocket = pocket3d(&facets, &footprint(), &pp).expect("the upper levels cut");
+    let rough = multiaxis_rough(&facets, &footprint(), &pp, &AxisControl::default(), None).expect("the upper levels cut");
+    let [want] = skip_notes(&pocket)[..] else { panic!("one skip note: {:?}", pocket.notes) };
+    let got: Vec<&String> = rough.notes.iter().filter(|n| n.contains("skipped levels")).collect();
+    assert_eq!(got, [&want.replacen("3D Pocket", "Multi-Axis Rough", 1)]);
 }

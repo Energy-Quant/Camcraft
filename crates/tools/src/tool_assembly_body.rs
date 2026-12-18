@@ -65,7 +65,7 @@ pub(super) fn judged(
 ) -> Result<Option<AssemblyBody>, AssemblyError> {
     let mut placed: Vec<SpunProfile> = Vec::new();
     for (i, (n, f)) in nodes.iter().zip(frames).enumerate() {
-        let Some(b) = n.geometry.body().filter(|_| i != cut) else { continue };
+        let Some(b) = n.geometry.body().filter(|_| i != cut && n.component.insert().is_none()) else { continue };
         if !f.on_axis(AXIS_TOL) {
             return Err(AssemblyError::OffAxis { name: n.component.name().to_owned() });
         }

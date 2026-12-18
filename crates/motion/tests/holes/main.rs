@@ -18,6 +18,7 @@ mod circular_ring_links;
 mod circular_tangent_links;
 mod circular_way_out;
 mod cross_invariance;
+mod full_turn_halves;
 mod helix_radius_law;
 mod predrilled_adaptive;
 mod predrilled_entry;

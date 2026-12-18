@@ -56,27 +56,8 @@ pub enum ArcPlaneDto {
     Yz,
 }
 
-impl ArcPlaneDto {
-    fn is_xy(&self) -> bool {
-        *self == ArcPlaneDto::Xy
-    }
-
-    fn from_plane(p: ArcPlane) -> Self {
-        match p {
-            ArcPlane::Xy => ArcPlaneDto::Xy,
-            ArcPlane::Xz => ArcPlaneDto::Xz,
-            ArcPlane::Yz => ArcPlaneDto::Yz,
-        }
-    }
-
-    fn to_plane(self) -> ArcPlane {
-        match self {
-            ArcPlaneDto::Xy => ArcPlane::Xy,
-            ArcPlaneDto::Xz => ArcPlane::Xz,
-            ArcPlaneDto::Yz => ArcPlane::Yz,
-        }
-    }
-}
+#[path = "entity_arc_plane.rs"]
+mod arc_plane;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -304,6 +285,9 @@ pub struct SetupDto {
     /// v55 (#343): the setup's own post. Absent follows the document's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<SetupPostDto>,
+    /// #6542: who chose the setup's own post; see `post_source_dto`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_source: Option<String>,
     /// v56 (#316): the setup this one is placed relative to. Absent -
     /// every older file - links nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -501,6 +485,10 @@ pub struct OperationDto {
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
+    /// Optional per-operation spindle speed override in rpm (#5172);
+    /// absent uses the tool's rpm (byte-identical to earlier saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_rpm: Option<f64>,
     /// Why the last generation failed (#4480); absent - no record, so no
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -620,19 +608,6 @@ impl PathDto {
     }
 }
 
-/// #1720 (v67): the reversed axes of a WCS row. Only a set axis writes
-/// its key; an unknown key is a corrupt file.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct WcsFlipDto {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub x: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub y: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub z: bool,
-}
-
 #[derive(Serialize, Deserialize)]
 pub struct EntityDto {
     pub name: String,
@@ -709,12 +684,15 @@ pub struct EntityDto {
     /// No version step (the `solids` precedent): an old reader drops it
     /// and only loses the follow by name at the next re-import. A record
     /// that does not read or does not tile the facets is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::source_faces_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::source_faces_dto::lenient")]
     pub source_faces: Option<super::source_faces_dto::SourceFacesDto>,
+    /// #6594: a STEP model's B-rep face table (`schema::BrepFaces`). No version step: an older build ignores
+    /// the key (no `deny_unknown_fields`). A table that does not read, tile or fit its facets is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::brep_faces_dto::lenient")]
+    pub brep_faces: Option<super::brep_faces_dto::BrepFacesDto>,
+    /// #6374: the modeled threads a STEP import found (`modeled_threads`). No version step: an old reader drops it and reads the model as threads not checked. A record that does not read or is not valid is dropped at load.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::modeled_threads_dto::lenient")]
+    pub modeled_threads: Option<super::modeled_threads_dto::ModeledThreadsDto>,
     /// Absent means Model; only non-model entities carry the tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<EntityKind>,

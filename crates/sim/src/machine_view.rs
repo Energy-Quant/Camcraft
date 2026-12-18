@@ -20,7 +20,10 @@
 //! Display only: nothing here writes the world or feeds a verdict.
 //! A degenerate line, a non-finite number or a pose that cannot stand
 //! upright (a leaning line, a pose out of the turn's plane) reads as
-//! `None`: the fallback draw, never a wrong picture.
+//! `None`: the fallback draw, never a wrong picture. The playback reads
+//! [`play_turn`] (#6327): the turn each frame implies from the poses
+//! its segment runs between, so no frame of a work-turning op falls
+//! back; a pose the turn cannot reach is named instead.
 //!
 //! Provenance: our own reading of machine-tool kinematics (a table
 //! rotary turns the work about its centreline; the programmed pose
@@ -93,6 +96,70 @@ pub fn frame_turn(work: &WorkTurn, axis: [f64; 3]) -> Option<f64> {
 pub fn posed_tool(tip: [f64; 3], axis: [f64; 3], work: &WorkTurn) -> Option<([f64; 3], [f64; 3])> {
     let t = frame_turn(work, axis)?;
     Some((turn_point(work.origin, work.dir, tip, t), [0.0, 0.0, 1.0]))
+}
+
+/// The playhead's work turn on a work-turning rotary (#6327): the
+/// MACHINE's A at the frame, not a reading of the frame's lerped axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlayTurn {
+    /// The work turned by `angle` (radians about the line); the tool
+    /// stands upright.
+    Turned { work: WorkTurn, angle: f64 },
+    /// A pose of this segment has a part along the line: turning the
+    /// work alone cannot reach it. Named by the playback, never drawn as
+    /// a turn the machine cannot make.
+    Unreachable,
+}
+
+/// The work turn at time `t` of the script, or `None` where the frame
+/// carries no work line (no work-turning rotary: today's draw). The
+/// turn runs from the turn that stands the segment's start pose upright
+/// to the one that stands its end pose upright, the short way, on the
+/// segment's rotary clock - the A an A-only machine turns between the
+/// two commanded poses. The letters' own lerp is NOT read: between two
+/// poses square to the line it can leave the plane (canonical B flips
+/// 0 -> 180 as a pose passes under the line), which the machine never
+/// does (#6327).
+#[must_use]
+pub fn play_turn(sc: &crate::sim::Script, t: f64) -> Option<PlayTurn> {
+    let (s, g) = seg_at(sc, t)?;
+    let work = s.work?;
+    let stood = |abc: [f64; 3]| crate::cl::angles_to_axis(abc).and_then(|a| frame_turn(&work, a));
+    let (Some(t0), Some(t1)) = (stood(s.abc.0), stood(s.abc.1)) else {
+        return Some(PlayTurn::Unreachable);
+    };
+    let pi = std::f64::consts::PI;
+    let d = (t1 - t0 + pi).rem_euclid(std::f64::consts::TAU) - pi;
+    Some(PlayTurn::Turned { work, angle: t0 + d * g })
+}
+
+/// The segment at `t` and its rotary-clock fraction, as `Script::at`
+/// reads them: before 0 the first at its start, past the end the last
+/// at its end, a dwell or a tail at the segment's end.
+fn seg_at(sc: &crate::sim::Script, t: f64) -> Option<(&crate::sim::Seg, f64)> {
+    let first = sc.segs.first()?;
+    let t = if t.is_finite() { t } else { sc.total };
+    if t <= 0.0 {
+        return Some((first, 0.0));
+    }
+    if t >= sc.total {
+        return Some((sc.segs.last()?, 1.0));
+    }
+    let i = sc.cum.partition_point(|&e| e <= t).min(sc.segs.len() - 1);
+    let s = &sc.segs[i];
+    let local = t - if i == 0 { 0.0 } else { sc.cum[i - 1] };
+    if local >= s.secs {
+        return Some((s, 1.0));
+    }
+    let f = if s.secs > 0.0 { (local / s.secs).clamp(0.0, 1.0) } else { 1.0 };
+    Some((s, crate::sim::leg_frac(s.rl, f, s.secs)))
+}
+
+/// The tool under a turn: the tip carried about the line, the spindle
+/// upright - the machine turns the work, not the head.
+#[must_use]
+pub fn turned_tool(tip: [f64; 3], work: &WorkTurn, angle: f64) -> ([f64; 3], [f64; 3]) {
+    (turn_point(work.origin, work.dir, tip, angle), [0.0, 0.0, 1.0])
 }
 
 /// The work-side vertices (`[x, y, z]`, display space) turned by `t`

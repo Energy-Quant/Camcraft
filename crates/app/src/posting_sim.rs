@@ -90,9 +90,21 @@ fn judge_clause(world: &World) -> SimClause {
         return SimClause { problem: Some(why), not_judged: None };
     }
     match crate::stock_sim::simulate_for_post(world) {
-        Ok((dev, inherited)) if dev.gouge_cells > 0 => {
+        Ok((dev, inherited, reach)) if dev.gouge_cells > 0 => {
             let u = crate::units::of(world);
-            let at = dev.max_gouge_at.map_or_else(
+            // #7192: the worst is how far a column reaches INTO the part
+            // (a wall sliver reads its width), the column's own height
+            // said beside it when that is more - never the height alone.
+            let (worst, worst_at) = match reach.at {
+                Some(q) => (reach.depth, Some(q)),
+                None => (dev.max_gouge, dev.max_gouge_at),
+            };
+            let column = if dev.max_gouge > worst + 0.005 {
+                format!(" (a column cut {} {} below the model top)", crate::units::len(dev.max_gouge, u, 2), u.suffix())
+            } else {
+                String::new()
+            };
+            let at = worst_at.map_or_else(
                 || "?".to_owned(),
                 |q| {
                     format!(
@@ -112,16 +124,16 @@ fn judge_clause(world: &World) -> SimClause {
             // refusal never leaves the user hunting for the cause.
             let moved = kept_moved(world)
                 .or_else(|| stock_edge_named(world))
-                .or_else(|| named::gouge_ops(world, dev.max_gouge_at))
+                .or_else(|| named::gouge_ops(world, worst_at))
                 .map(|why| format!(" - {why}"))
                 .unwrap_or_default();
             SimClause {
                 problem: Some(format!(
-                    "gouge: program cuts below the model in {} cell(s), worst {} {}{at}{}{moved}",
+                    "gouge: program cuts below the model in {} cell(s), worst {} {} into the part{at}{column}{}{moved}",
                     dev.gouge_cells,
-                    crate::units::len(dev.max_gouge, u, 2),
+                    crate::units::len(worst, u, 2),
                     u.suffix(),
-                    crate::stock_source::gouge_hint(world, dev.max_gouge_at).unwrap_or_default() // #1094
+                    crate::stock_source::gouge_hint(world, worst_at).unwrap_or_default() // #1094
                 )),
                 not_judged: inherited,
             }
@@ -130,7 +142,7 @@ fn judge_clause(world: &World) -> SimClause {
         // after generation under a stock-source chamfer, by 0.05 mm) reads
         // clean, so the kept parts are judged again live here too - once
         // every op is covered, as in the not-judged arm.
-        Ok((_, inherited)) => SimClause {
+        Ok((_, inherited, _)) => SimClause {
             problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
             not_judged: inherited,
         },

@@ -10,10 +10,13 @@ use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{CARRIED_STOCK_NOTE, FeatureSel, GeoSel, TOP_STOCK_WARNING};
 
+#[path = "contour_plate_after_face.rs"]
+mod contour_plate_after_face;
+
 const TOOL: &str = "EM-0600-4FL";
 
 /// A 60 mm block with a narrower boss: the shoulder is at Z36, the top at Z46.
-fn stepped_block() -> Mesh {
+pub(super) fn stepped_block() -> Mesh {
     let mut facets = Vec::new();
     let block = cube(
         Point3::new(-30.0, -30.0, 0.0),
@@ -37,11 +40,11 @@ fn stepped_block() -> Mesh {
     Mesh::from_facets(facets)
 }
 
-fn faced(mesh: Mesh, faced_top: f64) -> (World, History) {
+pub(super) fn faced(mesh: Mesh, faced_top: f64) -> (World, History) {
     prepared(mesh, Some(faced_top))
 }
 
-fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
+pub(super) fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", mesh));
@@ -66,6 +69,7 @@ fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
         return (world, history);
     };
     let params = OpParams::Face {
+        floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
         blend_radius: None,
@@ -84,7 +88,7 @@ fn prepared(mesh: Mesh, faced_top: Option<f64>) -> (World, History) {
     (world, history)
 }
 
-fn run(
+pub(super) fn run(
     world: &World,
     history: &mut History,
     name: &str,
@@ -104,7 +108,7 @@ fn run(
     model::toolpath_of(world, &entity).expect("path").path
 }
 
-fn levels(path: &ClPath) -> Vec<f64> {
+pub(super) fn levels(path: &ClPath) -> Vec<f64> {
     let mut levels: Vec<_> = path
         .moves
         .iter()
@@ -117,8 +121,9 @@ fn levels(path: &ClPath) -> Vec<f64> {
     levels
 }
 
-fn contour() -> OpParams {
+pub(super) fn contour() -> OpParams {
     OpParams::Contour {
+        floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(60.0),
@@ -199,6 +204,7 @@ fn pocket_source(world: &World) -> SrcRef {
 
 fn pocket() -> OpParams {
     OpParams::Pocket {
+        floor_stock: 0.0,
         pass_start: Default::default(),
         rest: None,
         blend_radius: None,
@@ -268,4 +274,24 @@ fn pocket_without_a_prior_cut_keeps_the_top_level() {
         "{:?}",
         path.notes
     );
+}
+
+/// #6548: the closed ring steps down in place between levels - no lift over
+/// the faced top between the first and the last cut.
+#[test]
+fn contour_after_facing_steps_down_in_place_between_levels() {
+    let block = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 36.0));
+    let (world, mut history) = faced(block, 36.0);
+    let mut params = contour();
+    // A 12 mm cut in 4 mm levels: the flutes cover it, so Auto stays down.
+    if let OpParams::Contour { top_z, bottom_z, stepdown, links, .. } = &mut params {
+        (*top_z, *bottom_z, *stepdown) = (Height::fixed(36.0), Height::fixed(24.0), 4.0);
+        links.level = camcraft_app::links::Link::Auto;
+    }
+    let path = run(&world, &mut history, "Contour", SrcRef::Entity("part".into()), params);
+    assert_eq!(levels(&path), vec![32.0, 28.0, 24.0], "the faced top is no level");
+    let first = path.moves.iter().position(|m| m.kind == MoveKind::Feed).expect("a cut");
+    let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed).expect("a cut");
+    let lifts = path.moves[first..last].iter().filter(|m| m.to.z > 36.0 + 1e-6).count();
+    assert_eq!(lifts, 0, "no retract over the faced top between levels: {:?}", &path.moves[first..last]);
 }

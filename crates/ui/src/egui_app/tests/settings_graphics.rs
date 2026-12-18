@@ -186,9 +186,9 @@ fn the_display_menu_has_no_graphics_rows_and_keeps_its_rows_reachable() {
         &mut h,
         "Display menu",
         pane,
-        &[crate::egui_app::display_menu::LOOK_AT_FACE, crate::egui_app::display_menu::ORTHOGRAPHIC],
+        &[crate::egui_app::display_menu::LOOK_AT_FACE, crate::egui_app::display_menu::GROUP_PROJECTION],
     );
-    let bottom = h.get_by_label(crate::egui_app::display_menu::ORTHOGRAPHIC).rect();
+    let bottom = h.get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION).rect();
     assert!(bottom.bottom() <= button.min.y, "the last row is above the button");
 }
 
@@ -215,7 +215,7 @@ fn graphics_reset_returns_the_shading_rows_to_the_performance_preset() {
     assert!(h.state().state.pending.is_empty(), "the reset is view state, never a command");
 }
 
-/// A disabled row says why, on the row itself.
+/// A disabled row says why, on the check box (the kit's box and caption are one target).
 #[test]
 fn a_disabled_switch_names_the_wireframe_reason_on_hover() {
     let file = temp_file("why");
@@ -232,12 +232,13 @@ fn a_disabled_switch_names_the_wireframe_reason_on_hover() {
         h.hover_at(pos);
         h.run_steps(3);
         assert!(h.query_by_label(rows::NOT_IN_WIREFRAME).is_some(), "{label:?} says why it is off");
-        // Not on the box only: the caption, left of the box, says it too.
+        // The kit's check box is one target, box and caption: the reason
+        // goes away with the pointer, and the caption side says it too.
         h.hover_at(egui::pos2(0.0, 0.0));
         h.run_steps(3);
         assert!(h.query_by_label(rows::NOT_IN_WIREFRAME).is_none(), "{label:?}: the reason goes away");
         let rect = h.get_by_label(label).rect();
-        h.hover_at(egui::pos2(rect.left() - 30.0, rect.center().y));
+        h.hover_at(egui::pos2(rect.left() + 4.0, rect.center().y));
         h.run_steps(3);
         assert!(h.query_by_label(rows::NOT_IN_WIREFRAME).is_some(), "{label:?} says why on its caption");
     }

@@ -8,6 +8,9 @@
 //! This is the directory suite of the SVG reader: each file in `tests/svg/` is a module of
 //! this one test binary (AGENTS.md "New tests join a directory suite").
 
+// #5143: the unit rule and tolerances of camcraft_geometry::drawing.
+#[path = "svg/drawing_units.rs"]
+mod drawing_units;
 #[path = "svg/references.rs"]
 mod references;
 #[path = "svg/refusals.rs"]

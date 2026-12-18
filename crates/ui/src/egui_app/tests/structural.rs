@@ -215,7 +215,7 @@ fn shell_structure_model_group() {
 fn shell_structure_light() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Named("light".to_owned()));
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     let light = theme::current();
     let fill = harness.ctx.global_style().visuals.panel_fill;
@@ -224,7 +224,7 @@ fn shell_structure_light() {
     let skeleton = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         assert_shell_skeleton(&harness);
     }));
-    theme_set(&harness.state_mut().state.world, &ThemeRef::Dark);
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1);
     assert_eq!(light, theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     assert_eq!(contrast::readable(&light), None, "the light table reads");
@@ -495,7 +495,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         ),
         (
             WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
-            &["Face", "Contour", "Pocket", "Generate", "Delete", "Frame", "Paths"],
+            &["Face", "Contour", "Pocket", "Generate", "Regenerate stale", "Regenerate all", "Delete", "Frame", "Paths"],
             &["Create", "Toolpath", "Inspect", "Output"],
         ),
     ];
@@ -514,7 +514,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         }
         // Every button is identifiable: each cell word once.
         for w in words {
-            let n = ribbon.iter().filter(|(t, _, _)| t == w).count();
+            let n = ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == *w).count();
             assert_eq!(n, 1, "{tab:?}: ribbon button {w:?} must be painted exactly once, found {n}");
         }
         // The group names stand under the cells, left to right.

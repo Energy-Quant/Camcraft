@@ -302,3 +302,75 @@ fn framed_stock_chamfer_live_refusal_keeps_hint_without_local_move_number() {
     assert!(!refusal.contains("move "), "local move numbers are not posted move numbers: {refusal}");
     assert_not_posted(&world, "framed-chamfer-live", "stock-source chamfer breaks into a part");
 }
+
+/// #4816, now part of #5645: catalog CM-0600-90 on the old tilted
+/// chamfer. The corner cap stands above the slab on the low side, so
+/// the column flags moves 7 and 8. The stock solid drops a stock hit
+/// only when the whole shank disc stands above the slab. Moves 2-6
+/// and 9 still meet it. Moves 7 and 8 clear. Move 1 is a plunge: the
+/// sampler has no annulus sample there, and it was already clear
+/// before this acquit.
+#[test]
+fn a_tilted_cm_0600_90_flags_the_real_shank_hits_and_clears_moves_7_and_8() {
+    use camcraft_app::operation::Tilt;
+    const MID: f64 = 10.0;
+    let (world, mut h) = job_without_part(HALF);
+    let mut params = chamfer(1.0);
+    if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+        *top_z = Height::fixed(MID);
+        *clearance_z = Height::fixed(30.0);
+    }
+    let warns = generated(&world, &mut h, CHAMFER, params);
+    let flagged: Vec<usize> = warns
+        .iter()
+        .filter_map(|w| match w {
+            Warning::ShankHit { at, .. } | Warning::SweepHit { at, .. } | Warning::HolderHit { at, .. } => Some(*at),
+            _ => None,
+        })
+        .collect();
+    let enclosed: Vec<usize> = warns
+        .iter()
+        .filter_map(|w| match w {
+            Warning::ShankEnclosure { at, .. } => Some(*at),
+            _ => None,
+        })
+        .collect();
+    assert!(enclosed.is_empty(), "an enclosure must not replace a hit: {enclosed:?}");
+    assert_eq!(flagged, vec![2, 3, 4, 5, 6, 9], "shank hits: {flagged:?}");
+}
+
+/// #5645 review: the part stands taller than the stock. A 70 x 70 x 30
+/// part in a 10 mm slab, 100 or 70 mm square: the tilted chamfer rides
+/// the part's wall at Z10 with the Ø8 shank from 19 mm up, well under
+/// the part's lowest top corner (23.4 along the axis) and inside the
+/// wall. The corner cap reads the part too, and convicts moves 2-9. The
+/// low slab alone is no proof that the shank is clear: the part is one
+/// of the solids under the cap, and every hit stays.
+#[test]
+fn a_tilted_shank_inside_a_part_taller_than_the_stock_stays_convicted() {
+    use camcraft_app::operation::Tilt;
+    for half in [50.0, 35.0] {
+        let (world, mut h) = job_without_part(half);
+        let mut f = Vec::new();
+        common::solid_part::plate(&common::solid_part::rect(-35.0, -35.0, 35.0, 35.0), None, 0.0, 30.0, &mut f);
+        h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: pocket_support::stock_turn(false) };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 2.0 * half, dy: 2.0 * half, dz: 10.0 }, at).expect("stock"));
+        let mut params = chamfer(1.0);
+        if let OpParams::Chamfer2D { tilt, top_z, clearance_z, .. } = &mut params {
+            *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 10.0, origin: [0.0; 3] });
+            *top_z = Height::fixed(10.0);
+            *clearance_z = Height::fixed(45.0);
+        }
+        h.execute(&world, CreateOperation::new(&world, "S1", CHAMFER, SrcRef::Entity("part".into()), params).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
+        let e = model::find_by_name(&world, "S1").expect("op");
+        let warns = model::toolpath_of(&world, &e).expect("cached path").warnings;
+        let hits: Vec<usize> = warns.iter().filter_map(|w| match w {
+            Warning::ShankHit { at, .. } => Some(*at),
+            _ => None,
+        }).collect();
+        assert_eq!(hits, (2..=9).collect::<Vec<_>>(), "stock half {half}: the shank is inside the part: {warns:?}");
+    }
+}

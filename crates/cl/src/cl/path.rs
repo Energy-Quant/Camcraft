@@ -12,6 +12,7 @@ use super::torch::PlasmaCut;
 use super::touch::ProbeTouch;
 use super::moves::{lattice, Move, MoveKind};
 use super::plane::{z_extrema, ArcPlane};
+use super::arc_floor::arc_under_floor;
 use super::cycle::Cycle;
 
 #[path = "path_approach.rs"]
@@ -326,10 +327,10 @@ impl PathBuilder {
     /// Refusals, never normalizations: a zero-sweep arc (no XY motion)
     /// is dropped like any no-motion move - which is why `fit_arcs`
     /// splits full circles before they reach this call, so a ring is
-    /// never silently erased - and a non-finite center falls back to the
+    /// never silently erased - and a non-finite center, or an arc under
+    /// the floor of [`super::arc_floor`] (#3463), falls back to the
     /// straight move: the motion always posts, only its exact shape gets
-    /// the honest simpler answer. A Z change between the endpoints is a
-    /// helix (M2.1); XY motion is what makes it an arc.
+    /// the honest simpler answer. A Z change is a helix (M2.1).
     pub fn push_arc(
         &mut self,
         kind: MoveKind,
@@ -338,10 +339,8 @@ impl PathBuilder {
         center: Point2,
         ccw: bool,
     ) {
-        let arcable = (to.x != self.at.x || to.y != self.at.y)
-            && center.x.is_finite()
-            && center.y.is_finite();
-        if !arcable {
+        let arcable = (to.x != self.at.x || to.y != self.at.y) && center.x.is_finite() && center.y.is_finite();
+        if !arcable || arc_under_floor(self.at, to, center, ccw, ArcPlane::Xy) {
             self.push(kind, to, feed);
             return;
         }
@@ -376,9 +375,8 @@ impl PathBuilder {
         }
         let (u0, v0, _) = plane.uvw(self.at);
         let (u1, v1, _) = plane.uvw(to);
-        let arcable =
-            (u0 != u1 || v0 != v1) && center.x.is_finite() && center.y.is_finite();
-        if !arcable {
+        let arcable = (u0 != u1 || v0 != v1) && center.x.is_finite() && center.y.is_finite();
+        if !arcable || arc_under_floor(self.at, to, center, ccw, plane) {
             self.push(kind, to, feed);
             return;
         }

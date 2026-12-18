@@ -78,7 +78,7 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
     for _ in 0..RADIUS_TRIES {
         for ccw in [true, false] {
             let (a, c, pts) = arc_onto(s, u, radius, arc.sweep(), ccw, tol)?;
-            if !ctx.holds(&pts)? {
+            if !ctx.clears(&pts, tol)? {
                 continue;
             }
             if zone.contains(a) {
@@ -88,7 +88,7 @@ pub(super) fn enter(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> 
                 continue;
             }
             let Some(q) = tangent(a, c, ccw).and_then(|t| march(&zone, a, t, reach)) else { continue };
-            if ctx.holds(&[q, a])? && !into_center(q, a)? {
+            if ctx.clears(&[q, a], 0.0)? && !into_center(q, a)? {
                 let mut lead = vec![q];
                 lead.extend(pts);
                 with_line = Some((q, lead, radius));

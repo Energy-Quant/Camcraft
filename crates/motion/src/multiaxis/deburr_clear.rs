@@ -8,7 +8,8 @@
 
 use crate::geometry::{Point3, Triangle};
 
-use super::avoid::{shank_hits_at, Shank};
+use super::avoid::bands_hit_at;
+use super::deburr_params::Steel;
 use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
 use super::deburr_region::BreakRegion;
 use super::deburr_station::Turn;
@@ -30,11 +31,11 @@ pub(super) fn cone_floor(lean: &Lean, pose: &Pose) -> f64 {
 /// Lowest point of the complete posed tool, relative to its tip: the
 /// cone, and the shank and holder bands when they are given (#3568).
 /// `None` for a band with a non-finite or negative dimension.
-pub(super) fn tool_floor(lean: &Lean, pose: &Pose, shank: Option<&Shank>) -> Option<f64> {
+pub(super) fn tool_floor(lean: &Lean, pose: &Pose, steel: Option<&Steel>) -> Option<f64> {
     let radial_z = (1.0 - pose.a[2] * pose.a[2]).max(0.0).sqrt();
     let mut floor = cone_floor(lean, pose);
-    if let Some(sh) = shank {
-        for (z, r, len) in [(sh.flute_len, sh.shank_r, sh.shank_len), (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len)] {
+    if let Some(st) = steel {
+        for &(z, r, len) in &st.bands {
             if [z, r, len].iter().any(|v| !v.is_finite() || *v < 0.0) {
                 return None;
             }
@@ -62,10 +63,10 @@ pub(super) fn above(tip: Point3, a: [f64; 3], z: f64, diameter: f64) -> Option<P
 
 /// A height that keeps the whole tool above every facet for any
 /// upward pose, including intermediate orientations of an air turn.
-pub(super) fn air_height(lean: &Lean, shank: Option<&Shank>, facets: &[Triangle]) -> Option<f64> {
+pub(super) fn air_height(lean: &Lean, steel: Option<&Steel>, facets: &[Triangle]) -> Option<f64> {
     let mut radius = lean.flank * lean.half.sin();
-    if let Some(sh) = shank {
-        radius = radius.max(sh.shank_r).max(sh.holder_r);
+    if let Some(st) = steel {
+        radius = st.bands.iter().fold(radius, |m, b| m.max(b.1));
     }
     let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     let air = sky + radius + 1.0;
@@ -95,19 +96,19 @@ pub(super) fn clear(
     edge: (Point3, Point3),
     tips: (Point3, Point3),
     clearance: f64,
-    shank: Option<&Shank>,
+    steel: Option<&Steel>,
     facets: &[Triangle],
     near: &[Near],
 ) -> bool {
-    let Some(air) = air_height(lean, shank, facets) else { return false };
+    let Some(air) = air_height(lean, steel, facets) else { return false };
     if clearance <= air {
         return false;
     }
     let diameter = 2.0 * lean.flank * lean.half.sin();
-    if shank.is_some_and(|sh| !holder_compatible(tips, pose.a, diameter * 0.5, sh, facets)) {
+    if steel.is_some_and(|st| !holder_compatible(tips, pose.a, diameter * 0.5, st, facets)) {
         return false;
     }
-    let Some(floor) = tool_floor(lean, pose, shank) else { return false };
+    let Some(floor) = tool_floor(lean, pose, steel) else { return false };
     let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     // Every rapid and every axis change then stands wholly above
     // the part, including intermediate positions between runs.
@@ -119,8 +120,8 @@ pub(super) fn clear(
     };
     [(tips.0, tips.1), (start, tips.0), (tips.1, end)]
         .into_iter()
-        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, shank, facets, Some(near)))
-        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), shank, facets, None))
+        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, steel, facets, Some(near)))
+        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), steel, facets, None))
 }
 
 /// The outer polyhedron of one cylindrical body band swept along
@@ -146,7 +147,7 @@ fn sweep_clear(
     setback: f64,
     edge: (Point3, Point3),
     sweep: (Point3, Point3),
-    shank: Option<&Shank>,
+    steel: Option<&Steel>,
     facets: &[Triangle],
     excuse: Option<&[Near]>,
 ) -> bool {
@@ -183,15 +184,13 @@ fn sweep_clear(
     if !facets.iter().all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || excused_poly(&poly))) {
         return false;
     }
-    let Some(sh) = shank else { return true };
+    let Some(st) = steel else { return true };
     // All physical bands matter, including radii no wider than the
     // cutter. The ball-kerf discount is invalid for a tilted cone.
-    let bands = [
-        (h, r, (sh.flute_len - h).max(0.0), true),
-        (sh.flute_len, sh.shank_r, sh.shank_len, false),
-        (sh.flute_len + sh.shank_len, sh.holder_r, sh.holder_len, false),
-    ];
-    bands.into_iter().all(|(z, radius, length, cutting)| {
+    // #5637: each band of a holder outline is swept at its own height.
+    let flute = std::iter::once((h, r, (st.flute_len - h).max(0.0), true));
+    let mut bands = flute.chain(st.bands.iter().map(|&(z, radius, length)| (z, radius, length, false)));
+    bands.all(|(z, radius, length, cutting)| {
         if length <= 0.0 || radius <= 0.0 {
             return true;
         }
@@ -212,7 +211,7 @@ fn sweep_clear(
 
 /// Retain the verifier's conservative holder-column verdict as an
 /// additional filter. Continuous physical sweeps remain mandatory.
-fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, facets: &[Triangle]) -> bool {
+fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, st: &Steel, facets: &[Triangle]) -> bool {
     let boxes: Vec<_> = facets
         .iter()
         .map(|f| {
@@ -231,7 +230,7 @@ fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, sh: &Shank, 
     let axis = Point3::new(a[0], a[1], a[2]);
     (0..=n).all(|i| {
         let tip = add(p, scale(d, i as f64 / n as f64));
-        !shank_hits_at(add(tip, scale(axis, r)), a, r, sh, facets, &boxes)
+        !bands_hit_at(add(tip, scale(axis, r)), a, r, st.flute_len, &st.bands, facets, &boxes)
     })
 }
 

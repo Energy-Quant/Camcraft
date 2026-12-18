@@ -195,11 +195,11 @@ fn stamp_inner(
     // rapid holding it - and the ball centres of the exit a plan
     // rapid rise takes first, along the contact normal, where the
     // straight rise is not proved (#48, #4315, [`super::stamp_rise`]).
-    let mut kinds: Vec<MoveKind> = Vec::with_capacity(st.len());
-    let mut vias: Vec<Option<[Point3; 2]>> = Vec::with_capacity(st.len());
+    let (mut kinds, mut vias) = (Vec::with_capacity(st.len()), Vec::with_capacity(st.len()));
     // `air`: the machine is in air entering the station (`in_air` below).
     let (mut k, mut air, room) = (0usize, true, st.len().saturating_mul(2).saturating_add(64));
     while let Some(s) = st.get(k) {
+        crate::cancel::check_first_and_every(k, 63)?;
         let (kind, via) = match ruling {
             Some(rl) if leaned => rise_kind(s, &mesh, r, band, rl, held),
             _ => (s.kind, None),

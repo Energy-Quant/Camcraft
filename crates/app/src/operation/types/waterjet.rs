@@ -10,7 +10,7 @@
 use super::height::Height;
 use crate::geo2d::Point2;
 use crate::path_picks::PathPicks;
-use crate::waterjet::{AutoTabs, JetTabs, TabOverride};
+use crate::waterjet::{AutoTabs, JetTabs, LeadPlan, TabOverride};
 use camcraft_motion::sheet::Voice;
 
 /// Which side of an open run's travel the kerf stands on.
@@ -43,8 +43,10 @@ pub struct TabOverrideOp {
 /// position each (world X, Y, near a closed contour), the automatic tabs
 /// of each outer contour by count or by spacing (#4585), and the
 /// contours that take their own. `suppress` (#5169) leaves out the
-/// automatic tab nearest each world X, Y. The plasma, laser and waterjet
-/// profiles keep the same record.
+/// automatic tab nearest each world X, Y. `start_offset` (#5318) moves
+/// the first automatic tab of each contour that many mm along its cut
+/// (0: where it always lay). The plasma, laser and waterjet profiles
+/// keep the same record.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct JetTabsOp {
     pub count: u32,
@@ -53,6 +55,7 @@ pub struct JetTabsOp {
     pub auto: Option<AutoTabs>,
     pub overrides: Vec<TabOverrideOp>,
     pub suppress: Vec<[f64; 2]>,
+    pub start_offset: f64,
 }
 
 impl JetTabsOp {
@@ -66,6 +69,7 @@ impl JetTabsOp {
             auto: self.auto,
             overrides: self.overrides.iter().map(|o| TabOverride { near: Point2::new(o.near[0], o.near[1]), auto: o.auto }).collect(),
             suppress: self.suppress.iter().map(|p| Point2::new(p[0], p[1])).collect(),
+            start_offset: self.start_offset,
         }
     }
 
@@ -121,6 +125,9 @@ pub struct WaterjetOp {
     /// The pierce dwell and the abrasive's delay before it, s.
     pub pierce_time: f64,
     pub abrasive_delay: f64,
+    /// Take the kerf, the feed and the two dwells from the nozzle's
+    /// recipe for the stock material and the sheet thickness (#3047).
+    pub use_recipe: bool,
     /// Arcs sent as chords within this tolerance, mm; `None` keeps them.
     pub linearize: Option<f64>,
     /// The operation's start and exit picks (#3339).
@@ -128,9 +135,48 @@ pub struct WaterjetOp {
     /// Corner loops at the sharp outside corners, and the overcut past
     /// the start of each closed contour, mm (#4584).
     pub finish: crate::sheet::ContourFinish,
+    /// The lead styles, the corner and edge starts, the lead overrides
+    /// of single contours and the manual cut sequence (#5107). The
+    /// default is the cut of each earlier file.
+    pub leads: LeadPlan,
+}
+
+/// The by-name refusal of a sheet lead plan's numbers (#5107), the same
+/// words the generator's door gives in `voice`: under G41/G42 a lead
+/// override shorter than the kerf radius is refused, the kerf being the
+/// op's override or else the mounted tool's diameter. `None` when sane.
+#[must_use]
+pub fn leads_refusal(leads: &LeadPlan, control_comp: bool, kerf: Option<f64>, voice: Voice) -> Option<String> {
+    let straight_min = control_comp.then_some(kerf).flatten().map(|k| k * 0.5);
+    leads.door(voice, straight_min).err().map(|e| e.to_string())
 }
 
 impl WaterjetOp {
+    /// The by-name refusal of a pick that the jet cut does not take
+    /// beside another setting (#3983, as the plasma's #3334): an exit pick
+    /// under control compensation. The generator refuses the same pair;
+    /// this is the command door's early word. `None` when the picks are
+    /// taken.
+    #[must_use]
+    pub fn pick_refusal(&self) -> Option<String> {
+        let exit = self.picks.first(crate::path_picks::PickRole::Exit)?;
+        self.control_comp.then(|| {
+            format!(
+                "Waterjet Profile: exit point ({:.3}, {:.3}): {}",
+                exit.xy.x,
+                exit.xy.y,
+                camcraft_motion::sheet::picks::EXIT_WITH_CONTROL_COMP
+            )
+        })
+    }
+
+    /// [`leads_refusal`] in the waterjet's voice, with the mounted
+    /// nozzle's diameter when the op states no kerf.
+    #[must_use]
+    pub fn leads_refusal_with(&self, nozzle_diameter: Option<f64>) -> Option<String> {
+        leads_refusal(&self.leads, self.control_comp, self.kerf.or(nozzle_diameter), Voice::WATERJET)
+    }
+
     /// Structural sanity (no world): every number finite and in range.
     /// The motion crate's door repeats the refusals by name at
     /// generation; this is the command door's yes / no.
@@ -151,5 +197,6 @@ impl WaterjetOp {
             && self.tabs.as_ref().is_none_or(JetTabsOp::is_sane)
             && self.picks.refusal().is_none()
             && self.finish.refusal().is_none()
+            && self.leads_refusal_with(None).is_none()
     }
 }

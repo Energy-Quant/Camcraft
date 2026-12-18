@@ -270,7 +270,7 @@ fn layout_window_machines() {
         panic!("Machines pane: the Machines leaf is not laid out");
     };
     assert!(screen.contains_rect(leaf), "Machines pane: {leaf:?} leaves the screen {screen:?}");
-    assert_stack_in(&h, leaf, "Machines pane", &["Refresh", "New blank", "Select a machine to see its properties."]);
+    assert_stack_in(&h, leaf, "Machines pane", &["Search machines", "Refresh", "Mill", "Select a machine to see its properties.", "Duplicate", "Use for this setup"]);
 }
 
 #[test]
@@ -346,15 +346,16 @@ fn layout_window_display_menu() {
         "Display mode",
         "Look at a face",
         "Look at a work plane",
+        crate::egui_app::display_menu::MEASURE,
         "Grid",
         "Origin axes",
-        "Perspective view",
-        "Orthographic view",
+        crate::egui_app::display_menu::GROUP_PROJECTION,
     ]);
     assert_stack_in(&h, pane, "Display menu", &anchors);
-    // #5534: the graphics rows left the menu, so every row above (Orthographic
-    // view is the last) shows at 1366 x 768 with no scroll, above the button.
-    let last = h.get_by_label("Orthographic view").rect();
+    // #5534: the graphics rows left the menu, so every row above (#6941: the
+    // Projection flyout is the last) shows at 1366 x 768 with no scroll,
+    // above the button.
+    let last = h.get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION).rect();
     assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
     // #4491: a low window. The first group shows from the top of the menu.
     let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));

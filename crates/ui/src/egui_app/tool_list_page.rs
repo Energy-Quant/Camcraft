@@ -32,11 +32,12 @@ pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) 
         tool_table(ui, state, ctx)
     });
     group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
-    // The two export rows keep their own widgets: `browser_files::button`
+    // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
     // equal-width `even_row` cannot carry.
     group(ui, "Export", None, |ui| {
         super::setup_post_page::tool_list_export(ui, state, ctx);
+        super::setup_post_page::sheet_report_export(ui, state, ctx);
         super::pages::sheet_footer(ui, state);
     });
 }
@@ -218,7 +219,7 @@ fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     });
     let names: Vec<String> = used.iter().map(|(t, _)| t.clone()).collect();
     if let Some(why) = tool_numbers::clash(&state.world, &names) {
-        let ink = super::colorvision::text_inks(ui, &state.world).error;
+        let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
         super::error_text::error_text(ui, ink, &why);
     }
     if let Some(tool) = open {

@@ -10,6 +10,8 @@
 //! property, the expected value and the actual value.
 
 use crate::component::{ComponentKind, CuttingItem, ToolComponent, ADAPTIVE_PORT};
+use crate::connection_code::ConnectionCode;
+use crate::holder_library::{self, BORE_SLACK};
 use crate::insert_codes::{FixingHole, Hand};
 
 /// The property a fit check found wrong.
@@ -179,7 +181,43 @@ pub fn check_coupling_fit(parent: &ToolComponent, port: &str, child: &ToolCompon
     let Some(mcs) = child.mcs() else {
         return no(FitProperty::Kind, "a component with a machine side".into(), kind_name(child).into());
     };
-    if csw.takes(mcs) { Ok(()) } else { no(FitProperty::Coupling, csw.to_string(), mcs.to_string()) }
+    let band = builtin_er_band(parent);
+    if csw.takes(mcs) || band.is_some_and(|b| band_clamps(b, mcs)) {
+        Ok(())
+    } else {
+        // A built-in collet names its band, not only its nominal bore.
+        let expected = band.map_or_else(|| csw.to_string(), |(low, d)| format!("CYL {low}-{d}"));
+        no(FitProperty::Coupling, expected, mcs.to_string())
+    }
+}
+
+/// A built-in ER collet of nominal bore `d` clamps a straight or Weldon
+/// shank from `d` down by its series' `collapse`, and not below that
+/// series' minimum (#6939, #4274): the band `(low, d)`. A user collet and
+/// a plain bore have none and stay exact.
+fn builtin_er_band(parent: &ToolComponent) -> Option<(f64, f64)> {
+    if !parent.id().starts_with("builtin:collet:") {
+        return None;
+    }
+    let Some(ConnectionCode::Er { size }) = parent.mcs() else { return None };
+    let ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { d: nominal }, .. } = parent.kind() else {
+        return None;
+    };
+    let er = holder_library::ER_SIZES.iter().find(|e| er_number(e.name) == Some(*size))?;
+    Some(((*nominal - er.collapse).max(er.min_bore), *nominal))
+}
+
+fn band_clamps((low, nominal): (f64, f64), child: &ConnectionCode) -> bool {
+    let Ok(child) = child.canonical() else { return false };
+    let shank = match &child {
+        ConnectionCode::Cylindrical { d } | ConnectionCode::Weldon { d } => *d,
+        _ => return false,
+    };
+    shank + BORE_SLACK >= low && shank <= nominal + BORE_SLACK
+}
+
+fn er_number(name: &str) -> Option<u16> {
+    name.strip_prefix("ER")?.parse().ok()
 }
 
 /// Either check, by what the child is.

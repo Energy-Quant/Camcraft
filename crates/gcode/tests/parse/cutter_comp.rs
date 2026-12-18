@@ -41,13 +41,11 @@ fn near(a: (f64, f64), b: Point3) -> bool {
     (a.0 - b.x).abs() <= TOL && (a.1 - b.y).abs() <= TOL
 }
 
-/// The moves of section 0 on lines `first..=last`, in order, with their lines.
+/// The moves on lines `first..=last`, in order, with their lines, from every section.
 fn moves_between(p: &ParsedProgram, first: usize, last: usize) -> Vec<(usize, Move)> {
-    let s = &p.sections[0];
-    s.toolpath
-        .moves
+    p.sections
         .iter()
-        .zip(&s.move_lines)
+        .flat_map(|s| s.toolpath.moves.iter().zip(&s.move_lines))
         .filter(|(_, l)| (first..=last).contains(*l))
         .map(|(m, l)| (*l, *m))
         .collect()
@@ -270,7 +268,7 @@ fn the_contour_control_comp_golden_expands_to_the_cutter_centre() {
     let nc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/golden/nc/contour_control_comp.nc"));
     let opts = ParseOptions { references: ReferencePositions::zero(), ..with_d(&[(1, 3.0)]) };
     let p = parse_in_time(nc, &opts).expect("the golden parses under compensation");
-    for (engage, z) in [(15, 2.5), (25, 0.0)] {
+    for (engage, z) in [(14, 2.5), (24, 0.0)] {
         let path = &[
             line(engage, (5.0, -9.0), (5.0, -3.0)),
             line(engage + 1, (5.0, -3.0), (0.0, -3.0)),
@@ -288,11 +286,13 @@ fn the_contour_control_comp_golden_expands_to_the_cutter_centre() {
         let level = moves_between(&p, engage, engage + 6);
         assert!(level.iter().all(|(_, m)| (m.from.z - z).abs() <= TOL && (m.to.z - z).abs() <= TOL));
     }
-    let comps = &p.sections[0].toolpath.comps;
+    // #6320: the G43 block's rapid comes before the spindle start, in a section of its own.
+    let cut = p.sections.iter().find(|s| s.move_lines.contains(&14)).expect("the cut's section");
+    let comps = &cut.toolpath.comps;
     assert_eq!(comps.len(), 2, "one span per level");
     for c in comps {
         assert_eq!((c.side, c.radius), (CompSide::Left, 3.0));
-        assert!(c.is_sane(&p.sections[0].toolpath.moves));
+        assert!(c.is_sane(&cut.toolpath.moves));
         assert!(c.programmed.iter().any(|m| near((10.0, 10.0), m.to)), "the part corner rides the span");
     }
 }

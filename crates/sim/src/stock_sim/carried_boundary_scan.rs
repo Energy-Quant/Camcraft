@@ -4,6 +4,7 @@
 
 use super::carry::Body;
 use super::carry_boundary::RegionStock;
+use super::carried_scan_work::{ScanWork, SCAN_WORK_BUDGET};
 use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::fixture_mesh::{BoxSteel, FixtureMesh};
 
@@ -41,13 +42,15 @@ fn ordered_box(b: &FixtureBox) -> Option<[(f64, f64); 3]> {
 
 fn sample_box_tile(
     body: &Body,
-    x: (f64, f64),
-    y: (f64, f64),
-    z: (f64, f64),
+    [x, y, z]: [(f64, f64); 3],
     tol: f64,
     conservative_err: bool,
     worst: &mut Option<f64>,
+    work: &mut ScanWork,
 ) {
+    if !work.pay_points(body, 5) {
+        return; // spent: the caller reads `work`, never this tile as clear
+    }
     let (cx, cy) = ((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5);
     for (px, py) in [(cx, cy), (x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)] {
         match body.eroded_spans_at(px, py, tol) {
@@ -84,10 +87,11 @@ fn resolve_box_tile(
     prefer_x: bool,
     budget: &mut u64,
     worst: &mut Option<f64>,
+    work: &mut ScanWork,
 ) {
     let [x, y, z] = bounds;
     let span_z = z.1 - z.0;
-    if !(span_z.is_finite() && span_z > tol) || worst.is_some_and(|w| span_z <= w) {
+    if !(span_z.is_finite() && span_z > tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(body) {
         return;
     }
     match body.classify_region(x, y, z, tol, tol, budget) {
@@ -109,27 +113,38 @@ fn resolve_box_tile(
             }
             let z = (z.0.max(z_tight.0), z.1.min(z_tight.1));
             let at_leaf = x.1 - x.0 <= BOX_LEAF_EPS && y.1 - y.0 <= BOX_LEAF_EPS;
-            sample_box_tile(body, x, y, z, tol, at_leaf, worst);
+            sample_box_tile(body, [x, y, z], tol, at_leaf, worst, work);
             if at_leaf || worst.is_some_and(|w| w >= max_reach - 1e-12) {
                 return;
             }
             if choose_split_x(x, y, BOX_LEAF_EPS, prefer_x) {
                 let mid = (x.0 + x.1) * 0.5;
-                resolve_box_tile(body, [(x.0, mid), y, z], tol, false, budget, worst);
-                resolve_box_tile(body, [(mid, x.1), y, z], tol, false, budget, worst);
+                resolve_box_tile(body, [(x.0, mid), y, z], tol, false, budget, worst, work);
+                resolve_box_tile(body, [(mid, x.1), y, z], tol, false, budget, worst, work);
             } else {
                 let mid = (y.0 + y.1) * 0.5;
-                resolve_box_tile(body, [x, (y.0, mid), z], tol, true, budget, worst);
-                resolve_box_tile(body, [x, (mid, y.1), z], tol, true, budget, worst);
+                resolve_box_tile(body, [x, (y.0, mid), z], tol, true, budget, worst, work);
+                resolve_box_tile(body, [x, (mid, y.1), z], tol, true, budget, worst, work);
             }
         }
     }
 }
 
 /// Refine a box-vs-carried-stock check over sub-pitch boundaries when
-/// continuous history is retained.
+/// continuous history is retained. With its own [`SCAN_WORK_BUDGET`]; a
+/// spent budget answers the box's whole reach into the stock (#7147).
 #[must_use]
-pub fn boundary_box_penetration(body: &Body, b: &FixtureBox, mut worst: Option<f64>) -> Option<f64> {
+pub fn boundary_box_penetration(body: &Body, b: &FixtureBox, worst: Option<f64>) -> Option<f64> {
+    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
+    let found = boundary_box_penetration_within(body, b, worst, &mut work);
+    if work.spent() { spent_reach(body, b, found) } else { found }
+}
+
+/// [`boundary_box_penetration`] paid from `work`, shared by every scan of
+/// one gate run (#7147). When `work` is spent the answer is NOT a verdict:
+/// the caller reads [`ScanWork::spent`] and holds the post.
+#[must_use]
+pub fn boundary_box_penetration_within(body: &Body, b: &FixtureBox, mut worst: Option<f64>, work: &mut ScanWork) -> Option<f64> {
     let Some([bx, by, bz]) = ordered_box(b) else { return worst };
     let Some((hlo, hhi)) = body.continuous_bounds() else { return worst };
     let tol = FIXTURE_HIT_TOL;
@@ -146,7 +161,7 @@ pub fn boundary_box_penetration(body: &Body, b: &FixtureBox, mut worst: Option<f
         return worst;
     }
     let mut budget = HISTORY_BUDGET;
-    resolve_box_tile(body, [(qx0, qx1), (qy0, qy1), z_keep], tol, qx1 - qx0 >= qy1 - qy0, &mut budget, &mut worst);
+    resolve_box_tile(body, [(qx0, qx1), (qy0, qy1), z_keep], tol, qx1 - qx0 >= qy1 - qy0, &mut budget, &mut worst, work);
     worst
 }
 
@@ -184,7 +199,10 @@ impl<'a> MeshQuery<'a> {
         }
     }
 
-    fn leaf(&self, bounds: [(f64, f64); 3], inside: bool, max_reach: f64, budget: &mut u64, worst: &mut Option<f64>) {
+    fn leaf(&self, bounds: [(f64, f64); 3], inside: bool, max_reach: f64, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
+        if !work.pay_points(self.body, 5) {
+            return; // spent: the caller reads `work`
+        }
         let [x, y, z] = bounds;
         let (cx, cy) = ((x.0 + x.1) * 0.5, (y.0 + y.1) * 0.5);
         for (px, py) in [(cx, cy), (x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)] {
@@ -214,14 +232,20 @@ impl<'a> MeshQuery<'a> {
         }
     }
 
-    fn resolve(&self, bounds: [(f64, f64); 3], inside: bool, prefer_x: bool, budget: &mut u64, worst: &mut Option<f64>) {
+    fn resolve(&self, bounds: [(f64, f64); 3], inside: bool, prefer_x: bool, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
         let [x, y, z] = bounds;
         let span_z = z.1 - z.0;
-        if !(span_z.is_finite() && span_z > self.tol) || worst.is_some_and(|w| span_z <= w) {
+        if !(span_z.is_finite() && span_z > self.tol) || worst.is_some_and(|w| span_z <= w) || !work.pay_region(self.body) {
             return;
         }
+        // Each region may read the stock's mesh up to HISTORY_BUDGET facets;
+        // what it reads is paid from the shared work too (#7147).
         let mut cls_budget = HISTORY_BUDGET;
-        match self.body.classify_region(x, y, z, self.tol, self.tol, &mut cls_budget) {
+        let region = self.body.classify_region(x, y, z, self.tol, self.tol, &mut cls_budget);
+        if !work.pay(HISTORY_BUDGET - cls_budget) {
+            return;
+        }
+        match region {
             RegionStock::Empty => {}
             RegionStock::Unread(reach) => {
                 if reach > self.tol && !worst.is_some_and(|w| reach <= w) {
@@ -275,7 +299,7 @@ impl<'a> MeshQuery<'a> {
                     }
                 };
                 if x.1 - x.0 <= MESH_LEAF_EPS && y.1 - y.0 <= MESH_LEAF_EPS {
-                    self.leaf([x, y, z], inside_next, max_reach, budget, worst);
+                    self.leaf([x, y, z], inside_next, max_reach, budget, worst, work);
                     return;
                 }
                 if !inside_next && self.tris.is_none() && x.1 - x.0 <= 2.0 && y.1 - y.0 <= 2.0 && *budget > LOCAL_TRI_CAP as u64 * 4 {
@@ -287,7 +311,7 @@ impl<'a> MeshQuery<'a> {
                         if list.is_empty() {
                             return;
                         }
-                        MeshQuery { tris: Some(&list), ..*self }.resolve([x, y, z], inside_next, prefer_x, budget, worst);
+                        MeshQuery { tris: Some(&list), ..*self }.resolve([x, y, z], inside_next, prefer_x, budget, worst, work);
                         return;
                     }
                 }
@@ -300,14 +324,14 @@ impl<'a> MeshQuery<'a> {
                     }
                 };
                 if split_x {
-                    self.resolve([(x.0, mid), y, z], inside_next, false, budget, worst);
+                    self.resolve([(x.0, mid), y, z], inside_next, false, budget, worst, work);
                     if !worst.is_some_and(|w| w >= max_reach - 1e-12) {
-                        self.resolve([(mid, x.1), y, z], inside_next, false, budget, worst);
+                        self.resolve([(mid, x.1), y, z], inside_next, false, budget, worst, work);
                     }
                 } else {
-                    self.resolve([x, (y.0, mid), z], inside_next, true, budget, worst);
+                    self.resolve([x, (y.0, mid), z], inside_next, true, budget, worst, work);
                     if !worst.is_some_and(|w| w >= max_reach - 1e-12) {
-                        self.resolve([x, (mid, y.1), z], inside_next, true, budget, worst);
+                        self.resolve([x, (mid, y.1), z], inside_next, true, budget, worst, work);
                     }
                 }
             }
@@ -316,7 +340,8 @@ impl<'a> MeshQuery<'a> {
 }
 
 /// Resolve sub-pitch side-face and step contact between `mesh` (with world
-/// AABB `b`) and `body` when continuous history is retained.
+/// AABB `b`) and `body` when continuous history is retained. With its own
+/// [`SCAN_WORK_BUDGET`]; a spent budget answers the box's whole reach.
 #[must_use]
 pub fn boundary_mesh_penetration(
     body: &Body,
@@ -324,7 +349,25 @@ pub fn boundary_mesh_penetration(
     mesh: &FixtureMesh,
     tol: f64,
     budget: &mut u64,
+    worst: Option<f64>,
+) -> Option<f64> {
+    let mut work = ScanWork::new(SCAN_WORK_BUDGET);
+    let found = boundary_mesh_penetration_within(body, b, mesh, tol, budget, worst, &mut work);
+    if work.spent() { spent_reach(body, b, found) } else { found }
+}
+
+/// [`boundary_mesh_penetration`] paid from `work`, shared by every scan of
+/// one gate run (#7147). When `work` is spent the answer is NOT a verdict:
+/// the caller reads [`ScanWork::spent`] and holds the post.
+#[must_use]
+pub fn boundary_mesh_penetration_within(
+    body: &Body,
+    b: &FixtureBox,
+    mesh: &FixtureMesh,
+    tol: f64,
+    budget: &mut u64,
     mut worst: Option<f64>,
+    work: &mut ScanWork,
 ) -> Option<f64> {
     let Some([bx, by, bz]) = ordered_box(b) else { return worst };
     let Some((hlo, hhi)) = body.continuous_bounds() else { return worst };
@@ -338,6 +381,18 @@ pub fn boundary_mesh_penetration(
     if qx0 >= qx1 || qy0 >= qy1 {
         return worst;
     }
-    MeshQuery { body, mesh, tris: None, tol }.resolve([(qx0, qx1), (qy0, qy1), z_keep], false, qx1 - qx0 >= qy1 - qy0, budget, &mut worst);
+    MeshQuery { body, mesh, tris: None, tol }.resolve([(qx0, qx1), (qy0, qy1), z_keep], false, qx1 - qx0 >= qy1 - qy0, budget, &mut worst, work);
     worst
+}
+
+/// The answer of a scan that spent its work: the box's whole reach into
+/// the stock's height (never less than what was found), so a caller
+/// without a [`ScanWork`] of its own still reads a hit, never "clear".
+fn spent_reach(body: &Body, b: &FixtureBox, found: Option<f64>) -> Option<f64> {
+    let reach = ordered_box(b)
+        .zip(body.continuous_bounds())
+        .map(|([_, _, bz], (lo, hi))| hi.z.min(bz.1) - lo.z.max(bz.0))
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .unwrap_or(f64::MIN_POSITIVE);
+    Some(found.map_or(reach, |f| f.max(reach)))
 }

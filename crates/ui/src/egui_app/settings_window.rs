@@ -16,8 +16,8 @@
 
 use camcraft_app::commands::{color_vision_of, theme_of};
 use camcraft_app::schema::ColorVision;
-use camcraft_app::view::{Antialias, LineWidth, UiScale};
-use egui::{ComboBox, Ui};
+use camcraft_app::view::{Antialias, UiScale};
+use egui::Ui;
 use solidcraft_ui_kit::prefs_window::{self, HostPage, Page};
 use solidcraft_ui_kit::{Icon, settings_page};
 
@@ -39,6 +39,8 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const APPLY: &str = "Apply";
 /// The prefix of the names the kit's window publishes (`settings:ok`, ...).
 pub(crate) const PREFIX: &str = "settings";
+/// The width of an Appearance dropdown, at least (it grows to its longest row).
+const DROP_W: f32 = 160.0;
 /// The Appearance rows.
 pub(crate) const THEME: &str = "Colour theme";
 pub(crate) const COLOR_VISION: &str = "Colour vision";
@@ -135,9 +137,11 @@ pub(crate) fn press(state: &mut State, button: prefs_window::Button) -> Result<(
     prefs_window::press(state, PAGES, button)
 }
 
-/// The entry label of a line width.
+/// The entry label of a line width (the page keeps them as `LINE_NAMES`;
+/// a test pins that the two agree).
+#[cfg(test)]
 #[must_use]
-pub(crate) fn line_label(w: LineWidth) -> String {
+pub(crate) fn line_label(w: camcraft_app::view::LineWidth) -> String {
     format!("{} pt", w.word())
 }
 
@@ -226,6 +230,8 @@ const PAGES: &[Page<State>] = &[
     page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
+        super::settings_moved::set_regenerate_linked(s, false);
+        super::settings_planner::set_debug_v2_paths(s, false);
     }),
     page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
         super::settings_moved::set_offline_only(s, false);
@@ -243,8 +249,8 @@ const PAGES: &[Page<State>] = &[
 /// `SelectColorVision` that the Theme door queues (panes/theme_door.rs), at
 /// once (`State::settings_pick`).
 fn appearance(ui: &mut Ui, state: &mut State) {
-    let theme = theme_of(&state.world);
-    let vision = color_vision_of(&state.world);
+    let theme = theme_of(&state.session_prefs);
+    let vision = color_vision_of(&state.session_prefs);
     let mut chose: Option<CommandKind> = None;
     let mut chose_theme: Option<usize> = None;
     let options = state.theme_options();
@@ -252,7 +258,7 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     let help = "The colours of the whole application.";
     row(ui, THEME, Some(help), |ui| {
         layout::prop_row_hint(ui, THEME, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-theme").selected_text(selected).show_ui(ui, |ui| {
+            let r = layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
                 for (k, (label, cmd)) in options.iter().enumerate() {
                     let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
                     let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
@@ -266,20 +272,20 @@ fn appearance(ui: &mut Ui, state: &mut State) {
                     }
                 }
             });
-            layout::name_by_row(ui, r.response);
+            layout::name_by_row(ui, r);
         });
     });
     let help = "Remap the colours for a colour-vision deficiency.";
     row(ui, COLOR_VISION, Some(help), |ui| {
         layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
-            let r = ComboBox::from_id_salt("settings-vision").selected_text(vision.label()).show_ui(ui, |ui| {
-                for mode in ColorVision::ALL {
-                    if ui.selectable_label(mode == vision, mode.label()).clicked() && mode != vision {
-                        chose = Some(CommandKind::SelectColorVision(mode));
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
+            let rows: Vec<(ColorVision, String, Option<&str>)> =
+                ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
+            let mut mode = vision;
+            let r = layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W);
+            if mode != vision {
+                chose = Some(CommandKind::SelectColorVision(mode));
+            }
+            layout::name_by_row(ui, r);
         });
     });
     ui_scale_row(ui, state);
@@ -295,10 +301,10 @@ fn appearance(ui: &mut Ui, state: &mut State) {
 /// remap and a 100 % UI scale.
 fn appearance_defaults(state: &mut State) {
     let d = camcraft_app::prefs::ViewPrefs::default();
-    if theme_of(&state.world) != d.theme {
+    if theme_of(&state.session_prefs) != d.theme {
         state.settings_pick(CommandKind::SelectTheme(d.theme));
     }
-    if color_vision_of(&state.world) != d.color_vision {
+    if color_vision_of(&state.session_prefs) != d.color_vision {
         state.settings_pick(CommandKind::SelectColorVision(d.color_vision));
     }
     if state.ui_scale != UiScale::default() {
@@ -328,14 +334,14 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let hint = ui_scale_hint();
     row(ui, UI_SCALE, Some(hint), |ui| {
         layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-            let r = ComboBox::from_id_salt("settings-ui-scale").selected_text(state.ui_scale.word()).show_ui(ui, |ui| {
-                for s in UiScale::ALL {
-                    if ui.selectable_label(s == state.ui_scale, s.word()).clicked() && s != state.ui_scale {
-                        chose = Some(s);
-                    }
-                }
-            });
-            layout::name_by_row(ui, r.response);
+            let rows: Vec<(UiScale, String, Option<&str>)> =
+                UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
+            let mut pick = state.ui_scale;
+            let r = layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W);
+            if pick != state.ui_scale {
+                chose = Some(pick);
+            }
+            layout::name_by_row(ui, r);
         });
     });
     if let Some(s) = chose {

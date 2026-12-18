@@ -205,6 +205,11 @@ When you post, CamCraft runs these checks on the indexed program:
   travel. The check makes sure that the tool tip clears the radius that the
   stock and the part sweep when A turns, with a 5 mm margin. It uses the
   machine file's `nose_to_axis`. It does not know your chuck or its jaws.
+  It also needs to know where G54 is from the A centreline. Click the
+  setup's **Machine** row and tick
+  **This setup states its WCS origin from the rotary pivot**. X, Y and Z
+  start at 0: G54 Y0 Z0 is on the A centreline in this job, so keep them.
+  Without it the post is refused (`rotary pivot not stated`).
 - **Shank and holder.** The tool's shank and holder are read against the
   stock and the part along the tilted moves.
 
@@ -234,6 +239,7 @@ The program starts in inches, changes to T1 and makes the first index:
 (Tormach 770MX + microARC 4)
 G20 G17 G90 G91.1 G94 G40 G49 G80
 G64 P0.001
+(SETUP: Setup1)
 (OPERATION: Flat A-90 - SLOT - G54)
 G17 G90 G54 G40 G49 G80
 (T1 EM 1/4 - FLAT END MILL D0.25)
@@ -255,8 +261,6 @@ G0 X-0.9 Y0 Z0.4537
 G1 X-0.9 Y0 Z0.355 F4
 G1 X-0.4 Y0 Z0.355 F15
 G0 X-0.4 Y0 Z0.875
-M9
-M5
 ```
 
 Read it in this order:
@@ -269,6 +273,9 @@ Read it in this order:
 - **The cut.** After the index, Z is the distance from the centreline.
   At A-90 the tool centre travels from X-0.9 to X-0.4 at Z0.355.
   The bar's skin at Z0.375 is the top of stock.
+- The spindle stays on. The four flats use T1 at 6000 rpm. Between
+  them the program writes no `M5`, no new `S6000 M3` and no `M9`. Only the
+  index lifts Z to the top of travel.
 
 Each index brings its face to the tool. Compare the X endpoints and Z
 height in the two `G1` lines of each flat. Y stays zero because each pass

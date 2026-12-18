@@ -125,7 +125,9 @@ in time: `main` continues while the cut runs on its own branch. The
   required to correct an error of the cut: a cut fix, or a correction of a
   release commit in the release PR. A runner fault or an unreliable test is
   a new gate run of the same commit. An unreliable test gets an issue.
-- The release tier runs on the cut runner (`cut.yml` stage `gate`).
+- The release tier runs on the cut runner (`cut.yml` stage `gate`), or across
+  the `camcraft-cut` / `camcraft-post-merge` lanes of `CUT_GATE_RUNNERS` when
+  set (`docs/process/testing.md` **The cut runner**).
 - **Local full rerun** (#2569). After a red cut gate, the author runs the
   red steps in full, locally, in release mode: `cargo xtask gate release
   --failed gate-logs/<run>` (the logs of the red run), or `--only "<step>"`.
@@ -141,8 +143,13 @@ in time: `main` continues while the cut runs on its own branch. The
     merge commit after the split point, and a commit there that is neither
     a release commit nor a copy of a commit of `main`
     (`.github/scripts/cut-branch-check.sh`). It also refuses when no open PR
-    of the release branch into `main` has the gated tip as its head. It does
-    not read the review of that PR.
+    of the release branch into `main` has the gated tip as its head, and when
+    that PR has no counted clean review of the gated tip from a collaborator
+    (`.github/scripts/cut-review-check.sh`). It reads the marker, the
+    account, the verdict and the `Agent:` line of that review, not its
+    evidence rows. It refuses too when a record of a collaborator on the
+    gated tip is a change request, also when a later record of that tip is
+    clean (**An open change request wins**).
 - **The release PR.** The PR of `release/vX.Y.0` to `main` gets its counted
   review of the gated tip before the tag stage starts. From its opening to
   the tag it has `held-for-merge`, with a comment "until the tag vX.Y.0".

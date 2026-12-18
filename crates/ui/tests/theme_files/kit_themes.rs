@@ -20,14 +20,18 @@ fn kit() -> &'static [tf::KitTheme] {
 #[test]
 fn every_kit_built_in_theme_is_listed_and_resolves_by_its_id() {
     let themes = kit();
-    // The one kit theme that CamCraft's readability floor refuses: its
-    // body text reads 4.3:1 on its panel header (a finding for SolidCraft,
-    // decision 5964). Every other kit theme is listed.
+    // #6623: every kit built-in theme passes CamCraft's readability floor
+    // and is listed, so no built-in can ship below it. `solarized-light`
+    // passes with CamCraft's colour correction (its kit text reads 4.3:1 on
+    // its panel header).
     let refused = tf::builtin_refusals();
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(refused[0].starts_with("built-in theme solarized-light: text on ink_alt reads 4.3:1"), "{refused:?}");
-    assert_eq!(themes.len(), solidcraft_look::themes::BUILTIN.len() - 1, "only the refused theme is left out");
-    assert!(themes.iter().all(|k| k.id != "solarized-light"));
+    assert!(refused.is_empty(), "{refused:?}");
+    assert_eq!(themes.len(), solidcraft_look::themes::BUILTIN.len(), "every built-in theme is listed");
+    for k in themes {
+        assert_eq!(camcraft_ui_kit::contrast::readable(&k.tokens), None, "{}", k.id);
+    }
+    let solarized = themes.iter().find(|k| k.id == "solarized-light").expect("solarized-light is listed");
+    assert_eq!(solarized.tokens.text, Color32::from_rgb(0x4c, 0x5f, 0x66), "the corrected body text");
     let mut cache = tf::Cache::new();
     for k in themes {
         assert!(!k.name.is_empty(), "{}", k.id);
