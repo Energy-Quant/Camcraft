@@ -7,10 +7,10 @@
 //! T (its law `distance_gaps`), so the recipe runs the opening, the entry, the
 //! distance field and the branch order; then the hairpin stage (b3) refuses the
 //! strokes by name, `HAIRPIN_NO_ROOM`, at the place that the refusal gives. Control 3
-//! does not pass yet: that is a gap of the hairpin stage, not of the recipe and
-//! not of the distance stage (`docs/decisions/7646-distance-gaps.md`, open
-//! question 1). This law pins the refusal, so a stage that starts to pass the T
-//! turns it red and the control 3 laws of the strokes are written then.
+//! does not pass yet: that is a true rule of the far corner of the bar, not a gap
+//! of a stage (`docs/decisions/7656-hairpin-t-room.md`, law `hairpin_t_room`).
+//! This law pins the refusal, so a stage that starts to pass the T turns it red
+//! and the control 3 laws of the strokes are written then.
 
 use super::boundary_field::p;
 use super::finish_lap::t_pocket;
