@@ -338,3 +338,23 @@ fn a_disc_is_settled_only_by_the_part_on_its_own_or_a_lower_band() {
     assert!(!settled(&hits([o, o], [p, p]), &disc(0, 0)), "the holder settles no shank disc");
     assert!(!settled(&hits([p, p], [o, o]), &disc(1, 0)), "the shank settles no holder disc");
 }
+
+/// #7121: a stop ends the plane scan at its next cut plane, the scan names
+/// no finding, and the scope reads `cut_short`, so its caller refuses the
+/// job. A clear flag changes nothing: the same planes and findings.
+#[test]
+fn a_stop_ends_the_plane_scan_and_marks_the_job_cut_short() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (free, s_free, _) = assert_same("no scope", ramp_at(40, 36.0), Mode::Area);
+    assert!(s_free.slices > 10 && !free.is_empty(), "the fixture has planes and findings: {s_free:?} {free:?}");
+    let flag = std::sync::Arc::new(AtomicBool::new(false));
+    let _scope = crate::stop::Scope::install(std::sync::Arc::clone(&flag));
+    let ((clear, s_clear), _) = both_on(model(), ramp_at(40, 36.0), Mode::Area);
+    assert_eq!((&clear, s_clear.slices), (&free, s_free.slices), "a clear flag stops nothing");
+    assert!(!crate::stop::cut_short());
+    flag.store(true, Ordering::Relaxed);
+    let ((stopped, s_stopped), _) = both_on(model(), ramp_at(40, 36.0), Mode::Area);
+    assert_eq!(s_stopped.slices, 0, "no cut plane is read after the stop: {s_stopped:?}");
+    assert!(stopped.is_empty(), "a scan that was cut short names no finding: {stopped:?}");
+    assert!(crate::stop::cut_short(), "the caller reads that the verdict is not complete");
+}

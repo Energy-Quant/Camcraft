@@ -63,6 +63,23 @@ pub fn request(ctx: &Context, label: &'static str) {
     store(ctx, Find { label, frame, page: None, seen: frame, claimed: None });
 }
 
+/// #7414: ask page `target` (not the operation page) to focus the row
+/// labelled `label`. The request belongs to that page from the start, so an
+/// operation page drawn meanwhile ends it as a left page.
+pub fn request_on(ctx: &Context, label: &'static str, target: &str) {
+    let frame = ctx.cumulative_frame_nr();
+    // Not seen yet: a row answers only after its page announced itself.
+    let seen = frame.saturating_sub(1);
+    store(ctx, Find { label, frame, page: Some(Id::unique(target)), seen, claimed: None });
+}
+
+/// #7414: [`on_page`] for a page that answers only its own requests
+/// ([`request_on`]): an open request of another page is left as it is.
+pub fn on_own_page(ctx: &Context, target: &str) -> Option<&'static str> {
+    let own = open(ctx).is_some_and(|f| f.page == Some(Id::unique(target)));
+    if own { on_page(ctx, target) } else { None }
+}
+
 /// The page of operation `target` draws this frame, before its rows. A
 /// request that another operation's page answered, or whose page was not
 /// drawn for more than [`PAGE_GAP`] frames, ends with no word. The label

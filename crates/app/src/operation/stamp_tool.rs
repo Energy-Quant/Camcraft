@@ -83,7 +83,14 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     // the params stamp, which never reads it.
     match tool.kind {
         crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill => w(h, tool.tip_angle),
-        crate::tools::ToolKind::Tap => w(h, tool.pitch),
+        // #7569: a tap's generated path reads the speed - its feed is the
+        // speed times the pitch - so a speed edit marks the tap's stored
+        // path stale here. The milling kinds read no speed in their path:
+        // the law above keeps their stamps without a one-time churn.
+        crate::tools::ToolKind::Tap => {
+            w(h, tool.pitch);
+            w(h, tool.rpm);
+        }
         crate::tools::ToolKind::Groove => w(h, tool.width),
         // The electrode's Y size is its face (#541); a body electrode's
         // outline is its section (#1152) - bytes only when it states

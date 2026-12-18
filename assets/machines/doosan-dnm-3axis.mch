@@ -20,8 +20,7 @@
               "tool_station": { "max_tool_length": 300.0, "max_tool_diameter": 80.0,
                 "coolants": [
                   { "name": "Flood", "mCode": "M8" },
-                  { "name": "Mist", "mCode": "M7" },
-                  { "name": "Through-tool", "mCode": "M88" }
+                  { "name": "Through-tool", "mCode": "M07" }
                 ] } }
           ] }
         ] }

@@ -22,7 +22,7 @@ use camcraft_motion::geometry::slice;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::{ContourParams, Lead, PocketParams, PocketStrategy, Side, contour, pocket};
 use camcraft_motion::machining3d::Entry3D;
-use camcraft_motion::verify::{Cutter, Mode, SolidLaw, ToolGeom, VerifyContext, Warning, solid_hits, verify};
+use camcraft_motion::verify::{Cutter, EnvelopeUnjudgedWhy, Mode, SolidLaw, ToolGeom, VerifyContext, Warning, solid_hits, verify};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.01;
@@ -438,9 +438,9 @@ fn degenerate_input_fails_closed_never_panics() {
     assert!(solid_hits(&t, &[], &c, &law).is_empty(), "no part, nothing to enter");
     let mut bad = good.clone();
     bad.push(Triangle::new(Point3::new(f64::NAN, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)));
-    assert_eq!(solid_hits(&t, &bad, &c, &law), vec![Warning::Gouge { at: 0 }], "an unreadable mesh fails closed");
+    assert_eq!(solid_hits(&t, &bad, &c, &law), vec![Warning::EnvelopeUnjudged { at: 0, why: EnvelopeUnjudgedWhy::ScanRefused }], "an unreadable mesh fails closed");
     let nonsense = Cutter { radius: f64::NAN, ..c };
-    assert_eq!(solid_hits(&t, &good, &nonsense, &law), vec![Warning::Gouge { at: 0 }], "an unreadable tool fails closed");
+    assert_eq!(solid_hits(&t, &good, &nonsense, &law), vec![Warning::EnvelopeUnjudged { at: 0, why: EnvelopeUnjudgedWhy::Unjudgeable }], "an unreadable tool fails closed");
     // Degenerate facets (zero area, a point) are read, not tripped over.
     let mut thin = good.clone();
     thin.push(Triangle::new(Point3::new(55.0, 50.0, 31.0), Point3::new(55.0, 50.0, 31.0), Point3::new(55.0, 50.0, 31.0)));

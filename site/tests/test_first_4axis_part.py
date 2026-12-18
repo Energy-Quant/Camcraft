@@ -37,6 +37,7 @@ UI_STRINGS = {
     "Simulate": UI + "panes/table.rs",
     "Deviate": UI + "panes/table.rs",
     "Machine": UI + "browser_tree.rs",
+    "This setup states its WCS origin from the rotary pivot": UI + "setup_rotary_pivot.rs",
     "Library": UI + "machine_page.rs",
     "Units": UI + "stock_page.rs",
     "Inches": "crates/geometry/src/geometry/units.rs",

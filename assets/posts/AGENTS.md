@@ -180,13 +180,18 @@ write (the gate), so the released program never carries one.
 - **The machine is truth.** Read `machine.spindleMax` (refuse rpm above
   it by name), `machine.coolants` (the program's coolant word is the
   machine's own first-Flood `mCode`, or stay silent; M9 is the fixed
-  stop pair; a section's `PARAM Coolant` - `off`, `mist`,
+  stop pair, so no pump-off pair is written; a section's `PARAM Coolant`
+  - `off`, `mist`,
   `through-tool`, flood when unstated (#112) - picks the machine's
   entry of that family instead, refused by `message()` when the
   machine states no code for it; the ask resets to flood at section
   end; a flood ask on a machine whose list states only other kinds is
   refused the same way, and every coolant refusal names the section's
-  `OperationName` (#150); names compare case-blind, spaces and
+  `OperationName` (#150); a coolant code the control's manual gives
+  another function to is refused by name and posted nowhere, because a
+  saved project carries its own copy of the machine and keeps the old
+  words (#7292, `doosan-dnm.cps` coolantRefusal); names compare
+  case-blind, spaces and
   underscores read as hyphens; a section's `PARAM AfterOperation` -
   `optional-stop`, `stop`, `home` (#110) - is written after its
   spindle stop in the dialect's own words, a home the dialect cannot

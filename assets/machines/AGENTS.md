@@ -309,7 +309,13 @@ unstated capability into existence.
     `8`, both normalized to `M8`; `mcode` spelling reads too) or a
     bare NAME string: a named option with no code rides CODELESS, and
     a post that cannot find the code stays silent rather than invent
-    `M8`. The stop pair is the fixed M9, not a per-machine number.
+    `M8`. The stop pair is the fixed M9, not a per-machine number, so a
+    file never states an off word: the Doosan post stops its coolant with
+    M9 alone and writes no pump-off pair (#7292). Codeless is legal
+    grammar, but a SHIPPED file states no codeless entry: Save / Save As
+    in the machine editor refuse one (`machine::draft::codeless_coolants`,
+    #869), and entering a code to clear that refusal is how a wrong word
+    gets into a file.
     The names the posts read are `Flood`, `Mist`, `Through-spindle`
     and `Through-tool` (`machine::COOLANT_KINDS`, the machine editor's
     pick list; #150) - compared case-blind, spaces and underscores
@@ -318,7 +324,21 @@ unstated capability into existence.
     kind (a shop's own `Brine`); a list stating only other kinds has no
     flood code and a Flood op on it is refused by name. A file that
     keeps its list at `tooling.coolants` instead of on the station also
-    reads.
+    reads. **The code is the control's own word, taken from its manual
+    (#7292).** Read the M-code table before writing one, because a wrong
+    word still runs: the Doosan DNM files state `Flood: M8` and
+    `Through-tool: M07` because the DN Solutions MV0009OPE241 Part 5
+    table (printed pp. 174-175) gives M07 as THROUGH THE SPINDLE
+    COOLANT ON, M08 flood ON, M09 coolant OFF, M12 shower ON - and M88
+    as SPINDLE LOW CLAMP and M89 as SPINDLE HIGH CLAMP, two words a real
+    DNM acts on, so posting M88 for a through-tool ask clamped the
+    spindle low. That table lists no mist code, so these files state no
+    `Mist` entry at all and a mist ask is refused by name: a codeless
+    entry would block Save (above), and `M07` would post the wrong
+    fluid. A project or user machine file saved from the old files still
+    states `Through-tool: M88` / `Mist: M7`, so the Doosan post itself
+    refuses every code the manual gives another function to, by name,
+    and posts no word.
 - `kinematics.default.urdf` (#3638, optional object): the URDF machine
   model of the file, and the URDF joint that each axis letter drives.
   A file that states no `urdf` reads as before. `parse_mch_tree` reads
@@ -415,6 +435,20 @@ unstated capability into existence.
   (840D sl Fundamentals, section 6.6, "D number = cutting edge number").
   State `tool-number` only for a control set to free D numbers where the
   shop gives each tool the D number equal to its T number.
+- `tooling.change_call` (#7077, optional object) is the NC word a Siemens
+  840D installation calls to change the tool, for example
+  `{ "call": "L6", "d_after": true }`. It is not `tooling.tool_change`:
+  that key stays the physical procedure (`manual`, `manual-retract-top`
+  or `changer`). `call` is an 840D subprogram name: `L` and 1 to 7
+  digits, or a name whose first two characters are letters (or `_` and
+  a letter), then letters, digits or `_`, at most 32 characters. Any
+  other word refuses the file by name: a space, a semicolon, a
+  parenthesis, and also a one-letter NC address word such as `D0`,
+  `Z5`, `M30`, `G53` or `T2` (the control would run it as a command). `d_after` is a boolean;
+  unstated is false. Unstated object: the 840D post writes one block
+  `T n D M6`. Stated with `d_after` false: `T n D` then the call. Stated
+  with `d_after` true: `T n`, then the call, then `D`. The program header
+  and the setup sheet name the call.
 - `controller.work_offset_max` (#4088, optional whole number 1..255) is
   the highest work offset that the control holds. On a Heidenhain
   control it is the last row of the preset table (`PRESET.PR`): a table
@@ -496,6 +530,9 @@ ceiling), `spindleMax` rpm, `coolants[]`, `rotaries[]
 - `toolChangeMode`, when stated, is `manual`, `manual-retract-top` or `changer`.
 - `manualChangeVerified`, when stated, is the `tooling.manual_change_verified`
   object with its two booleans (`m92_is_change_position`, `halts_on_m0`).
+- `toolChangeCall`, when stated, is `{ "call": "<word>", "dAfter": true|false }`
+  from `tooling.change_call` (#7077). The Siemens 840D post writes that
+  word instead of `M6`. Absent when the file states no call.
 
 `rtcp` defaults to GEOMETRIC derivation: true iff some rotary states a
 direction that is not the Z column (z² < 0.99·(x²+y²+z²)) AND

@@ -13,7 +13,6 @@ use camcraft_app::commands::InsertFixture;
 use camcraft_app::fixture;
 use camcraft_app::fixture_library::{self, DatumChoice, LibraryError};
 use camcraft_app::geometry::{Point3, quat_from_euler};
-use camcraft_app::model;
 use camcraft_app::schema::Location;
 
 use super::State;
@@ -94,7 +93,7 @@ impl State {
         let w = &self.world;
         let tagged = fixture::tagged(w, declared(&setup));
         let lone = tagged.len() == 1;
-        let fixtures = tagged.iter().map(|(n, e)| (n.clone(), lone || model::is_selected(w, e))).collect();
+        let fixtures = tagged.iter().map(|(n, e)| (n.clone(), lone || self.selection.is_selected(w, e))).collect();
         self.fixture_lib = Some(FixtureLibDialog::Save(SaveFixtureDraft { setup, fixtures, ..Default::default() }));
     }
 

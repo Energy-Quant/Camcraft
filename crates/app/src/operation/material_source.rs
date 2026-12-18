@@ -379,6 +379,24 @@ pub(super) fn rims_of(params: &OpParams) -> Vec<(Point2, f64)> {
     }
 }
 
+/// The cone holes a Z drill declares (#7129): one `(centre, mouth
+/// radius, floor Z)` per hole whose numbers can rule a cone - a finite,
+/// positive radius and a floor below the entry (`Hole::is_usable`) -
+/// and not a folded step, whose wider ring no field records. The
+/// verify's countersink exemption (`VerifyContext::cone_holes`) reads
+/// these; every other kind declares none, and a hole that declares no
+/// cone exempts nothing on its own.
+pub(super) fn cone_holes_of(params: &OpParams) -> Vec<(Point2, f64, f64)> {
+    match params {
+        OpParams::Drill { holes, cross, .. } if cross.is_empty() => holes
+            .iter()
+            .filter(|h| !h.stepped && h.is_usable())
+            .map(|h| (h.xy, h.radius, h.floor_z))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The stock the verify's column law reads as material (`VerifyContext::
 /// stock`): the setup's stock when the source is a model, and - #1066 -
 /// the source itself when the source IS the stock and the kind's region

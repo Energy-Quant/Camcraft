@@ -30,6 +30,7 @@ fn guided(stated: bool) -> OpParams {
         lag_deg: 0.0,
         max_tilt_deg: 45.0,
         stated_axis: stated.then_some([1.0, 0.0, 0.0]),
+        stock_to_leave: 0.0,
     }
 }
 

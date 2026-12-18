@@ -209,6 +209,7 @@ pub(super) fn emit_rest_avoid_guarded(
             &cr.reliefs,
             &auto_side,
             &LevelSeam::default(),
+            None,
         );
     }
     let corner_reliefs: Vec<ResolvedRelief> = if relief.is_off() {

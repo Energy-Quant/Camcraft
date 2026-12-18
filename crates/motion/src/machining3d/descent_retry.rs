@@ -31,13 +31,14 @@ pub(super) fn prior_plane(lvl: &LevelCtx, a: &Ask, ramp: bool, z0: f64) -> Optio
 }
 
 /// Rapid to `(z0 + plunge_height).min(lvl.tz)` when `add_margin` is set
-/// (else `z0`), then feed vertically to `z0` when stopped above it (#3671).
+/// (else `z0`), then feed vertically to `z0` when stopped above it (#3671),
+/// at the plunge feed (#7498: at the cutting feed a slow Z refused it).
 pub(super) fn rapid_to_descent(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, z0: f64, add_margin: bool) {
     let ap = &lvl.p.links.approach;
     let rapid_z = if add_margin { (z0 + ap.plunge_height).min(lvl.tz) } else { z0 };
     b.push(MoveKind::Rapid, Point3::new(xy.x, xy.y, rapid_z), None);
     if rapid_z > z0 {
-        b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z0), Some(ap.descent_feed(lvl.p.feed)));
+        b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z0), Some(ap.plunge(lvl.p.plunge_feed)));
     }
 }
 

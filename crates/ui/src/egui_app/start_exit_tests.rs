@@ -35,6 +35,9 @@ mod hole_list_pick;
 // #6370: Drill hole count, Detect holes and the depth summary.
 #[path = "drill_summary_tests.rs"]
 mod drill_summary;
+// #3327: the 2D Adaptive's Start point group.
+#[path = "start_exit_adaptive_tests.rs"]
+mod adaptive;
 
 fn kind(label: &str) -> usize {
     KindInfo::ALL.iter().position(|k| k.label == label).expect("the kind")

@@ -129,6 +129,25 @@ fn key(world: &World, chain: &Chain, min_r: f64, through_consumer: bool) -> Opti
     Some(h.finish())
 }
 
+/// The key of a crossing prior (#7577): the body `chain` leaves THROUGH
+/// the consumer's own operations ahead ([`key`] with `through_consumer`),
+/// with each cutting atom's drill and nose flags beside it (the prior's
+/// sweep batches drills apart and cuts a nose as a ball), under its own
+/// tag. `None` when an input cannot be digested (then it is swept fresh).
+pub(super) fn prior_key(world: &World, chain: &Chain, min_r: f64) -> Option<u64> {
+    let mut h = std::hash::DefaultHasher::new();
+    h.write(b"camcraft-carried-prior-v1");
+    h.write_u64(key(world, chain, min_r, true)?);
+    for a in chain.ops().filter(|a| a.cut) {
+        h.write_u8(u8::from(a.drill));
+        match a.nose {
+            Some(n) => f(&mut h, n),
+            None => h.write_u8(0xa4),
+        }
+    }
+    Some(h.finish())
+}
+
 /// The body `chain` leaves, from the cache when its key is held, else
 /// computed by `compute` (and kept, when the key could be taken).
 ///

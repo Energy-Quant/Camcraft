@@ -29,6 +29,7 @@ pub(in crate::mcp) fn finding(op: &str, w: &Warning) -> Value {
         Warning::RestUnformed { at, .. } => ("rest_unformed", *at),
         Warning::Scallop { at, .. } => ("scallop", *at),
         Warning::ProbeSearch { at, .. } => ("probe_search", *at),
+        Warning::ProbeReach { at, .. } => ("probe_reach", *at),
         Warning::SinkerFinishOrder { at, .. } => ("sinker_finish_order", *at),
         Warning::DrillUndersize { at, .. } => ("drill_undersize", *at),
         Warning::UndercutLift { at } => ("undercut_lift", *at),

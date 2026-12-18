@@ -91,12 +91,19 @@ fn measure_only_runs_on_in_tolerance_and_stops_out_of_tolerance() {
         // first operation's DEBUG line.
         let oot = linuxcnc_probe::run(&prog, cfg.clone(), &|p| p[2] <= g54_z + 21.0).expect("eval oot");
         assert_eq!(oot.stop, Stop::M2, "{post}: out of tolerance still stops:\n{prog}");
-        assert_eq!(oot.debug_lines.len(), 1, "{post}: {:?}", oot.debug_lines);
+        // #7108: the per-operation lines only; the summary lines follow.
+        assert_eq!(probe_lines(&oot.debug_lines), 1, "{post}: {:?}", oot.debug_lines);
         // +0.1 mm: both operations run to the program end without a halt.
         let ok = linuxcnc_probe::run(&prog, cfg, &|p| p[2] <= g54_z + 20.1).expect("eval ok");
         assert_eq!(ok.stop, Stop::M30, "{post}: in tolerance runs to the end:\n{prog}");
-        assert_eq!(ok.debug_lines.len(), 2, "{post}: each operation shows its value: {:?}", ok.debug_lines);
+        assert_eq!(probe_lines(&ok.debug_lines), 2, "{post}: each operation shows its value: {:?}", ok.debug_lines);
     }
+}
+
+/// The per-operation report lines (`DEBUG, PROBE ...`), without the #7108
+/// summary.
+fn probe_lines(lines: &[String]) -> usize {
+    lines.iter().filter(|l| l.starts_with("DEBUG, PROBE ")).count()
 }
 
 #[test]

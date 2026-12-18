@@ -69,7 +69,7 @@ pub(super) fn rows(
                 let hidden = state.model_hidden_in_view(&name);
                 let (suffix, kind, icon) = model_row_marks(false, hidden);
                 let selected = matches!(target, UiTarget::Model(n) if *n == name)
-                    || model::is_selected(&state.world, &entity);
+                    || state.selection.is_selected(&state.world, &entity);
                 push_row(
                     rows,
                     leaves,
@@ -86,7 +86,7 @@ pub(super) fn rows(
         }
     }
     for (name, entity) in ungrouped {
-        let selected = model::is_selected(&state.world, &entity);
+        let selected = state.selection.is_selected(&state.world, &entity);
         let hidden = state.model_hidden_in_view(&name);
         let (suffix, kind, icon) =
             model_row_marks(model::is_fixture(&state.world, &entity), hidden);

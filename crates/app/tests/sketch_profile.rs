@@ -363,11 +363,11 @@ fn a_profile_belongs_to_its_setup_and_deleting_it_is_undoable() {
     let why = refusal(DeleteSetup::new(&world, "Sheet"), "delete a setup with a profile");
     assert!(why.contains("the DXF profile 'plate' is placed in 'Sheet' - delete it first"), "{why}");
 
-    // Selection is the same command as for every entity (it is not on the undo timeline).
-    History::execute_ephemeral(&world, SelectEntity::new(&world, Some("plate")));
-    assert_eq!(model::selected_names(&world), ["plate"]);
-    History::execute_ephemeral(&world, SelectEntity::new(&world, None));
-    assert!(model::selected_names(&world).is_empty());
+    // Selection is the same change as for every entity (session state, #6894).
+    let mut selection = camcraft_app::selection::Selection::new();
+    assert!(SelectEntity::new(Some("plate")).select(&world, &mut selection));
+    assert_eq!(selection.names(&world), ["plate"]);
+    assert!(!SelectEntity::new(None).select(&world, &mut selection) && selection.is_empty(&world));
 
     // Delete, undo, redo: the profile comes back with its drawing and its place.
     run(&world, &mut history, MoveSketch::new(&world, "plate", 5.0, 6.0, 30.0), "move");

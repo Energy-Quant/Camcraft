@@ -12,6 +12,7 @@ mod adaptive_band;
 mod adaptive_entry_pieces;
 mod adaptive_hsm;
 mod adaptive_orbit_seam;
+mod adaptive_start_pick;
 mod adaptive_troch_island;
 mod adaptive_troch_neck;
 mod adaptive_troch_parallel;

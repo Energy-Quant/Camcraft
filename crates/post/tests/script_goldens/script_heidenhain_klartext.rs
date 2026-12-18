@@ -276,6 +276,9 @@ mod manual_change_tests;
 #[path = "../klartext/plate_review_tests.rs"]
 mod plate_review_tests;
 
+#[path = "../klartext/program_name_tests.rs"]
+mod program_name_tests;
+
 #[path = "../klartext/refusal_tests.rs"]
 mod refusal_tests;
 

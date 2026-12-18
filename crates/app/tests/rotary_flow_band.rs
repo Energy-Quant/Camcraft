@@ -93,6 +93,9 @@ fn flow(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

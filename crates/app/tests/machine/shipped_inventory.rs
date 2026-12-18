@@ -105,3 +105,47 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         assert_eq!(kind(Some(&inferred)), axes_say, "{name}'s axes agree with its word");
     }
 }
+
+/// #7292: every Doosan DNM machine file states the coolant words of the DN
+/// Solutions Operation Manual MV0009OPE241 Part 5 M-code table (printed
+/// pp. 174-175): M08 flood ON, M07 THROUGH THE SPINDLE COOLANT ON, M09 OFF,
+/// and M88 SPINDLE LOW CLAMP / M89 SPINDLE HIGH CLAMP - never a coolant word.
+/// A program that posted M88 for a through-tool ask clamped the spindle low on
+/// a real DNM, so this pins the machine data itself: setting M88 back must fail
+/// here.
+/// The table lists no mist code, so these files state NO mist entry at all: a
+/// codeless entry would block Save / Save As in the machine editor (#869,
+/// `machine::draft::codeless_coolants`), and entering a code to clear that
+/// refusal is how a user re-creates the M07-is-mist defect. With no entry, the
+/// post refuses a mist ask by name - pinned in
+/// `post::script_dialects::doosan_dnm_post`.
+/// Provenance: our own test, specced from the shipped files and that table.
+#[test]
+fn every_doosan_dnm_file_states_the_manuals_coolant_words() {
+    for stem in ["doosan-dnm", "doosan-dnm-3axis"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/machines")
+            .join(format!("{stem}.mch"));
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+            .replace("\r\n", "\n");
+        let m = parse_mch(&text).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        assert!(m.is_sane(), "{stem} must be a machine this app can check");
+        let codes: Vec<(&str, &str)> = m
+            .coolants
+            .iter()
+            .map(|c| (c.name.as_str(), c.m_code.as_str()))
+            .collect();
+        // M88 is spindle LOW CLAMP on this control: never a coolant code.
+        assert_eq!(
+            codes,
+            [("Flood", "M8"), ("Through-tool", "M07")],
+            "{stem} coolant (DN Solutions MV0009OPE241 Part 5, printed pp. 174-175)"
+        );
+        // #7292: no codeless coolant, so Save / Save As never blocks on one.
+        assert!(
+            m.coolants.iter().all(|c| !c.m_code.trim().is_empty()),
+            "{stem} states a coolant with no M code, which blocks Save / Save As"
+        );
+    }
+}

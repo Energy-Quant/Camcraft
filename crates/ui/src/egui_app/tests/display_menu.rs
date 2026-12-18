@@ -30,6 +30,30 @@ fn checked(h: &Harness<'static, ShellUi>, label: &str) -> Option<Toggled> {
     h.get_by_label(label).accesskit_node().toggled()
 }
 
+/// #6941: open the Projection flyout, if it is not open.
+fn open_projections(h: &mut Harness<'static, ShellUi>) {
+    let shown = h.query_all_by_label(menu::PERSPECTIVE).any(|n| n.accesskit_node().toggled().is_some());
+    if !shown {
+        h.get_by_label(menu::GROUP_PROJECTION).click();
+        h.run_steps(3);
+    }
+}
+
+/// The check of a projection row (opens the flyout).
+fn projection_checked(h: &mut Harness<'static, ShellUi>, label: &str) -> Option<Toggled> {
+    open_projections(h);
+    h.query_all_by_label(label).find_map(|n| n.accesskit_node().toggled())
+}
+
+/// Pick a projection from the flyout, as a user does.
+fn pick_projection(h: &mut Harness<'static, ShellUi>, label: &str) {
+    open_projections(h);
+    if let Some(row) = h.query_all_by_label(label).find(|n| n.accesskit_node().toggled().is_some()) {
+        row.click();
+    }
+    h.run_steps(3);
+}
+
 #[test]
 fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     let mut h = open_menu();
@@ -41,7 +65,7 @@ fn the_display_button_opens_and_closes_the_menu_and_the_labels_exist() {
     assert!(h.query_by_label(menu::GROUP_MODE).is_some(), "the Display mode row");
     // The five modes are radio rows of one flyout; the default carries the check.
     assert_eq!(checked_modes(&mut h), vec![DisplayMode::default()], "one mode is checked");
-    for label in [menu::LOOK_AT_FACE, menu::SHOW_GRID, menu::SHOW_AXES, menu::PERSPECTIVE, menu::ORTHOGRAPHIC] {
+    for label in [menu::LOOK_AT_FACE, menu::MEASURE, menu::SHOW_GRID, menu::SHOW_AXES, menu::GROUP_PROJECTION] {
         assert!(h.query_by_label(label).is_some(), "entry {label:?}");
     }
     // #4493: the line width and the anti-aliasing moved to the Settings window.
@@ -92,6 +116,11 @@ fn the_graphics_entries_set_their_fields() {
     assert_eq!(checked(&h, menu::SHOW_GRID), Some(Toggled::True));
     let grid_lines = |h: &Harness<'static, ShellUi>| crate::interact::ground_grid_lines(&h.state().state).len();
     assert!(grid_lines(&h) > 0, "the grid draws at the start");
+    // The Tools group stands first (#5497) and Measure has its own row
+    // (#6941): in this small shell the rows below Look at scroll.
+    h.get_by_label(menu::SHOW_GRID).scroll_to_me();
+    // The scroll animates: let it settle before the click.
+    h.run();
     h.get_by_label(menu::SHOW_GRID).click();
     h.run_steps(2);
     assert!(!h.state().state.show_grid);
@@ -112,16 +141,14 @@ fn the_graphics_entries_set_their_fields() {
     assert_eq!(checked(&h, menu::SHOW_AXES), Some(Toggled::False));
     assert!(h.state().state.show_grid, "the Origin axes box leaves the grid switch alone");
     assert!(grid_lines(&h) > 0, "the grid still draws with the axes off (#3322)");
-    // Projection: one choice of two.
+    // Projection: one choice of two, in the Projection flyout (#6941).
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Perspective);
-    assert_eq!(checked(&h, menu::PERSPECTIVE), Some(Toggled::True));
-    h.get_by_label(menu::ORTHOGRAPHIC).click();
-    h.run_steps(2);
+    assert_eq!(projection_checked(&mut h, menu::PERSPECTIVE), Some(Toggled::True));
+    pick_projection(&mut h, menu::ORTHOGRAPHIC);
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Orthographic);
-    assert_eq!(checked(&h, menu::ORTHOGRAPHIC), Some(Toggled::True));
-    assert_eq!(checked(&h, menu::PERSPECTIVE), Some(Toggled::False));
-    h.get_by_label(menu::PERSPECTIVE).click();
-    h.run_steps(2);
+    assert_eq!(projection_checked(&mut h, menu::ORTHOGRAPHIC), Some(Toggled::True));
+    assert_eq!(projection_checked(&mut h, menu::PERSPECTIVE), Some(Toggled::False));
+    pick_projection(&mut h, menu::PERSPECTIVE);
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Perspective);
     assert!(h.state().state.pending.is_empty(), "graphics switches are view state");
 }
@@ -178,7 +205,7 @@ fn look_at_turns_the_view_to_face_the_clicked_face() {
     assert_eq!(st.status, crate::look_at::DONE);
     assert!(st.pending.is_empty(), "Look at is view state, never a command");
     let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
-    assert!(!model::is_selected(&st.world, &block), "the armed click selects nothing");
+    assert!(!st.selection.is_selected(&st.world, &block), "the armed click selects nothing");
 }
 
 #[test]
@@ -257,6 +284,9 @@ fn the_display_mode_and_the_grid_are_kept_in_the_view_file() {
     let p = hud(h.state()).nav_rect(viewport_hud::Nav::Display).center();
     click_viewport(&mut h, p);
     pick_mode(&mut h, DisplayMode::ShadedHiddenEdges);
+    h.get_by_label(menu::SHOW_GRID).scroll_to_me();
+    // The scroll animates: let it settle before the click.
+    h.run();
     h.get_by_label(menu::SHOW_GRID).click();
     h.run_steps(2);
     let (prefs, note) = view::load(&file);

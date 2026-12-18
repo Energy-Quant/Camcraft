@@ -29,6 +29,9 @@ the WCS label the post writes. Below it are the setup's rows:
   name is already taken, with different text, is refused and the original
   stays available. A single machine or post file over 32 MiB is refused
   before the browser reads it.
+  On a machine that turns the work on a rotary, this page also states the
+  setup's WCS origin from the rotary pivot, which the post needs: see
+  [Index swing](@/guide/multi-axis/checks.md#index-swing).
 - {{ <icon name="act-post" /> }} **Post:** the post processor the setup writes with: a built-in post, or
   **Load post (.cps)** for a script of your own.
 - {{ <icon name="tree-fixture" /> }} **Fixtures:** vises, clamps and other workholding, imported or placed

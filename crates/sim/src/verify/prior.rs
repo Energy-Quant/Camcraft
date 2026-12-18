@@ -51,14 +51,22 @@ pub fn acquit_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol:
 /// deeper than one stepdown below the prior surface.
 ///
 /// Read conservatively, the dive's own rules: the prior surface under
-/// the disc is the HIGHEST grid column the tool's full radius covers
-/// (the whole footprint must have been cut), and a dive whose tip
+/// the disc is the HIGHEST grid column of the read below (the whole
+/// footprint must have been cut), and a dive whose tip
 /// ends within one stepdown of that surface cannot convict at any
 /// sample - the bite's floor is the lesser of the move's start, the
 /// op's own floor and the prior's, and `lift_at` is never negative.
 /// A prior that cannot be read (`None`) leaves the conviction
 /// standing, and `!(.. <= ..)` reads a limit no number can read as no
 /// acquittal - the law's own fail-closed form.
+///
+/// The disc reads the columns whose centre lies a cell half-diagonal
+/// inside its rim ([`prior_plunge_surface`], #7281): a column at the rim
+/// holds a height the grid cannot place inside or outside the disc, and
+/// beside a wall it holds the wall's, which a tangent descent does not
+/// cut. The read can miss a rim bite of up to a half-diagonal plus half
+/// a cell (one cell diagonal at worst), and only on a grid of at most an
+/// eighth of the radius; a coarser grid keeps the full-radius read.
 pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
     warns.retain(|w| {
         let Warning::PlungeTooDeep { at, limit_mm, .. } = *w else { return true };
@@ -72,7 +80,7 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
         }
         // The `partial_cmp` form is the law's own fail-closed
         // `!(.. <= ..)`: a limit no number can read is no acquittal.
-        match prior_surface(prior, Point2::new(m.to.x, m.to.y), tool_r) {
+        match prior_plunge_surface(prior, Point2::new(m.to.x, m.to.y), tool_r) {
             Some(top) => (top - m.to.z).partial_cmp(&(limit_mm + z_tol)).is_none_or(|o| o.is_gt()),
             None => true,
         }
@@ -249,6 +257,33 @@ pub fn prior_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
     visit_disc_columns(dex, q, r, 0.0, |_d2, z| z)
 }
 
+/// The highest prior column under the disc (q, r), for the plunge
+/// acquittal (#7281): each column whose centre lies within `r` less the
+/// cell half-diagonal (so the whole column lies inside the disc), plus q's own
+/// column (a disc narrower than a cell still stands on one). A column at
+/// the rim is below the grid's resolution: its material can stand
+/// outside the disc, as a wall's does beside a tangent descent. The read
+/// tests column centres, so a standing column can reach up to a
+/// half-diagonal plus half a cell inside the rim along a grid axis (one
+/// cell diagonal on a diagonal) and stay out of the read; material that
+/// reaches farther in stands in a column of the read. A grid coarser
+/// than an eighth of the radius (`auto_cell`'s own law) does not resolve
+/// the rim at all: there the full-radius [`prior_surface`] read stays.
+/// `None` as [`prior_surface`] gives it, and for a radius that is not a
+/// number.
+fn prior_plunge_surface(dex: &Columns<'_>, q: Point2, r: f64) -> Option<f64> {
+    if !(r.is_finite() && r >= 0.0) {
+        return None;
+    }
+    // A grid coarser than an eighth of the radius does not resolve the
+    // rim: keep the full-radius read there (the safe side).
+    if dex.cell() > r * 0.125 + 1e-9 {
+        return prior_surface(dex, q, r);
+    }
+    let inner = (r - dex.cell() * std::f64::consts::FRAC_1_SQRT_2).max(0.0);
+    visit_disc_columns(dex, q, inner, 0.0, |_d2, z| z)
+}
+
 /// The minimum ball-tip height over the prior stock under a ball of
 /// radius `r` centred laterally at `q` (#5837): each column within
 /// horizontal reach `r` (conservatively widening `d` inward by the cell
@@ -331,3 +366,7 @@ pub fn prior_material_top(dex: &Columns<'_>, q: Point2, r: f64, z_slack: f64) ->
 #[cfg(test)]
 #[path = "prior_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "prior_plunge_tests.rs"]
+mod plunge_tests;

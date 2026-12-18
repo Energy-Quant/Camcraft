@@ -31,6 +31,8 @@ mod f0_carried_fixture_side_exact;
 mod f0_carried_fixtures_cache;
 #[path = "../carried_stock_entry.rs"]
 mod f0_carried_stock_entry;
+#[path = "../carried_turned_cache.rs"]
+mod f0_carried_turned_cache;
 #[path = "../carried_verify.rs"]
 mod f0_carried_verify;
 #[path = "../carvera_machines.rs"]
@@ -131,6 +133,8 @@ mod f0_corner_relief;
 mod f0_corner_relief_safety;
 #[path = "../corner_relief_serialization.rs"]
 mod f0_corner_relief_serialization;
+#[path = "../countersink_cone_verify.rs"]
+mod f0_countersink_cone_verify;
 #[path = "../cross_drill_neighbours.rs"]
 mod f0_cross_drill_neighbours;
 #[path = "../cut_recipe.rs"]

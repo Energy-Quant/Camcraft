@@ -186,9 +186,9 @@ fn the_display_menu_has_no_graphics_rows_and_keeps_its_rows_reachable() {
         &mut h,
         "Display menu",
         pane,
-        &[crate::egui_app::display_menu::LOOK_AT_FACE, crate::egui_app::display_menu::ORTHOGRAPHIC],
+        &[crate::egui_app::display_menu::LOOK_AT_FACE, crate::egui_app::display_menu::GROUP_PROJECTION],
     );
-    let bottom = h.get_by_label(crate::egui_app::display_menu::ORTHOGRAPHIC).rect();
+    let bottom = h.get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION).rect();
     assert!(bottom.bottom() <= button.min.y, "the last row is above the button");
 }
 

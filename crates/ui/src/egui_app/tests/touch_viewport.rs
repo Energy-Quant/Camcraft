@@ -99,7 +99,7 @@ fn two_fingers_pan_without_orbit_or_selection() {
         h.state().state.cam.pitch,
         h.state().state.cam.dist,
     );
-    let selected = camcraft_app::model::selected_names(&h.state().state.world);
+    let selected = h.state().state.selected_names();
     h.state_mut().state.history.mark_clean();
 
     start_pair(
@@ -136,7 +136,7 @@ fn two_fingers_pan_without_orbit_or_selection() {
         "touch navigation never reaches history"
     );
     assert_eq!(
-        camcraft_app::model::selected_names(&h.state().state.world),
+        h.state().state.selected_names(),
         selected
     );
 }

@@ -12,7 +12,7 @@ use camcraft_app::geometry::source_faces::{FaceName, SourceFaces};
 use camcraft_app::geometry::{Point3, cube, quat_from_yaw};
 use camcraft_app::model;
 use camcraft_app::model_group;
-use camcraft_app::schema::{Location, ModelSource, STOCK_NAME, Selected};
+use camcraft_app::schema::{Location, ModelSource, STOCK_NAME};
 use camcraft_app::stock::StockShape;
 use camcraft_app::world::new_world;
 
@@ -60,7 +60,6 @@ fn source_world() -> (flecs_ecs::prelude::World, History) {
         },
     );
     camcraft_app::mesh_solids::set(&world, &entity, &[0..6, 6..12]);
-    entity.entity_view(&world).add(Selected);
     (world, history)
 }
 
@@ -111,11 +110,6 @@ fn duplicate_copies_complete_model_state_and_shares_facets_for_one_undo_step() {
     let source_faces = camcraft_app::source_faces::of(&world, &source).expect("source faces");
     let copy_faces = camcraft_app::source_faces::of(&world, &copy).expect("copy faces");
     assert!(Arc::ptr_eq(&source_faces, &copy_faces));
-    assert_eq!(
-        model::selected_names(&world),
-        vec!["Part".to_string()],
-        "selection is not copied"
-    );
 
     assert!(history.undo(&world));
     assert!(model::find_by_name(&world, "Part (2)").is_none());
@@ -193,7 +187,6 @@ fn a_grouped_source_stays_grouped_while_the_copy_is_ordinary_and_independent() {
     );
     assert!(model_group::group_of_model(&world, "Part").is_some());
     assert!(model_group::group_of_model(&world, "Part (2)").is_none());
-    assert_eq!(model::selected_names(&world), vec!["Part".to_string()]);
 
     let old = model::transform_of(&world, &entity(&world, "Part")).expect("source pose");
     history.execute(

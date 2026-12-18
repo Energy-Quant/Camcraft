@@ -28,7 +28,7 @@
 //! seat law is our own design. No vendor material consulted.
 
 use crate::entry::Entry3D;
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
 
 use super::adaptive::boundary_dist;
 use super::equal_steps::cut_levels_for;
@@ -91,7 +91,16 @@ pub(super) fn passes_from<'h>(
     what: &str,
     side: &StartSide,
     holes: &'h [PreHole],
+    start_pick: Option<Point2>,
 ) -> Result<(Planned, &'h [PreHole]), GenError> {
+    // #3327: a start point seats the entry itself; the plan reads no proved hole.
+    if let Some(at) = start_pick {
+        let mut planned = super::adaptive_pick::passes_at(center, p, what, side, at)?;
+        if p.links.approach.predrilled && holes.iter().any(PreHole::usable) {
+            planned.1.insert(0, "entry: pre-drilled entry not used here - a start point keeps its own start; the asked entry stands".to_owned());
+        }
+        return Ok((planned, &[]));
+    }
     if !(p.links.approach.predrilled && holes.iter().any(PreHole::usable)) {
         return Ok((adaptive_passes_from(region, center, p, what, side)?, &[]));
     }

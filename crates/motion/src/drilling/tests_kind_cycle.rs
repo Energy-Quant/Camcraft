@@ -52,8 +52,9 @@ fn column(c: CycleChoice) -> usize {
 }
 
 /// The words of each refusal, and its short name in the tables.
-const RULES: [(&str, &str); 9] = [
+const RULES: [(&str, &str); 10] = [
     ("a center drill is not cut yet", "center"),
+    ("a tap only taps", "tap-only"),
     ("a spot drill only spots", "spot-only"),
     ("a chamfer mill only spots", "cone-only"),
     ("does not spot to a diameter", "no-mouth"),
@@ -174,7 +175,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
     let opened = "Tap 2 | FloatingTap 2 | Bore 2 | BackBore 2 | Ream 2 | FineBore 2";
     let rows = [
         (K::Drill, format!("Peck 2 | Spot 8 | Spot 8.498 | Drill 2 | Peck 2 | Deep 2 | {opened}")),
-        (K::Tap, format!("Tap 2 | solid | no-mouth | solid | solid | solid | {opened}")),
+        (K::Tap, "Tap 2 | tap-only | no-mouth | tap-only | tap-only | tap-only | Tap 2 | FloatingTap 2 | tap-only | tap-only | tap-only | tap-only".to_string()),
         (K::Bore, format!("Bore 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Reamer, format!("Ream 2 | solid | no-mouth | solid | solid | solid | {opened}")),
         (K::Counterbore, format!("Drill 2 | Spot 8 | no-mouth | Drill 2 | Peck 2 | Deep 2 | {opened}")),
@@ -204,7 +205,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_cross_hole()
     let cell = |auto: &str, spot: &str, deep: &str| format!("{auto} | {spot} | not-radial | {deep} | {deep} | {deep} {closed}");
     for (kind, want) in [
         (K::Drill, cell("cut 8", "cut 2", "cut 8")),
-        (K::Tap, cell("not-radial", "solid", "solid")),
+        (K::Tap, cell("not-radial", "tap-only", "tap-only")),
         (K::Bore, cell("not-radial", "solid", "solid")),
         (K::Reamer, cell("not-radial", "solid", "solid")),
         (K::Counterbore, cell("cut 8", "cut 2", "cut 8")),

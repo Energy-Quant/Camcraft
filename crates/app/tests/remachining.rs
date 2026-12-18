@@ -16,6 +16,8 @@
 mod holder_reach_prior;
 #[path = "remachining/narrow_reason.rs"]
 mod narrow_reason;
+#[path = "remachining/rest_plate_crossing.rs"]
+mod rest_plate_crossing;
 #[path = "remachining/skin_lift.rs"]
 mod skin_lift;
 

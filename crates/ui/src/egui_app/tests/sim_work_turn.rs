@@ -293,6 +293,9 @@ fn the_rotary_flow_playback_turns_the_box_stock_and_keeps_fixed_steel() {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     };
     h.execute(
         &state.world,

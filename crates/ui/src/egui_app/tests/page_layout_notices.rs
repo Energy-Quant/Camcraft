@@ -42,7 +42,7 @@ fn layout_window_import_failure() {
     // #5955: a failed import's notice, the kit's Confirm with OK.
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    h.state_mut().state.import_failure = Some(super::super::import_failure::ImportFailure::new(
+    *h.state_mut().state.import_failure_mut() = Some(super::super::import_failure::ImportFailure::new(
         "bracket.step".to_owned(),
         "the file has no solid".to_owned(),
     ));

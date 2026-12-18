@@ -8,8 +8,11 @@
 - The test reports the turn count. The count comes from the formula
   `N = ceil(max (R(phi) - r0) / step)` of the design (section 3.1).
 - Control 1: the formula gives 12 spiral turns (clearing radius 20.8 =
-  25 - 4 - 0.2, r0 = 3). The closing loop on the clearing boundary adds the
-  last half turn of the "about 12.5 turns" of the issue.
+  25 - 4 - 0.2, r0 = 3). ~~The closing loop on the clearing boundary adds the
+  last half turn of the "about 12.5 turns" of the issue.~~ **Superseded
+  (2026-12-17):** the closing loop is a full 360 degree lap on R for a round
+  wall, and follows the contour for a non-circular wall; see
+  `4895-docs-fix-measured-rules.md` and design 3.1.
 - Control 2: the body of #4895 says 45 turns, the "Pass criteria" comment
   says about 46. The formula decides the count. Both values say "about".
 

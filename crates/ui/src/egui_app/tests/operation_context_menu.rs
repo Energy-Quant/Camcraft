@@ -261,7 +261,7 @@ fn saved_cut_recipe_menu_uses_a_face_pick_on_the_selected_model() {
 
     let state = &h.state().state;
     let block = model::find_by_name(&state.world, "Block").expect("seed model");
-    assert!(model::is_selected(&state.world, &block));
+    assert!(state.selection.is_selected(&state.world, &block));
     let picked = model::operation_of(&state.world, &original).unwrap().src;
     assert_ne!(
         picked, before,

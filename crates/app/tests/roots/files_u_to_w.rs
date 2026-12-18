@@ -16,6 +16,8 @@ mod f0_units_migrate;
 mod f0_unwritten_post;
 #[path = "../update_check.rs"]
 mod f0_update_check;
+#[path = "../update_model_stock_copies.rs"]
+mod f0_update_model_stock_copies;
 #[path = "../v_carve_op.rs"]
 mod f0_v_carve_op;
 #[path = "../vendor_tool_body.rs"]

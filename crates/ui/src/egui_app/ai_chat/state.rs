@@ -6,7 +6,6 @@ use std::sync::{Arc, mpsc};
 
 use camcraft_app::commands::History;
 use camcraft_app::mcp::{ApprovedCall, Request};
-use camcraft_app::model;
 use flecs_ecs::prelude::World;
 use serde_json::Value;
 
@@ -143,7 +142,7 @@ impl AiChatState {
     pub(crate) fn submit(
         &mut self,
         world: &World,
-        selected_op: Option<String>,
+        (selected, selected_op): (Vec<String>, Option<String>),
         history: &History,
         mcp_tx: &mpsc::Sender<Request>,
         screenshot_png: Option<Result<Vec<u8>, String>>,
@@ -178,7 +177,7 @@ impl AiChatState {
             }
         };
         let selection = self.attach_selection.then(|| SelectionSnapshot {
-            selected_entities: model::selected_names(world),
+            selected_entities: selected,
             active_setup: camcraft_app::setup::active(world),
             selected_operation: selected_op,
         });

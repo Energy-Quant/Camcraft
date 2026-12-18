@@ -31,6 +31,7 @@ use camcraft_app::units::Unit;
 use flecs_ecs::prelude::World;
 
 use crate::egui_app::issues_card::checks::Verdict;
+use crate::egui_app::issues_card::fixture_cover::Cover;
 
 /// What the readout keeps between frames.
 #[derive(Default)]
@@ -60,7 +61,7 @@ pub(crate) enum Deepest {
 pub(crate) struct Tail {
     pub wcs: Option<String>,
     pub deepest: Option<Deepest>,
-    pub fixture: Option<Verdict>,
+    pub fixture: Option<(Verdict, Cover)>,
     pub unit: Unit,
 }
 
@@ -156,8 +157,8 @@ pub(crate) fn tail_text(t: &Tail) -> String {
         Some(Deepest::NotPosted) => parts.push("Deepest cut Z not posted".to_owned()),
         None => {}
     }
-    if let Some(v) = t.fixture {
-        parts.push(format!("Fixture {}", v.word()));
+    if let Some((v, cover)) = t.fixture {
+        parts.push(format!("Fixture {} ({})", v.word(), cover.short()));
     }
     parts.iter().fold(String::new(), |acc, p| if acc.is_empty() { p.clone() } else { format!("{acc} \u{b7} {p}") })
 }
@@ -170,8 +171,8 @@ fn setup_of(world: &World, name: &str) -> Option<Option<String>> {
 }
 
 /// The readout line at time `t`: `Tip Z .. [(rapid)] · WCS .. · Deepest cut
-/// Z .. · Fixture ..`. `fixture` is the Checks row's verdict.
-pub(crate) fn line(cache: &mut ReadoutCache, world: &World, sc: &Arc<Script>, t: f64, unit: Unit, fixture: Option<Verdict>) -> String {
+/// Z .. · Fixture ..`. `fixture` is the Checks row's verdict and the bodies it covered.
+pub(crate) fn line(cache: &mut ReadoutCache, world: &World, sc: &Arc<Script>, t: f64, unit: Unit, fixture: Option<(Verdict, Cover)>) -> String {
     use camcraft_app::posting_program_z::program_z;
     if cache.script.as_ptr() != Arc::as_ptr(sc) {
         let _s = crate::frame_cost::span("ui/sim_readout.depths");

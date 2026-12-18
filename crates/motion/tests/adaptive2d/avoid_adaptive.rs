@@ -202,3 +202,37 @@ fn a_spiral_adaptive_with_a_pass_start_keeps_the_full_tool_clear_of_a_protected_
 fn spiral() -> PocketParams {
     params_at(0.4)
 }
+
+fn mid_pin_and_wide_pocket() -> (Region, AvoidSpec) {
+    let mid = AvoidSpec {
+        items: vec![AvoidItem { label: "mid pin".into(), tris: box_facets([15.0, 6.0, -10.0], [21.0, 10.0, 2.0]), edges: vec![] }],
+        cutter: stepped_cutter(),
+        clearance: 0.5,
+    };
+    (rect(-4.0, -12.0, 40.0, 28.0), mid)
+}
+
+#[test]
+fn a_start_pick_on_a_protected_pin_is_refused_by_name_and_a_held_one_keeps_off_it() {
+    use camcraft_motion::machining2d::adaptive_spiral_avoid_picked_on;
+    let (region, spec) = mid_pin_and_wide_pocket();
+    let p = spiral();
+    let side = StartSide::default();
+    let relief = CornerRelief::default();
+    let at = |x: f64, y: f64| Some(Point2::new(x, y));
+    // On the pin: the full tool plus the clearance keeps the centre out of it.
+    let msg = adaptive_spiral_avoid_picked_on(&region, &p, &spec, &relief, &side, at(18.0, 8.0)).expect_err("a pick on the pin must be refused").to_string();
+    assert!(msg.contains("start point (18.000, 8.000)") && msg.contains("outside"), "{msg}");
+    // A pick that the plan cannot hold is refused with the plan's own words, never moved.
+    let msg = adaptive_spiral_avoid_picked_on(&region, &p, &spec, &relief, &side, at(8.0, 8.0)).expect_err("this pick is not held").to_string();
+    assert!(msg.contains("start point (8.000, 8.000)") && msg.contains("cannot hold the HSM plan"), "{msg}");
+    // Clear of the pin: the helix (radius 1.5) goes down at the pick and the path keeps off the pin.
+    let path = adaptive_spiral_avoid_picked_on(&region, &p, &spec, &relief, &side, at(2.0, 8.0)).expect("a pick clear of the pin");
+    let first = path.moves.iter().find(|m| m.to.z < m.from.z - 1e-9 && m.to.z < -1e-6).map(|m| Point2::new(m.from.x, m.from.y)).expect("a descent");
+    assert!((first.x - 0.5).hypot(first.y - 8.0) < 1e-3, "the helix is centred on the pick: {first:?}");
+    assert!(avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify").is_empty(), "the picked path keeps off the pin");
+    assert!(crossed_pairs(&path, ARC_FIT_TOL).is_empty(), "the picked passes cross");
+    // No pick: the protected path is the one that was.
+    let plain = adaptive_spiral_avoid_on(&region, &p, &spec, &relief, &side).expect("plain");
+    assert_eq!(adaptive_spiral_avoid_picked_on(&region, &p, &spec, &relief, &side, None).expect("none"), plain);
+}

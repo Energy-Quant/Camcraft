@@ -31,7 +31,7 @@ impl State {
         match result {
             Ok(mut command) => {
                 // #5955: a landed import ends the row of an earlier failure.
-                self.import_failure = None;
+                self.import.failure = None;
                 self.clear_reason("Open");
                 self.clear_reason("Drop");
                 let changed = if command.notes.is_empty() {
@@ -117,7 +117,20 @@ impl State {
         // The reason is the row of the Issues card (#5955); the bar says the word.
         *self.status = crate::status_reasons::word_line("import refused");
         let file = file.map_or_else(|| "The model".to_owned(), Self::file_name);
-        self.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
+        self.import.failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
+    }
+
+    /// #5955: the last failed import, `Some` until an import lands or the
+    /// document is switched. Its row stands in the Issues card. #6166: the
+    /// field lives in the import state now; this is its read path.
+    pub fn import_failure(&self) -> &Option<crate::egui_app::import_failure::ImportFailure> {
+        &self.import.failure
+    }
+
+    /// The write path of the last failed import (#6166: it lives in the
+    /// import state now).
+    pub fn import_failure_mut(&mut self) -> &mut Option<crate::egui_app::import_failure::ImportFailure> {
+        &mut self.import.failure
     }
 
     /// #5955: Cancel of the import progress. The running import and the

@@ -84,7 +84,13 @@ pub fn toggle(state: &mut State, role: StartExitRole) {
 pub(crate) fn pick_tab(params: &OpParams) -> Option<usize> {
     use crate::egui_app::op_tabs::{SEC_GEO, SEC_LEADS, has_section};
     match params {
-        OpParams::Contour { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Bore { .. } | OpParams::Offset2D { .. } | OpParams::Circular { .. } => {
+        OpParams::Contour { .. }
+        | OpParams::Slot { .. }
+        | OpParams::TrochoidalSlot { .. }
+        | OpParams::Bore { .. }
+        | OpParams::Offset2D { .. }
+        | OpParams::Circular { .. }
+        | OpParams::Adaptive2D { .. } => {
             Some(SEC_LEADS)
         }
         OpParams::Face { .. } | OpParams::Drill { .. } | OpParams::Thread { .. } => {
@@ -210,6 +216,7 @@ pub(crate) fn marks(state: &State, aspect: f64) -> (Vec<Seg>, Vec<Seg>) {
         OpParams::Contour { picks, top_z, tilt: None, .. }
         | OpParams::Offset2D { picks, top_z, tilt: None, .. }
         | OpParams::Circular { picks, top_z, tilt: None, .. }
+        | OpParams::Adaptive2D { picks, top_z, tilt: None, .. }
         | OpParams::Slot { picks, top_z, tilt: None, .. }
         | OpParams::Bore { picks, top_z, .. }
         | OpParams::Drill { picks, top_z, .. }

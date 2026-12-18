@@ -32,6 +32,7 @@ use super::solid_index::SolidIndex;
 use super::thread_bore::ThreadBore;
 use super::types::Warning;
 use super::upright::is_upright;
+use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 use crate::cl::{MoveKind, Toolpath, normalize_axis};
 use crate::geometry::{Point3, Triangle};
 
@@ -86,8 +87,8 @@ pub(super) fn pieces(m: &crate::cl::Move, step: f64) -> Vec<(Point3, Point3, f64
 }
 
 /// One warning per move whose assembly enters the solid, ascending. A
-/// mesh or tool that cannot be read honestly fails closed: a Gouge at
-/// the first cutting move, never a pass.
+/// mesh or tool that cannot be read honestly fails closed (#7156): an
+/// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass or a false gouge.
 pub fn solid_hits(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw) -> Vec<Warning> {
     solid_hits_walled(path, facets, cutter, law, &[])
 }
@@ -213,14 +214,12 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
     }
     let atoms = cutter.atoms();
     let allow = if law.allow.is_finite() { law.allow.max(0.0) } else { 0.0 };
-    let index = SolidIndex::build(facets);
-    let (Some(mut index), false) = (index, atoms.is_empty()) else {
-        return if let Some(at) = first_rapid {
-            vec![Warning::RapidInPart { at }]
-        } else {
-            first_cut.map(|at| vec![Warning::Gouge { at }]).unwrap_or_default()
-        };
+    let Some(mut index) = SolidIndex::build(facets) else {
+        return unjudged(first_rapid.or(first_cut), EnvelopeUnjudgedWhy::ScanRefused);
     };
+    if atoms.is_empty() {
+        return unjudged(first_rapid.or(first_cut), EnvelopeUnjudgedWhy::Unjudgeable);
+    }
     index.find_thread_openings(bores);
     // The fluted length is the cutting edge; the bands above it are the
     // shank and holder. A cut that only the bands make is not a gouge -

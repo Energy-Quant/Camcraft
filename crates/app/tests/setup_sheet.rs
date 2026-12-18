@@ -12,6 +12,9 @@
 // #1449: the pre-drilled entry lines under an operation row.
 #[path = "setup_sheet/predrilled.rs"]
 mod predrilled;
+// #7077: a stated tool-change call is one line; unstated sheets stay quiet.
+#[path = "setup_sheet/tool_change_call.rs"]
+mod tool_change_call;
 // #5911: the setup sheet as a PDF, with the steps for a new operator.
 #[path = "setup_sheet/pdf.rs"]
 mod pdf;

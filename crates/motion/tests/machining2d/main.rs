@@ -23,6 +23,7 @@ mod generation_cancel_2d;
 mod golden_undercut;
 mod headless_bin;
 mod machining2d;
+mod narrow_piece;
 mod overhang_2d;
 mod pocket_ramp_default;
 mod pocket_retract_feed;

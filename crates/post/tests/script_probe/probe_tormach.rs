@@ -48,7 +48,8 @@ fn post_ok(machine: &serde_json::Value, stream: &str) -> String {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let prog = out.program;
     assert!(
-        !prog.lines().any(|l| l.split_whitespace().any(|w| w == "M3" || w == "M8" || w.starts_with('S'))),
+        // A comment line holds no word (#7108: the summary says SUMMARY).
+        !prog.lines().filter(|l| !l.starts_with('(')).any(|l| l.split_whitespace().any(|w| w == "M3" || w == "M8" || w.starts_with('S'))),
         "a touch probe starts no spindle and no coolant:\n{prog}"
     );
     assert!(!prog.contains("G31"), "PathPilot probes with G38.x, not G31:\n{prog}");

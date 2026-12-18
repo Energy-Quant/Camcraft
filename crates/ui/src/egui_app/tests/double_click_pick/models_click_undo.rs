@@ -23,13 +23,13 @@ fn models_click(h: &mut Harness<'static, ShellUi>) {
 #[test]
 fn one_ctrl_z_after_a_models_click_undoes_the_click_and_keeps_the_operation() {
     let (mut h, name) = harness();
-    let before = model::selected_names(&h.state().state.world);
+    let before = h.state().state.selected_names();
     models_click(&mut h);
     assert_eq!(h.state().state.status.as_str(), "selected plate", "the click selects the model");
     assert!(picks(&h, &name).is_empty(), "a Models click adds nothing to the operation");
     ctrl_z(&mut h);
     assert!(model::find_by_name(&h.state().state.world, &name).is_some(), "one Ctrl+Z keeps the operation");
-    assert_eq!(model::selected_names(&h.state().state.world), before, "one Ctrl+Z undoes the click");
+    assert_eq!(h.state().state.selected_names(), before, "one Ctrl+Z undoes the click");
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn a_real_step_after_a_models_click_is_undone_first() {
 }
 
 fn selected(h: &Harness<'static, ShellUi>) -> Vec<String> {
-    model::selected_names(&h.state().state.world)
+    h.state().state.selected_names()
 }
 
 fn close_editor(h: &mut Harness<'static, ShellUi>) {

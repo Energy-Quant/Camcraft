@@ -74,6 +74,8 @@ mod contour_dive_carried;
 mod carried_stock_depths;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+#[path = "operations/contour_entry_reach.rs"]
+mod contour_entry_reach;
 // #7276: sketch chains, open runs and an open boundary read the stock left too.
 #[path = "operations/contour_chain_air_level.rs"]
 mod contour_chain_air_level;
@@ -5703,6 +5705,7 @@ fn rotary_parallel_params(top_z: f64, bottom_z: f64) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     }
 }
 
@@ -7440,6 +7443,9 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
         stated_axis: None,
+        stock_to_leave: 0.0,
+        stepdown: None,
+        max_passes: None,
     }
 }
 

@@ -90,7 +90,7 @@ pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
     }
     let mut picked = model::model_entities(&state.world).into_iter().filter(|(name, e)| {
         setup_align::is_part(&state.world, e)
-            && model::is_selected(&state.world, e)
+            && state.selection.is_selected(&state.world, e)
             && !state.hidden_in_view(name)
     });
     let one = picked.next()?;

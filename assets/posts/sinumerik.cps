@@ -349,6 +349,9 @@ function onOpen() {
   invertedNotes();
   var z = safeZ();
   if (z !== null && z !== 0) note("SAFE RETRACT G53 Z" + fu(z) + " - STATED BY THE MACHINE");
+  // #7077: the operator checks the builder's tool-change call against the machine.
+  var call = toolChangeCall();
+  if (call) note("TOOL CHANGE CALL " + call.call + (call.dAfter ? " THEN D" : " AFTER T AND D") + " - STATED BY THE MACHINE");
 }
 
 // #503 (#495's rule): where "straight up" is, in machine coordinates.
@@ -479,6 +482,14 @@ function dWord() {
   return "D1";
 }
 
+// #7077: a stated builder tool-change call (`tooling.change_call`). The
+// loader refuses a word that is not an 840D subprogram name. Unstated stays M6.
+function toolChangeCall() {
+  var c = (typeof machine !== "undefined" && machine && machine.toolChangeCall) || null;
+  if (!c || typeof c.call !== "string" || !c.call) return null;
+  return c;
+}
+
 // #4144: every G53 retract is a rapid (G53 is not a motion word: after a
 // G1 the move would run at the feed, after G2/G3 the control alarms) and
 // deselects the tool offset in the same block. 840D sl Fundamentals
@@ -538,7 +549,19 @@ function startPreamble() {
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
     toolNote();
-    block(["T" + ni(tNo), dWord(), "M6"]);
+    var call = toolChangeCall();
+    if (call) {
+      if (call.dAfter) {
+        block(["T" + ni(tNo)]);
+        block([String(call.call)]);
+        block([dWord()]);
+      } else {
+        block(["T" + ni(tNo), dWord()]);
+        block([String(call.call)]);
+      }
+    } else {
+      block(["T" + ni(tNo), dWord(), "M6"]);
+    }
     xyUnknown = true;          // #1633: the first traverse states its height again
     toolWait = false;
     dOff = false;

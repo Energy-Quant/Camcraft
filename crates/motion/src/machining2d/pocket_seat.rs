@@ -3,7 +3,7 @@
 //! Provenance: our own design notes (ring order and seat picks).
 
 use crate::cl::Toolpath;
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
 use crate::machining3d::LevelSeam;
 
 use super::corner_relief::{CornerRelief, plan_corner_reliefs};
@@ -26,6 +26,20 @@ pub fn pocket_started_on(
     pocket_seated_on(region, p, holes, relief, side, &LevelSeam::default())
 }
 
+/// [`pocket_started_on`] with the Adaptive entry at the user's start point
+/// (#3327, `adaptive_pick`). `None` is [`pocket_started_on`], byte for
+/// byte; a point that the entry or the plan cannot hold is refused by name.
+pub fn pocket_started_picked_on(
+    region: &Region,
+    p: &PocketParams,
+    holes: &[PreHole],
+    relief: &CornerRelief,
+    side: &StartSide,
+    start_pick: Option<Point2>,
+) -> Result<Toolpath, GenError> {
+    pocket_seated_picked(region, p, holes, relief, side, &LevelSeam::default(), start_pick)
+}
+
 /// [`pocket_started_on`] with each level's rings seated under the 2D
 /// Offset's picks (#3325, `offset_picks`); an empty seam changes nothing.
 pub(super) fn pocket_seated_on(
@@ -35,6 +49,18 @@ pub(super) fn pocket_seated_on(
     relief: &CornerRelief,
     side: &StartSide,
     seam: &LevelSeam,
+) -> Result<Toolpath, GenError> {
+    pocket_seated_picked(region, p, holes, relief, side, seam, None)
+}
+
+fn pocket_seated_picked(
+    region: &Region,
+    p: &PocketParams,
+    holes: &[PreHole],
+    relief: &CornerRelief,
+    side: &StartSide,
+    seam: &LevelSeam,
+    start_pick: Option<Point2>,
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     relief.validate()?;
@@ -47,6 +73,7 @@ pub(super) fn pocket_seated_on(
         // Material exists that no legal tool position can reach.
         return Err(GenError::Invalid("pocket is narrower than the tool".into()));
     }
+    let notes = super::pocket_plan::narrow_piece_notes(region, off)?;
     let plan = plan_corner_reliefs(region, &center, off, relief)?;
-    pocket_over_with_relief(region, &center, p, Vec::new(), false, holes, &plan.reliefs, side, seam)
+    pocket_over_with_relief(region, &center, p, notes, false, holes, &plan.reliefs, side, seam, start_pick)
 }

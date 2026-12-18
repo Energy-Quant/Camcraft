@@ -13,7 +13,7 @@ use crate::geometry::{
     IDENTITY_Q, Point3, Triangle, is_unit_quat, normalize_quat,
 };
 use crate::schema::{
-    Facets, Location, Name, Operation, OperationMeta, Selected, StockDef, ToolDef, Toolpath, Wcs,
+    Facets, Location, Name, Operation, OperationMeta, StockDef, ToolDef, Toolpath, Wcs,
 };
 use crate::stock::StockShape;
 
@@ -341,20 +341,6 @@ pub fn has_toolpath(world: &World, entity: &Entity) -> bool {
         .entity_view(world)
         .try_get::<&Toolpath>(|_| ())
         .is_some()
-}
-
-/// Names of all currently-selected entities.
-#[must_use]
-pub fn selected_names(world: &World) -> Vec<String> {
-    named_entities(world)
-        .into_iter()
-        .filter(|(_, e)| e.entity_view(world).has(Selected))
-        .map(|(name, _)| name)
-        .collect()
-}
-
-pub fn is_selected(world: &World, entity: &Entity) -> bool {
-    entity.entity_view(world).has(Selected)
 }
 
 /// Destruct every named entity and detach its stock chain (new/open document).

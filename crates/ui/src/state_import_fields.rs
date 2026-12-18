@@ -1,7 +1,8 @@
 //! The model-import state of [`super::State`] (#6166): the in-flight worker's
-//! receiver, the file and clock of the live import, the queue behind it and
-//! the stop and drain flags (#5955). It was a run of loose fields of `State`;
-//! the behaviour is unchanged. Provenance: our own code, moved from `state.rs`.
+//! receiver, the file and clock of the live import, the queue behind it, the
+//! stop and drain flags and the last failed import (#5955). It was a run of
+//! loose fields of `State`; the behaviour is unchanged. Provenance: our own
+//! code, moved from `state.rs`.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -9,6 +10,8 @@ use std::sync::mpsc;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::commands::{CommandError, ImportModel};
+
+use crate::egui_app::import_failure::ImportFailure;
 
 use super::import_ui::ImportWorker;
 
@@ -29,4 +32,9 @@ pub(super) struct ImportState {
     /// #5955: the "ended" flag of a cancelled import's worker that has not
     /// stopped yet. No new import starts while it runs: one worker at most.
     pub(super) draining: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// #5955: the last failed import, `Some` until an import lands or the
+    /// document is switched. Its row stands in the Issues card. #6166: it
+    /// moved here from `State`; read and write it through the `import_failure`
+    /// accessors on `State`.
+    pub(super) failure: Option<ImportFailure>,
 }

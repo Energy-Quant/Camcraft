@@ -192,7 +192,7 @@ code of its own.
 | Item | Value |
 |---|---|
 | Input | S; the start radius r0 (the flat circle radius); the step; the boundary field R(phi) about S; an optional cap |
-| Output | one continuous spiral curve from radius r0 to R(phi), then the closing loop on R(phi) |
+| Output | one continuous spiral curve from radius r0 to R(phi), then the closing loop on R(phi): a full 360 degree lap on a round wall, the contour of the wall on any other (3.1) |
 | Stages | seed, boundary, guide (spiral), order, load (check only), link, entry (helix and flat circle), finish, fit |
 | It never does | break the spiral; reverse the turn direction (0 CW steps for a CCW spiral); make a radial step per turn above the step; leave the clearing region; cross itself |
 | The planner picks it | when the operation default is the spiral (2D Adaptive Spiral, 2D Pocket Adaptive, Circular, Bore), or as the opening of the fronts (with a cap) |
@@ -312,8 +312,14 @@ R(phi) = min( cap, ray distance from S to the clearing boundary at the angle phi
   time. The law pins the step, not the turn count (Q1,
   [`4895-controls-pin-the-step.md`](../decisions/4895-controls-pin-the-step.md)).
 - Control 1 (round pocket, S at the centre): R(phi) is constant. The
-  spiral is an Archimedean spiral. The formula gives 12 turns; the
-  closing loop is the last half turn of "about 12.5" (Q2).
+  spiral is an Archimedean spiral. The formula gives 12 turns. The spiral
+  then ends with a full 360 degree lap on R (two 180 degree arcs), not a
+  half turn; a lead-out arc follows in the finish stage (4.5). The count
+  of "about 12.5" in the issue is a measured "about", not a pinned number
+  (Q2).
+- Control 2 and any non-circular wall: the closing path follows the contour
+  of the wall (G1 polyline and the R4 G2 corner arcs). There is no
+  circular lap.
 
 ### 3.2 The parameters that an operation type sets
 
@@ -512,10 +518,18 @@ start Z       = Z_f + n * p / 2                    (-4 + 4.4454 = Z+0.4454)
   between the clearance and the clearance plus a half pitch above the
   stock. The controls confirm it: 9 half-turns (4.5 revolutions) from
   Z+0.4454 to Z-4.
-- A flat circle of radius r0 follows on the floor. Its last half-turn is
-  shorter, so that the spiral (or the first front) starts from it with a
-  tangent. This is the meaning of "the last half-turn becomes shorter"
-  (Q8, [`4895-helix-half-turns.md`](../decisions/4895-helix-half-turns.md)).
+- The helix ENDS at the angle S where the spiral (or the first front)
+  starts, and it STARTS `n` half-turns (n x 180 degrees) before S. Angles
+  are about the helix centre. The last Z is the floor exactly.
+- A flat circle of radius r0 follows on the floor: two whole half arcs,
+  S to S + 180 degrees to S. There is NO shorter last half-turn. This is
+  the answer to "the last half-turn becomes shorter" (Q8, measured by the
+  maintainer on his reference programs; see
+  [`4895-a1-exact-helix.md`](../decisions/4895-a1-exact-helix.md); the
+  older reading in
+  [`4895-helix-half-turns.md`](../decisions/4895-helix-half-turns.md) is
+  superseded). The kernel code is `crates/pathkernel/src/entry/helix_exact.rs`;
+  the law is `helix_entry`.
 
 ### 4.5 Finish (stage 7)
 
@@ -992,13 +1006,13 @@ change each decision on review.
 | # | Question | Status | Decision | File |
 |---|---|---|---|---|
 | Q1 | Control 2 turn count (45 or about 46)? | decided | the law pins the step and the continuity; the count is reported | `4895-controls-pin-the-step.md` |
-| Q2 | Control 1 "about 12.5 turns": what is the half turn? | decided | 12 spiral turns by the formula; the closing loop is the half turn; the count is reported | `4895-controls-pin-the-step.md` |
+| Q2 | Control 1 "about 12.5 turns": what is the half turn? | decided (changed by the measurement) | 12 spiral turns by the formula; the closing loop is a full 360 degree lap on a round wall (not a half turn) and follows the contour on a non-circular wall; the count is reported | `4895-controls-pin-the-step.md`, `4895-docs-fix-measured-rules.md` |
 | Q3 | Control 3: S, opening spiral, cap, range of rho? | decided | S at X0 Y28 (a pick); an opening spiral with cap 20; the range is a result | `4895-control3-setup.md` |
 | Q4 | Control 3: the finish of control 2? | decided | yes: S-lead, CCW contour, R5 lead-out with 0.5 lift | `4895-control3-setup.md` |
 | Q5 | Hairpin numbers: fixed, or scaled? | decided | recipe parameters, scaled with `step / 1.6` | `4895-hairpin-shortening.md` |
 | Q6 | The 3.3 wall stop: from which reference? | decided | the tool centre to the clearing boundary of the island | `4895-hairpin-shortening.md` |
 | Q7 | Which corner-feed rule for 2D milling? | decided | the cut feed (no 2D rule exists); each move carries a feed class | `4895-hairpin-feed.md` |
-| Q8 | "The last half-turn becomes shorter"? | decided | the last half-turn of the flat circle, cut at the tangent start of the spiral | `4895-helix-half-turns.md` |
+| Q8 | "The last half-turn becomes shorter"? | decided (changed by the measurement) | no shorter half-turn: the helix ends at S and starts n x 180 degrees before it; the flat circle is two whole half arcs S, S + 180, S | `4895-a1-exact-helix.md`, `4895-docs-fix-measured-rules.md` |
 | Q9 | The rule that computes S? | decided | its own issue; until then the centre of the largest inscribed circle, named on the status line; the controls pick S | `4895-controls-pick-the-seed.md` |
 | Q10 | The cap 20: fixed or scaled? | decided | 2.5 x the tool diameter, a recipe parameter | `4895-spiral-cap.md` |
 | Q11 | 33 or 36 later kinds? | decided | list all 36 | `4895-later-kinds-count.md` |

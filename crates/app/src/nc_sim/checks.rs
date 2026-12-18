@@ -71,6 +71,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::RestUnformed { at, .. }
         | Warning::Scallop { at, .. }
         | Warning::ProbeSearch { at, .. }
+        | Warning::ProbeReach { at, .. }
         | Warning::SinkerFinishOrder { at, .. }
         | Warning::DrillUndersize { at, .. }
         | Warning::UndercutLift { at }

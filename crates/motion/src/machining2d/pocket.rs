@@ -5,7 +5,7 @@
 use crate::cl::{PathBuilder, Toolpath};
 use crate::entry::{Entry3D, helix_radius_refusal};
 use crate::load::{load_in_door, load_step};
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::Links;
 
@@ -262,7 +262,7 @@ pub fn pocket_started(
     pocket_started_on(region, p, holes, relief, &StartSide::from(start))
 }
 
-pub use super::pocket_seat::pocket_started_on;
+pub use super::pocket_seat::{pocket_started_on, pocket_started_picked_on};
 pub(super) use super::pocket_seat::pocket_seated_on;
 
 /// The pocket passes over a given cutter-center area: [`pocket`]'s body
@@ -285,6 +285,7 @@ pub(super) fn pocket_over_with_relief(
     corner_reliefs: &[ResolvedRelief],
     side: &StartSide,
     seam: &LevelSeam,
+    start_pick: Option<Point2>,
 ) -> Result<Toolpath, GenError> {
     // Auto commits to a shape here, from the region's own outline - the
     // outermost loop (largest area; holes and islands never decide the
@@ -315,7 +316,7 @@ pub(super) fn pocket_over_with_relief(
     let (mut passes, strategy, room, joins) = match strategy {
         PocketStrategy::Adaptive => {
             let ((passes, notes, s, room, joins), served) =
-                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes)?;
+                super::adaptive_predrilled::passes_from(region, center, p, "this pocket", side, holes, start_pick)?;
             holes = served;
             notes.into_iter().for_each(|n| b.note(n));
             (passes, s, room, joins)

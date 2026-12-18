@@ -95,6 +95,7 @@ struct Frame<'a> {
     ny: usize,
     r: f64,
     floor: f64,
+    skin: f64, // #7409: a ball program's allowance (`scan_leave`); 0 for every other scan
     /// A turning path's spindle band (#1408, `scan_turned`); `None`
     /// for a mill path.
     band: Option<&'a TurnedBand<'a>>,
@@ -108,7 +109,7 @@ impl Frame<'_> {
     /// or an early bound at or under `best` (the module law there).
     fn nearest(&self, q: Point3, best: f64, hint: &mut Option<u32>, work: &mut usize) -> f64 {
         match &self.grid {
-            Some(g) => g.nearest(q, (self.r, self.floor, best), hint, work),
+            Some(g) => g.nearest(q, (self.r - self.skin, self.floor, best), hint, work),
             None => {
                 *work = work.saturating_add(self.segs.len());
                 self.segs
@@ -165,7 +166,7 @@ pub(super) fn hidden_rest(
     nx: usize,
     ny: usize,
     r: f64,
-    floor: f64,
+    (floor, skin): (f64, f64),
     budget: ScanBudget,
     band: Option<&TurnedBand<'_>>,
     stock: Option<&[Triangle]>,
@@ -179,7 +180,7 @@ pub(super) fn hidden_rest(
     }
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
-    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, band, stock };
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock };
     let spans: Vec<Span> = facets.iter().map(|t| f.span(t)).collect();
     let mut work = 0usize;
     let held_cells = if f.stock.is_some() { cells.saturating_mul(3) } else { cells };
@@ -367,13 +368,13 @@ fn judge_rows(
                 // that cannot raise the worst is let go at its first
                 // proof, which can never change the answer. A turning
                 // path reads the top on its orbit too (#1408).
-                let mut dmin = f.nearest(p, best, &mut hint, work);
+                let mut dmin = f.nearest(super::scan_leave::lift_top(p, bin, f.skin), best, &mut hint, work);
                 for q in f.band.map(|b| b.turned(p)).unwrap_or_default() {
                     dmin = dmin.min(f.nearest(q, best, &mut hint, work));
                 }
                 // A turning op's leave is its promise (#1408, `scan_turned`).
                 let leave = f.band.map_or(0.0, TurnedBand::leave);
-                let rest = (dmin - f.r - f.floor - leave).max(0.0);
+                let rest = (dmin - (f.r - f.skin) - f.floor - leave).max(0.0);
                 let rest = stock_cap.map_or(rest, |cap| rest.min(cap));
                 // #1408: a crease narrower than a turning nose is no
                 // pass's of this insert (`scan_turned`), asked only

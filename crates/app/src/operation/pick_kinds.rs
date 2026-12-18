@@ -25,6 +25,11 @@ pub enum PickCapability {
     /// A point inside the region: the descent place of the first pass
     /// and the end of the last pass. Snaps to a point in the region.
     Region,
+    /// A point inside the region, for a start only (#3327, the 2D
+    /// Adaptive): the entry of the first pass - the helix or the dive -
+    /// stands there. Snaps to a point in the region. The exit is the next
+    /// slice of #3327 and is refused by name.
+    RegionStart,
     /// The first hole of the order and the last one. Snaps to a hole.
     HoleOrder,
     /// One end of an open chain or a slot, and the other end. Snaps to
@@ -69,6 +74,7 @@ impl PickCapability {
     pub fn takes(self, role: PickRole) -> bool {
         match self {
             Self::NotTaken(_) => false,
+            Self::RegionStart => matches!(role, PickRole::Start),
             Self::Threading | Self::Ring | Self::Region | Self::HoleOrder | Self::Ends | Self::Raster | Self::Chain | Self::Meridian => {
                 matches!(role, PickRole::Start | PickRole::Exit)
             }
@@ -126,8 +132,9 @@ impl KindInfo {
             // #3325: the 2D Offset seats its first and last rings; the
             // flat Circular reads a pick as a ray from its centre.
             OpType::Pocket3D | OpType::Offset2D | OpType::Circular => PickCapability::Region,
+            // #3327: the entry of the first pass stands at the start pick.
+            OpType::Adaptive2D => PickCapability::RegionStart,
             OpType::Pocket
-            | OpType::Adaptive2D
             | OpType::MultiAxisDeburr
             | OpType::Swarf
             | OpType::AdvancedSwarf
@@ -305,6 +312,7 @@ impl OpParams {
                 OpParams::Chamfer2D { tilt: Some(_), .. } => Some("2D Chamfer"),
                 OpParams::Offset2D { tilt: Some(_), .. } => Some("2D Offset"),
                 OpParams::Circular { tilt: Some(_), .. } => Some("circular"),
+                OpParams::Adaptive2D { tilt: Some(_), .. } => Some("2D Adaptive"),
                 _ => None,
             };
             if let Some(kind_word) = tilted_what {
@@ -318,9 +326,17 @@ impl OpParams {
             if !cap.takes(role) {
                 let why = match cap {
                     PickCapability::NotTaken(why) => why,
+                    PickCapability::RegionStart => super::pick_adaptive::PICK_ADAPTIVE_EXIT,
                     _ => "this kind takes a start point only",
                 };
                 return Some(format!("{}: a {what} point is not taken - {why}; clear it on this operation", info.label));
+            }
+            // #3327: the 2D Adaptive seats the entry of its Spiral plan, on
+            // the Helix and Plunge entries, under Pass starts at Auto.
+            if let OpParams::Adaptive2D { method, rest, entry, pass_start, .. } = self
+                && let Some(why) = super::pick_adaptive::start_refusal(*method, rest.is_some(), *entry, *pass_start)
+            {
+                return Some(format!("{}: a {what} point {why}; clear it or change that setting", info.label));
             }
             // #3328: the turret's radial holes have no XY order to pick.
             if matches!(self, OpParams::Drill { cross, .. } if !cross.is_empty()) {

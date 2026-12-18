@@ -290,6 +290,15 @@ pub(super) fn refuse_solid_cycle(tool: &crate::tools::Tool, kind: CycleKind, at:
             at,
         ));
     }
+    // #7453: a tap cuts only a thread form, in step with the spindle - a
+    // bore, ream, drill or peck cycle feeds it with no thread sync, and
+    // the tap laws (a starter hole ahead) never read that cycle.
+    if tool.kind == crate::tools::ToolKind::Tap && !matches!(kind, CycleKind::Tap | CycleKind::FloatingTap) {
+        return Err(GenError::invalid_at(
+            format!("a tap only taps: use the Tap, Floating tap or Auto cycle, not a {kind:?} cycle, at ({}, {})", at.x, at.y),
+            at,
+        ));
+    }
     // #897: a point that is no cone, or a flat bottom, makes no dimple.
     if tool.kind == crate::tools::ToolKind::SpotDrill
         && let Some(why) = camcraft_tools::spot_kinds::refusal(tool)

@@ -118,7 +118,7 @@ function onOpen() {
   if (configuredTolerance > 0.016) {
     refuse("arc tolerance " + configuredTolerance + " mm exceeds the 0.016 mm controller maximum (MP 7431)");
   }
-  programName = program.numbered ? String(program.number) : "CAMCRAFT";
+  programName = program.numbered ? String(program.number) : "CAMCRAFT" + (program.number > 1 ? program.number : ""); // #7049
   block("BEGIN PGM " + programName + " MM");
 }
 // #4095: the dialect of the stated control comes from the shared resolver

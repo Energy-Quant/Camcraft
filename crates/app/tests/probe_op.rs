@@ -14,6 +14,8 @@
 //! motion::probing, post::probe_rec, cl::touch.
 
 mod common;
+#[path = "probe_op/bore_reach.rs"]
+mod bore_reach; // #7133: a bore touch that cannot reach a wall
 #[path = "probe_op/rect.rs"]
 mod rect; // #6144: the rectangular boss and pocket modes
 

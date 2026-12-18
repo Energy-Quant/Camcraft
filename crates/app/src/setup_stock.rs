@@ -142,7 +142,8 @@ pub fn describe(world: &World, name: &str) -> Option<String> {
     })
 }
 
-/// What a setup starts from, measured: the box the incoming body fills
+/// What a setup starts from, measured: the box that holds the incoming
+/// body (`Body::holding_bounds`: never inside a face, #7396)
 /// (min, max) and its volume (mm³).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Incoming {
@@ -159,6 +160,6 @@ pub struct Incoming {
 /// and a body with no material left.
 pub fn incoming(world: &World, name: &str) -> Result<Incoming, String> {
     let body = crate::stock_sim::incoming_body(world, name)?;
-    let (lo, hi) = body.bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
+    let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
     Ok(Incoming { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z], volume: body.volume() })
 }

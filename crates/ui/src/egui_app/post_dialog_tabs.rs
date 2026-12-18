@@ -77,7 +77,7 @@ pub(super) fn draw_output_section(ui: &mut Ui, dlg: &mut PostDialogState) {
     });
 }
 
-const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per operation: the first program; later ones count up";
+const NAME_HINT: &str = "What the post writes after BEGIN PGM and END PGM: the program number, or CAMCRAFT when blank. Not the file name and not the comment. With one file per setup or per operation: the first program; later ones count up (CAMCRAFT2, CAMCRAFT3 when blank)";
 const COMMENT_HINT: &str = "A header comment. The Heidenhain ISO and SINUMERIK posts also use it as the program name; Heidenhain Klartext does not";
 
 /// #7014: the `BEGIN PGM` name of the Klartext post for the typed number; `None` for another post or a

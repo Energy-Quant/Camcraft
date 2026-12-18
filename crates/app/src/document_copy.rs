@@ -12,6 +12,8 @@
 
 pub mod census;
 
+use std::hash::Hasher;
+
 use flecs_ecs::prelude::*;
 
 use crate::project::{self, ProjectFile};
@@ -89,6 +91,11 @@ impl Staged {
         })
     }
 
+    /// The value of this document, to compare later ([`DocumentPrint`]).
+    pub fn print(&self) -> Result<DocumentPrint, NotCopyable> {
+        DocumentPrint::of(&self.file, self.acknowledged.clone())
+    }
+
     /// Build and prove the copy. Call it on the thread that posts, never
     /// on the window's thread (S3 note, the landing fallback included): a
     /// new world empties the carried-body cache of the thread it is built
@@ -116,6 +123,60 @@ impl Staged {
             return Err(NotCopyable::new("the copy lost an incoming-stock acknowledgement"));
         }
         Ok(DocumentCopy { world: copy, engine: self.engine })
+    }
+}
+
+/// What a staged document is, as a value to compare (#7054 S3): the length
+/// and two hashes of the project text, and the session values that the post
+/// reads. The post job takes it at the press and compares it when it lands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentPrint {
+    bytes: u64,
+    hash: [u64; 2],
+    acknowledged: Vec<(String, GeomPrint)>,
+}
+
+impl DocumentPrint {
+    /// The fingerprint for a queued window-only post, which may have
+    /// session files or components that prevent a worker copy.
+    pub fn of_live(world: &World) -> Result<Self, NotCopyable> {
+        Self::of(&project::collect(world), acknowledgements(world))
+    }
+
+    fn of(file: &ProjectFile, acknowledged: Vec<(String, GeomPrint)>) -> Result<Self, NotCopyable> {
+        let mut text = Hashing::default();
+        text.hash[1].write_u8(1);
+        serde_json::to_writer(&mut text, file)
+            .map_err(|e| NotCopyable::new(format!("the document did not serialize: {e}")))?;
+        let hash = [text.hash[0].finish(), text.hash[1].finish()];
+        Ok(Self { bytes: text.bytes, hash, acknowledged })
+    }
+
+    /// `world` is still this document: a post of it now reads the same
+    /// input. A document that can no longer be staged is not the same one.
+    #[must_use]
+    pub fn still(&self, world: &World) -> bool {
+        Staged::of(world).and_then(|s| s.print()).is_ok_and(|now| now == *self)
+    }
+}
+
+/// A writer that counts and hashes the text and keeps none of it.
+#[derive(Default)]
+struct Hashing {
+    bytes: u64,
+    hash: [std::hash::DefaultHasher; 2],
+}
+
+impl std::io::Write for Hashing {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        for h in &mut self.hash {
+            h.write(buf);
+        }
+        self.bytes = self.bytes.saturating_add(buf.len() as u64);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 

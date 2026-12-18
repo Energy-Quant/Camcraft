@@ -138,6 +138,12 @@ pub struct VerifyContext<'a> {
     pub clearance_z: f64,
     /// Finish allowance already baked into the path offsets.
     pub stock_to_leave: f64,
+    /// #7409: the radial allowance a rotary ball program keeps (Rotary
+    /// Parallel, Flow, Guided): law (f) judges its envelope against the
+    /// part grown by it - a ball inside the allowance is a gouge of the
+    /// op, the skin it leaves is not rest. 0 everywhere else (the bare
+    /// part, every verdict as before).
+    pub ball_leave: f64,
     /// Radial tolerance for the gouge law.
     pub gouge_tol: f64,
     /// Margin for "below the clearance plane" and "moved in XY".
@@ -191,6 +197,15 @@ pub struct VerifyContext<'a> {
     /// that traces one at the untightened `gouge_tol`
     /// ([`VerifyContext::loop_tol`]). Empty everywhere else.
     pub rims: &'a [(crate::geo2d::Point2, f64)],
+    /// The cone holes a Drill declares (#7129): one
+    /// `(centre, mouth radius, floor Z)` per hole — the mouth is the
+    /// opening the cone finishes into, the floor its deepest point. When
+    /// a move reads at its own cone radius
+    /// ([`super::section::radius`]), law (b) excuses the loops the
+    /// region traces inside such a mouth: they stand behind the finished
+    /// cone, not at walls it must hold off. Empty everywhere else — the
+    /// same inert discipline as `model`.
+    pub cone_holes: &'a [(crate::geo2d::Point2, f64, f64)],
     /// Geometric upper bound of the finished hole walls (#3451).
     /// Only the axial cone boundary check reads this cap. `None` keeps
     /// the stock-top cap; the rapid and collision laws always use stock.
@@ -259,6 +274,7 @@ impl Default for VerifyContext<'_> {
             stock_top_z: 0.0,
             clearance_z: 0.0,
             stock_to_leave: 0.0,
+            ball_leave: 0.0,
             gouge_tol: 0.0,
             z_tol: 0.0,
             finish_tol: None,
@@ -267,6 +283,7 @@ impl Default for VerifyContext<'_> {
             model_excess: 0.0,
             file_tolerance: false,
             rims: &[],
+            cone_holes: &[],
             rim_top_z: None,
             lathe_axis: None,
             corner_reliefs: &[],

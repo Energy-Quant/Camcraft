@@ -2,7 +2,7 @@
 //! document once; selection and Model Properties remain ephemeral view
 //! state. Provenance: CamCraft's own command and UI state laws.
 
-use camcraft_app::commands::{DuplicateModel, History, SelectEntity};
+use camcraft_app::commands::DuplicateModel;
 
 use super::{LayoutRequest, Panel, State, UiTarget};
 
@@ -12,11 +12,7 @@ impl State {
             Ok(command) => {
                 let copy = command.name().to_string();
                 self.history.execute(&self.world, command);
-                History::execute_ephemeral(
-                    &self.world,
-                    SelectEntity::new(&self.world, Some(&copy)),
-                );
-                self.selection_version = self.selection_version.wrapping_add(1);
+                self.select(Some(&copy));
                 self.hidden_models.retain(|name| name != &copy);
                 crate::actions::target(self, UiTarget::Model(copy.clone()));
                 self.layout_request = Some(LayoutRequest::Show(Panel::Properties));

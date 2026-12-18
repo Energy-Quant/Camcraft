@@ -10,7 +10,8 @@
 //!
 //! Gate map (M4.4): covers app::operation (thread_entry, thread_op,
 //! drill_prior, stamp), app::rest (prior_plan, prior_digest),
-//! app::commands (GenerateOperation, ReorderOperation), app::posting.
+//! app::commands (GenerateOperation, ReorderOperation), app::posting,
+//! sim::verify (#7461: the thread-wall grant, solid_index).
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
@@ -284,4 +285,50 @@ fn a_thread_mill_running_out_into_a_carried_clevis_gap_is_accepted_and_solid_sto
     assert!(shallow.contains("not drilled yet"), "shallow drill must be refused: {shallow}");
     let hits_far = clevis_thread_result(true, -5.5, -35.0);
     assert!(hits_far.contains("not drilled yet"), "thread mill entering far lug must be refused: {hits_far}");
+}
+
+/// #7461: teeth (3.75 mm) shorter than the 12 mm thread take the shank
+/// down the thread orbit, 4.0 - 3.0 = 1.0 mm off the axis. A Ø4 shank
+/// reaches 3.0, inside the 3.3235 minor wall, and posts. A Ø4.8 or Ø5
+/// shank stands 0.077 or 0.177 mm in the wall, under the crests: the
+/// thread-wall grant is the teeth's on their arc only, so it is refused.
+#[test]
+fn a_shank_down_the_thread_orbit_past_the_minor_wall_is_refused() {
+    for (shank_d, posts) in [(4.0, true), (4.8, false), (5.0, false)] {
+        let tool = camcraft_app::tools::Tool { flute_len: 3.75, shank_d, ..catalog_tool(MULTI) };
+        let (world, mut history) = world_with(R_M8, &[(MULTI, tool)]);
+        make(&world, &mut history, MULTI, thread(R_M8, None, ThreadHand::Right, true));
+        if posts {
+            assert_clean(&world);
+            posting::post_setup_unwritten(&world).expect("the Ø4 shank posts");
+        } else {
+            let held = blocking(&world);
+            assert!(held.iter().any(|w| w.contains("shank")), "the Ø{shank_d} shank in the wall is a finding: {held:?}");
+            let why = posting::post_setup_unwritten(&world).expect_err("the shank in the wall holds the post");
+            assert!(why.contains("Thread1"), "the post names the op: {why}");
+        }
+    }
+}
+
+/// The stamps of "Thread1" (M8 x 1.25, multi-form) and of the "Drill1"
+/// ahead of it in [`world_with`], recorded on the code before #7461
+/// (main 1eec9d19c).
+const THREAD_STAMP_BEFORE_7461: u64 = 14_666_372_456_614_650_350;
+const DRILL_STAMP_BEFORE_7461: u64 = 9_513_849_125_565_132_470;
+
+/// #7461: a thread cached under the old thread-wall grant reads Stale
+/// once (its verdict may have excused a shank in the wall); the drill
+/// ahead, which carries no thread grant, keeps its stamp.
+#[test]
+fn a_thread_cached_before_the_edge_only_wall_grant_reads_stale() {
+    let (world, mut history) = world_with(R_M8, &[(MULTI, catalog_tool(MULTI))]);
+    make(&world, &mut history, MULTI, thread(R_M8, None, ThreadHand::Right, true));
+    let stamp = |name: &str| {
+        let e = model::find_by_name(&world, name).expect("op");
+        let op = model::operation_of(&world, &e).expect("operation");
+        operation::current_stamp(&world, &op.tool, &op.src, &op.params, name, op.setup.as_deref()).map(|g| g.0)
+    };
+    let (thread, drill) = (stamp("Thread1"), stamp("Drill1"));
+    assert_ne!(thread, Some(THREAD_STAMP_BEFORE_7461), "a pre-#7461 thread cache reads Stale");
+    assert_eq!(drill, Some(DRILL_STAMP_BEFORE_7461), "the drill ahead keeps its stamp");
 }

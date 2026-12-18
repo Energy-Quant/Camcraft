@@ -346,15 +346,16 @@ fn layout_window_display_menu() {
         "Display mode",
         "Look at a face",
         "Look at a work plane",
+        crate::egui_app::display_menu::MEASURE,
         "Grid",
         "Origin axes",
-        "Perspective view",
-        "Orthographic view",
+        crate::egui_app::display_menu::GROUP_PROJECTION,
     ]);
     assert_stack_in(&h, pane, "Display menu", &anchors);
-    // #5534: the graphics rows left the menu, so every row above (Orthographic
-    // view is the last) shows at 1366 x 768 with no scroll, above the button.
-    let last = h.get_by_label("Orthographic view").rect();
+    // #5534: the graphics rows left the menu, so every row above (#6941: the
+    // Projection flyout is the last) shows at 1366 x 768 with no scroll,
+    // above the button.
+    let last = h.get_by_label(crate::egui_app::display_menu::GROUP_PROJECTION).rect();
     assert!(last.bottom() <= button.top(), "the menu stands above the Display button");
     // #4491: a low window. The first group shows from the top of the menu.
     let (h, pane, _) = display_menu_at(Vec2::new(1280.0, 720.0));
@@ -388,13 +389,14 @@ fn layout_window_settings() {
     };
     let tabs: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
     assert_stack_in(&h, window(&h), title, &tabs);
-    let pages: [(Section, &[&str]); 8] = [
+    let pages: [(Section, &[&str]); 9] = [
         (Section::Appearance, &["Colour theme", "Colour vision", "UI scale", settings::RESET]),
         (Section::Graphics, &["Line width", "Anti-aliasing", "Show origin names", settings::RESET]),
         (Section::Device, &["Adapter", "Backend", "Sample counts", settings::OK]),
         (Section::Tools, &["Import tool holders", settings::RESET]),
         (Section::Ai, &["Offline only", settings::RESET]),
         (Section::Toolbar, &["On the toolbar", "Add a button", settings::RESET]),
+        (Section::Navigation, &["Mouse mapping", settings::RESET]),
         (Section::Updates, &["Check for updates", settings::APPLY]),
         (Section::About, &["Source commit", crate::build_info::SOURCE_SHA]),
     ];

@@ -331,8 +331,8 @@ pub fn script_of(post: &PostRef) -> Result<(String, String), String> {
         }
         PostRef::Named(name) => Ok((format!("{name} (built-in)"), builtin_post_text(&name)?.to_owned())),
         PostRef::File(path) => {
-            let text = crate::session_files::read_post(&path)
-                .map_err(|e| format!("post script {path}: {e}"))?;
+            let text = job::snapshot_script(&path).unwrap_or_else(|| crate::session_files::read_post(&path)
+                .map_err(|e| format!("post script {path}: {e}")))?;
             Ok((path, text))
         }
     }
@@ -409,7 +409,7 @@ mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    posted_program_name, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
@@ -537,7 +537,7 @@ mod preview;
 pub use preview::{program_context, ProgramContext};
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
-    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN,
+    post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN, job,
 };
 pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 

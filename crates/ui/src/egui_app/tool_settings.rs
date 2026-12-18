@@ -74,7 +74,10 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, name: &str) {
                             .push_back(CommandKind::DeleteTool(name.to_owned()));
                     }
                 });
-                super::tool_summary::rows(ui, state);
+                // #7414: a row's Edit opens its field on the Tool tab.
+                if let Some(field) = super::tool_summary::rows(ui, state) {
+                    super::tool_summary::open_numbers(state, name, Some(field));
+                }
             } else {
                 ui.heading("New tool");
                 // The property grid takes the pane: the label on the left

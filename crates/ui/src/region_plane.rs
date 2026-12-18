@@ -159,7 +159,7 @@ pub(crate) fn visit_region_outlines(
     for (name, entity) in model::named_entities(&state.world) {
         if state.hidden_paths.contains(&name)
             || !model::is_operation(&state.world, &entity)
-            || !model::is_selected(&state.world, &entity)
+            || !state.selection.is_selected(&state.world, &entity)
         {
             continue;
         }
@@ -212,7 +212,7 @@ pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
     for (name, entity) in model::named_entities(&state.world) {
         if state.hidden_paths.contains(&name)
             || !model::is_operation(&state.world, &entity)
-            || !model::is_selected(&state.world, &entity)
+            || !state.selection.is_selected(&state.world, &entity)
         {
             continue;
         }

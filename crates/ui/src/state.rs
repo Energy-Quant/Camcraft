@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, CreateSetup, DeleteEntity, DeleteFixture, DeleteOperation, DeleteSetup, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
-    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel, SelectEntity,
+    MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits, SetWcsOrigin,
     SetWorkMaterial, TagFixture, UntagFixture, theme_of,
 };
@@ -396,6 +396,9 @@ pub enum CommandKind {
         setup: String,
         value: Option<f64>,
     },
+    /// #5465: a setup states its WCS origin less its rotary pivot, mm
+    /// along the document axes, or clears it (`SetSetupWcsFromPivot`).
+    SetupWcsFromPivot { setup: String, value: Option<[f64; 3]> },
     /// #3592: a setup states (or clears) where its trunnion A pivot stands
     /// and the point its work offset is set on (`SetSetupTrunnion`).
     SetupTrunnion {
@@ -1906,6 +1909,8 @@ pub struct State {
     /// Bumped whenever selection changed; re-sends the vertex stream (the
     /// selection tint is baked per vertex) without re-uploading geometry.
     pub selection_version: u64,
+    /// The picked entities: view state, never saved, never a step (#6894).
+    pub selection: camcraft_app::selection::Selection,
     /// Viewport image rect in logical screen coords; the shell publishes it
     /// each frame, `interact` hit-tests pointer events against it.
     pub viewport_rect: ([f32; 2], [f32; 2]),
@@ -2073,9 +2078,6 @@ pub struct State {
     /// has no close). The status says it too, but the next click or
     /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
-    /// #5955: the last failed import, `Some` until an import lands or the
-    /// document is switched. Its row stands in the Issues card.
-    pub import_failure: Option<crate::egui_app::import_failure::ImportFailure>,
     /// #157, #2262: the Debug info panel is in the dock (docked or
     /// floating). Mirrored from the dock each frame by `Workspace::settle`;
     /// view state - never a command.
@@ -2190,6 +2192,8 @@ pub struct State {
     /// #5892: the floating viewport toolbar's buttons by command-table id,
     /// a per-user preference. `None` is the default set.
     pub viewport_toolbar: Option<Vec<String>>,
+    /// #7549: the mouse mapping's id (`nav_presets`); `None` is the default.
+    pub mouse_mapping: Option<String>,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.
     pub last_update_check_utc: Option<u64>,
     /// #2428: strictly newer release discovered by the startup check (or test injection).
@@ -2633,7 +2637,7 @@ impl State {
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),
             doc_version: 0,
-            selection_version: 0,
+            selection_version: 0, selection: Default::default(),
             viewport_rect: ([0.0, 0.0], [0.0, 0.0]),
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),
@@ -2709,7 +2713,6 @@ impl State {
             sim: None,
             post_view: None,
             post_refusal: None,
-            import_failure: None,
             program_sim: None,
             field_view: None,
             field_play: None,
@@ -2743,6 +2746,7 @@ impl State {
             regenerate_linked: false,
             debug_v2_paths: false,
             viewport_toolbar: None,
+            mouse_mapping: None,
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
@@ -3441,16 +3445,6 @@ impl State {
         }
     }
 
-    /// Name of the selected entity if it is an operation (single selection
-    /// in practice; the first one wins).
-    #[must_use]
-    pub fn selected_operation(&self) -> Option<String> {
-        model::selected_names(&self.world).into_iter().find(|name| {
-            model::find_by_name(&self.world, name)
-                .is_some_and(|e| model::is_operation(&self.world, &e))
-        })
-    }
-
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
@@ -3577,6 +3571,7 @@ impl State {
             pick_mode: Some(pick_mode),
             geometry_picks: self.op_ui.geo.clone(),
             active_operation: (!self.op_ui.name.is_empty()).then(|| self.op_ui.name.clone()),
+            selected_entities: self.selected_names(),
         }
     }
 
@@ -3598,7 +3593,7 @@ impl State {
         };
         self.ai_chat.submit(
             &self.world,
-            self.selected_operation(),
+            (self.selected_names(), self.selected_operation()),
             &self.history,
             &self.ai_mcp_tx,
             None,
@@ -3788,7 +3783,7 @@ impl State {
             CommandKind::Undo => self.apply_undo(),
             CommandKind::Redo => self.apply_redo(),
             CommandKind::DeleteSelected => {
-                let names = model::selected_names(&self.world);
+                let names = self.selected_names();
                 let mut done = 0usize;
                 for name in names {
                     match DeleteEntity::new(&self.world, &name) {
@@ -3800,17 +3795,11 @@ impl State {
                     }
                 }
                 if done > 0 {
-                    self.doc_version += 1;
+                    self.doc_version += 1; self.drop_gone_picks();
                     *self.status = format!("deleted {done} model(s)");
                 }
             }
-            CommandKind::Select(name) => {
-                History::execute_ephemeral(
-                    &self.world,
-                    SelectEntity::new(&self.world, name.as_deref()),
-                );
-                self.selection_version = self.selection_version.wrapping_add(1);
-            }
+            CommandKind::Select(name) => self.select(name.as_deref()),
             CommandKind::ModelGroup(action) => self.run_model_group_action(action),
             CommandKind::FrameAll => self.frame_all(),
             CommandKind::Quit => self.request_quit = true,
@@ -3880,6 +3869,7 @@ impl State {
             CommandKind::SetupOwnPostOptions { setup, own } => self.own_post_options(&setup, own),
             CommandKind::SetupNoseToAxis { setup, value } => self.set_setup_nose(&setup, value),
             CommandKind::SetupTrunnion { setup, pivot, datum } => self.set_setup_trunnion(&setup, pivot, datum),
+            CommandKind::SetupWcsFromPivot { setup, value } => self.set_setup_wcs_from_pivot(&setup, value),
             CommandKind::SetSetupWorkholdingRpm { setup, max_rpm } => self.set_workholding_rpm(&setup, max_rpm),
             CommandKind::SetSheetJob { setup, job } => self.set_sheet_job(&setup, job),
             CommandKind::SetPartInSpindle { setup, holding } => self.set_part_in_spindle(&setup, holding),
@@ -4000,9 +3990,16 @@ impl State {
             CommandKind::ChangeTool { name, tool } => {
                 match ChangeTool::new(&self.world, &name, tool) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = format!("tool {name} updated");
+                        let note = command.hold_note(); // #6878: the hold's line replaces the status
+                        if command.unchanged() {
+                            // #7569: the edit lands on the tool as it is - show
+                            // the note, add no history entry, clear no redo.
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                        } else {
+                            self.history.execute(&self.world, command);
+                            self.doc_version += 1;
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} updated"));
+                        }
                     }
                     Err(err) => self.refuse(ErrorScope::Tool, format!("tool not updated: {err}")),
                 }
@@ -4073,8 +4070,7 @@ impl State {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
-                        History::execute_ephemeral(&self.world, SelectEntity::new(&self.world, Some(name.as_str())));
-                        self.selection_version = self.selection_version.wrapping_add(1);
+                        self.select(Some(name.as_str()));
                         self.ui_target = UiTarget::Operation(name.clone());
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");
@@ -4558,11 +4554,6 @@ impl State {
         }
     }
 
-    #[must_use]
-    pub fn has_selection(&self) -> bool {
-        !model::selected_names(&self.world).is_empty()
-    }
-
     /// Is there anything to simulate: an operation carrying a cached
     /// path. The walk mirrors the post gate's exactly
     /// (`posting::stream_records`: `named_entities` filtered by
@@ -4817,6 +4808,7 @@ impl State {
         self.post_dialog = None;
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
+        self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();
         self.reset_model_group_view();

@@ -129,6 +129,7 @@ mod level_walks;
 mod levels;
 mod microlift;
 mod pass_start;
+mod kernel_budget;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
@@ -149,6 +150,7 @@ mod predrilled;
 mod adaptive;
 mod adaptive_method;
 mod adaptive_helix_pitch;
+mod adaptive_pick;
 mod adaptive_predrilled;
 mod adaptive_troch;
 mod adaptive_avoid;
@@ -272,6 +274,7 @@ pub use corner_relief::{
 };
 pub use corner_relief_spur::pocket_relief_plan;
 pub use level_rings::{level_ring_plan, level_ring_plan_links};
+pub use kernel_budget::{BYTES_PER_VERTEX, SCRATCH, SCRATCH_BUDGET, ScratchBudget, item_bytes as kernel_item_bytes};
 pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
@@ -287,7 +290,7 @@ pub use pass_start::{
     uncounted as uncounted_fallback,
 };
 pub use pocket::{
-    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, PocketParams, PocketStrategy,
+    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, pocket_started_picked_on, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,
@@ -331,7 +334,7 @@ pub use adaptive_troch::{AdaptiveTrochParams, adaptive_trochoidal, adaptive_troc
 pub use adaptive_troch_check::{
     CLEANUP_ENGAGEMENT_NOTE_PREFIX, cleanup_engagement_exceeded, cleanup_engagement_move, cleanup_engagement_note,
 };
-pub use adaptive_avoid::{adaptive_spiral_avoid, adaptive_spiral_avoid_on, adaptive_trochoidal_avoid};
+pub use adaptive_avoid::{adaptive_spiral_avoid, adaptive_spiral_avoid_on, adaptive_spiral_avoid_picked_on, adaptive_trochoidal_avoid};
 pub use trochoid_air::lifted_cut;
 pub use trochoid_slot::{
     plan_trochoidal_slot, trochoidal_slot, TrochoidParams, TrochoidPlan, TrochoidReturn, DEFAULT_MAX_ENGAGEMENT,

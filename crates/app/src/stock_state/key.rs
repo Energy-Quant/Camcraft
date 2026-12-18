@@ -79,7 +79,7 @@ pub(super) fn next(parent: u64, op: &Ahead, sig: u64, moves: &[Move]) -> u64 {
     h.write_u64(op.radius.to_bits());
     h.write_u8(u8::from(op.ball));
     h.write_u8(u8::from(op.drill));
-    h.write_u8(u8::from(op.flat_drill));
+    h.write_u8(u8::from(op.flat_bottom));
     number(&mut h, op.cone);
     number(&mut h, op.corner);
     h.write_u64(op.band.to_bits());

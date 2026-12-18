@@ -69,15 +69,16 @@ pub enum Section {
     Ai,
     /// #5892: the floating viewport toolbar's buttons.
     Toolbar,
+    Navigation,
     Updates,
     About,
 }
 
 impl Section {
     #[cfg(test)]
-    pub(crate) const ALL: [Section; 8] = [
+    pub(crate) const ALL: [Section; 9] = [
         Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Toolbar,
-        Section::Updates, Section::About,
+        Section::Navigation, Section::Updates, Section::About,
     ];
 
     /// The section's name in the list.
@@ -89,6 +90,7 @@ impl Section {
             Section::Tools => "Tools and import",
             Section::Ai => "AI",
             Section::Toolbar => "Viewport toolbar",
+            Section::Navigation => "Navigation",
             Section::Updates => "Updates",
             Section::About => "About",
         }
@@ -103,6 +105,7 @@ impl Section {
             Section::Tools => "settings:page:Tools",
             Section::Ai => "settings:page:Ai",
             Section::Toolbar => "settings:page:Toolbar",
+            Section::Navigation => "settings:page:Navigation",
             Section::Updates => "settings:page:Updates",
             Section::About => "settings:page:About",
         }
@@ -239,6 +242,7 @@ const PAGES: &[Page<State>] = &[
     page(Section::Toolbar, "prefs_toolbar", |ui, s| settings_page(ui, |ui| super::settings_toolbar::draw(ui, s)), |s| {
         super::viewport_toolbar::reset(s);
     }),
+    page(Section::Navigation, "prefs_navigation", super::settings_navigation::page, super::settings_navigation::defaults),
     page(Section::Updates, "prefs_updates", |ui, s| settings_page(ui, |ui| updates(ui, s)), |s| {
         set_check_for_updates(s, true);
     }),

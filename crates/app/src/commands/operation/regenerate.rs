@@ -258,34 +258,22 @@ impl RegenerateRound {
         cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
         sinks: Vec<std::sync::Arc<crate::commands::GenerationProgress>>,
     ) -> FinishedRound {
-        use rayon::prelude::*;
         let sinks = &sinks;
-        FinishedRound(
-            self.0
-                .into_par_iter()
-                .enumerate()
-                .map(|(ix, job)| {
-                    let name = job.name.clone();
-                    let sink = sinks.get(ix).cloned().unwrap_or_default();
-                    (name, job.finish_watched(std::sync::Arc::clone(&cancel), sink))
-                })
-                .collect(),
-        )
+        // #4444 S7a: in a multi-job round, each job's parts ask for one thread.
+        FinishedRound(camcraft_motion::parallel::batch_map(self.0, |ix, job| {
+            let name = job.name.clone();
+            let sink = sinks.get(ix).cloned().unwrap_or_default();
+            (name, job.finish_watched(std::sync::Arc::clone(&cancel), sink))
+        }))
     }
 
     /// Run the round's generators in parallel. Reads no world.
     #[must_use]
     pub fn finish(self) -> FinishedRound {
-        use rayon::prelude::*;
-        FinishedRound(
-            self.0
-                .into_par_iter()
-                .map(|job| {
-                    let name = job.name.clone();
-                    (name, job.finish())
-                })
-                .collect(),
-        )
+        FinishedRound(camcraft_motion::parallel::batch_map(self.0, |_, job| {
+            let name = job.name.clone();
+            (name, job.finish())
+        }))
     }
 }
 

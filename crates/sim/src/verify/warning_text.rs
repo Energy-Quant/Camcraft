@@ -154,6 +154,24 @@ impl core::fmt::Display for Warning {
                 f,
                 "probe distance {mm:.3} mm at move {at}: the search may run that far past the expected contact, beyond the {limit_mm:.3} mm a stylus is trusted to overtravel (the post is not held)"
             ),
+            Warning::ProbeReach { at, touch, wall_mm, limit_mm } => {
+                let dir = match *touch {
+                    0 => "+X",
+                    1 => "-X",
+                    2 => "+Y",
+                    _ => "-Y",
+                };
+                match wall_mm {
+                    Some(wall) => write!(
+                        f,
+                        "bore {dir} touch at move {at} cannot reach a wall: the nearest wall stands {wall:.3} mm out, past the {limit_mm:.3} mm its search reaches"
+                    ),
+                    None => write!(
+                        f,
+                        "bore {dir} touch at move {at} cannot reach a wall: no wall stands within the {limit_mm:.3} mm its search reaches"
+                    ),
+                }
+            }
             Warning::SinkerFinishOrder { at, finish_mm, rough_mm } => write!(
                 f,
                 "sinker finish at move {at}: its electrode's undersize {finish_mm:.3} mm per side is not smaller than the rough's {rough_mm:.3} mm - the finish electrode is no larger than the rough and takes nothing off its walls (the post is not held)"

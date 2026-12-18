@@ -103,7 +103,7 @@ fn current_pick(state: &State) -> Option<(SrcRef, String)> {
 
 fn selected_model_pick(state: &State) -> Option<(SrcRef, String)> {
     let world = &state.world;
-    let name = model::selected_names(world).into_iter().find(|name| {
+    let name = state.selected_names().into_iter().find(|name| {
         model::find_by_name(world, name).is_some_and(|entity| {
             sketch::is_sketch(world, &entity)
                 || (model::is_model(world, &entity) && !model::is_fixture(world, &entity))

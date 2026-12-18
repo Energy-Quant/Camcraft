@@ -64,6 +64,7 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         max_tool_number: super::installation::max_tool_number(&v)?,
         work_offset_max: super::installation::work_offset_max(&v)?,
         d_number: super::installation::d_number(&v)?,
+        change_call: super::installation::change_call(&v)?,
         ..Default::default()
     };
 

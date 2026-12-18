@@ -37,6 +37,9 @@
 //! Gate map (#3325, `start_exit_shared/circular.rs`): covers
 //! app::operation (generate: the Circular arm, pick_kinds), app::mcp
 //! (edit_operation, undo), motion::machining2d (circular_picks).
+//! Gate map (#3327, `start_exit_shared/adaptive2d.rs`): covers
+//! app::operation (generate: the 2D Adaptive arm, pick_kinds),
+//! motion::machining2d (adaptive_pick, adaptive_predrilled, pocket).
 
 // #3333: the sinker kinds' orbit picks and side-move picks.
 #[path = "start_exit_shared/sinker.rs"]
@@ -152,6 +155,8 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
             }
             // #3329, #3325: the descent place and the end of the last pass.
             OpType::Pocket3D | OpType::Offset2D | OpType::Circular => assert_eq!(cap, PickCapability::Region, "{} takes a region pick", k.label),
+            // #3327: the 2D Adaptive takes a start point; its exit is the next slice.
+            OpType::Adaptive2D => assert_eq!(cap, PickCapability::RegionStart, "the 2D Adaptive takes a start point only"),
             OpType::WireContour => assert_eq!(cap, PickCapability::Threading, "the wire takes its threading point"),
             // #3334: the pierce and the torch-off place on a closed contour.
             OpType::PlasmaProfile => assert_eq!(cap, PickCapability::Ring, "the plasma profile takes a ring pick"),
@@ -195,6 +200,7 @@ fn every_kind_has_one_pick_capability_and_only_the_taken_ones_take_a_pick() {
     // #3332: the wire takes its exit too.
     assert!(PickCapability::Threading.takes(PickRole::Start) && PickCapability::Threading.takes(PickRole::Exit));
     assert!(PickCapability::Meridian.takes(PickRole::Start) && PickCapability::Meridian.takes(PickRole::Exit));
+    assert!(PickCapability::RegionStart.takes(PickRole::Start) && !PickCapability::RegionStart.takes(PickRole::Exit));
     let probe = KindInfo::ALL.iter().find(|k| k.ty == OpType::Probe).map(KindInfo::pick);
     assert!(matches!(probe, Some(PickCapability::NotTaken(w)) if w.contains("cuts no path")), "{probe:?}");
 }
@@ -308,3 +314,7 @@ mod pocket3d;
 mod offset2d;
 #[path = "start_exit_shared/circular.rs"]
 mod circular;
+
+// #3327: the 2D Adaptive takes a start pick.
+#[path = "start_exit_shared/adaptive2d.rs"]
+mod adaptive2d;

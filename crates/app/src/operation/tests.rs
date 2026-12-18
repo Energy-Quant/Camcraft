@@ -385,6 +385,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
         max_tilt_deg: 90.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     };
     let digest = |p: &OpParams| {
         let mut h = std::hash::DefaultHasher::new();

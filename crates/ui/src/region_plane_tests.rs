@@ -11,12 +11,12 @@
 //! the tilted frame, so every expected point is read in the frame.
 
 use camcraft_app::cl::TiltedFrame;
-use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SelectEntity, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, SelectEntity, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, feature};
 use camcraft_app::model;
 use camcraft_app::operation::{self, ChainSide, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, OpenBoundary, SrcRef, Tilt};
-use camcraft_app::schema::{Location, Selected};
+use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
@@ -146,9 +146,8 @@ fn open(state: &mut State, name: &str) {
 }
 
 /// Mark `name` selected too: a multi-selection.
-fn also_select(state: &State, name: &str) {
-    let e = model::find_by_name(&state.world, name).expect("op");
-    e.entity_view(&state.world).add(Selected);
+fn also_select(state: &mut State, name: &str) {
+    assert!(SelectEntity::new(Some(name)).add_to(&state.world, &mut state.selection), "op");
 }
 
 /// The scene's filled parts (the region fills and the area preview).
@@ -266,7 +265,7 @@ fn a_tilted_pocket_open_boundary_draws_its_marks_on_the_tilted_plane() {
 fn two_selected_ops_with_different_tilts_each_draw_in_their_own_frame() {
     let mut state = doc(&[("a", face(Some(tilt(A)))), ("b", face(Some(tilt(B))))]);
     open(&mut state, "a");
-    also_select(&state, "b");
+    also_select(&mut state, "b");
     let (fa, fb) = (frame(A), frame(B));
     // Each top along its own axis: the highest stock corner.
     let (top_a, top_b) = (stock_in(&fa).0, stock_in(&fb).0);
@@ -317,7 +316,7 @@ fn a_tilted_outline_does_not_hide_a_flat_drafts_top_rectangle() {
     };
     let mut state = doc(&[("flat", fixed(face(None))), ("tilted", fixed(face(Some(tilt(A)))))]);
     open(&mut state, "flat");
-    History::execute_ephemeral(&state.world, SelectEntity::new(&state.world, Some("tilted")));
+    SelectEntity::new(Some("tilted")).select(&state.world, &mut state.selection);
     assert_eq!(crate::interact::shown_regions(&state).len(), 1, "only the tilted op is shown");
     let top = crate::interact::height_planes(&state).into_iter().find(|p| p.name == "Top").expect("a Top plane");
     assert!((top.z - 5.0).abs() < 1e-9);

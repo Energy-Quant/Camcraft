@@ -40,7 +40,7 @@ impl ImportFailure {
 /// The notice: the kit's `Confirm` (warning tone) with the file, the
 /// reason and OK.
 pub(crate) fn notice(ctx: &egui::Context, state: &mut State) {
-    let Some(failure) = state.import_failure.as_mut().filter(|f| f.notice_open) else {
+    let Some(failure) = state.import_failure_mut().as_mut().filter(|f| f.notice_open) else {
         return;
     };
     super::icons::ensure_kit_icons();

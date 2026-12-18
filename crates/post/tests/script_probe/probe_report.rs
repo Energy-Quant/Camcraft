@@ -106,13 +106,20 @@ fn tormach_corner_reports_each_axis_before_g10() {
 fn tormach_measure_only_reports_before_its_stop() {
     let prog = tormach(FACE, None);
     assert!(!prog.contains("G10"), "nothing is set:\n{prog}");
-    // #7106: no stop after the tolerance test; the program runs on.
+    // #7108: the result is kept in #500 / #501, and the summary of the
+    // results so far is shown before the stop. #7106: no stop after the
+    // tolerance test; the program runs on.
     assert!(
         prog.contains(
-            "o901 if [#<_task> EQ 1]\n\
+            "#190=[#102-0.7874]\n\
+             #500=#102\n\
+             #501=#190\n\
+             o901 if [#<_task> EQ 1]\n\
              (DEBUG, PROBE Z ERROR #190 IN)\n\
              o901 endif\n\
              o902 if [[#<_task> EQ 1] AND [ABS[#190] GT 0.0197]]\n\
+             (DEBUG, SUMMARY OF 1 PROBE RESULT - IN - PROGRAM STOPPED)\n\
+             (DEBUG, R1 Probe1 Z NOM 0.7874 MEAS #500 DEV #501 TOL 0.0197 FAIL)\n\
              (MSG, PROBE Z OUT OF TOLERANCE - CHECK DEBUG)\n\
              M2\n\
              o902 endif\n"
@@ -120,6 +127,11 @@ fn tormach_measure_only_reports_before_its_stop() {
         "{prog}"
     );
     assert!(!prog.lines().any(|l| l == "M0"), "{prog}");
+}
+
+/// The per-axis report lines (`DEBUG, PROBE ...`), without the #7108 summary.
+fn axis_reports(lines: &[String]) -> Vec<&str> {
+    lines.iter().map(String::as_str).filter(|l| l.starts_with("DEBUG, PROBE ")).collect()
 }
 
 #[test]
@@ -145,14 +157,15 @@ fn tormach_measure_only_out_of_tolerance_shows_debug_before_m2_at_runtime() {
     // and the DEBUG line has already been emitted so the operator sees the value.
     let oot = linuxcnc_probe::run(&prog, cfg.clone(), &|p| p[2] <= 21.0).expect("eval oot");
     assert_eq!(oot.stop, Stop::M2, "out-of-tolerance must still stop with M2");
-    assert_eq!(oot.debug_lines, vec!["DEBUG, PROBE Z ERROR #190 IN"]);
+    assert_eq!(axis_reports(&oot.debug_lines), vec!["DEBUG, PROBE Z ERROR #190 IN"]);
+    assert_eq!(oot.debug_lines.len(), 3, "#7108: and the summary before the stop: {:?}", oot.debug_lines);
 
     // In-tolerance shift (+0.1 mm <= 0.5 mm tolerance): #7106, runs on to the
     // end. G54 300 mm below machine Z0, so the closing G53 Z0 lifts clear.
     cfg.offsets[0] = [0.0, 0.0, -300.0];
     let ok = linuxcnc_probe::run(&prog, cfg, &|p| p[2] <= -300.0 + 20.1).expect("eval ok");
     assert_eq!(ok.stop, Stop::M30, "in-tolerance runs to the program end, got {:?}", ok.stop);
-    assert_eq!(ok.debug_lines, vec!["DEBUG, PROBE Z ERROR #190 IN"]);
+    assert_eq!(axis_reports(&ok.debug_lines), vec!["DEBUG, PROBE Z ERROR #190 IN"]);
 }
 
 /// #6142: the preview interpreter (`#<_task>` 0) probes nothing, so no
@@ -163,6 +176,13 @@ fn tormach_measure_only_debug_lines_are_inside_the_task_test() {
         let lines: Vec<&str> = prog.lines().collect();
         let mut reports = 0;
         for (n, line) in lines.iter().enumerate().filter(|(_, l)| l.starts_with("(DEBUG,")) {
+            if !line.starts_with("(DEBUG, PROBE ") {
+                // #7108: a summary line sits in a block of several lines,
+                // under a test that holds #<_task> EQ 1.
+                let test = lines[..n].iter().rposition(|l| l.contains(" if [")).expect("a test");
+                assert!(lines[test].contains("[#<_task> EQ 1]"), "{line} has no task test:\n{prog}");
+                continue;
+            }
             let o = lines[n - 1].strip_suffix(" if [#<_task> EQ 1]");
             let o = o.unwrap_or_else(|| panic!("{line} has no task test:\n{prog}"));
             assert_eq!(lines[n + 1], format!("{o} endif"), "{prog}");

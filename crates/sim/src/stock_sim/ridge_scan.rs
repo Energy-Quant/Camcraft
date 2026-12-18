@@ -227,22 +227,32 @@ const MAX_PASSES: usize = 64;
 /// (`flank`, within `ridge::reach`): the worst flanked column a
 /// tangent ball can reach is the scallop; an unreachable one is a
 /// crease no spacing would reach, excused by name in `ridge`.
+///
+/// #7409: with a `skin` (a ball program's allowance) `r` is the grown
+/// ball; each column is read on the grown skin - lifted `skin` along
+/// its normal - by the same law with the REAL ball `r - skin`
+/// (`scan_leave`). A `skin` of 0 reads as before, bit for bit.
 pub(super) fn ridge_rest(
     facets: &[Triangle],
     segs: &[Seg],
     arcs: &[Option<ScanArc>],
     rings: &[u32],
     lat: &Lattice,
-    (r, tol, floor): (f64, f64, f64),
+    (r, tol, floor, skin): (f64, f64, f64, f64),
 ) -> RidgeRead {
-    let band = r + tol + floor;
-    let reach = super::ridge::reach(r, band, tol);
+    // The ball the promise is read with: the real one, `skin` inside
+    // the grown `r` (0: the same ball).
+    let rr = r - skin;
+    let band = rr + tol + floor;
+    let reach = super::ridge::reach(rr, band, tol);
     // The lattice's own slack: a column up to half a cell off the
     // cusp's ridge stands up to one cell nearer one pass than the
     // other - never narrower than the M13.8 window's `3·tol` past the
     // band, so no flank the old window read is lost.
     let slack = lat.cell.max(3.0 * tol);
     let path = Path::new(segs, arcs, rings);
+    // Contact and reach read the grown ball on the bare part: the real
+    // ball on the grown skin, exactly.
     let access = Access::new(facets, r);
     let mut out = RidgeRead::default();
     let mut flanked: Vec<(f64, Point3, [f64; 3])> = Vec::new();
@@ -254,35 +264,38 @@ pub(super) fn ridge_rest(
             if !t.is_finite() {
                 continue; // no model surface at this column
             }
-            let q3 = Point3::new(
+            let p3 = Point3::new(
                 lat.x0 + (ix as f64 + 0.5) * lat.cell,
                 lat.y0 + (iy as f64 + 0.5) * lat.cell,
                 t,
             );
+            let normal = || super::ridge::column_normal(lat.part, lat.nx, lat.ny, ix, iy, lat.cell);
+            // The grown skin's point over the column (`scan_leave`).
+            let q3 = if skin > 0.0 { super::scan_leave::lift(p3, { let n = normal(); Point3::new(n[0], n[1], n[2]) }, skin) } else { p3 };
             let (dmin, near) = walk(q3, &path, band);
             if near < 2 {
                 if dmin > band {
-                    let n = super::ridge::column_normal(lat.part, lat.nx, lat.ny, ix, iy, lat.cell);
-                    if let Some(d) = flank(q3, n, &path, &access, (band, reach, slack))
+                    let n = normal();
+                    if let Some(d) = flank(q3, n, &path, &access, (band + skin, reach, slack))
                         && d > band
                     {
-                        flanked.push((d - r - floor, q3, n)); // judged below, worst first
+                        flanked.push((d - rr - floor, p3, n)); // judged below, worst first
                     }
                 }
                 continue; // one graze or none: no promise kept or broken here
             }
-            let rest = dmin - r - floor;
+            let rest = dmin - rr - floor;
             if rest > out.rest_mm {
                 out.rest_mm = rest;
-                out.rest_at = Some(Point2::new(q3.x, q3.y));
+                out.rest_at = Some(Point2::new(p3.x, p3.y));
             }
         }
     }
     if !flanked.is_empty() {
         flanked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        if let Some((rest, q3, _)) = flanked.iter().find(|(_, q3, n)| access.reachable(*q3, *n, r, tol)) {
+        if let Some((rest, p3, _)) = flanked.iter().find(|(_, p3, n)| access.reachable(*p3, *n, r, tol)) {
             out.scallop_mm = *rest;
-            out.scallop_at = Point2::new(q3.x, q3.y);
+            out.scallop_at = Point2::new(p3.x, p3.y);
         }
     }
     out

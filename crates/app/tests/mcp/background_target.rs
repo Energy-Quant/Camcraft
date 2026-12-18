@@ -1,7 +1,8 @@
 //! #4444 S2: a refusal on the stdio lane is recorded only on the operation
 //! entity that its run staged. A Delete and its Undo while the worker is
 //! held put the same values back on a new entity: the old refusal is not
-//! recorded there.
+//! recorded there. #7121: the Delete stops that generate now. Its answer
+//! comes before the Undo's, and the worker's refusal is dropped.
 //!
 //! Provenance: our own tests over our own server; no HSMWorks material.
 //!
@@ -15,9 +16,10 @@ fn a_refusal_for_an_undone_delete_is_not_recorded() {
     wide_pocket(&s);
     s.call(10, "generate", json!({ "name": "Wide" }));
     s.ok(11, "delete_operation", json!({ "name": "Wide" }));
+    let stopped = error_text(&s.next());
+    assert!(stopped.starts_with("generate: Wide - stopped: "), "{stopped}");
     s.ok(12, "undo", json!({}));
     s.release();
-    error_text(&s.next());
     let job = s.ok(13, "get_job", json!({}));
     assert_eq!(job["operations"][0]["status"], json!("never"), "{job}");
     s.finish();

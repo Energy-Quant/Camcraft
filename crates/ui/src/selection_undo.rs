@@ -1,12 +1,9 @@
 //! One-step undo of a whole-model click in an open operation (#6934).
 //! Provenance: our own undo-law routing over `SelectEntity`; no outside
-//! source. Selection is deliberately not on the undo timeline
-//! (`History::execute_ephemeral`), so a Models click makes no step. Without
+//! source. Selection is view state, not on the undo timeline (#6894), so a
+//! Models click makes no step. Without
 //! this memory, the next Undo would delete the operation that the user
 //! just created. The memory is view state: never saved, never a step.
-
-use camcraft_app::commands::{History, SelectEntity};
-use camcraft_app::model;
 
 use crate::state::State;
 
@@ -28,7 +25,7 @@ impl State {
         if self.op_ui.name.is_empty() {
             return;
         }
-        let prev = model::selected_names(&self.world).into_iter().next();
+        let prev = self.selection.first_name(&self.world);
         if prev.as_deref() != next {
             self.selection_undo = Some(SelectionUndo {
                 prev,
@@ -46,12 +43,11 @@ impl State {
         let Some(mem) = self.selection_undo.take() else {
             return false;
         };
-        let now = model::selected_names(&self.world).into_iter().next();
+        let now = self.selection.first_name(&self.world);
         if self.op_ui.name != mem.op || mem.top != self.history.top_id() || now != mem.set {
             return false;
         }
-        History::execute_ephemeral(&self.world, SelectEntity::new(&self.world, mem.prev.as_deref()));
-        self.selection_version = self.selection_version.wrapping_add(1);
+        self.select(mem.prev.as_deref());
         self.clear_pick_highlight();
         *self.status = String::from("undo selection");
         true

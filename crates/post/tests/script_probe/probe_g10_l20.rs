@@ -30,6 +30,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 mod measure_only; // #6172: the measure-only programs of linuxcnc.cps
+mod summary; // #7108: the end-of-program summary of measure-only results
 
 const LINUXCNC: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
 const TORMACH: &str = include_str!("../../../../assets/posts/tormach.cps");
