@@ -17,6 +17,9 @@ use crate::egui_app::op_page;
 use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS, SEC_LEADS};
 use crate::operation_state::{OperationState, Word};
 
+#[path = "contour_generation_lifecycle.rs"]
+mod generation_lifecycle;
+
 const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::Contour;
 
 /// The seed with Contour1 on the Properties card.
@@ -138,9 +141,9 @@ fn the_band_shows_one_state_word_and_one_sub_line() {
     let b = band(&h);
     assert_eq!(b.state, Word::PostRefused);
     assert_eq!(b.word, "Post refused");
-    assert_eq!(b.sub, "See Issues");
+    assert!(b.sub.is_empty());
     assert!(h.query_by_label("Post refused").is_some(), "the word is on the card");
-    assert!(h.query_by_label(&b.sub).is_some(), "the sub line is on the card: {}", b.sub);
+    assert!(h.query_by_label("See Issues").is_some(), "the link is on the card");
     for node in h.get_all_by_role(Role::Label) {
         let l = node.accesskit_node().value().map(|s| s.to_string()).unwrap_or_default();
         assert!(!l.starts_with("> ") && !l.starts_with("v "), "no arrow: {l}");
@@ -213,9 +216,10 @@ fn a_failed_generation_shows_failed_and_points_to_the_issues_card_when_all_group
     assert_eq!(b.word, "Failed");
     assert_eq!(b.tone, crate::egui_app::layout::Tone::Error);
     // #5887: the whole reason is in the Issues card; the band does not repeat it.
-    assert!(b.sub.starts_with("See Issues") && !b.sub.contains("refuses"), "{}", b.sub);
+    assert!(b.sub.ends_with("moves from an earlier run, not current"), "{}", b.sub);
     assert!(crate::egui_app::issues_card::rows::collect(&h.state().state).iter().any(|r| r.cause.contains(reason.trim_end())), "the Issues row has the whole reason");
     assert!(h.query_by_label("Failed").is_some());
+    assert!(h.query_by_label("See Issues").is_some());
     assert!(h.query_by_label(&b.sub).is_some(), "not elided: {}", b.sub);
 }
 
@@ -232,6 +236,37 @@ fn a_running_generation_keeps_the_cached_state_word() {
     assert_eq!(b.word, "Stale", "the cached word stays");
     assert!(h.query_by_label(&busy).is_some());
     assert!(h.query_by_label("Stale").is_some());
+}
+
+/// #5962: while a generation runs, the cached word is said as the past of
+/// the last run, never as a second state next to the busy word.
+#[test]
+fn a_generation_after_a_failed_run_says_last_run_failed() {
+    let mut h = contour();
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    assert!(tx.send(Err(camcraft_app::commands::CommandError::Machining("refused".into()))).is_ok());
+    h.run_steps(3);
+    assert_eq!(band(&h).word, "Failed", "no run in work: the plain word");
+    let (_tx2, rx2) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx2);
+    h.run_steps(1);
+    let b = band(&h);
+    assert_eq!((b.word, b.busy.as_deref()), ("last run failed", Some("Generating")));
+    assert!(h.query_by_label("last run failed").is_some() && h.query_by_label("Failed").is_none());
+}
+
+#[test]
+fn a_generation_of_a_current_operation_says_was_up_to_date() {
+    let mut h = contour();
+    super::operation_state::generate_shallow(&mut h);
+    h.run_steps(3);
+    assert_eq!(band(&h).word, "Up to date");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    h.state_mut().state.gen_jobs.run_with("Contour1", rx);
+    h.run_steps(1);
+    assert_eq!(band(&h).word, "was up to date");
 }
 
 #[test]
@@ -252,9 +287,13 @@ fn the_band_agrees_with_the_pills_the_row_and_the_issues_card() {
 fn folding_a_group_queues_no_command_and_survives_a_resync() {
     let mut h = contour();
     let undo_before = h.state().state.history.done_len();
+    h.get_by_label("Passes").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Passes").click();
     h.run_steps(2);
     assert!(h.state().state.op_groups.is_open(KIND, crate::egui_app::op_tabs::SEC_PASSES), "a click opens the group");
+    h.get_by_label("Geometry").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Geometry").click();
     h.run_steps(2);
     assert!(!h.state().state.op_groups.is_open(KIND, SEC_GEO), "a click folds it");

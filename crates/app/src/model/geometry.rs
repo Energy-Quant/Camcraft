@@ -122,11 +122,10 @@ pub fn features_of_local(tris: &[Triangle]) -> std::sync::Arc<Features> {
 
 /// The local-frame geometry signature of an entity's mounted facets
 /// (M3.1 A's digest), memoized per entity: a hit needs the live
-/// revision to equal the entry's, and `set_facets` moves the counter
-/// with EVERY landing, so content cannot change while the key stands.
-/// Restore commands pin the counter back together with the exact bytes
-/// that revision carried (see [`super::set_rev`]), which is what lets
-/// an undo/redo oscillation replay hits instead of re-hashing.
+/// revision to equal the entry's, and `set_facets` drops the entry with
+/// EVERY landing, so content cannot change while it stands. The revision
+/// alone would not say that: after an undo the next edit counts up to a
+/// number that other bytes carried (#7462).
 ///
 /// The answer is identical to `revision::signature(&features_of_local(
 /// facets_of(..)?))` computed fresh on every call - the whole point of
@@ -228,6 +227,25 @@ mod tests {
         model::set_facets(&world, &e, box_at(5.0));
         set_rev(&world, &e, 2);
         assert_eq!(geometry_signature(&world, &e), b, "redo replays the update's digest");
+    }
+
+    /// #7462: undo pins the counter back with no read between, and the next
+    /// edit lands other bytes on the number that the undone edit had.
+    #[test]
+    fn an_edit_after_an_undo_never_reads_the_digest_of_the_undone_edit() {
+        let world = new_world();
+        let e = model::spawn(&world, "m");
+        model::set_facets(&world, &e, box_at(10.0));
+        model::set_facets(&world, &e, box_at(5.0));
+        set_rev(&world, &e, 2);
+        let undone = geometry_signature(&world, &e);
+        model::set_facets(&world, &e, box_at(10.0));
+        set_rev(&world, &e, 1);
+        model::set_facets(&world, &e, box_at(7.0));
+        set_rev(&world, &e, 2);
+        let now = geometry_signature(&world, &e);
+        assert_ne!(now, undone, "other bytes, other digest");
+        assert_eq!(now, Some(super::revision::signature(&super::features_of_local(&box_at(7.0)))));
     }
 
     #[test]

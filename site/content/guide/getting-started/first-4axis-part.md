@@ -205,6 +205,11 @@ When you post, CamCraft runs these checks on the indexed program:
   travel. The check makes sure that the tool tip clears the radius that the
   stock and the part sweep when A turns, with a 5 mm margin. It uses the
   machine file's `nose_to_axis`. It does not know your chuck or its jaws.
+  It also needs to know where G54 is from the A centreline. Click the
+  setup's **Machine** row and tick
+  **This setup states its WCS origin from the rotary pivot**. X, Y and Z
+  start at 0: G54 Y0 Z0 is on the A centreline in this job, so keep them.
+  Without it the post is refused (`rotary pivot not stated`).
 - **Shank and holder.** The tool's shank and holder are read against the
   stock and the part along the tilted moves.
 

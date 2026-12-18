@@ -26,6 +26,9 @@ mod changer;
 // #7055: the multi-file post names its real split.
 #[path = "between_setups/split_note.rs"]
 mod split_note;
+// #7417: two outputs that reach one file are refused by name.
+#[path = "between_setups/shared_file.rs"]
+mod shared_file;
 
 use flecs_ecs::prelude::World;
 

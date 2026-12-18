@@ -50,21 +50,25 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
         // #6185 (owner, #6176): the Stale band is the word alone; the facts
         // and the reason are in the Issues card, once.
         Word::Stale => String::new(),
-        // #6006: a refusal's reason is in the Issues card, once; the page
-        // keeps the word and the link.
-        // The word and the link are one short row: a long one pushes the page wide.
-        Word::PostRefused | Word::Blocked => "See Issues".to_owned(),
+        // #5887, #6006: the failure or refusal reason is in the Issues card.
+        Word::Failed if moves > 0 => format!("{moves} moves from an earlier run, not current"),
+        Word::Failed | Word::PostRefused | Word::Blocked => String::new(),
         Word::Incomplete => format!("{moves} moves \u{b7} {}{tail}", os.incomplete_line().unwrap_or_default()),
-        Word::Failed => {
-            // #5887: the reason is in the Issues card, once.
-            if moves > 0 { format!("See Issues \u{b7} {moves} moves from an earlier run, not current") } else { "See Issues".to_owned() }
-        }
     };
     let stale = os.word == Word::Stale;
     let details = if stale { Vec::new() } else { details };
-    let word = if stale { "Stale" } else { os.headline() };
+    let busy = state.generation_word(target);
+    // #5962: while a generation runs, the cached word reads as the past of
+    // the last run ("Generating · last run failed"), not as a second state
+    // that sits next to the busy word ("Generating Failed").
+    let word = match (busy.is_some(), os.word) {
+        (true, Word::Failed) => "last run failed",
+        (true, Word::UpToDate) => "was up to date",
+        _ if stale => "Stale",
+        _ => os.headline(),
+    };
     let est = model::find_by_name(&state.world, target).and_then(|e| crate::operation_state::estimate_text(&state.world, &e, os.word));
-    Band { word, state: os.word, sub, tone, details, busy: state.generation_word(target), est }
+    Band { word, state: os.word, sub, tone, details, busy, est }
 }
 
 /// The kit tone of a status tone: Ok reads as success, Quiet as neutral.
@@ -145,13 +149,12 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
     let ground = solidcraft_theme::composite(kit.toolbar, pal.viewport);
     let BandInks { word: ink, body, busy: busy_ink } = band_inks(&kit, b.tone, ground, vision_ink, page_text, pal.accent);
     let mut open: bool = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(false);
-    // #5889: a failed run is one line, its word and a link to the Issues
-    // card that holds the reason (#5887), so Generate stays on a short card.
+    // The Issues card holds the reason for a failed or refused run (#5887).
     let failed = matches!(b.state, Word::Failed | Word::Blocked | Word::PostRefused);
     let mut see_issues = false;
     // #5962 slice 6: the kit's notice band draws the fill, border and margins; the tone picks its fill.
     solidcraft_ui_kit::banner(ui, kit_tone(b.tone), |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
             if let Some(set) = super::super::icons::IconSet::from_ctx(ui.ctx())
                 && let Some(tex) = set.texture(super::super::tree_state::row_state_glyph(b.state))
@@ -161,21 +164,15 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
             }
             if let Some(busy) = &b.busy {
                 ui.label(RichText::new(busy).color(busy_ink).strong());
+                ui.label(RichText::new("\u{b7}").color(body));
             }
             ui.label(RichText::new(b.word).color(ink).strong());
-            // #6108: the word row has room; the sub line keeps its length.
+            // #6108: keep the estimate with the headline, wrapping at narrow widths.
             if let Some(est) = &b.est {
                 ui.label(RichText::new(format!("\u{b7} {est}")).color(body));
             }
-            if failed {
-                ui.label(RichText::new("\u{b7}").color(body));
-                // #6191: the link wraps in the room right of the word; a long
-                // "See Issues · N moves ..." ran past the card and was cut.
-                let r = ui.add(Label::new(RichText::new(&b.sub).color(body).underline()).wrap().sense(Sense::click()));
-                see_issues = r.on_hover_text("open the Issues card at this operation").clicked();
-            }
         });
-        if !failed && !b.sub.is_empty() {
+        if failed || !b.sub.is_empty() {
             // #6441: not in `ui.horizontal` (a one-line row: the scroll area showed one line).
             // The text wraps and scrolls only past `sub_max`.
             ScrollArea::vertical()
@@ -184,7 +181,18 @@ pub(super) fn draw(ui: &mut Ui, state: &State, pal: &Tokens, b: &Band, key: egui
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
+                    if failed {
+                        ui.horizontal_wrapped(|ui| {
+                            let link = Label::new(RichText::new("See Issues").color(body).underline()).wrap().sense(Sense::click());
+                            see_issues = ui.add(link).on_hover_text("open the Issues card at this operation").clicked();
+                            if !b.sub.is_empty() {
+                                ui.add(Label::new(RichText::new("\u{b7}").color(body)).selectable(false));
+                                ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap().selectable(false));
+                            }
+                        });
+                    } else {
+                        ui.add(Label::new(RichText::new(&b.sub).color(body)).wrap());
+                    }
                 });
         }
         if !failed && !b.details.is_empty() {

@@ -135,6 +135,11 @@ pub(super) fn judge(
             &mut reach,
         );
     });
+    // #7121: a scan that a stop cut short names no finding. Its caller
+    // refuses the whole job (`crate::stop::cut_short`).
+    if crate::stop::cut_short() {
+        return;
+    }
     stats.slices += slices;
     stats.max_raw = stats.max_raw.max(max_raw);
     stats.raw_sum = stats.raw_sum.saturating_add(raw_sum);
@@ -196,6 +201,10 @@ fn for_each_grid(
     zs.dedup();
     let mut slices = 0usize;
     for k in zs {
+        // #7121: a stopped job ends here, one plane at most after its stop.
+        if crate::stop::requested() {
+            break;
+        }
         slices += 1;
         let raw = rest
             .reach_slice(facets, f64::from_bits(k))

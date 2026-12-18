@@ -45,14 +45,16 @@ pub fn spawn(world: &World, name: &str) -> Entity {
 }
 
 /// Land geometry on an entity - the ONLY writer of `Facets` (M5.3 A).
-/// Every landing moves the revision counter in the same step: the
-/// geometry signature memo keys by `(rev)`, so forgetting to move it
-/// is not a thing a call site can do. Commands that restore a past
+/// Every landing moves the revision counter and drops the geometry
+/// signature memo in the same step. The counter alone is no key: undo
+/// pins it back, and the next edit counts up to a number that other
+/// bytes had (#7462). Commands that restore a past
 /// revision pin it right back via [`set_rev`], paired with the exact
 /// bytes that revision carried.
 pub fn set_facets(world: &World, entity: &Entity, tris: std::sync::Arc<[Triangle]>) {
     let view = entity.entity_view(world);
     view.set(Facets { tris });
+    view.remove(world.component::<crate::schema::GeoSig>());
     let next = rev_of(world, entity).saturating_add(1);
     view.set(crate::schema::Revision(next));
 }
@@ -225,7 +227,7 @@ pub fn rev_of(world: &World, entity: &Entity) -> u64 {
 /// counter, so it must land together with the exact facets that value
 /// carried when it was current - undo restores both sides, the loader
 /// replays what the file remembered. A bare pin with foreign geometry
-/// would hand the signature memo a reused key; the pairing is the law.
+/// would give a derived record a reused key; the pairing is the law.
 pub fn set_rev(world: &World, entity: &Entity, rev: u64) {
     entity.entity_view(world).set(crate::schema::Revision(rev));
 }

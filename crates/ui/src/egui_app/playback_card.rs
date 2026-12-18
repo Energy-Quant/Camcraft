@@ -160,7 +160,8 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     let held = crate::play_precalc::holds_playhead(state);
     // #6372: the Fixture verdict is one stored word of the Checks cache; the
     // rest of the readout is cached in `sim_readout` (nothing is cloned).
-    let fixture = if sc.is_empty() { None } else { state.fixture_verdict() };
+    let fixture = if sc.is_empty() { None } else { state.fixture_read() };
+    let covered = state.checks_cache.cover.clone();
     let Some(sim) = state.sim.as_mut() else { return false };
     let m = Measure::of(ui, &pal);
     paint_card(ui, card, &pal);
@@ -236,6 +237,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
             let r = ui.add(egui::Label::new(RichText::new(readout.as_str()).size(pal.font_row).color(pal.text_dim)).truncate());
             r.on_hover_ui(|ui| {
                 ui.label(readout.as_str());
+                if fixture.is_some() {
+                    ui.label(covered.names_text());
+                }
             });
         }
     });

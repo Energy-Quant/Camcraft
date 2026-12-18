@@ -1,7 +1,7 @@
 //! #6827: whole-program regeneration, using the project's own operation and history fixtures.
 
 use super::*;
-use camcraft_app::commands::{FinishedProgramRound, ProgramBatch, RecordGenerationFailure, RegenerateProgram};
+use camcraft_app::commands::{CreateSetup, FinishedProgramRound, ProgramBatch, RecordGenerationFailure, RegenerateProgram};
 
 fn add_face(world: &World, history: &mut History, name: &str, tool: &str) {
     let op = CreateOperation::new(world, name, tool, SrcRef::Stock, face_params());
@@ -386,4 +386,33 @@ fn a_landed_failure_record_reads_current_twice_and_is_never_left_applied() {
     assert_eq!(status(&world, "Face1"), OpStatus::Failed, "landed once");
     assert!(history.undo(&world));
     assert_eq!(program_state(&world, &names), before);
+}
+
+#[test]
+fn only_multi_job_regenerate_rounds_run_as_batch_tasks() {
+    // The diagnostic counter is process-wide. Only this test runs in the child.
+    const CHILD: &str = "CAMCRAFT_TEST_REGENERATE_BATCH_TASKS";
+    if std::env::var_os(CHILD).is_none() {
+        assert!(std::process::Command::new(std::env::current_exe().expect("own test binary"))
+            .args(["--exact", "regenerate_program::only_multi_job_regenerate_rounds_run_as_batch_tasks"])
+            .env(CHILD, "1").status().expect("run isolated test").success());
+        return;
+    }
+    let (world, mut history) = face_world();
+    box_stock(&world, &mut history, 64.0, 60.0, 20.0);
+    for (jobs, tasks) in [(1, 0), (2, 2)] {
+        if jobs == 2 {
+            history.execute(&world, CreateSetup::new(&world, Some("First"), None).expect("first setup"));
+            history.execute(&world, CreateSetup::new(&world, Some("Second"), Some("First")).expect("second setup"));
+            add_face(&world, &mut history, "Face2", "EM-0400-2FL");
+            history.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate face"));
+            box_stock(&world, &mut history, 68.0, 60.0, 20.0);
+        }
+        for watched in [false, true] {
+            let round = RegenerateBatch::new(&world).next_round(&world).expect("the stale faces stage");
+            let (staged, before) = (round.names().count(), camcraft_motion::parallel::batch_tasks_run());
+            let _done = if watched { round.finish_watched(std::sync::Arc::default(), Vec::new()) } else { round.finish() };
+            assert_eq!((staged, camcraft_motion::parallel::batch_tasks_run() - before), (jobs, tasks), "watched {watched}: staged jobs and batch tasks");
+        }
+    }
 }

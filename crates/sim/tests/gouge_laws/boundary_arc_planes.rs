@@ -64,6 +64,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         rim_top_z: None,
         clearance_z: 5.0,
         stock_to_leave: 0.0,
+        ball_leave: 0.0,
         gouge_tol: TOL,
         model_excess: 0.0,
             file_tolerance: false,

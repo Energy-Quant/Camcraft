@@ -61,8 +61,9 @@ the work in flight. The slot of each item keeps the kernel's own refusal
   The retained results are the output of the guide, which the serial loop
   also keeps. The extra memory of a parallel run is the scratch of at most
   one item per thread. S8 measures the peak scratch on large fixtures and
-  sets the budget from the measurement; until then the thread limit is the
-  bound.
+  sets the budget from the measurement. Slice S7a adds the budget with an
+  initial estimate (`docs/decisions/4444-s7a-budget.md`); before it, the
+  size of the shared pool was the bound (one item per pool thread).
 - A runtime token for each guide call (a counter): it needs a global or a
   per-call value in the kernel. The lifetime brand gives the same law at
   compile time, with no state.

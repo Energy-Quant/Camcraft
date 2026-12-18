@@ -312,8 +312,8 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     assert!(rows.iter().any(|c| c.contains("not available with the Adaptive strategy")), "Issues card shows rest refusal: {rows:?}");
     assert!(rows.iter().any(|c| c == &adaptive_refusal), "Issues card shows adaptive refusal: {rows:?}");
     assert!(
-        h.query_by_label(&format!("Apply will be refused: {adaptive_refusal}.")).is_some(),
-        "Apply hint also names the Adaptive refusal"
+        h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(),
+        "Apply hint shows the state word for the Adaptive refusal"
     );
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "Adaptive + rest refuses on Apply");
@@ -330,8 +330,8 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     assert!(h.query_by_label(REST_PREDRILLED).is_none(), "rest-pocket page shows no predrilled reason text");
     assert!(super::issues_card::rows::collect(h.state()).iter().any(|r| r.cause == REST_PREDRILLED), "Issues card shows REST_PREDRILLED");
     assert!(
-        h.query_by_label(&format!("Apply will be refused: {REST_PREDRILLED}.")).is_some(),
-        "Apply hint also names the pre-drilled refusal"
+        h.query_by_label(crate::feedback::APPLY_REFUSED).is_some(),
+        "Apply hint shows the state word for the pre-drilled refusal"
     );
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "predrilled + rest refuses on Apply");

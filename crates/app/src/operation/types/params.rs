@@ -355,6 +355,17 @@ pub enum OpParams {
         /// so the contact lands on the side of the ball. 0 is the
         /// unshifted program.
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
+        /// #7470: the radial stepdown, mm (above 0): the pattern is cut
+        /// in levels from the stock's outer radius down to the stock to
+        /// leave, skipping the air. `None` is one level, bit for bit.
+        stepdown: Option<f64>,
+        /// #7470: the most levels the stepdown may cut (1 or more);
+        /// `None` sets no cap.
+        max_passes: Option<u32>,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,
@@ -389,6 +400,10 @@ pub enum OpParams {
         climb: bool,
         /// #6037: the lateral tool shift, mm (Rotary Flow's law).
         lateral_shift: f64,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         /// The optional axial window `[from, to]`, mm along the axis
         /// from the work offset origin (the axis's dominant component
         /// read positive: an X axis reads WCS X). `None` machines the
@@ -1132,6 +1147,10 @@ pub enum OpParams {
         feed: f64,
         plunge_feed: f64,
         climb: bool,
+        /// #7409: the radial stock to leave, mm (0 or more): the ball
+        /// centre stands this much further off the part along its
+        /// normal. 0 is today's program, bit for bit.
+        stock_to_leave: f64,
         lead_deg: f64,
         lag_deg: f64,
         max_tilt_deg: f64,

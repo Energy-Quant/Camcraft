@@ -31,10 +31,11 @@ fn linuxcnc_measure_only_probe_has_no_offset_write_or_offset_guard() {
         // #7106: in tolerance it runs on; no closing M0 by default.
         assert!(!prog.lines().any(|l| l == "M0"), "{input}:\n{prog}");
         // #6172: one #<_task> test for each axis's report and one in each
-        // tolerance test; no guard of an offset write.
+        // tolerance test; no guard of an offset write. #7108: one more for
+        // the summary at the end.
         let task_ifs = prog.matches("#<_task> EQ 1").count();
         let out_of_tol = prog.matches("OUT OF TOLERANCE)").count();
-        assert_eq!((out_of_tol, task_ifs), (axes, 2 * axes), "{input}:\n{prog}");
+        assert_eq!((out_of_tol, task_ifs), (axes, 2 * axes + 1), "{input}:\n{prog}");
     }
 }
 
@@ -58,10 +59,13 @@ fn linuxcnc_measure_only_reports_each_axis_before_its_m2_inside_a_task_test() {
                 assert!(lines[d].contains(&format!(" ERROR #{} ", 190 + k)), "{units} {input}: axis {k} reads #19{k}:\n{prog}");
                 let o = lines[d - 1].strip_suffix(" if [#<_task> EQ 1]").unwrap_or_else(|| panic!("{units} {input}: DEBUG at {d} has no task test:\n{prog}"));
                 assert_eq!(lines[d + 1], format!("{o} endif"), "{units} {input}: the task test holds the DEBUG line only:\n{prog}");
-                // The report comes after this axis's deviation is computed and
-                // before its own tolerance test and M2.
-                assert!(lines[d - 2].starts_with(&format!("#{}=[", 190 + k)), "{units} {input}:\n{prog}");
-                assert_eq!(t, d + 3, "{units} {input}: the tolerance test follows the report:\n{prog}");
+                // The report comes after this axis's deviation is computed (and
+                // kept for the #7108 summary) and before its own tolerance test
+                // and M2.
+                assert!(lines[d - 4].starts_with(&format!("#{}=[", 190 + k)), "{units} {input}:\n{prog}");
+                assert_eq!(lines[d - 2], format!("#{}=#{}", 501 + 2 * k, 190 + k), "{units} {input}: kept:\n{prog}");
+                assert!(lines[d + 2].contains(&format!("[ABS[#{}] GT ", 190 + k)), "{units} {input}: the tolerance test follows the report:\n{prog}");
+                assert!(lines[d + 3..t].iter().all(|l| l.starts_with("(DEBUG, ")), "{units} {input}: only the summary before the MSG:\n{prog}");
                 assert_eq!(lines[t + 1], "M2", "{units} {input}:\n{prog}");
             }
             let msg: Vec<&&str> = lines.iter().filter(|l| l.starts_with("(MSG,")).collect();
@@ -85,11 +89,11 @@ fn linuxcnc_measure_only_shows_the_deviation_before_an_out_of_tolerance_stop() {
 
         let bad = eval(&prog, &shape, base_config(true, [0.0; 3]), out);
         assert_eq!(bad.stop, Stop::M2, "{input}: out of tolerance ends the program:\n{prog}");
-        assert_eq!(bad.debug_lines.len(), 1, "{input}: the first axis is shown before its M2: {:?}", bad.debug_lines);
+        assert_eq!(axis_reports(&bad.debug_lines), 1, "{input}: the first axis is shown before its M2: {:?}", bad.debug_lines);
 
         let good = eval(&prog, &shape, base_config(true, [0.0; 3]), SHIFT);
         assert!(!matches!(good.stop, Stop::Halt(_)), "{input}: #7106, in tolerance runs on: {:?}", good.stop);
-        assert_eq!(good.debug_lines.len(), axes, "{input}: each axis is shown: {:?}", good.debug_lines);
+        assert_eq!(axis_reports(&good.debug_lines), axes, "{input}: each axis is shown: {:?}", good.debug_lines);
 
         let preview = eval(&prog, &shape, base_config(false, [0.0; 3]), out);
         assert!(preview.debug_lines.is_empty(), "{input}: no unprobed value in preview: {:?}", preview.debug_lines);
@@ -98,12 +102,17 @@ fn linuxcnc_measure_only_shows_the_deviation_before_an_out_of_tolerance_stop() {
         // report with no task test.
         let unguarded = prog.replace("if [#<_task> EQ 1]", "if [1 EQ 1]");
         let leaked = eval(&unguarded, &shape, base_config(false, [0.0; 3]), out);
-        assert_eq!(leaked.debug_lines.len(), axes, "{input}: an unguarded report shows in preview");
+        assert_eq!(axis_reports(&leaked.debug_lines), axes, "{input}: an unguarded report shows in preview");
         let late = report_after_tolerance_test(&prog);
         assert_ne!(late, prog, "{input}: the control moved a line");
         let hidden = eval(&late, &shape, base_config(true, [0.0; 3]), out);
-        assert_eq!((hidden.stop, hidden.debug_lines.len()), (Stop::M2, 0), "{input}: the old order hides the value");
+        assert_eq!((hidden.stop, axis_reports(&hidden.debug_lines)), (Stop::M2, 0), "{input}: the old order hides the value");
     }
+}
+
+/// The per-axis report lines, without the #7108 summary lines.
+fn axis_reports(lines: &[String]) -> usize {
+    lines.iter().filter(|l| l.starts_with("DEBUG, PROBE ")).count()
 }
 
 /// Moves each `o<n> if [#<_task> EQ 1]` / DEBUG / endif block to after the
@@ -111,11 +120,13 @@ fn linuxcnc_measure_only_shows_the_deviation_before_an_out_of_tolerance_stop() {
 fn report_after_tolerance_test(prog: &str) -> String {
     let mut lines: Vec<String> = prog.lines().map(str::to_owned).collect();
     let mut i = 0;
-    while i + 7 <= lines.len() {
-        if lines[i].ends_with(" if [#<_task> EQ 1]") && lines[i + 1].starts_with("(DEBUG,") && lines[i + 4].ends_with(" OUT OF TOLERANCE)") {
+    while i + 4 <= lines.len() {
+        let test = lines[i + 3].split_once(" if [[#<_task> EQ 1] AND [ABS[").map(|(o, _)| format!("{o} endif"));
+        let end = test.and_then(|e| lines.iter().skip(i + 3).position(|l| *l == e).map(|p| p + i + 3));
+        if let (true, Some(end)) = (lines[i].ends_with(" if [#<_task> EQ 1]") && lines[i + 1].starts_with("(DEBUG, PROBE "), end) {
             let report: Vec<String> = lines.drain(i..i + 3).collect();
-            lines.splice(i + 4..i + 4, report);
-            i += 7;
+            lines.splice(end - 2..end - 2, report);
+            i = end + 1;
         } else {
             i += 1;
         }

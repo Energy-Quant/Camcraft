@@ -235,3 +235,46 @@ fn an_empty_list_gives_no_parts() {
     let none: [u8; 0] = [];
     assert_eq!(map_parts_with(4, &none, |&b| Ok(b)), Ok(Vec::new()));
 }
+
+#[test]
+fn a_single_batch_map_job_keeps_the_part_thread_pool() {
+    let out = pool(4).install(|| batch_map(vec![7], |ix, job| (ix, job, in_batch(), effective_threads(4))));
+    assert_eq!(out, [(0, 7, false, 4)], "a singleton keeps its parts eligible for all four threads");
+}
+
+/// #4444 S7a: each job of a multi-job round is a batch task (its parts run on
+/// its own thread), the results come in input order, and the mark of the
+/// thread ends with its scope, also on an unwind.
+#[test]
+fn a_batch_task_runs_its_parts_on_its_own_thread_and_the_mark_ends_with_it() {
+    let before = batch_tasks_run();
+    let out = pool(4).install(|| {
+        batch_map((0..8).collect::<Vec<usize>>(), |ix, job| {
+            let me = std::thread::current().id();
+            let parts = map_parts_with(4, &[1, 2, 3, 4], |_| Ok(std::thread::current().id() == me));
+            (ix, job, in_batch(), parts)
+        })
+    });
+    assert!(batch_tasks_run() >= before + 8, "each job is a batch task");
+    for (i, (ix, job, marked, parts)) in out.into_iter().enumerate() {
+        assert_eq!((ix, job, marked), (i, i, true), "input order, marked");
+        assert_eq!(parts, Ok(vec![true; 4]), "job {i}: its parts on its own thread");
+    }
+    assert!(!in_batch(), "the caller is no batch task");
+    {
+        let _outer = BatchScope::install();
+        {
+            let _inner = BatchScope::install();
+        }
+        assert!(in_batch(), "the inner scope gives back the outer mark");
+    }
+    assert!(!in_batch(), "the mark ends with its scope");
+    let unwound = catch_unwind(|| {
+        let _s = BatchScope::install();
+        panic!("test: a batch task panics");
+    });
+    assert!(unwound.is_err() && !in_batch(), "an unwind ends the mark");
+    assert_eq!(effective_threads(4), 4.min(rayon::current_num_threads().max(1)), "outside a batch: the limit");
+    let _s = BatchScope::install();
+    assert_eq!(effective_threads(4), 1, "inside a batch: one thread");
+}

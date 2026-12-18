@@ -41,9 +41,11 @@
 //! The sheet is split along its sections (the 400-line law): the
 //! stock/WCS/datum/fixtures sections in `sections`, the operation
 //! table in `operations` with its per-kind depth columns in `heights`,
-//! the pre-drilled entry lines in `predrilled` (#1449), and the tool
-//! list in `tools`. Every public path stays here.
+//! the pre-drilled entry lines in `predrilled` (#1449), the tool
+//! list in `tools`, and the cutting time by operation in `cut_time`
+//! (#7222). Every public path stays here.
 
+mod cut_time;
 mod heights;
 mod operations;
 pub mod pdf;
@@ -122,6 +124,7 @@ pub fn render(world: &World, setup_name: Option<&str>) -> Result<String, String>
     render_fixtures(world, ctx, &mut out);
     render_operations(world, target.as_ref(), &mut out);
     render_tool_list(world, ctx, &mut out);
+    cut_time::render_cut_time(world, ctx, &mut out);
 
     out.push('\n');
     out.push_str("END OF SHEET\n");

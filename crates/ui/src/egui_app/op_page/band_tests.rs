@@ -121,10 +121,10 @@ fn the_band_text_reads_on_the_tone_fill_in_every_theme() {
             open.details = vec!["a note".to_owned()];
             open.busy = Some("Generating".to_owned());
             open.est = Some("est 0:48".to_owned());
-            let mut failed = sample("See Issues link");
+            let mut failed = sample("105 moves from an earlier run, not current");
             failed.tone = tone;
             failed.state = Word::Failed;
-            for (b, texts) in [(&open, vec!["Generating", "Needs regenerate", "\u{b7} est 0:48", "short sub line", "Show 1 details"]), (&failed, vec!["See Issues link"])] {
+            for (b, texts) in [(&open, vec!["Generating", "Needs regenerate", "\u{b7} est 0:48", "short sub line", "Show 1 details"]), (&failed, vec!["See Issues", "105 moves from an earlier run, not current"])] {
                 let (painted, ground, kit) = paint_band(&t, b);
                 // The card is drawn in the kit's toolbar colour over the window ground (checked on a rendered shell).
                 assert_eq!(ground.a(), 255, "{name}: the ground of the band is opaque");
@@ -142,11 +142,10 @@ fn the_band_text_reads_on_the_tone_fill_in_every_theme() {
 }
 
 /// #5962 slice 6: the kit band fills the column, so a short sub line
-/// does not shrink it, a failed band keeps its one line, and the word is
-/// drawn inside the filled band.
+/// does not shrink it and the word is drawn inside the filled band.
 #[test]
 fn the_band_fills_the_column_width() {
-    for (word, sub) in [(Word::Stale, "short"), (Word::Failed, "See Issues")] {
+    for (word, sub) in [(Word::Stale, "short"), (Word::Failed, "")] {
         let mut b = sample(sub);
         b.state = word;
         let t = theme::Tokens::DARK;

@@ -105,6 +105,8 @@ pub(crate) struct ChecksCache {
     /// #6372: the Fixture row's verdict as of the last computation, one
     /// `Copy` word, so the playback readout reads it without the rows.
     fixture: Option<checks::Verdict>,
+    /// #6372: the bodies the Fixture row covered, from the same computation.
+    pub(crate) cover: std::sync::Arc<super::fixture_cover::Coverage>,
     /// The `doc_version` at which the readout last asked for it.
     fixture_docs: Option<u64>,
     /// How many times the rows were computed (the counter test reads it).
@@ -128,7 +130,9 @@ impl State {
         let key = Key::of(self);
         if self.checks_cache.key.as_ref() != Some(&key) {
             let _span = crate::frame_cost::span("issues_checks");
-            self.checks_cache.rows = checks::collect(self);
+            let (rows, cover) = checks::collect_covered(self);
+            self.checks_cache.rows = rows;
+            self.checks_cache.cover = std::sync::Arc::new(cover);
             self.checks_cache.fixture =
                 self.checks_cache.rows.iter().find(|r| r.check == checks::Check::Fixture).map(|r| r.verdict);
             self.checks_cache.key = Some(key);
@@ -148,5 +152,11 @@ impl State {
             self.checks_cache.fixture_docs = Some(self.doc_version);
         }
         self.checks_cache.fixture
+    }
+
+    /// The Fixture verdict with the bodies it covered (#6372), for the readout.
+    pub(crate) fn fixture_read(&mut self) -> Option<(checks::Verdict, super::fixture_cover::Cover)> {
+        let verdict = self.fixture_verdict()?;
+        Some((verdict, self.checks_cache.cover.cover()))
     }
 }

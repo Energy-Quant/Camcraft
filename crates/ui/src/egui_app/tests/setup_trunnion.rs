@@ -132,3 +132,105 @@ fn trunnion_pivot_fields_left_untouched_send_no_command() {
     assert_eq!(stated.map(|p| p.map(f64::to_bits)), pivot.map(|p| p.map(f64::to_bits)), "the pivot keeps its bits");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #5465 review: the pivot rows share `xyz_rows` with the rotary pivot
+/// rows, so one drag of a field is one `SetupTrunnion` and one undo step
+/// (before, the seam field sent one command a drag frame).
+#[test]
+fn one_drag_of_a_trunnion_pivot_field_is_one_undo_step() {
+    let mut harness = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    let dir = std::env::temp_dir().join(format!("camcraft-5465-trunnion-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("make the machine folder");
+    let mch = dir.join("ac.mch");
+    std::fs::write(&mch, trunnion_mch()).expect("write the machine file");
+    let pivot = Some(FILE_PIVOT);
+    {
+        let st = &mut harness.state_mut().state;
+        st.pending.push_back(CommandKind::LoadMachineFile(mch));
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::SetupTrunnion { setup: "Setup1".into(), pivot, datum: None });
+    }
+    harness.run_steps(3);
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
+    harness.run_steps(2);
+    harness.get_by_label(STATE_OWN).scroll_to_me();
+    harness.run_steps(10);
+    let before = harness.state().state.history.done_len();
+    let at = harness.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Trunnion pivot X").rect().center();
+    harness.drag_at(at);
+    harness.run();
+    for dx in [10.0, 20.0, 30.0, 40.0] {
+        harness.hover_at(at + Vec2::new(dx, 0.0));
+        harness.run();
+    }
+    harness.drop_at(at + Vec2::new(40.0, 0.0));
+    harness.run_steps(3);
+    let x = setup_trunnion::stated(&harness.state().state.world, Some("Setup1")).0.map(|p| p[0]).unwrap_or_default();
+    assert!(x > 1.0, "the drag moved X: {x}");
+    assert_eq!(harness.state().state.history.done_len(), before + 1, "one drag, one undo step");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The trunnion page on Setup1 with `pivot` and `datum` stated.
+fn trunnion_page(tag: &str, pivot: Option<[f64; 3]>, datum: Option<WorkDatum>) -> (Harness<'static, ShellUi>, std::path::PathBuf) {
+    let mut harness = Harness::builder().with_size(Vec2::new(1280.0, 1000.0)).build_ui_state(frame, ShellUi::seeded());
+    let dir = std::env::temp_dir().join(format!("camcraft-5465-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("make the machine folder");
+    let mch = dir.join("ac.mch");
+    std::fs::write(&mch, trunnion_mch()).expect("write the machine file");
+    {
+        let st = &mut harness.state_mut().state;
+        st.pending.push_back(CommandKind::LoadMachineFile(mch));
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
+        st.pending.push_back(CommandKind::SetupTrunnion { setup: "Setup1".into(), pivot, datum });
+    }
+    harness.run_steps(3);
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
+    harness.run_steps(2);
+    harness.get_by_label(STATE_OWN).scroll_to_me();
+    harness.run_steps(10);
+    (harness, dir)
+}
+
+/// #5465 delta review: an arrow step in a trunnion pivot field commits at
+/// once, as on main.
+#[test]
+fn an_arrow_step_in_a_trunnion_pivot_field_commits_at_once() {
+    let (mut h, dir) = trunnion_page("step", Some(FILE_PIVOT), None);
+    let before = h.state().state.history.done_len();
+    let field = egui::accesskit::Role::SpinButton;
+    h.get_by_role_and_label(field, "Trunnion pivot X").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_role_and_label(field, "Trunnion pivot X").click();
+    h.run();
+    h.key_press(Key::ArrowUp);
+    h.run();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    let x = setup_trunnion::stated(&h.state().state.world, Some("Setup1")).0.map(|p| p[0]).unwrap_or_default();
+    assert!((x - 0.1).abs() < 1e-9, "the step lands: {x}");
+    assert_eq!(h.state().state.history.done_len(), before + 1, "one command");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The work datum's rows share the helper: a typed X is one command.
+#[test]
+fn a_typed_work_datum_x_is_one_command() {
+    let (mut h, dir) = trunnion_page("datum", None, Some(WorkDatum::Machine([100.0, 0.0, -100.0])));
+    let before = h.state().state.history.done_len();
+    let field = egui::accesskit::Role::SpinButton;
+    h.get_by_role_and_label(field, "Work datum X").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_role_and_label(field, "Work datum X").click();
+    h.run();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run();
+    h.get_by_role_and_label(field, "Work datum X").type_text("120");
+    h.run();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    let datum = setup_trunnion::stated(&h.state().state.world, Some("Setup1")).1;
+    assert_eq!(datum, Some(WorkDatum::Machine([120.0, 0.0, -100.0])), "the typed X lands");
+    assert_eq!(h.state().state.history.done_len(), before + 1, "one command");
+    let _ = std::fs::remove_dir_all(&dir);
+}

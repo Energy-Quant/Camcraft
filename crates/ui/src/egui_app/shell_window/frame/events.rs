@@ -112,7 +112,13 @@ impl winit::application::ApplicationHandler for Shell {
             }
         }
         if self.occluded {
-            el.set_control_flow(ControlFlow::Wait);
+            // #7432: no frame polls the workers while hidden; a busy one
+            // is polled here on a timer, and the timer ends with the work.
+            let flow = match crate::hidden_poll::wake(&mut self.state, std::time::Instant::now()) {
+                Some(next) => ControlFlow::WaitUntil(next),
+                None => ControlFlow::Wait,
+            };
+            el.set_control_flow(flow);
             return;
         }
         let resize_due = self.pending_resize.map(|_| resize_frame_deadline(self.last_resize_frame));

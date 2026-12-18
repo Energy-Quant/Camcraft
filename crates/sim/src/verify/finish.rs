@@ -14,6 +14,14 @@ use super::upright::is_upright;
 
 use crate::cl::{MoveKind, Toolpath};
 
+/// #7409: the allowance law (f) grows the part by on a rotary ball
+/// program, None where it judges the bare part. The scan branch below
+/// and the generator's verdict note read this one predicate.
+#[must_use]
+pub fn rotary_ball_leave(cx: &VerifyContext) -> Option<f64> {
+    (cx.mode == Mode::Rotary && cx.ball_leave > 0.0 && cx.model.is_some() && cx.finish_tol.is_some()).then_some(cx.ball_leave)
+}
+
 /// (f) Finish envelope - the measured verdict that replaces law (b)
 /// for ball-rolling paths (`stock_sim::envelope_scan`): `gouge` is
 /// facet truth (M5.2 E), model surface standing inside the swept
@@ -99,6 +107,10 @@ pub(super) fn finish_envelope(
                 // half reads the spindle the caller fitted, if any,
                 // and lets a rough's own leave stand.
                 crate::stock_sim::envelope_scan_turned(facets, &path.moves, r, tol, (cx.lathe_axis, cx.stock_to_leave))
+            } else if let Some(leave) = rotary_ball_leave(cx) {
+                // #7409: a rotary ball program that keeps an allowance
+                // answers to the part grown by it (`scan_leave`).
+                crate::stock_sim::envelope_scan_leave(facets, cx.stock_model, &path.moves, r, leave, tol)
             } else {
                 crate::stock_sim::envelope_scan_with_stock(facets, cx.stock_model, &path.moves, r, tol)
             } {

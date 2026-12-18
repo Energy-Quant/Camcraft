@@ -192,3 +192,58 @@ fn the_lateral_shift_edits_through_mcp_and_refuses_a_fitted_axis() {
     assert!(!back.contains("\"lateral_shift\""), "one undo did not restore 0: {back}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_radial_stock_to_leave_rides_add_and_edit_and_refuses_a_negative() {
+    // #7409: the three rotary ball kinds list `stock_to_leave`, take it
+    // in the add patch and the edit patch, and refuse a negative value
+    // by name before anything lands in the History.
+    let (mut c, dir) = job("leave");
+    for kind in ["rotary_flow", "rotary_guided", "rotary_parallel"] {
+        let one = c.ok("list_operation_types", json!({ "kind": kind })).to_string();
+        assert!(one.contains("stock_to_leave"), "{kind} lists the allowance: {one}");
+        let name = format!("L-{kind}");
+        let add = c.ok("add_operation", json!({ "kind": kind, "tool": "BN-0600", "name": name, "source": "part",
+            "params": { "stock_to_leave": 0.4 } }));
+        assert_eq!(add["operation"], json!(name), "{add}");
+        let edit = c.ok("edit_operation", json!({ "name": name, "params": { "stock_to_leave": 0.25 } }));
+        assert!(edit["params"].to_string().contains("\"stock_to_leave\":0.25"), "{edit}");
+        let why = c.refused("edit_operation", json!({ "name": name, "params": { "stock_to_leave": -0.25 } }));
+        assert!(why.contains("stock_to_leave must be 0 or more"), "{kind}: {why}");
+        let why = c.refused("add_operation", json!({ "kind": kind, "tool": "BN-0600", "source": "part",
+            "params": { "stock_to_leave": -1.0 } }));
+        assert!(why.contains("stock_to_leave must be 0 or more"), "{kind}: {why}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_radial_stepdown_rides_add_and_edit_and_refuses_no_depth() {
+    // #7470: Rotary Flow lists `stepdown` and `max_passes`, takes them in
+    // the add patch and the edit patch, and refuses a stepdown that is
+    // not above 0 and a cap below 1 by name before anything lands.
+    let (mut c, dir) = job("stepdown");
+    let one = c.ok("list_operation_types", json!({ "kind": "rotary_flow" })).to_string();
+    assert!(one.contains("stepdown") && one.contains("max_passes"), "rotary_flow lists the ladder: {one}");
+    let add = c.ok("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "name": "SD", "source": "part",
+        "params": { "stepdown": 1.5, "max_passes": 4 } }));
+    assert_eq!(add["operation"], json!("SD"), "{add}");
+    let edit = c.ok("edit_operation", json!({ "name": "SD", "params": { "stepdown": 0.75 } }));
+    let params = edit["params"].to_string();
+    assert!(params.contains("\"stepdown\":0.75") && params.contains("\"max_passes\":4"), "{edit}");
+    for (patch, why) in [
+        (json!({ "stepdown": -0.5 }), "stepdown must be greater than 0"),
+        (json!({ "stepdown": 0.0 }), "stepdown must be greater than 0"),
+        (json!({ "max_passes": 0 }), "max_passes must be 1 or more"),
+    ] {
+        let edit = c.refused("edit_operation", json!({ "name": "SD", "params": patch }));
+        assert!(edit.contains(why), "edit: {edit}");
+        let add = c.refused("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "source": "part", "params": patch }));
+        assert!(add.contains(why), "add: {add}");
+    }
+    // A cap with no stepdown caps nothing: refused, never kept silent.
+    let add = c.refused("add_operation", json!({ "kind": "rotary_flow", "tool": "BN-0600", "source": "part",
+        "params": { "max_passes": 3 } }));
+    assert!(add.contains("max_passes caps the stepdown's levels"), "add: {add}");
+    let _ = std::fs::remove_dir_all(dir);
+}

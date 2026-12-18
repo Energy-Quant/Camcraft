@@ -10,6 +10,9 @@ use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{CARRIED_STOCK_NOTE, FeatureSel, GeoSel, TOP_STOCK_WARNING};
 
+#[path = "contour_plate_after_face.rs"]
+mod contour_plate_after_face;
+
 const TOOL: &str = "EM-0600-4FL";
 
 /// A 60 mm block with a narrower boss: the shoulder is at Z36, the top at Z46.

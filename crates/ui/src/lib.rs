@@ -73,6 +73,9 @@ pub mod egui_app;
 pub mod feedback;
 pub mod gen_worker;
 pub mod gen_batch;
+pub(crate) mod hidden_poll;
+#[cfg(test)]
+mod hidden_poll_tests;
 pub mod operation_state;
 pub mod issues_view;
 pub mod op_groups;

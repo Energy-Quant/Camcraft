@@ -45,6 +45,7 @@ pub struct SettingValues {
     regenerate_linked: bool,
     debug_v2_paths: bool,
     viewport_toolbar: Option<Vec<String>>,
+    mouse_mapping: Option<String>,
     /// The held cadmpeg path change (`None`: the file's path stands).
     cadmpeg: Option<Option<String>>,
 }
@@ -220,6 +221,7 @@ impl State {
             regenerate_linked: self.regenerate_linked,
             debug_v2_paths: self.debug_v2_paths,
             viewport_toolbar: self.viewport_toolbar.clone(),
+            mouse_mapping: self.mouse_mapping.clone(),
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
         }
     }
@@ -257,7 +259,7 @@ impl State {
         };
         let prefs = |v: &SettingValues| {
             let flags = (v.import_tool_holders, v.ai_offline_only, v.check_for_updates, v.regenerate_linked, v.debug_v2_paths);
-            (flags, v.viewport_toolbar.clone())
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone())
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -276,6 +278,7 @@ impl State {
             self.update_available.clone_from(&snapshot.update_notice);
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
+        self.mouse_mapping.clone_from(&s.mouse_mapping);
         self.prefs_hold.cadmpeg.clone_from(&s.cadmpeg);
         self.restore_cadmpeg_file(snapshot);
         if prefs_changed {

@@ -267,6 +267,7 @@ fn wrap_world_with(pivot: bool) -> World {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     };
     let ball = tool("BN-0600", 0.125, 8000.0, 8.0 * IN);
     h.execute(&world, ok(AddTool::new(&world, "BN 1/8", ball), "ball"));

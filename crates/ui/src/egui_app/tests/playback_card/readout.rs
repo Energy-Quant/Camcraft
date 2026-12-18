@@ -15,7 +15,7 @@ use camcraft_app::units::len;
 use crate::egui_app::issues_card::checks::Check;
 use crate::state::CommandKind;
 
-const FIXTURE: &str = "Fixture did not run"; // the seeded document has no machine
+const FIXTURE: &str = "Fixture did not run (no bodies)"; // the seeded document has no machine and no fixture
 
 fn mm(z: f64) -> String {
     len(z, Unit::Millimeters, 3)

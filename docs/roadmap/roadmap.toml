@@ -437,7 +437,7 @@ issues = [1969, 5636, 5013, 4604, 4665, 904, 1986, 4653]
 id = "multiaxis-m3"
 name = "Multi-axis jobs a user cannot finish"
 goal = "Deburr, rotary and 3+2 jobs that are refused today generate and post."
-issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076]
+issues = [5602, 1984, 5777, 5312, 5823, 5810, 5635, 5638, 3568, 2851, 2852, 5794, 5793, 5797, 3330, 1052, 2772, 3649, 5325, 4597, 3591, 2224, 5435, 5436, 5437, 6076, 7522]
 
 [[area.milestone]]
 id = "multiaxis-m4"
@@ -480,7 +480,7 @@ exit_criteria = [
 id = "machine-breadth-m1"
 name = "Posts for production controls"
 goal = "Okuma, Brother, Hurco, Haas pre-NGC, Fagor and ProtoTRAK users can post."
-issues = [1964, 1975, 1980, 2573, 4113, 4647, 5410, 5554, 5559, 5576]
+issues = [1964, 1975, 1980, 2573, 4113, 4647, 5410, 5554, 5559, 5576, 7518]
 
 [[area.milestone]]
 id = "machine-breadth-m2"

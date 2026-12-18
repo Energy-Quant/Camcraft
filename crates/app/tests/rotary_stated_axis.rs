@@ -156,6 +156,7 @@ fn parallel_at(stated_axis: Option<[f64; 3]>, clearance: f64) -> OpParams {
         max_tilt_deg: 60.0,
         stated_axis,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     }
 }
 

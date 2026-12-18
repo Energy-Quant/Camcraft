@@ -209,6 +209,10 @@ mod entry_advice;
 mod excess;
 mod fine_bore;
 mod finish;
+pub use finish::rotary_ball_leave;
+// #7409: law (f) against the part grown by a rotary ball program's allowance.
+#[cfg(test)]
+mod finish_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.

@@ -50,7 +50,7 @@ pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
 /// exact formula never lets a cusp reach that tall short of `s = √3·r`;
 /// such a "tolerance" is no finishing promise). Inputs below the
 /// ceiling are untouched: no clamp, no rounding.
-pub(super) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
+pub(crate) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
     let d = p.tool_diameter;
     for (name, s) in [("stepover", p.stepover), ("steep stepover", p.steep_stepover)] {
         if let Some(s) = s

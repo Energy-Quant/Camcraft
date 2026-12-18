@@ -1,7 +1,8 @@
 //! The Checks tab of the Issues card (#5504, revD slice 10b): one row for
 //! each check of the program - collision (tool, holder and rapids against
 //! the part and the stock), machine travel, and fixture - with its result
-//! as a glyph and a word: passed, failed, or did not run. "Did not run" is
+//! as a glyph and a word: passed, failed, did not run, or (Fixture only) partly
+//! checked, when a body was skipped (#6372). "Did not run" and "partly checked" are
 //! never shown as passed: a check passes only when it judged every
 //! operation (each has a current toolpath) and found nothing. The results
 //! read live warnings (the same laws the post gate runs), the gate's
@@ -46,6 +47,9 @@ pub(crate) enum Verdict {
     Passed,
     Failed,
     DidNotRun,
+    /// #6372: judged, no hit, but at least one body was not checked. Words and
+    /// look only: no gate reads this word (the post gate reads the document).
+    Partial,
 }
 
 impl Verdict {
@@ -55,6 +59,7 @@ impl Verdict {
             Verdict::Passed => "passed",
             Verdict::Failed => "failed",
             Verdict::DidNotRun => "did not run",
+            Verdict::Partial => "partly checked",
         }
     }
 
@@ -63,6 +68,7 @@ impl Verdict {
             Verdict::Passed => "\u{2714}",
             Verdict::Failed => "\u{2716}",
             Verdict::DidNotRun => "\u{25cb}",
+            Verdict::Partial => "\u{25d0}",
         }
     }
 }
@@ -84,6 +90,8 @@ struct Paths {
     /// Suppressed operations: out of the program, so not judged (#6583).
     suppressed: usize,
     current: usize,
+    /// The setup of each operation the checks judged (#6372).
+    judged_setups: Vec<Option<String>>,
     collision: Vec<String>,
     fixture: Vec<String>,
 }
@@ -115,6 +123,7 @@ fn paths(state: &State) -> Paths {
         let (hit, fix, unjudged) = (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged));
         if !unjudged && !suppressed {
             p.current += 1;
+            p.judged_setups.push(model::operation_of(w, &e).and_then(|o| o.setup));
         }
         if hit {
             p.collision.push(name.clone());
@@ -252,7 +261,13 @@ pub(crate) fn collision_passes(state: &State) -> bool {
 }
 
 /// The three rows, in order.
+#[cfg(test)]
 pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
+    collect_covered(state).0
+}
+
+/// The rows and the bodies the Fixture row covered (#6372).
+pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_cover::Coverage) {
     let p = paths(state);
     let collision = with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision"));
     let travel = travel_row(state, &p);
@@ -261,7 +276,13 @@ pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
-    vec![collision, travel, fixture]
+    let cover = super::fixture_cover::of(state, &p.judged_setups, fixture.verdict);
+    // #6372: a pass that skipped a body is "partly checked", never "passed".
+    let fixture = match cover.partial_cause() {
+        Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
+        _ => fixture,
+    };
+    (vec![collision, travel, fixture], cover)
 }
 
 /// The tab's label: "Checks", or "Checks · 1 failed".
@@ -277,11 +298,15 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, rows: &[CheckRow], pal: &Tokens) 
         let ink = match row.verdict {
             Verdict::Passed => pal.text,
             Verdict::Failed => inks.error,
-            Verdict::DidNotRun => inks.warn,
+            Verdict::DidNotRun | Verdict::Partial => inks.warn,
         };
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} {}", row.verdict.glyph(), row.verdict.word())).color(ink).strong());
             ui.label(RichText::new(row.check.title()).color(pal.text).strong());
+            if row.check == Check::Fixture {
+                let cover = &state.checks_cache.cover;
+                ui.label(RichText::new(format!("({})", cover.cover().short())).color(pal.text_dim)).on_hover_text(cover.names_text());
+            }
             let cause = egui::Label::new(RichText::new(row.cause.as_str()).color(pal.text_dim));
             let cause = if row.verdict == Verdict::Failed { cause.wrap() } else { cause.truncate() };
             ui.add(cause).on_hover_text(row.cause.as_str());

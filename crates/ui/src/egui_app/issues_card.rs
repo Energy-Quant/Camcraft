@@ -11,11 +11,13 @@
 //! (our design notes); no HSMWorks material involved.
 
 pub(crate) mod check_class;
+pub(crate) mod apply_reasons;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod edit_words;
 pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
+pub(crate) mod fixture_cover;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
 pub(crate) mod page_reasons;
@@ -242,7 +244,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             }
         }
         Fix::ShowImportFailure => {
-            if let Some(failure) = state.import_failure.as_mut() {
+            if let Some(failure) = state.import_failure_mut().as_mut() {
                 failure.notice_open = true;
             }
         }

@@ -63,6 +63,9 @@ pub(super) fn open_in_window(h: &mut H, name: &str) {
 }
 
 pub(super) fn click_window_button(h: &mut H, label: &str) {
+    // A button under a long page is scrolled into view first.
+    library_window(h).get_by_role_and_label(Role::Button, label).scroll_to_me();
+    h.run_steps(4);
     library_window(h).get_by_role_and_label(Role::Button, label).click();
     h.run_steps(3);
 }

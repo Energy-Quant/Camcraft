@@ -132,6 +132,7 @@ mod pass_start;
 mod kernel_level;
 mod kernel_held;
 mod kernel_pocket;
+mod kernel_budget;
 mod kernel_parts;
 mod kernel_region;
 mod kernel_rest;
@@ -282,6 +283,7 @@ pub use kernel_pocket::{
     resolved_strategy,
 };
 pub use kernel_rest::{KernelRestAreas, kernel_rest_areas, rest_pocket_kernel_plans, rest_pocket_on_kernel};
+pub use kernel_budget::{BYTES_PER_VERTEX, SCRATCH, SCRATCH_BUDGET, ScratchBudget, item_bytes as kernel_item_bytes};
 pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,

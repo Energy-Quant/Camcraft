@@ -19,10 +19,14 @@
 //! - The pool is rayon's global pool, the one that the batch generation of
 //!   the app uses, so a batch and the parts of one operation share it. The
 //!   browser build (wasm32) runs the parts serially, without threads.
+//! - In a round of multiple jobs ([`batch_map`], #4444 S7a), each job runs
+//!   its parts on its own thread so the pool can run jobs side by side.
+//!   A singleton round keeps the usual part-thread limit.
 
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::machining2d::GenError;
 
@@ -73,9 +77,10 @@ where
     threaded(threads, items, &f)
 }
 
-/// The number of threads a limit gives in the current pool.
+/// The number of threads a limit gives in the current pool: one on the
+/// browser build and inside a batch task.
 fn effective_threads(limit: usize) -> usize {
-    if cfg!(target_arch = "wasm32") {
+    if cfg!(target_arch = "wasm32") || in_batch() {
         return 1;
     }
     let pool = rayon::current_num_threads().max(1);
@@ -143,6 +148,74 @@ where
     } else {
         Err(GenError::Invalid(PART_PANICKED.to_owned()))
     }
+}
+
+thread_local! {
+    /// Whether this thread runs a task of a batch of jobs now.
+    static IN_BATCH: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The number of batch tasks that [`batch_map`] started in this process (a
+/// diagnostic count; it only adds).
+static BATCH_TASKS: AtomicU64 = AtomicU64::new(0);
+
+/// Marks this thread as the thread of a batch task until the scope ends;
+/// the mark before it comes back on drop (also on an unwind).
+#[derive(Debug)]
+#[must_use]
+pub struct BatchScope {
+    was: bool,
+}
+
+impl BatchScope {
+    /// Marks this thread as the thread of a batch task.
+    pub fn install() -> Self {
+        Self { was: IN_BATCH.with(|b| b.replace(true)) }
+    }
+}
+
+impl Drop for BatchScope {
+    fn drop(&mut self) {
+        let was = self.was;
+        IN_BATCH.with(|b| b.set(was));
+    }
+}
+
+/// Whether this thread runs a batch task now: then the parts of its job
+/// run on this thread only.
+#[must_use]
+pub fn in_batch() -> bool {
+    IN_BATCH.with(Cell::get)
+}
+
+/// The number of batch tasks that [`batch_map`] started so far.
+#[must_use]
+pub fn batch_tasks_run() -> u64 {
+    BATCH_TASKS.load(Ordering::SeqCst)
+}
+
+/// Runs `f(index, job)` on the shared pool and gives results in input order.
+/// Rounds of two or more jobs mark each job as a batch task ([`BatchScope`]).
+pub fn batch_map<T, R, F>(jobs: Vec<T>, f: F) -> Vec<R>
+where
+    T: Send,
+    R: Send,
+    F: Fn(usize, T) -> R + Sync + Send,
+{
+    use rayon::prelude::*;
+
+    let is_batch = jobs.len() > 1;
+    jobs.into_par_iter()
+        .enumerate()
+        .map(|(ix, job)| {
+            let _batch = is_batch.then(|| {
+                let scope = BatchScope::install();
+                BATCH_TASKS.fetch_add(1, Ordering::SeqCst);
+                scope
+            });
+            f(ix, job)
+        })
+        .collect()
 }
 
 #[cfg(test)]

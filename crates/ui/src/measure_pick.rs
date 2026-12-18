@@ -87,6 +87,18 @@ pub fn disarm(state: &mut State) {
     *state.status = OFF.to_owned();
 }
 
+/// #6941: the one switch of the Display menu row, the `I` key and the
+/// Search commands entry: arm the tool when it is off, close it when it is
+/// on. Returns whether it collects now.
+pub fn toggle(state: &mut State) -> bool {
+    if collecting(state) {
+        disarm(state);
+    } else {
+        arm(state);
+    }
+    collecting(state)
+}
+
 /// Drop the picks; the tool keeps collecting.
 pub fn clear(state: &mut State) {
     let d = &mut state.handle_bar.measure;

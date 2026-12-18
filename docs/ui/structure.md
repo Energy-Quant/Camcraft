@@ -33,12 +33,12 @@ file.
 | Viewport | `shell.rs` (view body), `view_pass.rs` | The 3D view | The model, the stock, the paths and the pick highlights | Text messages |
 | Viewport HUD | `viewport_hud.rs`, `viewport_bar.rs`, `viewport_toolbar.rs`, `viewport_hint.rs`, `compass_caption.rs` | The view compass, the bottom control bar, the toolbar, the one-line mouse hint | View controls; the hint line names controls or the live drag mode | A result, a warning or a reason |
 | Playback card | `playback_card.rs` | The Simulate transport at the bottom of the view ([#5506]) | Play, the timeline, the time, the speed, Stop; a readout line of the program Z at the tip, the work offset, the deepest cut Z of the operation and the one-word Fixture verdict ([#6372]) | Any other check result or a reason text (they go to the Checks tab and the Issues card) |
-| Issues card | `issues_card.rs`, `issues_card/` (rows, jobs, checks) | The one home of every reason text | Issues tab: one row per open issue (level, cause, one fix button). Jobs tab: running and waiting generations with Cancel. Checks tab: each check as passed, failed or did not run | A softened refusal: a refused post stays "failed" until the gate lifts it |
+| Issues card | `issues_card.rs`, `issues_card/` (rows, jobs, checks) | The one home of every reason text | Issues tab: one row per open issue (level, cause, one fix button). Jobs tab: running and waiting generations with Cancel. Checks tab: each check as passed, failed or did not run (the Fixture row also "partly checked" when it skipped a body) | A softened refusal: a refused post stays "failed" until the gate lifts it |
 | Issues pill | `workspace/issues_fold.rs` | The folded Issues card ([#5953]) | The counts ("1 failed · 1 stale · 1 note"); a click unfolds the card; on hover, a tooltip with the same explanation text that the Issues card shows ([#6176 decisions]) | Nothing hides it: the counts never leave the screen |
 | Toasts | `view_notices` (arrives with [#6153]) | A short notice over the view ([#5955]) | One sentence that times out | A reason that has no row in the Issues card; a refusal toast that times out |
 | Progress | `gen_overlay.rs` today; the kit's `progress_action` with [#6153] | Long work: generation, file import | The job, the place in the batch, the time, a bar, Cancel | Work without Cancel |
 | Dialogs and confirms | `kit_prompt.rs`, `unsaved_prompt.rs`, `overwrite_prompt.rs`, `step_units_prompt.rs`, `dxf_units_dialog.rs`, `post_dialog*.rs`, `tool_library_dialog/`, `fixture_*_dialog.rs` | A form the user fills, or a decision only the user can make ([#5958]) | The kit `Window` or `Confirm` frame with CamCraft's body | A notice that needs no answer (use a toast) |
-| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Updates, About | Project data |
+| Settings window | `settings_window.rs`, `settings_*.rs` | The per-user settings (`prefs.json`, `view.json`), outside the project and the undo history | Appearance, Graphics, Graphics device, Tools and import, AI, Viewport toolbar, Navigation, Updates, About | Project data |
 | Start page | `home.rs`, `tips.rs` | The recent projects and the start tip ([#5961]) | Recent files; "Missing" on a gone file | — |
 | Status line | `panes/status_bar.rs`, `panes/status_chips.rs`, `status_alert.rs` | The chips at the right: units, work offset, post ([#5233]) | The chips. Today also one line of feedback (see gaps) | After [#5955]: no message text; the chips stay |
 
@@ -56,7 +56,7 @@ that row.
 | A refused post | A toast with no lifetime (it never times out and never hides) and its row in the Issues card | [#5955] |
 | Long work (generation, a long import) | A progress element with Cancel. Cancel changes nothing in the document | [#2257], [#5955] owner feedback |
 | A decision that only the user can make (save or lose changes, overwrite a file, a unit) | A kit `Confirm` | [#5958] |
-| A check result (collision, travel, fixture) | The Checks tab: passed, failed or did not run. "Did not run" is never "passed" | [#5504] |
+| A check result (collision, travel, fixture) | The Checks tab: passed, failed or did not run. "Did not run" is never "passed"; a Fixture check that skipped a body reads "partly checked" (#6372) | [#5504] |
 
 The owners' words:
 

@@ -220,7 +220,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         groups(panes::Menu::View),
         vec![
             vec!["view.panels", "view.theme"],
-            vec!["inspect.frame", "view.projection"],
+            vec!["inspect.frame", "view.projection", "view.measure"],
             vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
             vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
         ]

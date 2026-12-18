@@ -35,9 +35,11 @@ fn draft(h: &H) -> Vec<AssemblyLink> {
 
 /// Open the "Add component" combo box and pick the item `text`.
 fn add_by_clicks(h: &mut H, text: &str) {
+    library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
+    h.run_steps(4);
     library_window(h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, text).click();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
     h.run_steps(3);
 }
 
@@ -114,6 +116,8 @@ fn a_swap_offers_only_parts_that_resolve_and_is_one_undo_step() {
 
     let before = done(&h);
     let old_d = tool(&h, A).diameter;
+    library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).scroll_to_me();
+    h.run_steps(4);
     library_window(&h).get_by_role_and_label(Role::Button, &stack::swap_label("fly-25")).click();
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "fly-32 in BT40 CYL 20 CSW").click();
@@ -156,4 +160,152 @@ fn show_compatible_parts_on_a_built_in_tool_lists_its_collets() {
     }
     assert!(!shows(&h, "ER32 collet 10 mm"), "a collet of another bore is hidden");
     assert!(!shows(&h, "BT40 ER32"), "the chuck takes the collet, not the tool");
+}
+
+/// #6302 (slice G4): at the normal screen size the kit table's row buttons
+/// end inside the tool tab: none is cut by the preview beside it. The
+/// buttons draw short words and keep their whole AccessKit names.
+#[test]
+fn each_row_button_ends_inside_the_tool_tab() {
+    let dir = lib_dir("stack-g4-width");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in_window(&mut h, A);
+    // The kit table publishes the visible rect of its rows (the tab's width).
+    let edge = solidcraft_ui_registry::rect_of("dialog:table:tool_library_stack:viewport").map(|r| r.max.x).unwrap_or_else(|| panic!("the stack table is drawn"));
+    let w = library_window(&h);
+    let buttons: Vec<_> =
+        w.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Edit ") || l.starts_with("Swap "))).collect();
+    assert!(buttons.len() >= 4, "the rows show Edit and Swap: {}", buttons.len());
+    for b in buttons {
+        let right = b.rect().max.x;
+        assert!(right <= edge, "{:?} ends at {right}, the table shows up to {edge}", b.accesskit_node().label());
+    }
+}
+
+/// #6302 (slice G4): at the normal screen size the actions under the table
+/// are reached by scrolling; a real pointer click on Apply stack lands the
+/// stack in one undo step.
+#[test]
+fn apply_stack_is_reached_by_scrolling_and_clicked_at_the_normal_screen_size() {
+    let dir = lib_dir("stack-g4-apply");
+    let mut h = shell(&dir);
+    shop(&mut h, false);
+    open_in_window(&mut h, A);
+    let table = ta::components(&h.state().state.world);
+    let mut links: Vec<AssemblyLink> = Vec::new();
+    for want in ["bt40-cyl20", "fly-25", INSERT] {
+        let offer = stack::candidates(&links, &table);
+        let Some((_, link)) = offer.iter().find(|(_, l)| l.component == want) else {
+            panic!("{want} is offered");
+        };
+        links.push(link.clone());
+    }
+    let doc = h.state().state.doc_version;
+    if let Some(v) = h.state_mut().state.tool_library.as_mut() {
+        v.stack = Some(crate::state::StackDraft { tool: A.to_owned(), synced: doc, links });
+    }
+    h.run_steps(3);
+    let before = done(&h);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
+    h.run_steps(3);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).click();
+    h.run_steps(3);
+    assert_eq!(done(&h), before + 1, "the click on Apply stack is one undo step");
+    assert_eq!(assembly(&h, A).as_deref().map(ids), Some(vec!["bt40-cyl20", "fly-25", INSERT]));
+}
+
+/// Field `k` of the stack table's number fields (named by their head and
+/// their component): top to bottom and left to right.
+fn stack_field(h: &H, k: usize) -> egui_kittest::Node<'_> {
+    let named = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with("Turn (") || l.starts_with("Stick-out ("));
+    let mut v: Vec<_> = h.query_all_by_role(Role::SpinButton).filter(named).collect();
+    v.sort_by(|a, b| (a.rect().min.y.round(), a.rect().min.x).partial_cmp(&(b.rect().min.y.round(), b.rect().min.x)).unwrap_or(std::cmp::Ordering::Equal));
+    if k >= v.len() {
+        panic!("the stack shows {} number fields, not {}", v.len(), k + 1);
+    }
+    v.swap_remove(k)
+}
+
+/// Type `text` into field `k` by a real click and Enter.
+fn type_stack_field(h: &mut H, k: usize, text: &str) {
+    stack_field(h, k).click();
+    h.run_steps(2);
+    stack_field(h, k).type_text(text);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+}
+
+/// #6302 (slice G4), through the real page: a typed Stick-out lands on its
+/// own link and a typed Turn on its own; no other link changes; 0 clears
+/// the stick-out; Apply stack is one undo step and undo restores both.
+#[test]
+fn a_typed_turn_and_stick_out_land_on_their_own_link_only() {
+    let dir = lib_dir("stack-g4-typed");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in_window(&mut h, A);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::DETACH).scroll_to_me();
+    h.run_steps(8);
+    let start = draft(&h);
+    let _ = stack_field(&h, 3); // rows 2 and 3: a Turn and a Stick-out field each
+    let mount = |l: &[AssemblyLink], i: usize| l[i].mount.clone().unwrap_or_else(|| panic!("link {i} has a mount"));
+    // Fields are, in order: row 2 Turn, row 2 Stick-out, row 3 Turn, row 3 Stick-out.
+    type_stack_field(&mut h, 1, "12.5");
+    let d = draft(&h);
+    assert_eq!(mount(&d, 1).projection_mm, Some(12.5), "the stick-out of row 2");
+    assert_eq!(mount(&d, 1).z_rot_deg, mount(&start, 1).z_rot_deg, "row 2 keeps its turn");
+    assert_eq!(d[0], start[0], "row 1 is unchanged");
+    assert_eq!(d[2], start[2], "row 3 is unchanged");
+    type_stack_field(&mut h, 2, "30");
+    let d = draft(&h);
+    assert!((mount(&d, 2).z_rot_deg - 30.0).abs() < 1e-9, "the turn of row 3");
+    assert_eq!(mount(&d, 2).projection_mm, mount(&start, 2).projection_mm, "row 3 keeps its stick-out");
+    assert_eq!(mount(&d, 1).projection_mm, Some(12.5), "row 2 keeps its stick-out");
+    assert_eq!(d[0], start[0]);
+    // 0 clears the stick-out of that link.
+    type_stack_field(&mut h, 1, "0");
+    let d = draft(&h);
+    assert_eq!(mount(&d, 1).projection_mm, None, "0 clears the stick-out");
+    assert!((mount(&d, 2).z_rot_deg - 30.0).abs() < 1e-9, "row 3 keeps its turn");
+    // The stick-out is cleared and the turn of row 3 stays: the stack that Apply lands.
+    let want = draft(&h);
+    assert_eq!(mount(&want, 1).projection_mm, None);
+    assert!((mount(&want, 2).z_rot_deg - 30.0).abs() < 1e-9);
+    let current = tool(&h, A);
+    let view = h.state_mut().state.component_stack_view(A, Some(&current), &want);
+    assert!(matches!(&view.values, Some(Ok(_))), "the typed stack resolves: {:?}", view.values);
+    let before = done(&h);
+    click_window_button(&mut h, stack::APPLY);
+    assert_eq!(done(&h), before + 1, "Apply stack is one undo step");
+    assert_eq!(assembly(&h, A), Some(want), "the stack holds both typed values");
+    undo(&mut h);
+    assert_eq!(assembly(&h, A), Some(start), "one undo restores both");
+}
+
+/// #6302 (slice G4): a disabled Swap tells why on hover, for each reason.
+#[test]
+fn a_disabled_swap_shows_its_reason_on_hover() {
+    let dir = lib_dir("stack-g4-swap-hover");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in_window(&mut h, A);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
+    h.run_steps(4);
+    let swap = |h: &H, row: &str| library_window(h).get_by_role_and_label(Role::Button, &stack::swap_label(row)).rect().center();
+    let shown = |h: &H, text: &str| super::structural::painted(h).into_iter().any(|(t, _)| t.contains(text));
+    let at = swap(&h, "BT40 CYL 20");
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(8);
+    assert!(shown(&h, "no other part in the document fits here"), "the reason of a swap with nothing to offer");
+    // An unapplied stack holds the swap back.
+    click_window_button(&mut h, stack::REMOVE);
+    library_window(&h).get_by_role_and_label(Role::Button, stack::APPLY).scroll_to_me();
+    h.run_steps(4);
+    let at = swap(&h, "fly-25");
+    h.event(egui::Event::PointerMoved(at + egui::vec2(40.0, 40.0)));
+    h.run_steps(2);
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(8);
+    assert!(shown(&h, "apply or undo the stack edits first"), "the reason of a swap on a stack that is not applied");
 }

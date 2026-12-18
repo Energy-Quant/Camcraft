@@ -279,7 +279,7 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
 /// #5955: the row of a failed import, until an import lands or the
 /// document is switched.
 fn import_row(state: &State) -> Option<IssueRow> {
-    let f = state.import_failure.as_ref()?;
+    let f = state.import_failure().as_ref()?;
     Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
 }
 
@@ -310,6 +310,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     out.extend(super::prefs_reasons::rows(state)); // #6303: a failed preferences write
     out.extend(super::status_reasons::rows(state)); // #6300 A: failed actions
     rest_pocket_draft_rows(state, &mut out);
+    super::apply_reasons::collect(state, &mut out);
     out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
     out.sort_by_key(|r| r.level);
     out

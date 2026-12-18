@@ -15,6 +15,8 @@ pub mod commands;
 // #3073: saved cut recipes - an operation's settings under a name.
 pub mod cut_recipe;
 pub mod cutting;
+// #7211: the depth a pass bites in the stock ahead, for the power gate.
+pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod cutting_rows;
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
@@ -87,6 +89,7 @@ pub mod model_vouch;
 pub mod operation;
 pub mod op_time;
 mod op_time_memo;
+pub mod program_time;
 pub mod pick;
 pub use camcraft_post::post;
 pub mod path_sig;

@@ -138,6 +138,12 @@ pub struct VerifyContext<'a> {
     pub clearance_z: f64,
     /// Finish allowance already baked into the path offsets.
     pub stock_to_leave: f64,
+    /// #7409: the radial allowance a rotary ball program keeps (Rotary
+    /// Parallel, Flow, Guided): law (f) judges its envelope against the
+    /// part grown by it - a ball inside the allowance is a gouge of the
+    /// op, the skin it leaves is not rest. 0 everywhere else (the bare
+    /// part, every verdict as before).
+    pub ball_leave: f64,
     /// Radial tolerance for the gouge law.
     pub gouge_tol: f64,
     /// Margin for "below the clearance plane" and "moved in XY".
@@ -259,6 +265,7 @@ impl Default for VerifyContext<'_> {
             stock_top_z: 0.0,
             clearance_z: 0.0,
             stock_to_leave: 0.0,
+            ball_leave: 0.0,
             gouge_tol: 0.0,
             z_tol: 0.0,
             finish_tol: None,

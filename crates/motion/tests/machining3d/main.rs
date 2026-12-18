@@ -4,6 +4,7 @@
 
 mod blind_floor;
 mod engagement_3d;
+mod entry_descent_feed;
 mod entry_arc_3d;
 mod feed_ball_tip;
 mod flat_floor_band;

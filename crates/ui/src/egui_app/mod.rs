@@ -63,6 +63,8 @@ pub(crate) mod settings_planner;
 // #5957: a Settings row as the kit's settings search sees it.
 mod settings_rows;
 pub(crate) mod settings_toolbar;
+// #7549: the mouse mappings shared with SolidCraft, and their page.
+mod settings_navigation;
 pub(crate) mod settings_window;
 // #4563: the UI scale (egui zoom) and its keys.
 pub(crate) mod ui_scale;
@@ -206,6 +208,10 @@ mod first_steps; mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;
+// #5465: the WCS origin from the rotary pivot, under the rotary rows.
+mod setup_rotary_pivot;
+// #5465: one stated point's X/Y/Z rows (one command for each drag or typed number).
+mod xyz_rows;
 // #3592: the trunnion-mount rows of a setup's Machine page.
 mod setup_trunnion_page;
 // #509: one fixture's row on the Fixtures page, sized to the pane.
@@ -369,6 +375,8 @@ pub(crate) mod turn_handles;
 pub(crate) mod viewport_layout;
 pub(crate) mod viewport_touch;
 pub(crate) mod viewport_trackpad;
+pub(crate) mod nav_input;
+pub(crate) mod nav_presets;
 // #5231 (revD slice 5): the hint line under the Display pill and the
 // heights key card at the view's top-left.
 pub(crate) mod viewport_hint;

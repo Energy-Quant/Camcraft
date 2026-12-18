@@ -49,10 +49,18 @@ mod f0_rotary_field_parity;
 mod f0_rotary_fixtures;
 #[path = "../rotary_flow_band.rs"]
 mod f0_rotary_flow_band;
+#[path = "../rotary_flow_closed_loops.rs"]
+mod f0_rotary_flow_closed_loops;
 #[path = "../rotary_flow_lap.rs"]
 mod f0_rotary_flow_lap;
 #[path = "../rotary_flow_sides.rs"]
 mod f0_rotary_flow_sides;
+#[path = "../rotary_flow_stepdown.rs"]
+mod f0_rotary_flow_stepdown;
+#[path = "../rotary_leave.rs"]
+mod f0_rotary_leave;
+#[path = "../rotary_leave_review.rs"]
+mod f0_rotary_leave_review;
 #[path = "../rotary_letter.rs"]
 mod f0_rotary_letter;
 #[path = "../rotary_parallel_keyway.rs"]

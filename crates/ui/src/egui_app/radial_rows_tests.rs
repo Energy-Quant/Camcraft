@@ -82,6 +82,7 @@ fn opened() -> State {
         max_tilt_deg: 60.0,
         stated_axis: None,
         picks: Default::default(),
+        stock_to_leave: 0.0,
     };
     state.history.execute(
         &state.world,

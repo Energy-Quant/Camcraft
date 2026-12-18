@@ -26,9 +26,9 @@ use camcraft_app::jobs::{self, GenRun, Started};
 use camcraft_app::model;
 #[cfg(test)]
 use camcraft_app::operation::GenStamp;
-use flecs_ecs::prelude::Entity;
+use flecs_ecs::prelude::{Entity, World};
 
-use crate::state::{ErrorScope, State};
+use crate::state::State;
 
 pub mod ended;
 mod land;
@@ -91,6 +91,12 @@ struct Running {
 impl Running {
     fn new(job: GenRun) -> Self {
         Self { name: job.name().to_owned(), started: Instant::now(), entity: None, searched: false, job }
+    }
+
+    /// A deleted operation can be restored under the same name with a new
+    /// entity. The old job still owns its overlay, but no longer its row.
+    fn targets_live_operation(&self, world: &World) -> bool {
+        !self.searched || self.entity.is_some_and(|entity| world.is_alive(entity))
     }
 }
 
@@ -239,7 +245,11 @@ impl State {
         if let Some(p) = self.gen_jobs.batch.as_ref().and_then(|b| b.op_progress(name)) {
             return Some(p);
         }
-        self.gen_progress().filter(|p| p.name == name)
+        let running = self.gen_jobs.running.as_ref()?;
+        if running.name != name || !running.targets_live_operation(&self.world) {
+            return None;
+        }
+        self.gen_progress()
     }
 
     /// #4444: operation `name` waits in the generation queue.
@@ -320,7 +330,7 @@ impl State {
                     let name = run.name();
                     self.gen_jobs.ended.fail(name, "the worker stopped without a result");
                     self.gen_jobs.live.note(name, crate::mcp_generate::Landed::Failed("the worker stopped without a result".into()));
-                    self.refuse(ErrorScope::Operation, format!("generation of {name} failed: the worker stopped without a result"));
+                    self.report_generation_problem(name, format!("generation of {name} failed: the worker stopped without a result"), true);
                 }
             }
         }

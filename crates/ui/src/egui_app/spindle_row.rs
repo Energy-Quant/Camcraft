@@ -128,12 +128,9 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool) {
         if let Some(why) = refusal(rpm, as_vc, tool.diameter) {
             *state.status = String::from(why);
         } else if let Some(r) = rpm {
-            let (r, held) = hold_to_machine(r, spindle_max);
+            // #6878: the command holds the speed to the machine's maximum and says so.
             if let Some(cmd) = set_rpm(name, tool, r) {
                 state.pending.push_back(cmd);
-            }
-            if let Some(note) = held {
-                *state.status = note;
             }
         }
     }
