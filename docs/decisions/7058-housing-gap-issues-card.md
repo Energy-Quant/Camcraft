@@ -28,6 +28,13 @@
   this PR. Its head `b638068fe` is merged into this branch, and this PR
   merges after #7034.
 
+- With #6372 on main (a Fixture pass that skipped a body reads "partly
+  checked"), the #6372 step runs first and the housing step second. A row
+  with a skipped body and an unchecked housing stays "partly checked",
+  keeps the skipped body as its cause, and gets the housing line as a
+  note. Takeover refresh, as the stopped refresh check on #7119
+  recommended.
+
 **Why.** The card's own rule is that a check passes only when it judged
 every operation. The housing beside the workholding was not judged, so a
 passed row hides a collision risk (Prime Directive). The Machine travel
@@ -47,6 +54,8 @@ saying the same gap in three ways.
   judged against the workholding, so the Fixture row hid the same gap.
 - Wait for #7034 to merge. Stacking keeps the fix moving; the cost is one
   merge of the #7034 head if it moves.
+- The housing step before the #6372 step. The row would read "did not
+  run", and its cause would not name the skipped body.
 
 **Cost to change.** Low. The row rule is one function in
 `crates/ui/src/egui_app/issues_card/housing_note.rs`; the wording is in
