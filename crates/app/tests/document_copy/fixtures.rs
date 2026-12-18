@@ -140,7 +140,7 @@ fn contour() -> OpParams {
     }
 }
 
-fn face() -> OpParams {
+pub fn face() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),

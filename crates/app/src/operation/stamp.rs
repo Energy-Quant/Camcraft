@@ -181,6 +181,14 @@ fn stamp_full(
     {
         h.write(b"finish-envelope-hidden-rest-stock-5617");
     }
+    // #7461: the thread-wall grant is the cutting edge's on a cutting arc
+    // only. An internal thread cached before it may hold a shank, holder,
+    // rapid or straight feed in the wall that was judged clean: it reads
+    // Stale once and the regenerate judges it again. Only internal Thread
+    // ops carry that grant (`thread_op::bores`), so no other op churns.
+    if matches!(params, OpParams::Thread { external: false, .. }) {
+        h.write(b"thread-wall-grant-edge-on-arc-7461");
+    }
     // Closed model chamfers now verify the arcs that will post (#6382: Auto on picked rings is salted too).
     if super::contour_auto_pick::chamfer_stamp_salt(src, params, &mut h) {
         h.write(b"closed-model-chamfer-arcs-4411");
@@ -209,7 +217,7 @@ fn stamp_full(
     super::stamp_air_stock::write(world, setup, params, &mut h);
     traverse::write(world, setup, params, &mut h); // the traverse-law salts (#2965 to #3100, #6021), in their old order
     super::stamp_6124::write(src, params, &mut h); super::stamp_6548::write(params, &mut h); // #6124: whole-model 3D roughs; #6548: closed-ring stay-down
-    super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift
+    super::stamp_6168::write(params, &mut h); super::stamp_7026::write(params, &mut h); super::stamp_7117::write(params, &mut h); super::stamp_7342::write(params, &mut h); super::stamp_7346::write(params, &mut h); // #6168: Rotary Offset uncut stock; #7026: contour seam arc; #7117: tab rides; #7342: lean and shift; #7346: contour travel reach
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     // #3406: turning the part changes generation and verification,

@@ -321,11 +321,11 @@ fn the_flag_is_an_undoable_edit_and_refused_off_the_pocket() {
 
 #[path = "predrilled_entry/rough3d.rs"]
 mod rough3d;
-
+#[path = "predrilled_entry/credit_7441.rs"]
+mod credit_7441;
 /// #1449, fourth slice: the 2D Adaptive twin of this file's tests.
 #[path = "predrilled_entry/adaptive.rs"]
 mod adaptive;
-
 /// #1449: the file step of "pre-drilled only".
 #[path = "predrilled_entry/only_file.rs"]
 mod only_file;

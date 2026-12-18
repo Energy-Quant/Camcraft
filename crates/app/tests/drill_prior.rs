@@ -28,6 +28,9 @@ mod flat_bottom_drill_3902;
 #[path = "drill_prior/r_plane_after_face.rs"]
 mod r_plane_after_face;
 #[path = "drill_prior/piloted_counterbore.rs"] mod piloted_counterbore;
+// #7454: the pilot-bore answer must not loosen as the stock grows.
+#[path = "drill_prior/pilot_stock_margin.rs"]
+mod pilot_stock_margin;
 #[path = "drill_prior/delete_ahead_6551.rs"] mod delete_ahead_6551;
 #[path = "drill_prior/reamer_counterbore_ops.rs"] mod reamer_counterbore_ops;
 // #5180: a tap into a hole the program ahead has not drilled is refused.
@@ -41,6 +44,9 @@ mod thread_step;
 #[path = "drill_prior/stored_solid.rs"]
 mod stored_solid;
 #[path = "drill_prior/tap_drill_pair.rs"] mod tap_drill_pair;
+// #7453: a tap in a cycle that does not tap is refused by tool and cycle.
+#[path = "drill_prior/tap_cycle_7453.rs"]
+mod tap_cycle_7453;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

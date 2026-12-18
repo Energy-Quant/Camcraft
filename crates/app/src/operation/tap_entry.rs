@@ -39,7 +39,9 @@ use crate::machining2d::GenError;
 /// the minor circle less one cell (the lattice's own resolution: a drill
 /// of exactly the minor diameter cuts every column whose centre falls
 /// inside it; [`super::drill_prior::PriorRead::surface`] pads it by half a cell's diagonal,
-/// still inside the minor circle).
+/// still inside the minor circle). A drill ahead at the same centre is
+/// credited by its diameter (#7454), so that cell is not the margin.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn judge(
     holes: &[Hole],
     path: &Toolpath,
@@ -47,6 +49,7 @@ pub(super) fn judge(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
+    drills: &[crate::rest::DrillAhead],
 ) -> Result<(), GenError> {
     let (diameter, pitch) = (tool.diameter, tool.pitch);
     let core = super::tool_law::cutting_radius(tool).ok().filter(|c| *c > RIM && pitch.is_finite() && pitch > 0.0);
@@ -64,7 +67,7 @@ pub(super) fn judge(
         let advice = format!(
             "a tap cuts only the thread form - add a drilling operation of at least the {minor:.3} mm minor diameter, deeper than the tap, before the tap"
         );
-        match open_to(hole, minor * 0.5, low, stock, prior, revolved) {
+        match open_to(hole, minor * 0.5, low, stock, prior, revolved, drills) {
             Ok(()) => {}
             Err(Shut::NothingAhead(raw)) => {
                 let stands = match raw {

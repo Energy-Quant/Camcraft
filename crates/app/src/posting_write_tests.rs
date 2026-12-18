@@ -1,5 +1,4 @@
-//! Tests of the NC file writers (#5852): a failed publication keeps the
-//! previous output set byte for byte, and a good one writes every file.
+//! Tests that the NC file writers preserve the previous output on failure and write every file on success (#5852).
 
 use super::{next_number, write_all, write_all_with, write_one, write_one_with};
 use std::path::{Path, PathBuf};

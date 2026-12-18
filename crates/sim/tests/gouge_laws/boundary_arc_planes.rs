@@ -73,6 +73,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         fixtures: &[],
         spindle: None,
         rims: &[],
+        cone_holes: &[],
         corner_reliefs: &[],
         // #3679: this fixture states no stepdown, so the plunge law
         // stays silent.

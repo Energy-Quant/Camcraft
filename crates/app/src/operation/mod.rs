@@ -99,7 +99,7 @@ mod finish_links;
 mod stamp_6124;
 mod stamp_6168; mod stamp_7026;
 mod stamp_6548;
-mod stamp_7117; mod stamp_7342; mod stamp_7498;
+mod stamp_7117; mod stamp_7342; mod stamp_7346; mod stamp_7498;
 mod stamp_deburr;
 mod stamp_tool;
 mod stamp_deburr_holder;
@@ -374,7 +374,7 @@ mod first_traverse_posed;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
-mod top_stock;
+mod top_stock; mod contour_exit; mod contour_travel;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock;
 mod stock_top_law;
@@ -388,7 +388,7 @@ pub use pocket_fit::pocket_fit_advice;
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};
-pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING};
+pub use top_stock::{CARRIED_STOCK_NOTE, TOP_STOCK_WARNING}; pub use contour_exit::EXIT_STOCK_NOTE;
 mod turning_credit;
 mod g76_start;
 mod turning_axis;

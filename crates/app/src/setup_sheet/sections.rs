@@ -171,8 +171,9 @@ pub(super) fn render_datum(world: &World, ctx: Option<&str>, out: &mut String) {
 
 /// #375 & #33: one line per inverted linear axis and a notice when
 /// the C rotary turns clockwise (`-Z` axis), so the operator knows the
-/// machine direction and posted negation. A standard machine prints
-/// nothing (sheets unchanged).
+/// machine direction and posted negation. #7077: a stated tool-change
+/// call is named here too. A standard machine prints nothing (sheets
+/// unchanged).
 pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut String) {
     let (_, machine) = crate::machine::of_setup(world, ctx);
     let Some(m) = machine else {
@@ -181,7 +182,8 @@ pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut St
     let letters = m.inverted_axes();
     let rev_c = m.reversed_c_rotary();
     let system = m.g_code_system.map(|s| s.sheet_line());
-    if letters.is_empty() && !rev_c && system.is_none() {
+    let call = m.change_call.as_ref().map(|c| c.sheet_line());
+    if letters.is_empty() && !rev_c && system.is_none() && call.is_none() {
         return;
     }
     out.push_str("MACHINE AXES\n");
@@ -195,6 +197,9 @@ pub(super) fn render_machine_axes(world: &World, ctx: Option<&str>, out: &mut St
         out.push_str("  C rotary turns clockwise about +Z (-Z axis) - posted C is negated for this machine\n");
     }
     if let Some(line) = system {
+        out.push_str(&format!("  {line}\n"));
+    }
+    if let Some(line) = call {
         out.push_str(&format!("  {line}\n"));
     }
     out.push('\n');

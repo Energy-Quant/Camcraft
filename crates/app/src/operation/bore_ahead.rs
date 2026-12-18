@@ -13,10 +13,11 @@
 
 use super::drill_prior::{PriorCell, PriorRead};
 use super::thread_entry::lowest_in;
-use crate::cl::Toolpath;
+use crate::cl::{MoveKind, Toolpath};
 use crate::drilling::Hole;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
+use crate::rest::DrillAhead;
 
 /// Float slack on the grid's stored heights, mm: a column cut exactly to
 /// the tool's lowest point is air there.
@@ -25,6 +26,16 @@ pub(super) const Z_SLACK: f64 = 1e-6;
 /// How far inside the bore's circle the stock's facets are read, mm: a
 /// hole modelled in flats stands a sagitta inside its circle.
 pub(super) const RIM: f64 = 0.05;
+
+/// Radius slack (mm) a same-centre drill may be short of the bore and
+/// still count as open (#7454). Wider than [`RIM`]: an M6x1 minor radius
+/// sits 0.059 mm past a D4.8 tap drill, and that pair posts. Narrower
+/// than the D2.5 starter a D3 pilot refuses (0.25 mm short).
+const BORE_MARGIN: f64 = 0.10;
+
+/// Two hole centres closer than this (mm) are one hole. The same gap
+/// `predrilled_entry` uses; not a second copy of an unpublished credit.
+const SAME_HOLE: f64 = 1e-3;
 
 /// Why a hole is not open, when it is not.
 pub(super) enum Shut {
@@ -37,13 +48,21 @@ pub(super) enum Shut {
     Stands(f64),
 }
 
-/// Whether the bore of radius `r` about `hole` is air down to `low`: the
-/// stock's facets read over `r` less [`RIM`], the grid over `r` less one
-/// cell (a drill of exactly that diameter cuts every column whose centre
-/// falls inside it; [`PriorRead::material_top`] pads by half a cell's
-/// diagonal, still inside the circle). A bore the program ahead cut below
-/// the stock's lowest point is open down to any `low` (#7218). An absent
-/// stock is never air: only the prior grid can open the hole then.
+/// Whether the bore of radius `r` about `hole` is air down to `low`.
+/// The stock's facets are read first: a hole the stock already has is
+/// open. A drill ahead that reached `low` at this centre is then
+/// credited by its open radius (the point cone; a flat drill is full
+/// radius), with [`BORE_MARGIN`] of slack (#7454). A covering drill
+/// overrides a grid that still reads solid. A short drill overrides a
+/// grid that reads open. Nothing ahead, or a grid that cannot be read,
+/// is kept: a turned stock is not a coarse cell (#1631). The grid is
+/// over `r` less one cell (a drill of exactly that diameter cuts every
+/// column whose centre falls inside it; [`PriorRead::material_top`]
+/// pads by half a cell's diagonal, still inside the circle). A bore the
+/// program ahead cut below the stock's lowest point is open down to any
+/// `low` (#7218). An absent stock is never air from the drill alone:
+/// only a prior grid that can be read opens it.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn open_to(
     hole: &Hole,
     r: f64,
@@ -51,6 +70,7 @@ pub(super) fn open_to(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
+    drills: &[DrillAhead],
 ) -> Result<(), Shut> {
     let (x, y) = (hole.xy.x, hole.xy.y);
     let open = |top: Option<f64>| top.is_none_or(|t| t <= low + Z_SLACK);
@@ -58,20 +78,62 @@ pub(super) fn open_to(
     if raw.is_some_and(open) {
         return Ok(());
     }
-    let Some(dex) = prior.get() else { return Err(Shut::NothingAhead(raw.flatten())) };
-    let read = PriorRead { dex, revolved };
-    let Some(ahead) = read.material_top(hole.xy, (r - dex.cell.abs()).max(0.0), Z_SLACK) else {
-        return Err(Shut::Unreadable);
-    };
-    let top = match stock {
-        Some(s) => super::drill_reach::top_over(&[], s, x, y, r - RIM, Some(ahead)),
-        None => Some(ahead),
-    };
-    // #7218: the program ahead cut every column of the bore below the
-    // stock's lowest point - nothing of the stock is left in it, and
-    // under the stock is air (as a gap the stock carries is, #5622).
-    let through = stock.and_then(lowest).is_some_and(|b| ahead <= b + Z_SLACK);
-    if open(top) || through { Ok(()) } else { Err(Shut::Stands(top.unwrap_or(ahead))) }
+    // A lathe hole is read in the meridian; this credit is the mill's XY.
+    let credited = (!revolved).then(|| drilled_radius(drills, hole, low)).flatten();
+    let grid = (|| -> Result<(), Shut> {
+        let Some(dex) = prior.get() else { return Err(Shut::NothingAhead(raw.flatten())) };
+        let read = PriorRead { dex, revolved };
+        let Some(ahead) = read.material_top(hole.xy, (r - dex.cell.abs()).max(0.0), Z_SLACK) else {
+            return Err(Shut::Unreadable);
+        };
+        let top = match stock {
+            Some(s) => super::drill_reach::top_over(&[], s, x, y, r - RIM, Some(ahead)),
+            None => Some(ahead),
+        };
+        // #7218: the program ahead cut every column of the bore below the
+        // stock's lowest point - nothing of the stock is left in it, and
+        // under the stock is air (as a gap the stock carries is, #5622).
+        let through = stock.and_then(lowest).is_some_and(|b| ahead <= b + Z_SLACK);
+        if open(top) || through { Ok(()) } else { Err(Shut::Stands(top.unwrap_or(ahead))) }
+    })();
+    // The diameter answers a cell. It does not invent a program ahead
+    // the column grid could not read (#1631, a turned stock).
+    let Some(open_r) = credited else { return grid };
+    if open_r + BORE_MARGIN >= r {
+        return match grid {
+            Err(Shut::Stands(_)) => Ok(()),
+            other => other,
+        };
+    }
+    if grid.is_ok() {
+        return Err(Shut::Stands(raw.flatten().unwrap_or(low)));
+    }
+    grid
+}
+
+/// The widest open radius (mm) of a drill that reached `low` at `hole`'s
+/// centre, or `None` when none did. A point is full width only above
+/// `tip + radius * cot`; a flat drill (`cone: None`) is full width at
+/// the tip.
+fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for d in drills {
+        let cot = d.cone.unwrap_or(0.0).max(0.0);
+        for m in d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+            let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
+            if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
+                continue;
+            }
+            if (m.to.x - hole.xy.x).hypot(m.to.y - hole.xy.y) > SAME_HOLE || m.to.z > low + Z_SLACK {
+                continue;
+            }
+            let open = if cot <= f64::EPSILON { d.radius } else { ((low - m.to.z) / cot).min(d.radius).max(0.0) };
+            if open.is_finite() {
+                best = Some(best.map_or(open, |b| b.max(open)));
+            }
+        }
+    }
+    best
 }
 
 /// The lowest point of the stock's facets (#7218): no stock stands below
@@ -100,11 +162,12 @@ pub(super) fn judge(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
+    drills: &[DrillAhead],
 ) -> Result<(), GenError> {
     if taps {
-        super::tap_entry::judge(holes, path, tool, stock, prior, revolved)?;
+        super::tap_entry::judge(holes, path, tool, stock, prior, revolved, drills)?;
     }
-    pilot(holes, path, tool, stock, prior, revolved)
+    pilot(holes, path, tool, stock, prior, revolved, drills)
 }
 
 /// Why a piloted counterbore's pilot would enter solid stock, by name, or
@@ -113,6 +176,7 @@ pub(super) fn judge(
 /// raw stock's facets (for a stock-source operation, its own material),
 /// `prior` the grid the setup's earlier operations leave. Any other tool
 /// passes.
+#[allow(clippy::too_many_arguments)]
 fn pilot(
     holes: &[Hole],
     path: &Toolpath,
@@ -120,6 +184,7 @@ fn pilot(
     stock: Option<&[Triangle]>,
     prior: &mut PriorCell,
     revolved: bool,
+    drills: &[DrillAhead],
 ) -> Result<(), GenError> {
     let Some((pr, _)) = camcraft_tools::hole_kinds::pilot(tool) else { return Ok(()) };
     let d = 2.0 * pr;
@@ -130,7 +195,7 @@ fn pilot(
             "a counterbore's pilot guides in a bore and does not cut - add a drilling operation of at least the \
              {d:.3} mm pilot diameter, as deep as the pilot, before the counterbore"
         );
-        let why = match open_to(hole, pr, low, stock, prior, revolved) {
+        let why = match open_to(hole, pr, low, stock, prior, revolved, drills) {
             Ok(()) => continue,
             Err(Shut::NothingAhead(Some(z))) => format!(
                 "the stock stands at z {z:.3} inside it, above the pilot's tip at z {low:.3}, and nothing ahead of \

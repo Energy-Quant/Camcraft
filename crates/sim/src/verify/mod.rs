@@ -293,6 +293,9 @@ mod traverse_solids;
 mod swept;
 mod thread_bore;
 mod thread_opening;
+// #7461: the thread-wall grant is the cutting edge's on a cutting arc.
+#[cfg(test)]
+mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
 mod types;

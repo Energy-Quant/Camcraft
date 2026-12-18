@@ -20,7 +20,7 @@ fn catalog_cases() -> Vec<String> {
     out
 }
 
-fn case_file(case: &str) -> PathBuf {
+pub fn case_file(case: &str) -> PathBuf {
     let name = case.rsplit('/').next().unwrap_or(case);
     repo(&format!("examples/catalog/{case}/{name}.camproj"))
 }

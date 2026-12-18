@@ -35,10 +35,12 @@ struct Descent {
     z: f64,
 }
 
-/// A drilled hole ahead: where, by which operation, with which drill.
+/// A drilled hole ahead: where, how deep it is open at `diameter`, by
+/// which operation, with which drill.
 struct Drilled {
     x: f64,
     y: f64,
+    bottom: f64,
     diameter: f64,
     by: String,
     tool: String,
@@ -67,8 +69,8 @@ fn descents(moves: &[Move]) -> Vec<Descent> {
 }
 
 /// Every hole the Drill operations ahead of `name` in the setup `target`
-/// made, in program order; where two drills went down the same XY the
-/// wider one is kept (the hole as it stands when this operation runs).
+/// made, in program order, each as the column its tool surely removed
+/// (`rest::credit`, #7441): a piloted counterbore is open to its face.
 fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Drilled> {
     let mut out: Vec<Drilled> = Vec::new();
     for (n, e) in setup::operation_order(world) {
@@ -81,10 +83,11 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         if op.params.kind() != OpType::Drill || setup::effective(world, op.setup.as_deref()).as_ref() != target {
             continue;
         }
-        let Some(diameter) = model::find_by_name(world, &op.tool)
+        let Some((diameter, lift)) = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
-            .map(|t| t.diameter)
-            .filter(|d| d.is_finite() && *d > 0.0)
+            .and_then(|t| crate::rest::credit::of(&t, &op.params))
+            .map(|c| (c.radius * 2.0, c.lift))
+            .filter(|(d, _)| d.is_finite() && *d > 0.0)
         else {
             continue;
         };
@@ -93,18 +96,23 @@ fn drilled_ahead(world: &World, name: &str, target: Option<&String>) -> Vec<Dril
         };
         let by = model::operation_label(world, &n, &e);
         for d in descents(&path.path.moves) {
-            match out.iter_mut().find(|h| same(h.x, h.y, d.x, d.y)) {
-                Some(h) if h.diameter >= diameter => {}
-                Some(h) => {
-                    h.diameter = diameter;
-                    h.by.clone_from(&by);
-                    h.tool.clone_from(&op.tool);
-                }
-                None => out.push(Drilled { x: d.x, y: d.y, diameter, by: by.clone(), tool: op.tool.clone() }),
-            }
+            out.push(Drilled { x: d.x, y: d.y, bottom: d.z + lift, diameter, by: by.clone(), tool: op.tool.clone() });
         }
     }
     out
+}
+
+/// The hole that the entry `d` of a tool of diameter `tool_d` goes down:
+/// the widest one there that takes the tool and is open to the entry's
+/// depth, else the widest one there (the first of equals).
+fn hole_of<'a>(holes: &'a [Drilled], d: &Descent, tool_d: f64) -> Option<&'a Drilled> {
+    let widest = |open: bool| {
+        holes
+            .iter()
+            .filter(|h| same(h.x, h.y, d.x, d.y) && (!open || (h.diameter >= tool_d && h.bottom <= d.z + 1e-6)))
+            .fold(None::<&Drilled>, |best, h| if best.is_some_and(|b| b.diameter >= h.diameter) { best } else { Some(h) })
+    };
+    widest(true).or_else(|| widest(false))
 }
 
 /// The pre-drilled entry lines under one operation row. Silent unless the
@@ -132,9 +140,13 @@ pub(super) fn render_predrilled(
         return;
     };
     let holes = drilled_ahead(world, name, target);
+    let tool_d = model::operation_of(world, entity)
+        .and_then(|op| model::find_by_name(world, &op.tool))
+        .and_then(|t| model::tool_of(world, &t))
+        .map_or(0.0, |t| t.diameter);
     let entries: Vec<(Descent, &Drilled)> = descents(&path.path.moves)
         .into_iter()
-        .filter_map(|d| holes.iter().find(|h| same(h.x, h.y, d.x, d.y)).map(|h| (d, h)))
+        .filter_map(|d| hole_of(&holes, &d, tool_d).map(|h| (d, h)))
         .collect();
     if entries.is_empty() {
         out.push_str(

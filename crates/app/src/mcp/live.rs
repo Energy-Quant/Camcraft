@@ -252,6 +252,22 @@ pub struct LiveAnswer {
     pub doc_stamp: Option<DiskStamp>,
 }
 
+/// Refuse a live post while the window owns a post check. A notification
+/// still gets no wire response. Other calls keep their normal dispatch.
+pub fn busy_post_refusal(line: &str, active: &Path) -> Option<LiveAnswer> {
+    let msg: Value = serde_json::from_str(line).ok()?;
+    let params = msg.get("params")?;
+    let tool = params.get("name")?.as_str()?;
+    if msg.get("method")?.as_str()? != "tools/call" || !matches!(tool, "post" | "export_agie_inspection") {
+        return None;
+    }
+    let requested = params.get("arguments").and_then(|args| args.get("output")).and_then(Value::as_str);
+    let operation = requested.map_or_else(|| tool.to_owned(), |path| format!("{tool} to {path}"));
+    let why = format!("{operation} refused: the window post to {} is still running or stopping", active.display());
+    let reply = msg.get("id").map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
+    Some(LiveAnswer { reply, ..LiveAnswer::default() })
+}
+
 /// Answer one wire line against `world` and `history` using the default
 /// unapproved [`LiveGate`] (blocking unconfirmed posting, file writes,
 /// file-path arguments, and machine/post/workholding limit edits).

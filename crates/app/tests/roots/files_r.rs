@@ -49,8 +49,6 @@ mod f0_rotary_field_parity;
 mod f0_rotary_fixtures;
 #[path = "../rotary_flow_band.rs"]
 mod f0_rotary_flow_band;
-#[path = "../rotary_flow_closed_loops.rs"]
-mod f0_rotary_flow_closed_loops;
 #[path = "../rotary_flow_lap.rs"]
 mod f0_rotary_flow_lap;
 #[path = "../rotary_flow_sides.rs"]

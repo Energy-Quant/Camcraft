@@ -81,6 +81,59 @@ impl DNumberRule {
     }
 }
 
+/// #7077: the NC word a Siemens 840D installation calls to change the tool.
+/// `tooling.tool_change` stays the physical procedure (`manual` / `changer`).
+/// This key is the posted block word (a builder subprogram such as `L6`).
+/// Unstated, the 840D post writes one block `T n D M6`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeCall {
+    pub call: String,
+    /// When true, the D word is its own block after the call. Unstated is
+    /// false: T and D share a block, and the call follows.
+    #[serde(default)]
+    pub d_after: bool,
+}
+
+impl ChangeCall {
+    /// The call must be an 840D subprogram name, not only one block word: a
+    /// one-letter address word (`D0`, `Z5`, `M30`, `G53`, `T2`) is one block
+    /// too, and the control would run it as a command. SINUMERIK 840D sl
+    /// Fundamentals, "Program names": `L` and up to 7 digits, or a name whose
+    /// first two characters are letters (or `_` and a letter), then letters,
+    /// digits or `_`. We keep a 32-character cap.
+    fn validate(&self) -> Result<(), String> {
+        let bytes = self.call.as_bytes();
+        let name_char = |c: &u8| c.is_ascii_alphanumeric() || *c == b'_';
+        let l_number = bytes.first() == Some(&b'L')
+            && (2..=8).contains(&bytes.len())
+            && bytes.iter().skip(1).all(u8::is_ascii_digit);
+        let first = bytes.first().copied();
+        let second = bytes.get(1).copied();
+        let two_letters = matches!(first, Some(c) if c.is_ascii_alphabetic() || c == b'_')
+            && second.is_some_and(|c| c.is_ascii_alphabetic());
+        let named = two_letters && bytes.len() <= 32 && bytes.iter().skip(2).all(name_char);
+        if l_number || named {
+            Ok(())
+        } else {
+            Err(format!(
+                "machine file: tooling.change_call.call must be an 840D subprogram name (L and 1 to 7 digits, or two letters first - or underscore and a letter - then letters, digits or underscore, at most 32 characters), not {:?}",
+                self.call
+            ))
+        }
+    }
+
+    /// The setup-sheet sentence. Our own words. No nested parentheses.
+    #[must_use]
+    pub fn sheet_line(&self) -> String {
+        if self.d_after {
+            format!("Tool change call {}, then D - stated by the machine", self.call)
+        } else {
+            format!("Tool change call {} after T and D - stated by the machine", self.call)
+        }
+    }
+}
+
 /// The Haas control generation stated by a machine file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -154,12 +207,13 @@ pub(crate) fn g_code_system(v: &Value) -> Result<Option<GCodeSystem>, String> {
 /// stated limit. `controller.g_code_system` is not in this list: the post
 /// reads it from the raw file (`script_props`). Listing it would mirror
 /// `lathe.mch` and change words the raw door does not write.
-pub(crate) const FACT_KEYS: [&str; 7] = [
+pub(crate) const FACT_KEYS: [&str; 8] = [
     "/controller/identity",
     "/controller/haas_control",
     "/tooling/tool_change",
     "/tooling/manual_change_verified",
     "/tooling/d_number",
+    "/tooling/change_call",
     "/tooling/max_tool_number",
     "/controller/work_offset_max",
 ];
@@ -271,4 +325,15 @@ pub(crate) fn d_number(v: &Value) -> Result<Option<DNumberRule>, String> {
         .map(|value| serde_json::from_value(value.clone()))
         .transpose()
         .map_err(|e| format!("machine file: tooling.d_number: {e}"))
+}
+
+/// #7077: `tooling.change_call`, an 840D subprogram name. Absent or null is unstated.
+pub(crate) fn change_call(v: &Value) -> Result<Option<ChangeCall>, String> {
+    let Some(value) = v.pointer("/tooling/change_call").filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let call: ChangeCall = serde_json::from_value(value.clone())
+        .map_err(|e| format!("machine file: tooling.change_call: {e}"))?;
+    call.validate()?;
+    Ok(Some(call))
 }

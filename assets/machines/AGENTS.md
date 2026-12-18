@@ -415,6 +415,20 @@ unstated capability into existence.
   (840D sl Fundamentals, section 6.6, "D number = cutting edge number").
   State `tool-number` only for a control set to free D numbers where the
   shop gives each tool the D number equal to its T number.
+- `tooling.change_call` (#7077, optional object) is the NC word a Siemens
+  840D installation calls to change the tool, for example
+  `{ "call": "L6", "d_after": true }`. It is not `tooling.tool_change`:
+  that key stays the physical procedure (`manual`, `manual-retract-top`
+  or `changer`). `call` is an 840D subprogram name: `L` and 1 to 7
+  digits, or a name whose first two characters are letters (or `_` and
+  a letter), then letters, digits or `_`, at most 32 characters. Any
+  other word refuses the file by name: a space, a semicolon, a
+  parenthesis, and also a one-letter NC address word such as `D0`,
+  `Z5`, `M30`, `G53` or `T2` (the control would run it as a command). `d_after` is a boolean;
+  unstated is false. Unstated object: the 840D post writes one block
+  `T n D M6`. Stated with `d_after` false: `T n D` then the call. Stated
+  with `d_after` true: `T n`, then the call, then `D`. The program header
+  and the setup sheet name the call.
 - `controller.work_offset_max` (#4088, optional whole number 1..255) is
   the highest work offset that the control holds. On a Heidenhain
   control it is the last row of the preset table (`PRESET.PR`): a table
@@ -496,6 +510,9 @@ ceiling), `spindleMax` rpm, `coolants[]`, `rotaries[]
 - `toolChangeMode`, when stated, is `manual`, `manual-retract-top` or `changer`.
 - `manualChangeVerified`, when stated, is the `tooling.manual_change_verified`
   object with its two booleans (`m92_is_change_position`, `halts_on_m0`).
+- `toolChangeCall`, when stated, is `{ "call": "<word>", "dAfter": true|false }`
+  from `tooling.change_call` (#7077). The Siemens 840D post writes that
+  word instead of `M6`. Absent when the file states no call.
 
 `rtcp` defaults to GEOMETRIC derivation: true iff some rotary states a
 direction that is not the Z column (z² < 0.99·(x²+y²+z²)) AND

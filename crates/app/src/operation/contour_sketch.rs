@@ -285,7 +285,7 @@ pub(super) fn generate_plan(
             let reg = apply_area_controls(verify_region.clone(), ctx.as_ref())?;
             match machining2d::closed_contour(&reg, &g_cp, spec_opt) {
                 Ok(mut sub) => {
-                    if let Some(m) = carried_top(&super::top_stock::contour_reach(&reg, false, d), &sub) {
+                    if let Some(m) = carried_top(&super::contour_travel::reach(&reg, false, d, &sub), &sub) {
                         g_cp.links.approach.material_top = Some(m);
                         max_carried = Some(max_carried.map_or(m, |p| p.max(m)));
                         sub = machining2d::closed_contour(&reg, &g_cp, spec_opt)?;
@@ -322,7 +322,7 @@ pub(super) fn generate_plan(
                 match first {
                     Ok(mut sub) => {
                         if let Some(m) = carried_top(
-                            &super::top_stock::contour_reach(&reg, eff_side == Side::Inside, d),
+                            &super::contour_travel::reach(&reg, eff_side == Side::Inside, d, &sub),
                             &sub,
                         ) {
                             c_cp.links.approach.material_top = Some(m);
