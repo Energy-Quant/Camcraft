@@ -23,6 +23,7 @@ pub mod mark;
 pub mod medial;
 pub mod parts;
 pub mod rings;
+pub mod rings_limit;
 pub mod rows;
 pub mod spiral;
 pub mod trace;
