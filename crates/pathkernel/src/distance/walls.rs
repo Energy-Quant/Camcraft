@@ -40,8 +40,17 @@ pub(super) fn dist(a: Point2, b: Point2) -> f64 {
     (a.x - b.x).hypot(a.y - b.y)
 }
 
-fn opposite(s: f64, t: f64) -> bool {
-    (s > 0.0 && t < 0.0) || (s < 0.0 && t > 0.0)
+/// The distance (mm) within which a wall point touches a line: a shortest
+/// path grazes a vertex on it (a shadow ray, a wall edge), not crosses it.
+/// It is far below [`crate::KERNEL_TOL`] and far above the rounding of the
+/// products (`docs/decisions/7646-distance-gaps.md`, number 1).
+const TOUCH: f64 = 1e-9;
+
+/// True when the points with the cross values `s` and `t` (`len` times their
+/// distance from a line) are on the two sides of it, neither one touching.
+fn opposite(s: f64, t: f64, len: f64) -> bool {
+    let e = TOUCH * len;
+    (s > e && t < -e) || (s < -e && t > e)
 }
 
 /// True when the line from the root to `x` leaves both wall neighbours of
@@ -49,7 +58,7 @@ fn opposite(s: f64, t: f64) -> bool {
 pub(super) fn tangent(r: &Root, x: Point2) -> bool {
     r.nb.is_none_or(|[a, b]| {
         let d = sub(x, r.at);
-        !opposite(cross(d, sub(a, r.at)), cross(d, sub(b, r.at)))
+        !opposite(cross(d, sub(a, r.at)), cross(d, sub(b, r.at)), d.x.hypot(d.y))
     })
 }
 
@@ -136,10 +145,33 @@ impl Walls {
                 }
             }
         }
-        if let Some(lost) = self.roots.iter().find(|r| !r.d.is_finite()) {
-            return Err(Refusal::new(Stage::Distance, FRONTS_NOT_REACHED).at(lost.at).fix("plan each piece of the clearing region from its own entry point"));
-        }
+        self.drop_unused()?;
         self.tree();
+        Ok(())
+    }
+
+    /// Drops the reflex vertices that no tangent path reaches: no shortest
+    /// path bends at one (the vertex of a round that S sees whole, as the
+    /// flattened round of a T corner). A dropped vertex that no kept root
+    /// sees is a place that the map does not reach: refused.
+    fn drop_unused(&mut self) -> Result<(), Refusal> {
+        let (mut at, mut keep, mut lost) = (Vec::with_capacity(self.roots.len()), Vec::new(), Vec::new());
+        for r in &self.roots {
+            at.push(keep.len());
+            if r.d.is_finite() {
+                keep.push(*r);
+            } else {
+                lost.push(*r);
+            }
+        }
+        // A parent is a reached root, so it is kept; its place moves up.
+        keep.iter_mut().for_each(|r| r.parent = r.parent.map(|u| at[u]));
+        self.roots = keep;
+        for l in lost {
+            if !(0..self.roots.len()).any(|i| self.sees(i, l.at)) {
+                return Err(Refusal::new(Stage::Distance, FRONTS_NOT_REACHED).at(l.at).fix("plan each piece of the clearing region from its own entry point"));
+            }
+        }
         Ok(())
     }
 
@@ -185,7 +217,8 @@ impl Walls {
                 return false;
             }
             let d = sub(b, a);
-            opposite(cross(d, sub(p, a)), cross(d, sub(q, a))) && opposite(cross(sub(q, p), sub(a, p)), cross(sub(q, p), sub(b, p)))
+            let e = sub(q, p);
+            opposite(cross(d, sub(p, a)), cross(d, sub(q, a)), d.x.hypot(d.y)) && opposite(cross(e, sub(a, p)), cross(e, sub(b, p)), e.x.hypot(e.y))
         })
     }
 

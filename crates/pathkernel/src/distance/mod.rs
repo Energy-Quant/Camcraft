@@ -7,6 +7,10 @@
 //! - Each front g = rho is a list of exact arcs: about S, or about a reflex
 //!   vertex (the last bend). Arcs about the vertices of a flattened island
 //!   arc are the polygon form of its involute; they join with a tangent.
+//! - A reflex vertex that no tangent path reaches is no bend of a shortest
+//!   path and is dropped (S sees a whole flattened round); a point within
+//!   1e-9 mm of a line touches it, so g has a value on a wall edge and on a
+//!   shadow ray (`docs/decisions/7646-distance-gaps.md`).
 //! - A refusal names its reason ([`FRONTS_NOT_REACHED`], [`DIST_TOO_MANY`],
 //!   ...).
 
