@@ -61,6 +61,9 @@ pub(in crate::egui_app) enum Cmd {
     Quit,
     /// Menu and keyboard only: flip perspective and orthographic (#434).
     Projection,
+    /// #6941: arm or close the viewport Measure tool (#5176). The Display
+    /// menu's row and the bare `I` key run it; Search commands lists it.
+    Measure,
     /// #4493: open the per-user Settings window. The ribbon's top band
     /// has its own Settings button (settings_drop.rs), so no ribbon cell.
     Settings,
@@ -328,6 +331,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::Paste => with_key("Paste the copied operation", c),
         Cmd::Quit => with_key("Quit the application", c),
         Cmd::Projection => with_key("Switch between perspective and orthographic projection", c),
+        Cmd::Measure => with_key("Measure features: click faces, edges and points in the view and read their sizes", c),
         Cmd::Settings => "Open the Settings window: appearance, graphics, graphics device and updates".into(),
         Cmd::ApplyCutRecipe => "Create an operation from a saved cut recipe".into(),
         Cmd::Nav(kind) => super::super::viewport_bar::tooltip(kind, state),

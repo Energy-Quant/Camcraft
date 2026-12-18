@@ -624,6 +624,12 @@
 "Each setup's alignment, work offset, fixtures and tool list are on its own          Setup page in the browser (Open page)." = "每个装夹的对齐、工件偏置、夹具和刀具列表都在浏览器中各自的装夹页面上（打开页面）。"
 "Edit the selected machine file (a shipped one saves as a copy)" = "编辑所选机床文件（随附文件另存为副本）"
 "Edit tool shape" = "编辑刀具形状"
+# #7414: 刀具参数的入口（属性摘要、刀具形状窗口）
+"Diameter, flute length and shank are edited on the tool library's Tool tab." = "直径、刃长和刀杆在刀具库的“刀具”选项卡中编辑。"
+"Open Tool tab" = "打开“刀具”选项卡"
+"a ball nose's corner radius is half its diameter: opens Diameter on the tool library's Tool tab" = "球头刀的圆角半径是直径的一半：在刀具库的“刀具”选项卡中打开直径"
+"open this field on the tool library's Tool tab" = "在刀具库的“刀具”选项卡中打开此字段"
+"open this tool in the tool library window on its Tool tab" = "在刀具库窗口的“刀具”选项卡中打开此刀具"
 "Electrode X size" = "电极 X 尺寸"
 "Electrode Y size" = "电极 Y 尺寸"
 "Empty all four feature rows." = "清空全部四个特征行。"

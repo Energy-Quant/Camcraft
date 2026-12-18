@@ -535,6 +535,13 @@ While a headless `generate` worker runs:
   path still match what was staged; if they changed, the result is discarded
   and `generate` answers with an error
   (`generate: <name> - discarded: the operation changed while it generated - generate it again`).
+- Deleting the target operation while its worker runs (`delete_operation`,
+  an `undo` of its add, or a rename) stops the generate. The call that
+  removed it answers first. Then `generate` answers at once with an error
+  (`generate: <name> - stopped: the operation was deleted or renamed while it generated`),
+  with a line `not generated: A, B` for the queued operations that it
+  leaves. The worker is cancelled as below and frees its slot when it
+  reaches its next cancel point.
 - Sending the JSON-RPC notification `notifications/cancelled` with
   `{ "requestId": <id> }` cancels a matching headless `generate`: remaining
   queued operations are cleared, no response is sent for the notification or
@@ -544,7 +551,8 @@ While a headless `generate` worker runs:
   3D Pocket ladder and the waterline rings at each Z level, the raster
   family (Parallel, Scallop, Blend and Swarf) at its next line, the Morph
   loft at its next level, the Pencil and Corner passes at their next edge
-  or run, and the start and post-rest boundaries of a generation job. A
+  or run, the shank and holder check of the verifier at each cut height,
+  and the start and post-rest boundaries of a generation job. A
   cancelled generator returns no toolpath. Other passes finish their
   current step before releasing the slot, so a second `generate` can be
   refused for a while. On standard input EOF, the server waits for a

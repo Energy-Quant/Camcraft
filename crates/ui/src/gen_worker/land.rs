@@ -17,7 +17,7 @@ use camcraft_app::model;
 use super::GENERATE_FAILED;
 use super::ended::job_end;
 use crate::mcp_generate::Landed as LiveLanded;
-use crate::state::{ErrorScope, State};
+use crate::state::{ErrorScope, State, UiTarget};
 
 impl State {
     /// Write a finished generation through the history, or show its
@@ -33,9 +33,10 @@ impl State {
                 // the Jobs tab keeps it until the operation generates again.
                 self.gen_jobs.ended.fail(name, "the operation changed while it generated");
                 self.gen_jobs.live.note(name, LiveLanded::Discarded);
-                self.refuse(
-                    ErrorScope::Operation,
+                self.report_generation_problem(
+                    name,
                     format!("generation of {name} discarded: the operation changed while it generated - generate it again"),
+                    background,
                 );
             }
             Landed::Written => {
@@ -73,14 +74,25 @@ impl State {
                 if !recorded {
                     self.gen_jobs.ended.fail(name, &err.to_string());
                 }
-                self.refuse(ErrorScope::Operation, format!("{GENERATE_FAILED} {err}"));
-                // #261 part 2: where the generator refused, if it said.
-                self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
-                // Part 3: the moves it had built, drawn as a ghost.
-                self.feedback_ghost = err.ghost().cloned();
+                if self.report_generation_problem(name, format!("{GENERATE_FAILED} {err}"), background) {
+                    // #261: the refusal's spot and the moves it had built.
+                    self.feedback_at = err.location().map(|p| [p.x, p.y, p.z]);
+                    self.feedback_ghost = err.ghost().cloned();
+                }
                 crate::issues_view::tell_in_issues(self, name);
             }
         }
+    }
+
+    /// Keep a background result visible without attaching its inline
+    /// refusal and viewport marks to another operation's page.
+    pub(super) fn report_generation_problem(&mut self, name: &str, message: String, background: bool) -> bool {
+        if background && !matches!(self.pane_target(), UiTarget::Operation(target) if target == name) {
+            *self.status = message;
+            return false;
+        }
+        self.refuse(ErrorScope::Operation, message);
+        true
     }
 
     /// For tests: land `result` for `name` as a run that read the live

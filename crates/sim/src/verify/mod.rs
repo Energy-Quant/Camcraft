@@ -209,6 +209,10 @@ mod entry_advice;
 mod excess;
 mod fine_bore;
 mod finish;
+pub use finish::rotary_ball_leave;
+// #7409: law (f) against the part grown by a rotary ball program's allowance.
+#[cfg(test)]
+mod finish_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -289,6 +293,9 @@ mod traverse_solids;
 mod swept;
 mod thread_bore;
 mod thread_opening;
+// #7461: the thread-wall grant is the cutting edge's on a cutting arc.
+#[cfg(test)]
+mod thread_wall_grant_tests;
 mod turn_cells;
 mod turn_hidden;
 mod types;

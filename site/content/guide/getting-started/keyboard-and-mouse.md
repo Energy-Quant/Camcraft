@@ -60,6 +60,7 @@ close button are **Cancel**.
 |---|---|---|
 | Frame the whole scene | F | F |
 | Switch perspective and orthographic | P | P |
+| Measure features: arm or close (outside a text field) | I | I |
 | Increase interface scale | Ctrl+Plus or Ctrl+Equals | Cmd+Plus or Cmd+Equals |
 | Decrease interface scale | Ctrl+Minus | Cmd+Minus |
 | Reset interface scale | Ctrl+0 | Cmd+0 |
@@ -76,13 +77,24 @@ close button are **Cancel**.
 | Frame all from the view compass | Left-click **Home** | Same |
 | Orbit from the view compass | Drag on the compass | Same |
 
+The Orbit and Pan rows are CamCraft's own mouse mapping, the default. To
+change what the middle and right buttons do, open **Settings > Navigation**
+and pick a **Mouse mapping**: Fusion, Onshape, SolidWorks, Creo, CATIA, NX,
+Inventor, Alias, Maya, Blender, Tinkercad, OpenSCAD, FreeCAD or HFSS. The
+list is the same as SolidCraft's, so both programs can use one mapping. The
+line under the list tells what the mouse does, and the hint line in the view
+follows the mapping. A left drag orbits in each mapping, unless the mapping
+gives that drag another action with Shift or Alt held. The choice is kept for
+you, not in the project.
+
 The Orbit, Pan and Zoom buttons latch a tool for a **physical mouse**. The
 tool owns a mouse drag with any mouse button. Direct touch and precision
 trackpad gestures do not use this latched mouse tool.
 
 A plain click on empty space in model mode clears the selection. A
-right-click in the viewport does not open a menu; it starts a pan, so a
-right-click with no movement does nothing.
+right-click in the viewport does not open a menu; it starts the right drag
+of the mouse mapping (a pan by default), so a right-click with no movement
+does nothing.
 
 ## Touchscreen and touchpad
 
@@ -183,7 +195,8 @@ These have no keyboard or mouse binding in the app today:
 - A shortcut for the ribbon's Paths and Deviate, or for the Setup
   groups (Setups, Stock, Origin, Tools).
 - Select all (Cmd+A or Ctrl+A) outside a text field.
-- Pan with Ctrl, Shift or Alt drag, or with the middle button alone.
+- In the default mouse mapping: pan with Ctrl, Shift or Alt drag, or with
+  the middle button alone. Other mappings have these.
 - Arrow keys to orbit or pan.
 - Escape or Enter in the machine editor and the tool shape editor. Both
   hold a draft that you type, so no key applies it or drops it: use

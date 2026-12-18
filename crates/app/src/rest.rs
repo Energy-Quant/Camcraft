@@ -57,6 +57,7 @@
 mod across;
 mod ahead;
 mod carried_cache;
+pub(crate) mod credit;
 mod pilots;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
@@ -78,6 +79,18 @@ use crate::machining2d::GenError;
 use crate::stock_sim::carry::Held;
 use crate::stock_sim::{self, Dexel, SimOp};
 use flecs_ecs::prelude::World;
+
+thread_local! {
+    static CARRIED_PRIOR_SWEEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many carried priors this thread has swept from the origin setup's
+/// block ([`PriorPlan::simulate`] of a plan that crosses a setup) - the
+/// pin that a regenerate with nothing upstream changed sweeps none.
+#[must_use]
+pub fn carried_prior_sweeps() -> u64 {
+    CARRIED_PRIOR_SWEEPS.with(std::cell::Cell::get)
+}
 /// What the program in front of one operation contributes: the grid it
 /// leaves standing (`None` when nothing before it has cut, so no mask
 /// is needed) and the digest of everything the mask depends on
@@ -193,6 +206,9 @@ pub struct PriorPlan {
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,
     /// Same-setup analytic box XY footprint (`None` otherwise).
     box_xy: Option<(f64, f64, f64, f64)>,
+    /// #7577: a crossing plan's grid in the world's store, keyed by
+    /// everything its sweep reads (`None`: swept fresh every read).
+    carried_grid: Option<stock_state::Keyed>,
 }
 
 impl PriorPlan {
@@ -219,10 +235,26 @@ impl PriorPlan {
     /// posed predecessor the column grid cannot cut) is the caller's
     /// "prior unknown" - the raw stock, never an acquittal.
     pub fn simulate(&self) -> Result<Dexel, String> {
+        if let stock_state::Source::Chain(plan) = &self.source {
+            return plan.simulate(stock_state::Kind::Left, true);
+        }
+        // #7577: a carried prior is read once per distinct input, not swept
+        // from the origin block by every generation that reads it.
+        match &self.carried_grid {
+            Some(grid) => grid.get_or(|| self.sweep_batch()),
+            None => self.sweep_batch(),
+        }
+    }
+
+    /// The batch plan swept from its first stock, uncached.
+    fn sweep_batch(&self) -> Result<Dexel, String> {
         let mut held = match &self.source {
             stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Left, true),
             stock_state::Source::Batch(held) => held.as_ref().clone(),
         };
+        if !self.carried.is_empty() {
+            CARRIED_PRIOR_SWEEPS.with(|n| n.set(n.get().saturating_add(1)));
+        }
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
@@ -354,7 +386,15 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
             else { stock_sim::carry::first_held(world, setup, min_r)? };
         stock_state::Source::Batch(Box::new(held))
     };
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy }))
+    // #7577: the crossing plan's key, over the chain with its paths (the
+    // key digests every cutting atom's moves).
+    let carried_grid = if crosses {
+        let full = chain_of(world, name, setup, true)?;
+        carried_cache::prior_key(world, &full, min_r).map(|k| stock_state::keyed(world, k))
+    } else {
+        None
+    };
+    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, carried_grid }))
 }
 
 /// The staleness story re-machining adds to `stale_reason`'s list of

@@ -13,9 +13,10 @@ use flecs_ecs::prelude::World;
 /// pre-drilled entry credit it (#103, #3902): its cut moves, the drill's
 /// radius and the cot of its point's half-angle. A drill that states no
 /// point (tip angle 0) is read as the standard 118-degree point: an
-/// unstated point must not credit full radius down to the tip (review
-/// S3). A 180-degree flat-bottom drill (#3902) explicitly states a flat
-/// point and credits the full radius down to its tip (`cone: None`).
+/// unstated point must not credit full radius down to the tip (review S3).
+/// With explicit flat credit, `cone` is `None`. The full radius ends at
+/// the bottom of the credited moves: the tip for a 180-degree drill, the
+/// raised face for a piloted counterbore or a reamer with a lead.
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -58,7 +59,7 @@ pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<Drill
         .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
         .map(|a| DrillAhead {
             radius: a.radius,
-            cone: if a.flat_drill { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
+            cone: if a.flat_bottom { None } else { a.cone.or(Some(STANDARD_POINT_COT)) },
             moves: a.moves,
         })
         .collect()

@@ -36,6 +36,11 @@ use flecs_ecs::prelude::World;
 mod common;
 use common::solid_part::{cap, circle, rect, walls};
 
+#[path = "through_drill_counterbore/named_setups.rs"]
+mod named_setups;
+#[path = "through_drill_counterbore/snapshot_credits.rs"]
+mod snapshot_credits;
+
 /// Plate 40 x 40 x 15: a Ø5.5 hole from the top (web 8.25..15) opening into a
 /// Ø9 counterbore from the bottom (0..8.25); a blind hole when `blind`.
 fn plate(blind: bool) -> Mesh {
@@ -84,10 +89,14 @@ fn drill_op(at: (f64, f64), through: bool, bottom: Option<f64>) -> OpParams {
 }
 
 fn world_with(mesh: Mesh) -> (World, History) {
+    world_with_import(ImportModel::from_mesh("part", mesh), 0.0)
+}
+
+fn world_with_import(import: ImportModel, stock_x: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let loc = Location { pos: camcraft_app::geometry::Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, import);
+    let loc = Location { pos: camcraft_app::geometry::Point3::new(stock_x, 0.0, -2.0), ..Default::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     let mut t = catalog().into_iter().find(|(n, _)| *n == "DR-0550").map(|(_, t)| t).expect("catalog");
     t.flute_len = 30.0; // reach past the 15 mm part: the reach law speaks first otherwise
@@ -166,8 +175,12 @@ fn plate_with(h: &[(f64, f64)], blind: bool) -> Mesh {
 /// 0.001 mm inside the true circle, in the middle of the first side's
 /// chord band: the mesh reads part there, the true hole does not (#7091).
 fn hole_centre() -> (f64, f64) {
-    let col = (-30.0 + 100.5 * CELL, -30.0 + 120.5 * CELL);
-    let a = std::f64::consts::PI / SIDES as f64;
+    chord_band_centre(CELL, SIDES)
+}
+
+fn chord_band_centre(pitch: f64, sides: usize) -> (f64, f64) {
+    let col = (-30.0 + 100.5 * pitch, -30.0 + 120.5 * pitch);
+    let a = std::f64::consts::PI / sides as f64;
     (col.0 - (2.75 - 0.001) * a.cos(), col.1 - (2.75 - 0.001) * a.sin())
 }
 

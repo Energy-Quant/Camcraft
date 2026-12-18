@@ -87,6 +87,36 @@ pub(super) enum Kind {
     Sure,
 }
 
+/// One content-keyed grid in the world's store (#7577): a crossing
+/// prior (`rest::PriorPlan` of a plan carried through a setup turn),
+/// served on a hit and swept by its caller only on a miss. Staged with the
+/// world, read on the job thread; the store is the world's own, so it is
+/// freed with the document and shared by every generation of it.
+pub(super) struct Keyed {
+    store: Arc<ChainStore>,
+    key: u64,
+}
+
+pub(super) fn keyed(world: &World, key: u64) -> Keyed {
+    Keyed { store: store::of(world), key }
+}
+
+impl Keyed {
+    /// The grid under the key, or `compute`'s, kept for the next read.
+    /// A failed or cancelled `compute` keeps nothing.
+    pub(super) fn get_or(&self, compute: impl FnOnce() -> Result<Dexel, String>) -> Result<Dexel, String> {
+        if let Some((_, Ok(hit))) = self.store.deepest(Kind::Left, self.key, &[self.key], false) {
+            return Ok((*hit).clone());
+        }
+        let dex = compute()?;
+        let mut pending = self.store.pending();
+        pending.push(Kind::Left, self.key, Ok(Arc::new(dex.clone())));
+        // A cancel between the sweep and the publish keeps nothing; the grid stands.
+        let _ = self.store.publish(Kind::Left, self.key, self.key, pending);
+        Ok(dex)
+    }
+}
+
 pub(super) enum Source {
     Batch(Box<Held>),
     Chain(Box<Plan>),

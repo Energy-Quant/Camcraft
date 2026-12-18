@@ -281,13 +281,13 @@ mod tests {
         let (x0, y0, cell, nx, ny) = (-9.0, -9.0, 0.5, 36, 36);
         let top = part_surface(&part, x0, y0, cell, nx, ny);
         let whole = hidden_rest(
-            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
             ScanBudget::SHIPPED, None, Some(&stock),
         )
         .expect("whole");
         let tight = ScanBudget { cells: 300, claims: 600, work: usize::MAX };
         let banded = hidden_rest(
-            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, 0.04,
+            &part, &segs, &arcs, &top, (x0, y0, cell), nx, ny, 3.0, (0.04, 0.0),
             tight, None, Some(&stock),
         )
         .expect("banded");

@@ -4,19 +4,29 @@
 //! unjudged. Provenance: the hole recogniser's circle fit to the wall's
 //! vertices (`drilling::analyze`); no vendor material.
 
+use super::{Deviation, Dexel, credit_through_bores};
 use crate::geometry::Triangle;
 use camcraft_sim::stock_sim::ThroughBore;
 use flecs_ecs::prelude::World;
 
+pub(super) type Credits = Vec<(ThroughBore, usize)>;
+
 /// The vertical through holes of `facets` (already in the verdict's
 /// frame), as bores the credit can check against the same facets.
-pub(super) fn through_bores(facets: &[Triangle]) -> Vec<ThroughBore> {
+fn through_bores(facets: &[Triangle]) -> Vec<ThroughBore> {
     let (holes, _, _) = crate::drilling::analyze(facets);
     holes
         .into_iter()
         .filter(|h| h.through)
         .map(|h| ThroughBore { x: h.xy.x, y: h.xy.y, r: h.radius, z_lo: h.floor_z, z_hi: h.entry_z })
         .collect()
+}
+
+/// Credit the chord band on the same lattice and model face that were judged.
+pub(super) fn credit_face(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], credited: &mut Credits) {
+    if dev.gouge_cells > 0 {
+        credited.extend(credit_through_bores(dev, dex, facets, &through_bores(facets)));
+    }
 }
 
 /// The not-judged line for the columns the credit cleared, one entry per

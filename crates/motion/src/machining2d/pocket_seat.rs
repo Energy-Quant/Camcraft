@@ -47,6 +47,7 @@ pub(super) fn pocket_seated_on(
         // Material exists that no legal tool position can reach.
         return Err(GenError::Invalid("pocket is narrower than the tool".into()));
     }
+    let notes = super::pocket_plan::narrow_piece_notes(region, off)?;
     let plan = plan_corner_reliefs(region, &center, off, relief)?;
-    pocket_over_with_relief(region, &center, p, Vec::new(), false, holes, &plan.reliefs, side, seam)
+    pocket_over_with_relief(region, &center, p, notes, false, holes, &plan.reliefs, side, seam)
 }

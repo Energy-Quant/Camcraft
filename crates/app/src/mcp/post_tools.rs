@@ -252,6 +252,8 @@ pub(super) fn post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
     if out.get("files").is_none() {
         out["files"] = json!([out.get("path").cloned().unwrap_or_else(|| json!(to))]);
     }
+    // #7222: the posted program's time by operation, as get_job reads it.
+    out["program_time"] = crate::program_time::program(&env.world).to_json();
     Ok(out)
 }
 

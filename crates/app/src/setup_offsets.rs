@@ -53,7 +53,7 @@ pub fn table(world: &World, setup: Option<&str>) -> Result<WorkOffsets, String> 
 /// so a frame that names the offset does no file I/O.
 pub fn table_of(post: &PostRef) -> Result<WorkOffsets, String> {
     if let PostRef::File(path) = post
-        && crate::session_files::post_text(path).is_none()
+        && crate::session_files::post_text(path).is_none() && !crate::posting::job::using_script_snapshot()
     {
         return file_table(path, post);
     }

@@ -39,6 +39,8 @@ pub(crate) fn summary(env: &Env) -> Value {
         "minutes": fnum(minutes),
         "cut_mm": fnum(cut),
         "rapid_mm": fnum(rapid),
+        // #7222: cutting, rapid and tool-change time by operation.
+        "program_time": crate::program_time::program(&env.world).to_json(),
     })
 }
 

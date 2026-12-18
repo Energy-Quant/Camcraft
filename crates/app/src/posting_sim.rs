@@ -63,6 +63,8 @@ pub const NOT_JUDGED: &str = "stock sim did not judge this program";
 pub struct SimClause {
     pub problem: Option<String>,
     pub not_judged: Option<String>,
+    /// Stable key for the sole identified operation of a multi-setup gouge.
+    pub operation: Option<String>,
 }
 
 /// Run the program sim and read its outcome for the gate. A void
@@ -87,10 +89,11 @@ fn judge_clause(world: &World) -> SimClause {
     // #1094: a stock source marked raw stock only, with no other model,
     // leaves nothing judged as the part - refused by name, never passed.
     if let Some(why) = crate::stock_source::nothing_judged(world) {
-        return SimClause { problem: Some(why), not_judged: None };
+        return SimClause { problem: Some(why), ..SimClause::default() };
     }
     match crate::stock_sim::simulate_for_post(world) {
-        Ok((dev, inherited, reach)) if dev.gouge_cells > 0 => {
+        Ok((dev, inherited, gouge)) if dev.gouge_cells > 0 => {
+            let reach = gouge.reach;
             let u = crate::units::of(world);
             // #7192: the worst is how far a column reaches INTO the part
             // (a wall sliver reads its width), the column's own height
@@ -122,20 +125,26 @@ fn judge_clause(world: &World) -> SimClause {
             // generation names the part it breaks into, and the way out.
             // #6545: and the ops whose moves reach the worst cell, so the
             // refusal never leaves the user hunting for the cause.
-            let moved = kept_moved(world)
-                .or_else(|| stock_edge_named(world))
-                .or_else(|| named::gouge_ops(world, worst_at))
-                .map(|why| format!(" - {why}"))
-                .unwrap_or_default();
+            let other = kept_moved(world).or_else(|| stock_edge_named(world));
+            let (names, operation) = if let Some(cell) = gouge.cell {
+                let (names, operation) = named::carried_gouge_ops(world, &cell);
+                (Some(names), operation)
+            } else if other.is_none() {
+                (named::gouge_ops(world, worst_at), None)
+            } else {
+                (None, None)
+            };
+            let detail: String = [other, names].into_iter().flatten().map(|why| format!(" - {why}")).collect();
             SimClause {
                 problem: Some(format!(
-                    "gouge: program cuts below the model in {} cell(s), worst {} {} into the part{at}{column}{}{moved}",
+                    "gouge: program cuts below the model in {} cell(s), worst {} {} into the part{at}{column}{}{detail}",
                     dev.gouge_cells,
                     crate::units::len(worst, u, 2),
                     u.suffix(),
                     crate::stock_source::gouge_hint(world, worst_at).unwrap_or_default() // #1094
                 )),
                 not_judged: inherited,
+                operation,
             }
         }
         // #2308: a cut too shallow for the sim's lattice (a part added
@@ -145,6 +154,7 @@ fn judge_clause(world: &World) -> SimClause {
         Ok((_, inherited, _)) => SimClause {
             problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
             not_judged: inherited,
+            operation: None,
         },
         Err(reason) => {
             let line = format!("{NOT_JUDGED}: {reason}");
@@ -162,6 +172,7 @@ fn judge_clause(world: &World) -> SimClause {
             SimClause {
                 problem,
                 not_judged: Some(line),
+                operation: None,
             }
         }
     }

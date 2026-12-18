@@ -47,7 +47,7 @@ column of fold groups with a status band at the top (see
 
 The tabs are:
 
-- {{ <icon name="sec-geometry" /> }} **Geometry:** the tool and what to cut. Pick faces, edges or loops in
+- **Geometry:** the tool and what to cut. Pick faces, edges or loops in
   the viewport, then set containment, offset, extension and extra or open
   boundaries where the kind has an area.
   With **Source** set to Selection, the **Align WCS (3-2-1)** button shows
@@ -55,14 +55,14 @@ The tabs are:
   and a vertex or bore). Rotary Flow, Rotary Guided, Multi-Axis Contour, Wire Contour,
   Sinker Burn and Sinker Side Burn take no such picks, so they show no
   button.
-- {{ <icon name="sec-heights" /> }} **Heights:** clearance, retract, top and bottom heights, and where each
+- **Heights:** clearance, retract, top and bottom heights, and where each
   is measured from.
-- {{ <icon name="sec-passes" /> }} **Passes:** stepover, stepdown, stock to leave and the kind's own
+- **Passes:** stepover, stepdown, stock to leave and the kind's own
   strategy settings.
-- {{ <icon name="sec-leads" /> }} **Lead in / Lead out:** how the tool enters, moves between levels and
+- **Lead in / Lead out:** how the tool enters, moves between levels and
   leaves the cut, and the links between cuts.
-- {{ <icon name="sec-feeds" /> }} **Feeds:** spindle speed and feed rates.
-- {{ <icon name="sec-machine" /> }} **Machine:** only on the few kinds that drive a machine function of
+- **Feeds:** spindle speed and feed rates.
+- **Machine:** only on the few kinds that drive a machine function of
   their own.
 
 Edits on a page are pending until you click **Apply** or {{ <icon name="act-generate" /> }} **Generate**.

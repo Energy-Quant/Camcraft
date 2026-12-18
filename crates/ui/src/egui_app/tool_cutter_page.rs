@@ -83,6 +83,8 @@ fn cutter_controls(ui: &mut Ui, state: &mut State, u: Unit) {
             Err(why) => state.refuse(ErrorScope::Tool, format!("cutter not changed: {why}")),
         }
     }
+    // #7414: where the tool's own numbers are edited.
+    super::tool_summary::numbers_note_in_column(ui, state);
 }
 
 /// The points table and the flat side view, with the live refusal.

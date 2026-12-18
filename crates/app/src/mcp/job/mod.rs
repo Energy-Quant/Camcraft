@@ -208,6 +208,8 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "profiles": super::sketch_tools::profiles_view(env),
         "tools": tools,
         "operations": ops,
+        // #7222: cutting, rapid and tool-change time by operation.
+        "program_time": crate::program_time::program(w).to_json(),
         "program_entries": program_entries,
         "machine": machine_view(w),
         "can_undo": env.history.can_undo(),

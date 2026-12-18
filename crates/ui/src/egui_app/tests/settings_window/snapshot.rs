@@ -7,6 +7,8 @@
 //! Provenance: our own tests over our own window; no vendor material.
 
 use super::*;
+use crate::egui_app::nav_presets;
+use crate::egui_app::settings_navigation::MOUSE_MAPPING;
 
 /// Every setting of every page, as the state holds it.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +25,7 @@ pub(super) struct Values {
     offline: bool,
     updates: bool,
     toolbar: Option<Vec<String>>,
+    mapping: Option<String>,
     cadmpeg: Option<String>,
     notice: Option<String>,
 }
@@ -42,6 +45,7 @@ pub(super) fn values(h: &H) -> Values {
         offline: st.ai_chat.offline_only,
         updates: st.check_for_updates,
         toolbar: st.viewport_toolbar.clone(),
+        mapping: st.mouse_mapping.clone(),
         cadmpeg: st.cadmpeg_path(),
         notice: st.update_available.as_ref().map(|r| r.version.clone()),
     }
@@ -109,6 +113,8 @@ fn change_every_page(h: &mut H, dir: &std::path::Path) {
     tab(h, Section::Toolbar);
     h.query_all_by_role_and_label(Role::Button, "Remove").next().expect("a Remove row").click();
     h.run_steps(3);
+    tab(h, Section::Navigation);
+    pick(h, MOUSE_MAPPING, nav_presets::preset(Some("fusion")).label);
     tab(h, Section::Updates);
     h.get_by_label(settings::CHECK_FOR_UPDATES).click();
     h.run_steps(2);
@@ -153,6 +159,7 @@ fn cancel_puts_every_setting_back_and_writes_nothing() {
         ("offline", changed.offline == before.offline),
         ("updates", changed.updates == before.updates),
         ("toolbar", changed.toolbar == before.toolbar),
+        ("mapping", changed.mapping == before.mapping),
         ("cadmpeg", changed.cadmpeg == before.cadmpeg),
         ("notice", changed.notice == before.notice),
     ] {
@@ -229,6 +236,7 @@ fn ok_writes_every_change_and_closes() {
     );
     assert_eq!((p.skip_tool_holders, p.ai_offline_only, p.check_for_updates), (true, true, false));
     assert_eq!((p.viewport_toolbar, p.cadmpeg_path), (changed.toolbar, changed.cadmpeg));
+    assert_eq!(p.mouse_mapping.as_deref(), Some("fusion"));
     assert_eq!(h.state().state.history.is_dirty(), dirty, "a setting is not an unsaved change");
 }
 

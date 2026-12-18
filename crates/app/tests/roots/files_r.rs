@@ -53,6 +53,12 @@ mod f0_rotary_flow_band;
 mod f0_rotary_flow_lap;
 #[path = "../rotary_flow_sides.rs"]
 mod f0_rotary_flow_sides;
+#[path = "../rotary_flow_stepdown.rs"]
+mod f0_rotary_flow_stepdown;
+#[path = "../rotary_leave.rs"]
+mod f0_rotary_leave;
+#[path = "../rotary_leave_review.rs"]
+mod f0_rotary_leave_review;
 #[path = "../rotary_letter.rs"]
 mod f0_rotary_letter;
 #[path = "../rotary_parallel_keyway.rs"]

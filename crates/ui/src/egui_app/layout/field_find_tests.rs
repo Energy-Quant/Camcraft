@@ -166,3 +166,28 @@ fn a_row_outside_an_operation_page_never_answers_the_request() {
     pass(&ctx, |ui| assert!(!take(ui.ctx(), "Stepdown"), "the page is not drawn in this frame"));
     assert_eq!(open_requests(&ctx), 1);
 }
+
+/// #7414: a page that answers only its own requests (the tool library's
+/// Tool tab) leaves an operation's request alone, and its own request
+/// answers there and nowhere else.
+#[test]
+fn an_own_page_answers_only_its_own_request() {
+    let ctx = asked();
+    pass(&ctx, |ui| {
+        assert_eq!(on_own_page(ui.ctx(), "Tool tab"), None);
+        assert!(!take(ui.ctx(), "Stepdown"), "the Tool tab does not answer the operation's request");
+    });
+    assert_eq!(open_requests(&ctx), 1, "the operation's request stays open");
+    assert!(page(&ctx, "Op", Row::Drawn).1, "its operation page still answers it");
+
+    let ctx = Context::default();
+    pass(&ctx, |_| {});
+    request_on(&ctx, "Stepdown", "Tool tab");
+    pass(&ctx, |ui| assert!(!take(ui.ctx(), "Stepdown"), "no row answers before its page drew"));
+    pass(&ctx, |ui| {
+        assert_eq!(on_own_page(ui.ctx(), "Tool tab"), None);
+        assert!(take(ui.ctx(), "Stepdown"), "the Tool tab answers its own request");
+    });
+    assert!(!page(&ctx, "Op", Row::Drawn).1, "an operation page does not answer it");
+    assert_eq!(open_requests(&ctx), 0, "an operation page drawn meanwhile ends it as a left page");
+}

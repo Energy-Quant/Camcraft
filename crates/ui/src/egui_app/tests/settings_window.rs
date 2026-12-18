@@ -392,3 +392,6 @@ mod kit_pages;
 mod planner_row;
 #[path = "settings_window/toolbar_page.rs"]
 mod toolbar_page;
+// #7549: the mouse mapping row.
+#[path = "settings_window/navigation_page.rs"]
+mod navigation_page;

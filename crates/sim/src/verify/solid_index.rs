@@ -206,16 +206,18 @@ impl<'a> SolidIndex<'a> {
                         // #1071: a thread being cut into its own minor wall;
                         // #2400: a declared inside-corner relief corridor.
                         let radius = a.rho_max() + grow;
-                        // The slot-opening (#5260) and mouth grants are the
-                        // cutting edge's on a cutting arc only (`cut_opening`):
-                        // a shank, holder or rapid on those facets convicts.
+                        // The slot-opening (#5260), mouth and thread-wall
+                        // (#7461) grants are the cutting edge's on a cutting
+                        // arc only (`cut_opening`): a shank, holder, rapid or
+                        // straight feed on those facets convicts.
                         let opening = cut_opening && self.thread_openings.get(&(f as usize)).is_some_and(|holes| {
                             holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_opening(p0, q0, radius, allow)))
                         });
                         let mouth = cut_opening && self.thread_mouths.get(&(f as usize)).is_some_and(|holes| {
                             holes.iter().any(|&i| bores.get(i).is_some_and(|b| b.holds_mouth(&self.facets[f as usize], p0, q0, radius, allow)))
                         });
-                        let threaded = upright && (opening || mouth || excused(bores, &self.facets[f as usize], p0, q0, radius, allow));
+                        let wall = cut_opening && excused(bores, &self.facets[f as usize], p0, q0, radius, allow);
+                        let threaded = upright && (opening || mouth || wall);
                         let relieved = upright && tri_in_zone(&self.facets[f as usize], p0, q0, a.rho_max() + grow,
                             [p0.z.min(q0.z) + a.z0, p0.z.max(q0.z) + a.z1], allow, reliefs);
                         if pen > ex + allow && !threaded && !relieved {

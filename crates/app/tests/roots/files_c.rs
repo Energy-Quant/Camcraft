@@ -31,6 +31,8 @@ mod f0_carried_fixture_side_exact;
 mod f0_carried_fixtures_cache;
 #[path = "../carried_stock_entry.rs"]
 mod f0_carried_stock_entry;
+#[path = "../carried_turned_cache.rs"]
+mod f0_carried_turned_cache;
 #[path = "../carried_verify.rs"]
 mod f0_carried_verify;
 #[path = "../carvera_machines.rs"]

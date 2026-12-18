@@ -134,7 +134,7 @@ pub(super) fn pocket_avoid_seated_on(
     pocket_avoid_over(
         &base_center,
         p,
-        Vec::new(),
+        super::pocket_plan::narrow_piece_notes(region, off)?,
         false,
         &relief_plan.reliefs,
         avoid,

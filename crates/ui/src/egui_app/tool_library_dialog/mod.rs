@@ -92,6 +92,7 @@ pub(crate) use window::page_height;
 use egui::Ui;
 
 use crate::actions;
+use crate::egui_app::layout::field_find;
 use crate::state::{LibraryPage, State, ToolEditorTab, UiTarget};
 
 /// The window's title, and its AccessKit name.
@@ -265,6 +266,13 @@ enum After {
 /// on the left, the preview on the right. The draft is swapped into
 /// `tool_ui` only while it is drawn (`with_library_draft`).
 fn editor(ui: &mut Ui, state: &mut State) {
+    // #7414: a door asked for one row: the Tool tab focuses it as it draws.
+    // The request belongs to this tool's Tool tab (#7202's owner model).
+    if let Some(e) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut())
+        && let Some(field) = e.focus.take()
+    {
+        field_find::request_on(ui.ctx(), field, &find_page(&e.draft.name));
+    }
     let changed = state.library_draft_changed();
     let after = state
         .with_library_draft(|state, face| {
@@ -323,6 +331,13 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
     });
     ui.separator();
     help::show(ui, note);
+    // #7414: the Tool tab answers its own field request, before its rows;
+    // a field that never took the focus is named, as on the operation page.
+    if *tab == ToolEditorTab::Tool
+        && let Some(field) = field_find::on_own_page(ui.ctx(), &find_page(&state.tool_ui.name))
+    {
+        *state.status = format!("Field search: {field} did not take the focus");
+    }
     // Each tab keeps its own scroll offset: the taller Recipes rows (#6137)
     // do not inherit the Tool tab's offset, and a tab shows where it was left.
     let salt = match *tab {
@@ -345,6 +360,12 @@ fn tabs(ui: &mut Ui, state: &mut State, tab: &mut ToolEditorTab, col_h: f32, not
             }
         });
     shape
+}
+
+/// The field search's page key of `tool`'s Tool tab: apart from the
+/// operation pages, which use the operation's name.
+fn find_page(tool: &str) -> String {
+    format!("tool library: Tool tab: {tool}")
 }
 
 /// "Edit tool shape": the shape window edits through Properties' draft

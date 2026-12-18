@@ -11,7 +11,9 @@ use super::checks::{Check, CheckRow, Verdict};
 /// Put the housing line on the Collision and Fixture rows. A row that
 /// would pass did not run in full: it reads "did not run", the line first
 /// so a truncated row still shows it. A failed row stays failed and a row
-/// that did not run keeps its cause; each gets the line as a note.
+/// that did not run keeps its cause; each gets the line as a note. A
+/// Fixture row that is "partly checked" (#6372, a body was skipped) stays
+/// "partly checked" with its cause, and gets the line as a note too.
 pub(crate) fn apply(rows: &mut [CheckRow], line: Option<&str>) {
     let Some(line) = line else { return };
     for row in rows.iter_mut().filter(|r| matches!(r.check, Check::Collision | Check::Fixture)) {

@@ -29,6 +29,7 @@ pub(super) fn checked_input(m: &Value) -> Result<Cow<'_, Value>, String> {
         installation::max_tool_number(m)?;
         installation::work_offset_max(m)?;
         installation::d_number(m)?;
+        installation::change_call(m)?;
     }
     Ok(Cow::Borrowed(m))
 }
@@ -73,6 +74,9 @@ pub(super) fn mirror(m: &Machine, out: &mut Map<String, Value>) {
     }
     if let Some(rule) = m.d_number {
         out.entry("tooling").or_insert_with(|| json!({}))["d_number"] = json!(rule.word());
+    }
+    if let Some(call) = &m.change_call {
+        out.entry("tooling").or_insert_with(|| json!({}))["change_call"] = json!(call);
     }
     // #4292: the stated spindle direction output; absent when unstated.
     if let Some(b) = m.spindle_direction_output {
@@ -182,5 +186,11 @@ pub(super) fn script_props(m: &Value, props: &mut Value) {
     // #4143: the stated D rule ("first-edge" / "tool-number"); absent when unstated.
     if let Some(rule) = m.pointer("/tooling/d_number").and_then(Value::as_str) {
         props["dNumber"] = json!(rule);
+    }
+    // #7077: the stated tool-change call. Absent when unstated, so a script
+    // that does not read it posts as before. The loader already refused a
+    // word that is not one safe block.
+    if let Ok(Some(call)) = installation::change_call(m) {
+        props["toolChangeCall"] = json!({ "call": call.call, "dAfter": call.d_after });
     }
 }

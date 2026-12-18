@@ -377,5 +377,5 @@ fn ui_step_reimport_saves_new_source_and_undo_redo_restores_each_source() {
 
 /// The reason of the last failed import: the Issues card's row, not the bar.
 fn import_cause(state: &State) -> String {
-    state.import_failure.as_ref().map(|f| f.cause()).unwrap_or_default()
+    state.import_failure().as_ref().map(|f| f.cause()).unwrap_or_default()
 }

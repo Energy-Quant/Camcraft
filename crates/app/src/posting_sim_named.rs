@@ -9,12 +9,13 @@
 //! program order, each op that has a feed or plunge move within the tool
 //! radius of the cell's XY with its tip at or below the cell's sim height.
 //! It only ADDS words to a refusal that already blocks: it never decides
-//! whether the program is safe. A program that spans setups held
-//! differently is read in a frame the cached moves are not in, so it is
-//! left unnamed rather than named wrongly.
+//! whether the program is safe. For a program across setups it carries
+//! the cell into each operation's frame and tests its cutter on that column.
 
+use flecs_ecs::prelude::World;
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
+use crate::stock_sim::{self, Dexel, GougeCell, Planned, SimOp};
 
 /// Slack for the tip test and the radius test, mm (a micron lattice).
 const EPS: f64 = 1e-4;
@@ -85,41 +86,91 @@ fn reaches(moves: &[Move], radius: f64, at: Point3) -> Option<bool> {
 /// One planned op as the naming reads it.
 pub(super) struct Entry<'a> {
     pub name: &'a str,
-    pub setup: Option<&'a str>,
     pub moves: &'a [Move],
     pub radius: f64,
 }
 
-/// ` - reached by <ops>` text for the ops that reach `at`: `None` when none
-/// does, when the entries are not all in one setup frame, or when any move
-/// could not be read.
+/// List the ops that reach `at` when the verdict has one setup frame.
+/// Return `None` if none does or if a move could not be read.
 pub(super) fn names_for(entries: &[Entry], at: Point3) -> Option<String> {
-    let first = entries.first()?;
-    if entries.iter().any(|e| e.setup != first.setup) {
-        return None;
-    }
     let mut names: Vec<&str> = Vec::new();
     for e in entries {
         if reaches(e.moves, e.radius, at)? {
             names.push(e.name);
         }
     }
+    listed(&names)
+}
+
+fn listed<S: std::borrow::Borrow<str>>(names: &[S]) -> Option<String> {
     if names.is_empty() {
         return None;
     }
     let more = names.len().saturating_sub(MAX_NAMES);
-    names.truncate(MAX_NAMES);
     let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
-    Some(format!("reached by {}{tail}", names.join(", ")))
+    Some(format!("reached by {}{tail}", names[..names.len().min(MAX_NAMES)].join(", ")))
 }
 
 /// The naming for the program in `world`, read from the plan the sim walked.
-pub(super) fn gouge_ops(world: &flecs_ecs::prelude::World, at: Option<Point3>) -> Option<String> {
+pub(super) fn gouge_ops(world: &World, at: Option<Point3>) -> Option<String> {
     let at = at?;
     let planned = crate::stock_sim::plan_program(world).ok()?;
     let entries: Vec<Entry> =
-        planned.iter().map(|p| Entry { name: &p.name, setup: p.setup.as_deref(), moves: &p.moves, radius: p.radius }).collect();
+        planned.iter().map(|p| Entry { name: &p.name, moves: &p.moves, radius: p.radius }).collect();
     names_for(&entries, at)
+}
+
+/// One stock column at the cell's centre, in the operation's own frame.
+/// Run the same cutter atoms the column verdict uses, including each
+/// move's depth along its path and the tool's profile at the cell.
+fn reaches_carried(op: &Planned, at: Point3, size: f64) -> bool {
+    let half = size * 0.5;
+    let Ok(mut dex) = Dexel::block(at.x - half, at.y - half, at.x + half, at.y + half, at.z + 1.0, size) else {
+        return false;
+    };
+    if dex.nx != 1 || dex.ny != 1 || dex.stock_z <= at.z + EPS {
+        return false;
+    }
+    // This probe has no stock to carry. Setting its top drops the carry history.
+    dex.set(0, dex.stock_z);
+    let cut = if let Some(e) = &op.electrode {
+        if e.outline.is_empty() {
+            stock_sim::simulate_box(&mut dex, &op.moves, e.half[0], e.half[1], e.gap)
+        } else {
+            stock_sim::simulate_outline(&mut dex, &op.moves, &e.outline, e.gap)
+        }
+    } else {
+        stock_sim::simulate(&mut dex, &[SimOp {
+            moves: &op.moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner,
+        }])
+    };
+    cut.is_ok() && dex.top_at(0) <= at.z + EPS
+}
+
+/// Keep the stable key for selection only if the cell identifies one op.
+pub(super) fn carried_gouge_ops(world: &World, cell: &GougeCell) -> (String, Option<String>) {
+    carried_matches(world, cell).unwrap_or_else(|| ("no operation could be identified at this cell".to_owned(), None))
+}
+
+fn carried_matches(world: &World, cell: &GougeCell) -> Option<(String, Option<String>)> {
+    let at = cell.at?;
+    let frame = cell.frame.as_deref()?;
+    let planned = stock_sim::plan_program(world).ok()?;
+    let mut keys = Vec::new();
+    let mut names = Vec::new();
+    for op in planned.get(cell.ops.clone())? {
+        let Some(setup) = crate::setup::effective(world, op.setup.as_deref()) else { continue };
+        let Ok(at) = crate::setup_relative::carry_point(world, frame, &setup, at) else { continue };
+        if reaches_carried(op, at, cell.size) {
+            let label = crate::model::find_by_name(world, &op.name)
+                .map_or_else(|| op.name.clone(), |e| crate::model::operation_label(world, &op.name, &e));
+            // A semicolon followed by a space separates post problems.
+            names.push(format!("{label} (setup {setup})").replace("; ", ";\u{a0}"));
+            keys.push(op.name.clone());
+        }
+    }
+    let one = (keys.len() == 1).then(|| keys.remove(0));
+    Some((listed(&names)?, one))
 }
 
 #[cfg(test)]
@@ -157,20 +208,16 @@ mod tests {
         assert_eq!(reaches(&[arc], 0.5, off), Some(false), "2.8 mm off the arc");
         let xz = arc.with_arc_in(crate::geo2d::Point2::new(0.0, 0.0), true, ArcPlane::Xz);
         assert_eq!(reaches(&[xz], 0.5, on), None, "an arc in another plane is not read");
-        let e = [Entry { name: "A", setup: None, moves: &[xz], radius: 0.5 }];
+        let e = [Entry { name: "A", moves: &[xz], radius: 0.5 }];
         assert_eq!(names_for(&e, on), None, "so nothing is named");
     }
 
     #[test]
-    fn ops_in_two_setups_are_not_named() {
+    fn names_for_a_single_frame_stay_in_program_order() {
         let m = plunge();
         let at = Point3::new(0.0, 0.0, -1.0);
-        let one = [Entry { name: "A", setup: Some("Top"), moves: &m, radius: 2.0 }, Entry { name: "B", setup: Some("Top"), moves: &m, radius: 2.0 }];
+        let one = [Entry { name: "A", moves: &m, radius: 2.0 }, Entry { name: "B", moves: &m, radius: 2.0 }];
         assert_eq!(names_for(&one, at).as_deref(), Some("reached by A, B"));
-        let two = [Entry { name: "A", setup: Some("Top"), moves: &m, radius: 2.0 }, Entry { name: "B", setup: Some("Bottom"), moves: &m, radius: 2.0 }];
-        assert_eq!(names_for(&two, at), None, "frames differ: name nothing");
-        let none_vs_some = [Entry { name: "A", setup: None, moves: &m, radius: 2.0 }, Entry { name: "B", setup: Some("Top"), moves: &m, radius: 2.0 }];
-        assert_eq!(names_for(&none_vs_some, at), None);
         assert_eq!(names_for(&[], at), None, "an empty plan names nothing");
     }
 
@@ -178,8 +225,35 @@ mod tests {
     fn a_long_list_is_capped() {
         let m = plunge();
         let names: Vec<String> = (0..8).map(|i| format!("Op{i}")).collect();
-        let e: Vec<Entry> = names.iter().map(|n| Entry { name: n, setup: None, moves: &m, radius: 2.0 }).collect();
-        let text = names_for(&e, Point3::new(0.0, 0.0, -1.0)).expect("named");
-        assert_eq!(text, "reached by Op0, Op1, Op2, Op3, Op4 and 3 more");
+        let e: Vec<Entry> = names.iter().map(|n| Entry { name: n, moves: &m, radius: 2.0 }).collect();
+        let at = Point3::new(0.0, 0.0, -1.0);
+        assert_eq!(names_for(&e[..4], at).as_deref(), Some("reached by Op0, Op1, Op2, Op3"));
+        assert_eq!(names_for(&e[..5], at).as_deref(), Some("reached by Op0, Op1, Op2, Op3, Op4"));
+        assert_eq!(names_for(&e[..6], at).as_deref(), Some("reached by Op0, Op1, Op2, Op3, Op4 and 1 more"));
+        assert_eq!(names_for(&e, at).as_deref(), Some("reached by Op0, Op1, Op2, Op3, Op4 and 3 more"));
+    }
+
+    #[test]
+    fn carried_reach_checks_depth_where_the_cutter_covers_the_cell() {
+        let mut op = Planned {
+            name: "mill".into(),
+            moves: vec![feed((0.0, 0.0, 5.0), (10.0, 0.0, 0.0))],
+            radius: 2.0,
+            ball: false, cone: None, corner: None, setup: None, rotary: None, lathe: None,
+            breaks: Vec::new(), walled: false, auto_edges: false, mark: None, electrode: None,
+            drill: false, undercut: None, corner_reliefs: Vec::new(),
+        };
+        let at = |z| Point3::new(0.0, 0.0, z);
+        // The descending end mill is at Z 4 when its rim leaves this cell.
+        assert!(!reaches_carried(&op, at(3.999), 0.25));
+        assert!(reaches_carried(&op, at(4.0), 0.25));
+        assert!(reaches_carried(&op, at(4.001), 0.25));
+
+        op.moves = vec![feed((1.0, 0.0, 5.0), (1.0, 0.0, 0.0))];
+        op.cone = Some(1.0);
+        // The 45-degree cone stands 1 mm above its tip at the cell.
+        assert!(!reaches_carried(&op, at(0.999), 0.25));
+        assert!(reaches_carried(&op, at(1.0), 0.25));
+        assert!(reaches_carried(&op, at(1.001), 0.25));
     }
 }

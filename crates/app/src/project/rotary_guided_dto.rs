@@ -36,6 +36,10 @@ pub struct RotaryGuidedDto {
     /// else the fit (the twins' law).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stated_axis: Option<[f64; 3]>,
+    /// #7409: the radial stock to leave, mm; absent is 0, the program
+    /// on the part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_to_leave: Option<f64>,
 }
 
 impl RotaryGuidedDto {
@@ -51,6 +55,7 @@ impl RotaryGuidedDto {
             plunge_feed,
             climb,
             lateral_shift,
+            stock_to_leave,
             axial_window,
             lead_deg,
             lag_deg,
@@ -77,6 +82,7 @@ impl RotaryGuidedDto {
             lag_deg: *lag_deg,
             max_tilt_deg: *max_tilt_deg,
             stated_axis: *stated_axis,
+            stock_to_leave: (*stock_to_leave != 0.0).then_some(*stock_to_leave),
         }
     }
 
@@ -90,6 +96,7 @@ impl RotaryGuidedDto {
             plunge_feed: self.plunge_feed,
             climb: self.climb,
             lateral_shift: self.lateral_shift.unwrap_or(0.0),
+            stock_to_leave: self.stock_to_leave.unwrap_or(0.0),
             axial_window: self.axial_window,
             lead_deg: self.lead_deg,
             lag_deg: self.lag_deg,

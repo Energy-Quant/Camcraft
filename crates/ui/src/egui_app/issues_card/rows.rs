@@ -279,7 +279,7 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
 /// #5955: the row of a failed import, until an import lands or the
 /// document is switched.
 fn import_row(state: &State) -> Option<IssueRow> {
-    let f = state.import_failure.as_ref()?;
+    let f = state.import_failure().as_ref()?;
     Some(row(Level::Failed, f.cause(), Fix::ShowImportFailure))
 }
 

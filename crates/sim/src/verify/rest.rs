@@ -208,7 +208,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             self.sliced.set(self.sliced.get().saturating_add(1));
             let s = crate::geometry::slice::material_above_of(facets, self.bodies, z)
                 .ok()
-                .map(|r| Rc::new(IndexedSlice::new(r)))?;
+                .and_then(|r| IndexedSlice::new(r).map(Rc::new))?;
             if let Some(k) = slab {
                 self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone());
             }
@@ -245,7 +245,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         self.sliced.set(self.sliced.get().saturating_add(1));
         crate::geometry::slice::material_above_of(facets, self.bodies, z)
             .ok()
-            .map(|r| Rc::new(IndexedSlice::new(r)))
+            .and_then(|r| IndexedSlice::new(r).map(Rc::new))
     }
 
     /// How many model sections were sliced (#3831); the tests read it.

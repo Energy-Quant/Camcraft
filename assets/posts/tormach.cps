@@ -54,6 +54,7 @@ declaredOptions = {
   optionalStop: { type: "boolean", title: "Optional stop (M1)", group: "Behavior", description: "Write M1 before tool changes after the first operation", default: false },
   probeCheckStop: { type: "boolean", title: "Stop after a measure-only probe (M0)", group: "Behavior", description: "Stop (M0) after each measure-only probe operation whose result is in tolerance; a result out of tolerance always ends the program (M2)", default: false },
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
+  probeLogFile: { type: "string", title: "Probe results log file", group: "Probing", description: "File name for the probe result summary (LOGOPEN / LOG); empty writes the summary on screen only", default: "" },
 };
 afterModes = true; // #1532: reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
 rotariesBeforeTraverse = true; // #3100: each section turns A at the safe Z (G53 G0 Z, then G0 A) before its first X/Y traverse (indexFor, xyFirst); pinned by posting_rotaries_first.rs
@@ -448,6 +449,7 @@ function onOpen() {
   note(headTitle(nm));
   invertedNotes();
   writeHeaderExtras();
+  probeLogHeader();      // #7108
   block([inch ? "G20" : "G21", "G17", "G90", "G91.1", "G94", "G40", "G49", "G80"]);
   block(["G64", blendP()]);
   var z = safeZ();
@@ -1747,7 +1749,9 @@ function onProbeResult() {
     var ex = a.Expected - org[ai];
     var op = ex < 0 ? "+" : "-";
     block(["#" + (dev + i) + "=[" + mean + op + fu(Math.abs(ex)) + "]"]);
+    var kept = -1;
     if (!setOffset) {
+      kept = probeKeep(a.Axis, mean, dev + i, ex, p.Tolerance);  // #7108
       // #575, #6140: in a measure-only op, report the deviation before the
       // tolerance test so an out-of-tolerance M2 still shows the value, in
       // the program's own unit (the G20/G21 onOpen wrote). #6142: inside
@@ -1759,6 +1763,7 @@ function onProbeResult() {
     }
     var o = nextO();
     block([o, "if", "[[#<_task> EQ 1] AND [ABS[#" + (dev + i) + "] GT " + fu(p.Tolerance) + "]]"]);
+    probeSummary(kept, true);  // #7108: the results so far, before the stop
     block(["(MSG, PROBE " + a.Axis + " OUT OF TOLERANCE" + (setOffset ? "" : " - CHECK DEBUG") + ")"]);
     block(["M2"]);
     block([o, "endif"]);
@@ -1805,6 +1810,7 @@ function onProbeResult() {
       var rotA = "[#" + (5210 + 20 * wcsIndex) + " NE 0]";
       var g = nextO();
       block([g, "if", tgt === wcsIndex ? rotA : "[" + rotA + " OR [#" + (5210 + 20 * tgt) + " NE 0]]"]);
+      probeSummaryTask(true);  // #7108: this test is not a #<_task> test
       block(["(MSG, PROBE: " + wcsWord + (tgt === wcsIndex ? "" : " OR " + workOffsetName(tgt)) + " XY ROTATION NOT ZERO - NO OFFSET WRITTEN)"]);
       block(["M2"]);
       block([g, "endif"]);
@@ -1851,6 +1857,92 @@ function onProbeResult() {
   }
 }
 
+// ------------------------------------------------------ probe summary
+// #7108: a measure-only program also ends with a summary of its results,
+// so the operator does not copy each value off the screen while it runs.
+// From the LinuxCNC G-code reference ("Messages", "Logging", numbered
+// parameters):
+// - each measure-only axis result r keeps its measured trip (the mean of
+//   its touches, in the section's WCS and the program's unit) in #(500+2r)
+//   and its deviation in #(501+2r): #190.. are reused by the next
+//   operation. 250 results fit in #500-#999; a later one is reported on
+//   its own DEBUG line only, and the summary says how many were not kept.
+// - one line per result: the operation, the axis, the nominal trip, the
+//   measured trip, the deviation, the tolerance and PASS or FAIL, as a
+//   (DEBUG, ...) comment (DEBUG puts in each #n's value; MSG does not).
+//   PASS / FAIL is known when the line is written: every out-of-tolerance
+//   test ends the program with M2, so a line at the end is a pass, and the
+//   summary before an M2 marks the failing result FAIL.
+// - the summary is written before each probing M2 and before M30, always
+//   inside a #<_task> EQ 1 test, so the preview shows no unprobed value.
+// - option probeLogFile: the same lines also go to a file with
+//   (LOGOPEN,name) (LOG,...) (LOGCLOSE). LOGOPEN starts the file afresh,
+//   so the file holds the summary of the last run. The name is letters,
+//   digits, '.', '_' and '-' only (no path, no comment delimiter), else
+//   refused by name. Where the control puts the file is the control's
+//   own setting.
+var probeResults = [];     // the kept measure-only results, in order
+var probeDropped = 0;      // results past PROBE_KEEP_MAX
+var PROBE_KEEP_BASE = 500;
+var PROBE_KEEP_MAX = 250;
+var PROBE_LOG_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+function probeLogName() {
+  var f = optStr("probeLogFile", "").trim();
+  return PROBE_LOG_NAME.test(f) ? f : "";
+}
+function probeLogHeader() {
+  var f = optStr("probeLogFile", "").trim();
+  if (f === "") return;
+  if (!PROBE_LOG_NAME.test(f)) {
+    msg("probe log file name '" + clean(f) + "' refused: use 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit");
+    return;
+  }
+  note("PROBE RESULTS ARE ALSO LOGGED TO FILE " + f);
+}
+// Keeps one measure-only result: the measured trip and the deviation
+// (#devVar) in the next pair of parameters. Returns its index, or -1.
+function probeKeep(axis, mean, devVar, nominal, tol) {
+  if (probeResults.length >= PROBE_KEEP_MAX) { probeDropped += 1; return -1; }
+  var m = PROBE_KEEP_BASE + 2 * probeResults.length;
+  block(["#" + m + "=" + mean]);
+  block(["#" + (m + 1) + "=#" + devVar]);
+  probeResults.push({ op: (secOp || "PROBE").replace(/#/g, "").replace(/\s+/g, " ").trim() || "PROBE", axis: axis, nom: fu(nominal), tol: fu(tol), m: m });
+  return probeResults.length - 1;
+}
+// The summary lines; `fail` is the index of the failing result (its line
+// ends the list), or -1. `stopped`: the program ends here on M2.
+function probeSummaryLines(fail, stopped) {
+  var n = fail >= 0 ? fail + 1 : probeResults.length;
+  var u = inch ? " IN" : " MM";
+  var out = ["SUMMARY OF " + n + " PROBE RESULT" + (n === 1 ? "" : "S") + " -" + u + (stopped ? " - PROGRAM STOPPED" : "")];
+  for (var r = 0; r < n; r++) {
+    var k = probeResults[r];
+    out.push("R" + (r + 1) + " " + k.op + " " + k.axis + " NOM " + k.nom + " MEAS #" + k.m + " DEV #" + (k.m + 1) +
+      " TOL " + k.tol + (r === fail ? " FAIL" : " PASS"));
+  }
+  if (probeDropped > 0) out.push("SUMMARY HOLDS " + PROBE_KEEP_MAX + " RESULTS - SEE THE DEBUG LINES OF THE OTHERS");
+  return out;
+}
+// Writes the summary where the caller is already inside a #<_task> test.
+function probeSummary(fail, stopped) {
+  if (probeResults.length === 0) return;
+  var lines = probeSummaryLines(fail, stopped);
+  for (var i = 0; i < lines.length; i++) block(["(DEBUG, " + lines[i] + ")"]);
+  var f = probeLogName();
+  if (f === "") return;
+  block(["(LOGOPEN," + f + ")"]);
+  for (var j = 0; j < lines.length; j++) block(["(LOG," + lines[j] + ")"]);
+  block(["(LOGCLOSE)"]);
+}
+// Writes the summary inside its own #<_task> test.
+function probeSummaryTask(stopped) {
+  if (probeResults.length === 0) return;
+  var o = nextO();
+  block([o, "if", "[#<_task> EQ 1]"]);
+  probeSummary(-1, stopped);
+  block([o, "endif"]);
+}
+
 // ------------------------------------------------------------ footer
 // G53 G0 Z0 lifts the spindle straight up to the top of Z travel in
 // machine coordinates (Tormach's Z home is at the top; another machine
@@ -1884,6 +1976,7 @@ function onClose() {
   endPreamble();
   stopHeld();            // #6139: the last section's M9 / M5
   liftZ();              // #1594: straight up and stay there - no G30
+  probeSummaryTask(false); // #7108: the measure-only results, all passed
   unloadManual(false);  // #7127: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);

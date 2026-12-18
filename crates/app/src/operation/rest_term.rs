@@ -105,3 +105,7 @@ pub(in crate::operation) fn only_rest_moved(world: &World, entity: &Entity) -> b
     let _restore = Forced(OVERRIDE.with(|o| o.replace(Some(old))));
     crate::operation::op_stamp(world, &op, &name) == Some(stored)
 }
+
+#[cfg(test)]
+#[path = "rest_term_7441_tests.rs"]
+mod credit_tests;

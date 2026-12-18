@@ -173,8 +173,10 @@ view. A fold is a view state: it is not a command and adds nothing to Undo.
   menu lists the toolbar buttons as rows. It stays visible down to a view
   128 points wide and 260 points high; below that the view shows no pill
   and no view compass.
-- **Measure features** (the button beside **Look at a face** in the
-  Display menu) opens the **Measure** panel. Click a face, an edge or a point of a
+- **Measure features** (a row of the group **Look at** in the Display
+  menu, the key **I**, or **Measure** in Search commands) opens the
+  **Measure** panel. The row is checked while the tool is on; pick it or
+  press **I** again to close the tool. Click a face, an edge or a point of a
   part, a fixture or the stock: one pick reads its feature (a face's height,
   area and normal, a hole's diameter and depth, an edge's length, a point's
   X Y Z), and a second pick adds dX, dY, dZ, the straight distance and, for
@@ -390,11 +392,11 @@ counts failed and refused apart, for example "Jobs 0 · 1 failed".
 
 The Checks tab has three rows: **Collision**, **Machine travel** and
 **Fixture**. Each reads passed, failed or did not run. A check passes only
-when every operation has a current toolpath and nothing was found; with a
-stale, never generated or blocked operation it did not run, and says how
-many. With no machine, travel and fixture did not run. When a check fails,
-the tab label says so ("Checks · 1 failed"). The post gate stays the binding
-verdict: the tab never lifts a post refusal.
+when every operation has a current toolpath and nothing was found; else it did
+not run, and says how many. With no machine, travel and fixture did not run.
+The Fixture row counts its bodies. If it finds no collision and skips a body,
+it shows **partly checked** and "Not checked: ghost (no geometry to read)."
+A failed check shows in the tab label ("Checks · 1 failed"). The post gate still applies.
 
 ### The Issues pill
 
@@ -425,8 +427,8 @@ issues go when their causes are fixed.
    [Tools and tool libraries](@/guide/set-up/tools.md) for holders, tool numbers,
    and import and export of `.camtools` libraries.
 5. **Add an operation.** Pick one from an operation group, for example
-   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: {{ <icon name="sec-geometry" /> }} Geometry, {{ <icon name="sec-heights" /> }} Heights,
-   {{ <icon name="sec-passes" /> }} Passes, {{ <icon name="sec-leads" /> }} Lead in / Lead out, {{ <icon name="sec-feeds" /> }} Feeds (and {{ <icon name="sec-machine" /> }} Machine for a few kinds). A kind
+   {{ <icon name="op-face" /> }} **Face** on the **2D** tab. Its page opens with tabs: Geometry, Heights,
+   Passes, Lead in / Lead out, Feeds (and Machine for a few kinds). A kind
    only shows the tabs it has settings for.
 6. **Generate.** Click {{ <icon name="act-generate" /> }} **Generate** at the bottom of the page. **Apply**
    commits edited settings without generating; **Clear toolpath** removes

@@ -67,6 +67,9 @@ fn create_beside(
 /// points to (a link into a machine share keeps getting the program). A
 /// link whose target cannot be resolved is refused by name.
 fn resolve(path: &Path) -> Result<PathBuf, String> {
+    if let Some(target) = super::job::window_target(path) {
+        return target;
+    }
     path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)
@@ -141,10 +144,20 @@ fn write_one_with(
     text: &str,
     publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
-    let target = resolve(path)?;
-    let perms = previous(path, &target)?;
-    let tmp = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    publish(&tmp, &target).map_err(|e| {
+    write_one_to(path, text, &resolve(path)?, publish)
+}
+
+/// Use the validated target of a background post without following its
+/// selected link a second time.
+pub(super) fn write_one_to(
+    path: &Path,
+    text: &str,
+    target: &Path,
+    publish: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Result<(), String> {
+    let perms = previous(path, target)?;
+    let tmp = stage(target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    publish(&tmp, target).map_err(|e| {
         let _ = std::fs::remove_file(&tmp); // ours: staged above
         format!("cannot write {}: {e}", path.display())
     })
@@ -197,12 +210,23 @@ pub(super) fn write_all(files: &[(&Path, &str)]) -> Result<(), String> {
 /// [`write_all`] with the placing rename given, so a test can make it fail.
 fn write_all_with(
     files: &[(&Path, &str)],
+    place: impl FnMut(&Path, &Path) -> io::Result<()>,
+) -> Result<(), String> {
+    write_all_to(files.iter().map(|&(path, text)| (path, text, resolve(path))), place)
+}
+
+/// Stage and replace a set using the targets the caller resolved.
+pub(super) fn write_all_to<'a>(
+    files: impl ExactSizeIterator<Item = (&'a Path, &'a str, Result<PathBuf, String>)>,
     mut place: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), String> {
-    let targets = files.iter().map(|(path, _)| resolve(path)).collect::<Result<Vec<_>, _>>()?;
-    refuse_shared(files, &targets)?;
-    let mut slots: Vec<Slot> = Vec::with_capacity(files.len());
-    for ((path, text), target) in files.iter().zip(targets) {
+    let (names, targets) = files
+        .map(|(path, text, target)| Ok(((path, text), target?)))
+        .collect::<Result<(Vec<_>, Vec<_>), String>>()?;
+    // #7417: every writer of a set passes here, the window and the post job.
+    refuse_shared(&names, &targets)?;
+    let mut slots: Vec<Slot> = Vec::with_capacity(names.len());
+    for ((path, text), target) in names.into_iter().zip(targets) {
         let staged = (|| {
             let perms = previous(path, &target)?;
             let new = stage(&target, text, perms.as_ref()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
@@ -344,3 +368,7 @@ mod tests;
 #[cfg(test)]
 #[path = "posting_write_shared_tests.rs"]
 mod shared_tests;
+
+#[cfg(all(test, unix))]
+#[path = "posting_write_disk_full_tests.rs"]
+mod disk_full_tests;

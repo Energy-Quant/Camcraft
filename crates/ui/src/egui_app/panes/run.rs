@@ -85,6 +85,10 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         // Quit -> request_quit -> exit_requested -> el.exit().
         Cmd::Quit => actions::quit(state),
         Cmd::Projection => actions::toggle_projection(state),
+        // #6941: view state, like the Display menu's Measure row.
+        Cmd::Measure => {
+            crate::measure_pick::toggle(state);
+        }
         // #4493: the per-user Settings window; view state, no command.
         Cmd::Settings => crate::egui_app::settings_window::open(state),
         // #3393: view state; the browser pane opens the recipe list.

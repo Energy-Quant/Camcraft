@@ -64,7 +64,7 @@ impl State {
                 out.insert(p.name, RowGen { word });
             }
         }
-        if let Some(r) = &jobs.running {
+        if let Some(r) = &jobs.running && r.targets_live_operation(&self.world) {
             let reading = r.job.progress().reading();
             let p = crate::gen_worker::GenProgress {
                 percent: reading.percent.map(|p| p.min(99)),

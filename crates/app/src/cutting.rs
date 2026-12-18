@@ -112,22 +112,9 @@ pub fn power_of(p: &OpParams, tool: &Tool, m: WorkMaterial) -> Option<Power> {
 /// operation overriding `Tool::rpm` judges power at its actual speed.
 #[must_use]
 pub fn power_of_rpm(p: &OpParams, tool: &Tool, m: WorkMaterial, rpm: f64) -> Option<Power> {
-    if !tabulated(tool.kind) || tool.kind == ToolKind::Taper {
-        return None;
-    }
-    if !(tool.diameter.is_finite() && tool.diameter > 0.0 && rpm.is_finite() && rpm > 0.0) {
-        return None;
-    }
-    let z = tool.flutes?;
-    let (ap, ae) = engagement(p, tool.diameter)?;
-    let ap = ap.min(tool.flute_len);
-    let vf = feed_of(p)?;
-    let fz = vf / (rpm * f64::from(z));
-    let hm = cutting::mean_chip(fz, ae / tool.diameter)?;
-    let kc = cutting::kc(m.row(), hm);
-    let mrr = ae * ap * vf;
-    let kw = cutting::power_kw(ae, ap, vf, kc);
-    kw.is_finite().then_some(Power { kw, mrr, kc })
+    // #7211: one copy of the arithmetic, with a depth cap the machine
+    // gate reads from the stock ahead (`crate::cutting_bite`).
+    crate::cutting_bite::power_capped(p, tool, m, rpm, f64::INFINITY)
 }
 
 /// Cutting-data notes for an operation's spindle speed override (#5172):

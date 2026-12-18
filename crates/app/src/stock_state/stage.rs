@@ -7,6 +7,7 @@ use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
 use super::super::ahead::Ahead;
+use super::super::credit::raised;
 use super::{Cutter, Kind, Plan, Run, State, key, store};
 use crate::cl::Move;
 use crate::schema::Toolpath;
@@ -39,7 +40,8 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
         let Some(&entity) = entities.get(&op.name) else { return Ok(None) };
         let cutter = Cutter::of(op);
         let found = entity.entity_view(world).try_get::<&Toolpath>(|path| {
-            let moves = &path.path.moves;
+            let moves = raised(&path.path.moves, op.lift);
+            let moves = &*moves;
             prefix = key::next(prefix, op, path.path_sig(), moves);
             batch |= cutter.atom(moves).needs_column_batch_validation();
             if let Some(bounds) = bounds.filter(|_| !cutter.drill) {
@@ -55,7 +57,7 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
             return Ok(None);
         }
         keys.push(prefix);
-        sources.push((entity, cutter));
+        sources.push((entity, cutter, op.lift));
     }
     if keys.is_empty() {
         return Ok(None);
@@ -81,21 +83,22 @@ fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], veri
     let left = base(left)?;
     let sure = sure.map(base).transpose()?;
     let mut runs = Vec::new();
-    for &(entity, cutter) in &sources[from..] {
-        let Some(moves) = path_moves(world, entity) else { return Ok(None) };
+    for &(entity, cutter, lift) in &sources[from..] {
+        let Some(moves) = path_moves(world, entity, lift) else { return Ok(None) };
         runs.push(Run { cutter, moves });
     }
     Ok(Some(Plan { store, root, keys, left, sure, runs_from: from, runs, cap: bounds.map(|b| (b, cap_runs)), batch }))
 }
 
-fn path_moves(world: &World, entity: Entity) -> Option<Vec<Move>> {
-    entity.entity_view(world).try_get::<&Toolpath>(|path| super::copy_moves(&path.path.moves))
+/// The path of the column that the operation surely removed ([`raised`]).
+fn path_moves(world: &World, entity: Entity, lift: f64) -> Option<Vec<Move>> {
+    entity.entity_view(world).try_get::<&Toolpath>(|path| super::copy_moves(&raised(&path.path.moves, lift)))
 }
 
 /// Fill the original batch plan when the chain cannot model its input.
 pub(in crate::rest) fn load_moves(world: &World, ahead: &mut [Ahead]) {
     let entities: HashMap<_, _> = crate::setup::operation_order(world).into_iter().collect();
     for op in ahead.iter_mut().filter(|a| a.cut) {
-        op.moves = entities.get(&op.name).and_then(|&e| path_moves(world, e)).unwrap_or_default();
+        op.moves = entities.get(&op.name).and_then(|&e| path_moves(world, e, op.lift)).unwrap_or_default();
     }
 }

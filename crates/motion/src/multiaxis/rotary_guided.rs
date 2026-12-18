@@ -121,7 +121,7 @@ pub struct RotaryGuidedParams<'a> {
 
 impl RotaryGuidedParams<'_> {
     /// The shared numbers in the Rotary Flow shape the shared checks read.
-    fn flow(&self) -> RotaryFlowParams<'_> {
+    pub(super) fn flow(&self) -> RotaryFlowParams<'_> {
         RotaryFlowParams {
             tool: self.tool,
             stepover: self.stepover,

@@ -44,6 +44,9 @@ pub(super) fn holder_fields(ui: &mut Ui, state: &mut State, u: Unit) {
             .collect();
         let shown = picked.as_deref().unwrap_or("choose a holder");
         let (resp, chosen) = super::layout::searchable_combo(ui, "tool_library_holder", shown, 170.0, &items);
+        // #7414: the Holder row's Edit door (a field request, #7202) gives
+        // the pick the focus, so the request ends on a held focus.
+        super::layout::field_ring::claim_focus(ui, resp.id);
         if let Some(i) = chosen {
             choose = rows.get(i).map(|r| r.name());
         }

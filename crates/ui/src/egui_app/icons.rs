@@ -256,14 +256,6 @@ icon_table! {
     // a narrow pilot under a cone.
     ToolSpotDrill => "tool-spot-drill", "icon-tool-spot-drill";
     ToolCenterDrill => "tool-center-drill", "icon-tool-center-drill";
-    // The operation page's section tabs (M1.4's named sections), one
-    // per tab the page shows; drawn from what each section is.
-    SecGeometry => "sec-geometry", "icon-sec-geometry";
-    SecHeights => "sec-heights", "icon-sec-heights";
-    SecPasses => "sec-passes", "icon-sec-passes";
-    SecLeads => "sec-leads", "icon-sec-leads";
-    SecFeeds => "sec-feeds", "icon-sec-feeds";
-    SecMachine => "sec-machine", "icon-sec-machine";
 }
 
 /// Upload edge: 2x the token's `glyph_px` (20 display px at the dark

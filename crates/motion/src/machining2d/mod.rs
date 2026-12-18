@@ -129,6 +129,7 @@ mod level_walks;
 mod levels;
 mod microlift;
 mod pass_start;
+mod kernel_budget;
 mod kernel_parts;
 mod kernel_region;
 mod ring_fill;
@@ -272,6 +273,7 @@ pub use corner_relief::{
 };
 pub use corner_relief_spur::pocket_relief_plan;
 pub use level_rings::{level_ring_plan, level_ring_plan_links};
+pub use kernel_budget::{BYTES_PER_VERTEX, SCRATCH, SCRATCH_BUDGET, ScratchBudget, item_bytes as kernel_item_bytes};
 pub use kernel_parts::{PARTS_CANCELLED, PARTS_PANICKED, ThreadedParts, WINDOW_PER_THREAD, ring_guide as kernel_ring_guide};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,

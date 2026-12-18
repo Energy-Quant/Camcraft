@@ -47,6 +47,7 @@ pub(super) fn seed_rotary_guided(c: &super::kinds::Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: true,
         lateral_shift: 0.0,
+        stock_to_leave: 0.0,
         axial_window: None,
         lead_deg: 0.0,
         lag_deg: 0.0,
@@ -84,6 +85,7 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
         plunge_feed,
         climb,
         lateral_shift,
+        stock_to_leave,
         axial_window,
         lead_deg,
         lag_deg,
@@ -144,7 +146,8 @@ pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>
     // M13.5 B: the letter is the machine's - the line the kernel turns
     // the part about must be a rotary the mounted machine states.
     let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
-    let mut path = crate::multiaxis::rotary_guided(&chains, cx.facets, &ax, &gp, &axis)?;
+    // #7409: the stock to leave plans a grown ball (0: the kind as it was).
+    let mut path = crate::multiaxis::rotary_guided_leave(&chains, cx.facets, &ax, &gp, &axis, *stock_to_leave)?;
     path.notes.push(guides_note(chains.len()));
     super::plunge_solid::audit_posed(KIND, tool.center_cutting, cx.stock, cx.material, cx.frame, &path, tool.diameter * 0.5)?;
     // Issue #33 / #2828: on the spindle's C the path states its angle,

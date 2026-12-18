@@ -29,7 +29,7 @@ fn show_refusal_opens_the_refusal_details_again() {
 #[test]
 fn a_failed_import_is_a_failed_row_and_show_details_opens_its_notice() {
     let mut h = seeded();
-    h.state_mut().state.import_failure = Some(crate::egui_app::import_failure::ImportFailure::new(
+    *h.state_mut().state.import_failure_mut() = Some(crate::egui_app::import_failure::ImportFailure::new(
         "bracket.step".to_owned(),
         "the file has no solid.".to_owned(),
     ));

@@ -58,7 +58,7 @@ pub enum Outcome {
     Posted(Vec<Written>),
 }
 
-fn written(path: &Path, posted: &posting::Posted) -> Written {
+pub fn written(path: &Path, posted: &posting::Posted) -> Written {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
     assert_eq!(text, posted.program, "the file holds the reported program");
     Written {

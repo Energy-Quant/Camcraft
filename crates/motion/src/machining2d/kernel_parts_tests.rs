@@ -76,13 +76,13 @@ fn pool(n: usize) -> rayon::ThreadPool {
 }
 
 /// A [`ThreadedParts`] with a hook before each work item and one after it.
-struct Hook<B, A> {
-    inner: ThreadedParts,
+struct Hook<'b, B, A> {
+    inner: ThreadedParts<'b>,
     before: B,
     after: A,
 }
 
-impl<B, A> PartRunner for Hook<B, A>
+impl<B, A> PartRunner for Hook<'_, B, A>
 where
     B: Fn(usize) -> Result<(), Refusal> + Sync,
     A: Fn(usize) + Sync,
@@ -99,7 +99,7 @@ where
     }
 }
 
-fn hook<B, A>(threads: usize, before: B, after: A) -> Hook<B, A>
+fn hook<B, A>(threads: usize, before: B, after: A) -> Hook<'static, B, A>
 where
     B: Fn(usize) -> Result<(), Refusal> + Sync,
     A: Fn(usize) + Sync,
@@ -344,8 +344,8 @@ fn nested_in_a_batch_each_call_gives_the_serial_guide() {
 
 #[test]
 fn the_browser_build_runs_serially_on_the_callers_thread() {
-    assert_eq!((threads_for(4, true), threads_for(0, true)), (1, 1), "wasm32: no threads");
-    assert_eq!((threads_for(4, false), threads_for(0, false)), (4, 0), "native: the limit");
+    assert_eq!((threads_for(4, true, false), threads_for(0, true, false)), (1, 1), "wasm32: no threads");
+    assert_eq!((threads_for(4, false, false), threads_for(0, false, false)), (4, 0), "native: the limit");
     // The serial run (one thread, the browser's) runs each item on the
     // caller's thread and gives the serial guide.
     let (r, g) = big();
@@ -366,3 +366,6 @@ fn the_kernel_check_inside_an_item_sees_the_cancel() {
     let got = RingPlanner.guide_parts(&r, &g, TOL, &runner);
     assert_eq!((got.map_err(|e| e.reason()).map(|_| ()), finished.load(Ordering::SeqCst)), (Err(PARTS_CANCELLED), 1), "item 1 stops inside");
 }
+
+#[path = "kernel_budget_tests.rs"]
+mod budget;
