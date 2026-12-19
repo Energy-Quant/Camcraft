@@ -11,9 +11,10 @@
 //! pure JS and the Rust side *pulls*: it sets the globals
 //! (`properties`, `currentPosition`, `machine`), calls the hooks, and
 //! reads the output buffer back as JSON. One direction per seam. The
-//! one exception is a pure function with no state: `__tiltJoints`
+//! two exceptions are pure functions with no state: `__tiltJoints`
 //! (#4417, `tilt_chain`), JSON in and out, so that the post and the
-//! machine check share one tilt-chain rule.
+//! machine check share one tilt-chain rule, and `__acSweep`, the
+//! review model's table sweep bounds.
 
 use super::PostError;
 use boa_engine::{Context, JsString, JsValue, NativeFunction, Source};
@@ -110,6 +111,12 @@ impl Script {
             JsString::from(super::tilt_chain::HOST_CALL),
             1,
             NativeFunction::from_fn_ptr(super::tilt_chain::host_call),
+        )
+        .map_err(|e| PostError::Script(format!("{e}")))?;
+        ctx.register_global_callable(
+            JsString::from("__acSweep"),
+            1,
+            NativeFunction::from_fn_ptr(super::ac_sweep::host_call),
         )
         .map_err(|e| PostError::Script(format!("{e}")))?;
         let host = format!(

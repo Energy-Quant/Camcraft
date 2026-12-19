@@ -39,6 +39,7 @@ function integer(v, lo, hi) {
     return between(v, lo, hi) && v === Math.floor(v);
 }
 function onOpen() {
+    if (typeof __acSweep !== "function") return stop("review fork with __acSweep required");
     var r = machine.rotaries;
     if (machine.controllerRtcp !== true || machine.rtcp !== true) {
         return stop("explicit controller.rtcp=true and a tilting table required; use the review fork");
@@ -181,6 +182,20 @@ function move(rapid) {
     for (var j=0; j<3; j++) {
         if (!fits(s.span.table,j,table[j])) return stop("XYZ"[j]+" RTCP span exceeds slide stroke");
     }
+    var next = tip.concat(joints);
+    if (s.previous) {
+        // Synchronized linear XYZAC model only, not proof of a controller rapid.
+        var box = JSON.parse(String(__acSweep(JSON.stringify([s.previous,next,machine.rotaries[0].pivot[2]]))));
+        if (!box) return stop("unresolved RTCP sweep; subdivide and review");
+        for (var k=0; k<3; k++) {
+            if (!fits(s.span.table,k,box[0][k]) || !fits(s.span.table,k,box[1][k])) {
+                var extent = s.span.table[k];
+                return stop("XYZ"[k]+" RTCP span: upper bound "+formatUnit(extent[1]-extent[0],6)+
+                    " mm exceeds stroke "+formatUnit(strokes[k],6)+" mm between moves "+s.count+" and "+(s.count+1));
+            }
+        }
+    }
+    s.previous = next;
     text += " A"+aWord+" C"+cWord;
     if (!rapid) text += " F"+formatUnit(p.FeedRate,3);
     line(text);

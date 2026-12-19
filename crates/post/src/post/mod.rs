@@ -26,6 +26,7 @@
 //! `COMP` record arrives - the one way a compensated stream could post
 //! as an undersize part.
 
+mod ac_sweep;
 mod after_op;
 pub mod arc_start;
 pub mod cnc;

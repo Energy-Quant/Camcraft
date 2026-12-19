@@ -196,3 +196,12 @@ fn rollover_does_not_erase_explicit_travel_or_winding() {
         json!({"min":-360,"max":360});
     refuses(&m, &wound, "C travel");
 }
+
+#[test]
+fn review_catches_a_peak_between_records_and_off_midpoint() {
+    let bad = include_str!("../../../../examples/hnc848d-review/sweep.cnc");
+    let good = bad.replace("225000", "220000");
+    assert!(review(&profile(), &good).is_ok());
+    refuses(&profile(), bad, "Y RTCP span");
+    refuses(&profile(), bad, "exceeds stroke 440 mm between moves 2 and 3");
+}
