@@ -119,6 +119,10 @@ fn spindle_direction_output(m: &Value) -> Option<bool> {
 }
 
 pub(super) fn script_props(m: &Value, props: &mut Value) {
+    // Unlike the legacy geometric `rtcp` flag, this must come from the controller.
+    if let Some(flag) = m.pointer("/controller/rtcp").and_then(Value::as_bool) {
+        props["controllerRtcp"] = json!(flag);
+    }
     if let Some(id) = m.pointer("/controller/identity").filter(|v| !v.is_null()) {
         props["controllerIdentity"] = id.clone();
         // #4095: the HEIDENHAIN dialect of the stated control, or the refusal by name.

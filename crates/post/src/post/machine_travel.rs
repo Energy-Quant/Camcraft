@@ -1,6 +1,9 @@
 //! The linear axes' stated travel (#1882) as the script's
 //! `machine.travel`: `{ X: [min, max] | null, Y: ..., Z: ... }` in mm,
-//! beside the rotary travel that `machine.rotaries[i].travel` carries.
+//! beside the rotary travel that `machine.rotaries[i].travel` carries,
+//! and `machine.stroke`: `{ X: length | null, ... }`, the physical
+//! slide length of each axis in mm - not the width of the program
+//! band, which a work offset can shift anywhere along the slide.
 //!
 //! Provenance: our own script contract (`assets/posts/AGENTS.md`). The
 //! numbers are the machine file's stated strokes, never a guess: an
@@ -19,19 +22,21 @@ fn pair(v: Option<&Value>) -> Value {
     }
 }
 
-/// The linear travel through either door: the mirror's static axes
-/// (`kinematics.static.axes[i].travel`), or a raw vendor tree read by
-/// the same parser the app mounts with.
+/// Read the program bands and physical slide lengths together, in mm.
+/// A raw tree needs the same unit conversion as the app's static mirror.
 #[must_use]
-pub fn linear(m: &Value) -> Value {
-    let mut out = Map::new();
+pub fn linear(m: &Value) -> (Value, Value) {
+    let mut travel = Map::new();
     for l in LETTERS {
-        out.insert(l.to_owned(), Value::Null);
+        travel.insert(l.to_owned(), Value::Null);
     }
+    let mut stroke = travel.clone();
     if let Some(axes) = m.pointer("/kinematics/static/axes").and_then(Value::as_array) {
         for a in axes {
             if let Some(l) = a.get("letter").and_then(Value::as_str).filter(|l| LETTERS.contains(l)) {
-                out.insert(l.to_owned(), pair(a.get("travel")));
+                travel.insert(l.to_owned(), pair(a.get("travel")));
+                let length = a.get("stroke").and_then(Value::as_f64).filter(|s| s.is_finite() && *s > 0.0);
+                stroke.insert(l.to_owned(), json!(length));
             }
         }
     } else if m.pointer("/kinematics/default/parts").is_some()
@@ -39,9 +44,10 @@ pub fn linear(m: &Value) -> Value {
     {
         for a in parsed.axes.iter().filter(|a| !a.rotary && LETTERS.contains(&a.name.as_str())) {
             if let Some((lo, hi)) = a.travel {
-                out.insert(a.name.clone(), pair(Some(&json!([lo, hi]))));
+                travel.insert(a.name.clone(), pair(Some(&json!([lo, hi]))));
             }
+            stroke.insert(a.name.clone(), json!(a.stroke));
         }
     }
-    Value::Object(out)
+    (Value::Object(travel), Value::Object(stroke))
 }

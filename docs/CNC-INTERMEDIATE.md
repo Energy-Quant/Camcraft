@@ -167,12 +167,15 @@ A post that declares `failOnWarning = true` refuses the complete program if the 
 - `machine` — the `.mch` flattened: `rapidRate`, `feedRateMax`,
   `spindleMax`, `coolants[]`, `rotaries[]` (letter + stated direction
   + travel in degrees, geometry never speeds), `travel` (#1882: the
-  linear strokes `{X, Y, Z}`, each `[min, max]` mm or `null` when
-  unstated), and `rtcp` — a
-  geometric judgment, true when some rotary states a direction that
-  is not the Z column (an A about X tilts; a spindle-column C turns
-  in plane). A script may output RTCP modes only when `rtcp` is true;
-  a tilted record on a `rtcp:false` machine is a counted refusal.
+  linear program bands `{X, Y, Z}`, each `[min, max]` mm or `null` when
+  unstated), and `stroke` (`{X, Y, Z}`, physical slide lengths in mm or
+  `null` per axis). A band is not the physical stroke. `rtcp` is the
+  legacy tilt judgment, disabled by `controller.rtcp: false`. An absent
+  flag can still yield `rtcp: true` from the geometry. `controllerRtcp`
+  is the separately declared `controller.rtcp` boolean, absent when
+  unstated. A script that requires explicit RTCP must check **both**
+  properties for `true`. A tilted record on a `rtcp:false` machine is a
+  counted refusal for a post that relies on controller RTCP.
   `units` (#131) is `"inch"` when the `.mch` states its lengths in
   inches, else `"mm"`: the unit the machine is PROGRAMMED in. The
   stream itself stays mm either way, so a post that honors `"inch"`

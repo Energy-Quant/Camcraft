@@ -61,6 +61,9 @@ pub fn mirror(m: &crate::machine::Machine) -> Value {
         if let (Some((lo, hi)), Some(o)) = (a.travel, axis.as_object_mut()) {
             o.insert("travel".to_owned(), json!([lo, hi])); // #1882
         }
+        if let Some(stroke) = a.stroke {
+            axis["stroke"] = json!(stroke);
+        }
         axes.push(axis);
     }
     // Rates the script reads as ceilings: the fastest stated axis -
@@ -321,6 +324,7 @@ pub(super) fn flatten(m: &Value) -> Value {
             let n = spindle_heads(get(m, &["kinematics", "default", "parts"]));
             (n > 0).then_some(n as u64)
         });
+    let (travel, stroke) = super::machine_travel::linear(m);
     let mut props = json!({
         "name": get(m, &["name"]).and_then(Value::as_str).unwrap_or(""),
         "capabilities": get(m, &["capabilities"]).cloned().unwrap_or_else(|| json!({})),
@@ -330,8 +334,9 @@ pub(super) fn flatten(m: &Value) -> Value {
         "spindleMin": f64_or(m.pointer("/kinematics/static/head/spindle/min").or(m.get("spindleMin")), 0.0),
         "coolants": coolants,
         "rotaries": rotaries,
-        // #1882: the linear axes' stated strokes, mm ([min, max] or null).
-        "travel": super::machine_travel::linear(m),
+        // Program coordinates and physical slide lengths are distinct (mm).
+        "travel": travel,
+        "stroke": stroke,
         "rtcp": rtcp,
         "signConvention": sign_convention,
         "spindles": spindles.map_or(Value::Null, |n| json!(n)),
