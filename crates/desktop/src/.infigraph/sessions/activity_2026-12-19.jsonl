@@ -1,0 +1,12 @@
+{"args":{"query":"machine render HNC motion Preview Job help wizard Toolbar"},"tool":"search","ts":1797722325}
+{"args":{"query":"HNC|draw_machine|machine_model|machine_mesh|machine_scene|machine_geometry|render_machine|machine_transform","scope":"code"},"tool":"search","ts":1797722378}
+{"args":{"query":"--new|\\bfocus\\(|profile|ribbon|shortcut|Command::Help"},"tool":"search","ts":1797722382}
+{"args":{"query":"mill|fixture|LinearMove","scope":"code"},"tool":"search","ts":1797722383}
+{"args":{"symbol_id":"ui/worker.rs::load_current"},"tool":"get_doc_context","ts":1797722490}
+{"args":{"query":"mill/extra.rs job.motion linked Band hits contact Checked fixture"},"tool":"search","ts":1797723462}
+{"args":{"query":"reset_workspace_chrome select_3d show_turn resume nudge_review angle_button"},"tool":"search","ts":1797724301}
+{"args":{"symbol_id":"ui/sessions.rs::switch_workspace"},"tool":"get_doc_context","ts":1797724415}
+{"args":{"symbol_id":"ui/post.rs::angle_button"},"tool":"get_doc_context","ts":1797724416}
+{"args":{"symbol_id":"geometry.rs::camera"},"tool":"get_doc_context","ts":1797724417}
+{"args":{"symbol_id":"ui/agent.rs::command_line"},"tool":"get_doc_context","ts":1797724418}
+{"args":{"query":"resume select_page switch_workspace restore_review entering HncReview camera View::Table fixture_scope Check command_lin"},"tool":"search","ts":1797724419}

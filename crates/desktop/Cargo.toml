@@ -1,0 +1,35 @@
+[package]
+name = "camcraft-desktop"
+description = "Native GPUI viewport for CamCraft models and material history"
+version = "0.32.0"
+edition = "2024"
+rust-version = "1.100"
+default-run = "camcraft"
+
+# Separate workspace root (see the parent workspace exclude): gpui's icu 2.3
+# cannot share a lockfile with boa's icu 2.0. Versions mirror the parent workspace.
+[workspace]
+members = ["photon-core"]
+default-members = ["."]
+resolver = "3"
+
+[[bin]]
+name = "camcraft"
+path = "src/main.rs"
+
+[dependencies]
+camcraft-cl = { path = "../cl" }
+camcraft-geometry = { path = "../geometry" }
+camcraft-sim = { path = "../sim" }
+camcraft-tools = { path = "../tools" }
+photon-cam = { path = "photon-core", default-features = false, features = ["ruida"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12"] }
+bytemuck = { version = "1", features = ["derive"] }
+glam = "0.30"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+pollster = "0.4"
+rfd = "0.15"

@@ -89,6 +89,8 @@ Intel Macs have no ready-made download yet; ask on [Discord](https://discord.gg/
 
 ## For developers
 
+The fork also has an experimental [native Linux workbench](crates/desktop/README.md) and a [CAM and Photon implementation plan (RU)](docs/design/cam-workbench.ru.md). This workspace is separate from the editor above; it does not issue machine programs.
+
 To build from source, you need Rust 1.90 or newer (edition 2024).
 
 ```sh

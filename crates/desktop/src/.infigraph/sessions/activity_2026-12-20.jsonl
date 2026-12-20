@@ -1,0 +1,27 @@
+{"args":{"query":"Job Setup motion plan Overlay Stock Mill"},"tool":"search","ts":1797726093}
+{"args":{"query":"\\.decorate\\(|\\.boxes\\(|\\.wires\\(|\\.fixture_dimensions\\(|\\.motion\\b|impl Setup|Page::Construct|\\.review_ac|\\.clearance_mm"},"tool":"search","ts":1797726199}
+{"args":{"query":"part_surface mesh_bodies Request prepare"},"tool":"search","ts":1797728798}
+{"args":{},"tool":"index_project","ts":1797736569}
+{"args":{"query":"fn (apply|prepare_at|mill|decode|mill_command|mill_dirty|mill_browser|request)\\b"},"tool":"search","ts":1797736583}
+{"args":{"query":"mill_command"},"tool":"search","ts":1797736584}
+{"args":{},"tool":"get_stats","ts":1797736584}
+{"args":{"symbol_id":"mill.rs::Job::apply"},"tool":"get_doc_context","ts":1797736600}
+{"args":{"symbol_id":"mill.rs::Job::apply"},"tool":"find_all_references","ts":1797736601}
+{"args":{"symbol_id":"mill.rs::Job::apply"},"tool":"transitive_impact","ts":1797736602}
+{"args":{"symbol_id":"mill/removal.rs::Request::prepare_at"},"tool":"find_all_references","ts":1797736612}
+{"args":{"symbol_id":"mill/removal.rs::Request::prepare_at"},"tool":"transitive_impact","ts":1797736613}
+{"args":{"symbol_id":"project.rs::mill"},"tool":"find_all_references","ts":1797736615}
+{"args":{"symbol_id":"project.rs::mill"},"tool":"transitive_impact","ts":1797736616}
+{"args":{"symbol_id":"project.rs::decode"},"tool":"find_all_references","ts":1797736617}
+{"args":{"symbol_id":"project.rs::decode"},"tool":"transitive_impact","ts":1797736618}
+{"args":{"symbol_id":"ui/mill.rs::Desktop::mill_command"},"tool":"find_all_references","ts":1797736631}
+{"args":{"symbol_id":"ui/mill.rs::Desktop::mill_command"},"tool":"transitive_impact","ts":1797736633}
+{"args":{"symbol_id":"ui/sessions.rs::Desktop::mill_dirty"},"tool":"find_all_references","ts":1797736634}
+{"args":{"symbol_id":"ui/sessions.rs::Desktop::mill_dirty"},"tool":"transitive_impact","ts":1797736635}
+{"args":{"symbol_id":"ui/mill/browser.rs::Desktop::faces"},"tool":"find_all_references","ts":1797736636}
+{"args":{"symbol_id":"ui/mill/browser.rs::Desktop::faces"},"tool":"transitive_impact","ts":1797736638}
+{"args":{"symbol_id":"ui/stock.rs::Inspection::request"},"tool":"find_all_references","ts":1797736639}
+{"args":{"symbol_id":"ui/stock.rs::Inspection::request"},"tool":"transitive_impact","ts":1797736640}
+{"args":{"query":"(Setup \\{|saved:|\\.saved\\b|\\.cut\\.ap|project::mill\\(|fn write\\(|Command::Clear\\b|fn budget\\()"},"tool":"search","ts":1797736729}
+{"args":{"query":"Можно построить черновые проходы|fn status|fn correction|enum Next"},"tool":"search","ts":1797743613}
+{"args":{"query":"impl Drop for|spawn\\(|Worker::new|join\\(|on_window_closed|\\.quit\\(|DeviceDescriptor|pub struct Renderer"},"tool":"search","ts":1797744294}

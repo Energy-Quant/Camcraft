@@ -4,6 +4,10 @@ members = ["crates/app", "crates/cl", "crates/gcode", "crates/motion", "crates/p
   "crates/simview", "crates/tools", "crates/ui", "crates/ui-kit", "crates/geometry", "crates/kernel", "crates/gpu",
   "crates/pathkernel", "crates/i18n", "xtask"]
 
+# crates/desktop is a separate workspace: gpui 0.3 requires icu_segmenter ^2.3
+# while boa_engine 0.21 pins icu ~2.0.0; one lockfile cannot unify the same major.
+exclude = ["crates/desktop"]
+
 [workspace.package]
 version = "0.32.0"
 edition = "2024"
